@@ -17,15 +17,54 @@ export async function checkCalculatorLanguage(context, base) {
   }
   const results = page.locator(".calculator-results");
   try {
+    await page.addInitScript(() => {
+      // 模拟 WebKit 在加载阶段快速跳转：源文档可能没有可用的 pagehide。
+      window.addEventListener("pagehide", e => {
+        if (window.__qaNoCalculatorPagehide) e.stopImmediatePropagation();
+      }, true);
+    });
     await page.setViewportSize({ width:390, height:844 });
     await page.goto(url("zh"));
     await page.locator(".calculator-optional-summary").click();
     for (const [field,value] of Object.entries({ product:"Private fixture",note:"Private fixture",length:"50",width:"30",height:"15",qty:"3",weight:"2.5" })) await page.locator("#"+field).fill(value);
+    // 晚于交接的监听器取消普通点击，并立即打开带 opener 的新标签。
+    await page.locator(".site-nav-language > summary").click();
+    await page.evaluate(() => window.addEventListener("click", function (e) {
+      e.preventDefault();
+      window.open(e.target.closest("a").href, "_blank");
+    },{once:true}));
+    const [child] = await Promise.all([page.waitForEvent("popup"),page.locator('.site-nav-language a[lang="en"]').click()]);
+    try {
+      await child.waitForURL(url("en"));
+      await child.waitForFunction(()=>!document.getElementById("unit").disabled);
+      assert(await child.evaluate(()=>Boolean(window.opener)),"必须模拟保留 opener 的新窗口");
+      assert.equal(await child.locator("#length").inputValue(),"","新标签不得采用克隆的箱规");
+      assert.equal(await child.locator("#qty").inputValue(),"1");
+      await page.waitForFunction(()=>sessionStorage.getItem("jabbarCalcLanguageV1")===null);
+      const laterPromise = page.waitForEvent("popup");
+      await page.evaluate(href=>{window.open(href,"_blank");},url("en"));
+      const later = await laterPromise;
+      try {
+        await later.waitForURL(url("en"));
+        await later.waitForFunction(()=>!document.getElementById("unit").disabled);
+        assert.equal(await later.locator("#length").inputValue(),"","稍后打开也不应携入数值");
+      } finally {await later.close();}
+      // 有 opener 不等于不能换语：新窗口自己的数值应在其内部交接。
+      await child.locator("#length").fill("9");
+      await child.locator(".site-nav-language > summary").click();
+      await child.locator('.site-nav-language a[lang="fr"]').click();
+      await child.waitForURL(url("fr"));
+      await child.waitForFunction(()=>!document.getElementById("unit").disabled);
+      assert.equal(await child.locator("#length").inputValue(),"9");
+    } finally {await child.close();}
+    const menu=page.locator(".site-nav-language");
+    if (await menu.evaluate(d=>d.open)) await menu.locator("summary").click();
     await page.locator("#unit").selectOption("in");
     await page.locator("[data-unit-action=convert]").click();
     const dims = await page.locator("#length,#width,#height").evaluateAll(fs => fs.map(f=>f.value));
     for (let i=1; i<=locales.length; i++) {
       const locale=locales[i%locales.length];
+      await page.evaluate(() => { window.__qaNoCalculatorPagehide = true; });
       await change(locale, i%2 === 0);
       assert.equal(await page.locator("#unit").inputValue(),"in");
       assert.deepEqual(await page.locator("[data-dimension-unit]").allTextContents(),["in","in","in"]);

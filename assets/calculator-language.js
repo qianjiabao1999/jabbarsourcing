@@ -1,4 +1,4 @@
-// 换语只交接手算数字，报表由目标页按本语重新计算。直接打开或在新标签打开不恢复。
+// 换语只交接手算数字。
 (function () {
   "use strict";
   var form = document.getElementById("cbm-calculator");
@@ -6,10 +6,10 @@
   var route = /^\/(?:(?:en|es|ar|fr|pt|ru|de|it|tr)\/)?calculator\/$/;
   var here = location.pathname.replace(/\/index\.html$/, "/");
   if (!route.test(here)) return;
-  var key = "jabbarCalcLanguageV1", next = "";
+  var key = "jabbarCalcLanguageV1", armed = false;
+  var sender = window[key] = crypto.getRandomValues(new Uint32Array(2)).join("-");
   var names = ["length", "width", "height", "qty", "weight"];
   var fields = names.map(function (name) { return form.elements.namedItem(name); });
-  // 未完成的 number 不暴露原文；在空框按删除键仍可明确选择留空。
   form.addEventListener("keydown", function (e) {
     if ((e.key === "Backspace" || e.key === "Delete") && e.target.hasAttribute("data-reenter-number")) {
       e.target.dispatchEvent(new Event("input", { bubbles: true }));
@@ -25,38 +25,47 @@
       && !url.search && !url.hash ? url.pathname : "";
   }
   document.addEventListener("click", function (e) {
-    next = "";
+    var next = "";
     var a = e.target.closest && e.target.closest(".site-nav-language a[href]");
     if (a && !e.defaultPrevented && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey &&
         !e.altKey && (!a.target || a.target === "_self") && !a.hasAttribute("download")) {
       next = destination(new URL(a.href));
     }
+    var ticket = pass(next);
+    if (ticket) setTimeout(function () {
+      if (e.defaultPrevented && armed === ticket) pass("");
+    }, 0);
   });
   document.addEventListener("change", function (e) {
     var select = e.target;
     if (select.matches(".site-footer-language-select")) {
-      next = destination(new URL((select.value === "zh" ? "" : "/" + select.value) + "/calculator/", location.origin));
+      pass(destination(new URL((select.value === "zh" ? "" : "/" + select.value) + "/calculator/", location.origin)));
     }
   }, true);
-  // 等真正离开再写，避免预点击、长按、打开新标签时复制数值。
-  window.addEventListener("pagehide", function () {
-    if (!next) return;
+  // WebKit 不能等 pagehide 再写。
+  function pass(next) {
     try {
+      if (armed) { sessionStorage.removeItem(key); armed = false; }
+      if (!next) return;
       var originals = form.cbmOriginals || [];
-      var packet = { from: here, to: next, at: Date.now(), unit: form.elements.unit.value,
+      var packet = { sender: sender, from: here, to: next, at: Date.now(), unit: form.elements.unit.value,
         values: fields.map(function (f) { return f.validity.badInput || f.hasAttribute("data-reenter-number") ? null : compact(f.value); }), originals: originals.map(compact),
         pending: form.matches("[data-unit-pending]"),
         errors: !!form.querySelector('[aria-invalid="true"]') };
       sessionStorage.setItem(key, JSON.stringify(packet));
-    } catch (_) { /* 写入被拒时仍正常换语。 */ }
-    next = "";
-  });
+      return armed = packet;
+    } catch (_) {}
+  }
+  window.addEventListener("pageshow", function (e) { if (e.persisted) pass(""); });
   try {
     var raw = sessionStorage.getItem(key);
     if (!raw) return;
     sessionStorage.removeItem(key);
     if (raw.length > 4200) return;
     var data = JSON.parse(raw), source = new URL(document.referrer);
+    // 新窗口可能克隆 sessionStorage；不接收它的 opener 刚写的交接。
+    if (opener && history.length < 2) return;
+    try { if (opener && opener[key] === data.sender) return; } catch (_) {}
     var nav = performance.getEntriesByType("navigation")[0];
     if (nav && nav.type !== "navigate") return;
     if (!data || data.to !== here || data.from === here || !route.test(data.from) ||
@@ -76,5 +85,5 @@
       }
       delete form.cbmLanguageEntry;
     }, { once: true });
-  } catch (_) { /* 无来源、过期或不可用的存储不参与恢复。 */ }
+  } catch (_) {}
 }());

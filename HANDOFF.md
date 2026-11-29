@@ -10,9 +10,9 @@
 - 联系入口不再隐式写剪贴板。首页及询价页新增可收起的明确复制操作，拒绝权限时可手动选择；微信弹窗仍需明确点击才复制。肯尼亚卡片在十语统一为「客户到访」。
 
 ## 3. 发布标记与回归
-样式 `apple-205`；询价 `inquiry-20261129a`，联系 `wechat-20261129a`，体积单位控制 `calc-20261129a`。新增 `assets/quote-return.js` 与 `assets/calculator-language.js`，分别用 `return-20261129a` 与 `calc-lang-20261129a`。构建检查显式验证两个文件，并设置 gzip 预算。
+样式 `apple-205`；询价 `inquiry-20261129a`，联系 `wechat-20261129a`，体积单位控制 `calc-20261129a`。新增 `assets/quote-return.js` 与 `assets/calculator-language.js`，分别用 `return-20261129a` 与 `calc-lang-20261129b`。首发 `730e87f` 的线上复查发现 WebKit 快速换语时可能先离开旧页；补丁改成在选择语言时写入一次性数字记录，不依赖页面卸载事件。浏览器回归明确模拟源页未触发卸载回调。构建检查显式验证两个文件，并设置 gzip 预算。
 
-本地先 `npm run build:css`、`npm test`。对应浏览器专项为 `qa:inquiry-draft`、`qa:inquiry`、`qa:calculator-validation`、`qa:wechat-contact`、新增的 `qa:quote-return`。保留手机整条报价路径、桌面、RTL、原生大字号、隐私与公开路由门禁。部署以本次 main 提交对应的 GitHub Pages 任务成功为准。
+本地先 `npm run build:css`、`npm test`。对应浏览器专项为 `qa:inquiry-draft`、`qa:inquiry`、`qa:calculator-validation`、`qa:wechat-contact`、新增的 `qa:quote-return`。计算器专项也覆盖取消换语、保留 opener 的新窗口不继承箱规，以及该窗口后续自行换语。保留手机整条报价路径、桌面、RTL、原生大字号、隐私与公开路由门禁。部署以本次 main 提交对应的 GitHub Pages 任务成功为准。
 
 ## 4. 上线复查
 用常规正式域名检查 46 个公开页面的资源引用和本次 6 个版本化资源指纹。Chromium 320px 和 WebKit 390px 逐个语言实走评价→报价→返回、草稿恢复、空白必填、计算器→产品冲突→两种选择及带数值换语；用隔离剪贴板查明确复制，不打开外部聊天、不发送真实询价。十语首页与询价页在 768/1024/1440px 对照发布前电脑导航。测试记录和截图只保留在任务输出目录，不随网站发布。
