@@ -49,8 +49,9 @@
     <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png?v=jabbar-6" sizes="180x180" />
     <link rel="manifest" href="../site.webmanifest?v=jabbar-6" />
 
-    <link rel="stylesheet" href="../styles.min.css?v=apple-204" />
+    <link rel="stylesheet" href="../styles.min.css?v=apple-205" />
     <script src="/assets/analytics-consent.js?v=consent-20260722a" defer></script>
+    <script src="/assets/quote-return.js?v=return-20261129a" defer></script>
     <script type="application/ld+json" data-schema="organization">
 {
   "@context": "https://schema.org",
@@ -464,9 +465,9 @@
               <article class="testimonial-card testimonial-card--visit testimonial-card--proof" role="listitem" aria-label="Visite client vérifiée de boyner">
                 <div class="testimonial-country"><span class="testimonial-flag" aria-hidden="true">🇰🇪</span><span>Kenya</span></div>
                 <img class="testimonial-proof-image" src="/assets/testimonial-boyner-720.webp" srcset="/assets/testimonial-boyner-480.webp 480w, /assets/testimonial-boyner-720.webp 720w, /assets/testimonial-boyner.webp 1200w" sizes="(min-width: 1188px) 332px, (min-width: 980px) calc(33.333vw - 65px), calc(100vw - 86px)" width="720" height="960" loading="lazy" decoding="async" alt="Le client kényan boyner visite le site d’approvisionnement Haoduobao à Yiwu">
-                <div class="testimonial-order-meta" aria-label="Pays du client : Kenya; Visite client vérifiée">
+                <div class="testimonial-order-meta" aria-label="Pays du client : Kenya; Visite du client">
                   <span>Pays du client : Kenya</span>
-                  <span>Visite client vérifiée</span>
+                  <span>Visite du client</span>
                 </div>
                 <p>boyner a visité notre site d’approvisionnement à Yiwu pour sélectionner les produits et coordonner l’achat.</p>
                 <div class="testimonial-author">
@@ -1228,14 +1229,10 @@
           link.addEventListener("click", function (event) {
             var appLink = link.getAttribute("data-app-link");
             var webLink = link.getAttribute("data-web-link") || link.getAttribute("href");
-            var copyText = link.getAttribute("data-copy-text");
             var isNativeAppIntent = /^snssdk1128:\/\//.test(appLink);
             var noFallback = link.getAttribute("data-no-fallback") === "true" || isNativeAppIntent;
             if (!appLink) return;
             event.preventDefault();
-            if (copyText && navigator.clipboard && window.isSecureContext) {
-              navigator.clipboard.writeText(copyText).catch(function () {});
-            }
 
             var appOpened = false;
             var markOpened = function () { appOpened = true; };
@@ -1256,7 +1253,7 @@
       })();
     </script>
   <script src="/assets/phone-home-navigation.js?v=nav-20261126a" defer></script>
-  <script src="/assets/wechat-contact.js?v=wechat-20261124a" defer></script>
+  <script src="/assets/wechat-contact.js?v=wechat-20261129a" defer></script>
   <script src="/assets/site-enhancements.js?v=ui-20261126a" defer></script>
   </body>
 </html>

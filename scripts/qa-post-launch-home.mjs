@@ -111,7 +111,7 @@ async function mobileQuoteFocusChecks(browser, engine, locale, width) {
   } finally { await context.close(); }
 }
 
-async function assertMobileNavigation(page, scope, width, isInquiry = false) {
+async function assertMobileNavigation(page, scope, width, isInquiry = false, returnHref = "../") {
   await page.evaluate(() => document.fonts.ready);
   const layout = await page.locator("header.site-nav").evaluate((header, inquiry) => {
     const boxAndText = element => {
@@ -138,12 +138,12 @@ async function assertMobileNavigation(page, scope, width, isInquiry = false) {
   }, isInquiry);
   assert(!layout.hasLegacyMenu, `${scope}: 旧手机菜单、独立报价和外置返回入口必须隐藏`);
   const destinations = isInquiry
-    ? ["../#services", "../#how-it-works", "../#reviews", "#contact", "../#social-accounts", "../"]
+    ? ["../#services", "../#how-it-works", "../#reviews", "#contact", "../#social-accounts", returnHref]
     : ["#services", "#how-it-works", "#reviews", "#contact", "#social-accounts", "inquiry/"];
   assert.deepEqual(layout.links.map(link => link.href), destinations, `${scope}: 六个导航入口的实际地址与顺序`);
   if (isInquiry) {
     assert(!layout.wordmark && !layout.toolVisible, `${scope}: 不显示旧询价导航和工具`);
-    assert.deepEqual(layout.links.filter(link => link.width > 0).map(link => link.href), ["../"], `${scope}: 旧导航中仅返回入口可见`);
+    assert.deepEqual(layout.links.filter(link => link.width > 0).map(link => link.href), [returnHref], `${scope}: 仅返回来源入口可见`);
     assert(layout.headerHeight <= 82, `${scope}: 询价页头应为一行`);
     const {title} = layout;
     assert(title.height > 0 && Math.abs((title.left+title.right)/2-width/2)<=1
@@ -328,11 +328,13 @@ async function homeChecks(browser, engine, locale, width) {
       }
     }
     if (width <= 390) {
+      await page.locator('.phone-chapters a[href="#reviews"]').click();
+      await page.waitForFunction(() => document.querySelector('.phone-chapters a[href="#reviews"]').getAttribute("aria-current") === "location");
       await Promise.all([
         page.waitForURL(BASE_URL + homePath(locale) + "inquiry/"),
         page.locator(".phone-desk-strip .phone-quote").click()
       ]);
-      await assertMobileNavigation(page, `${scope}/inquiry`, width, true);
+      await assertMobileNavigation(page, `${scope}/inquiry`, width, true, "../#reviews");
       const fields = await page.locator(".inquiry-form [required]").evaluateAll(elements => elements.map(element => element.name));
       assert.deepEqual(fields, ["product", "contact"], `${scope}: 询盘原必填项及顺序`);
       const details = page.locator(".inquiry-additional-details");
@@ -343,7 +345,7 @@ async function homeChecks(browser, engine, locale, width) {
       assert.equal(await page.locator(".inquiry-form .js-inquiry-direct").isDisabled(), true, `${scope}: 不得绕过询盘验证`);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${scope}: 展开询盘仍无横向溢出`);
       await Promise.all([
-        page.waitForURL(BASE_URL + homePath(locale)),
+        page.waitForURL(BASE_URL + homePath(locale) + "#reviews"),
         page.locator(".site-nav-links .site-nav-mobile-return-home").click()
       ]);
       assert.deepEqual(errors, [], `${scope}: 真实报价和返回路径无浏览器错误`);

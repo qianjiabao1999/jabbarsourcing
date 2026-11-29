@@ -106,9 +106,9 @@ async function verifyAttachedEstimate(browser, engineName) {
     const original = await fillAll(page);
     async function attach(text) {
       await page.goto(BASE_URL + "/en/calculator/");
-      await page.evaluate(message => sessionStorage.setItem("jabbarCalcResult", JSON.stringify({
-        savedAt: Date.now(), product: "Other product", quantity: "10 cartons", message
-      })), text);
+      await page.evaluate(([message, product]) => sessionStorage.setItem("jabbarCalcResult", JSON.stringify({
+        savedAt: Date.now(), product, quantity: "10 cartons", message
+      })), [text, original.product]);
       await open(page, "en");
       assert.deepEqual(await readValues(page), original, "导入/替换不能覆盖任何手填字段");
       assert.equal(await page.locator(".inquiry-estimate-text").count(), 1);
@@ -170,6 +170,17 @@ for (const [engineName, engine] of [["Chromium", chromium], ["WebKit", webkit]])
         const originalTop = await inputTop();
         await page.locator('[name="product"]').fill("A");
         assert(Math.abs((await inputTop()) - originalTop) <= 1, locale + ": 输入首字不能推动表单");
+        for (const name of ["product","contact"]) {
+          const field = page.locator('[name="' + name + '"]');
+          await field.fill("　 ");
+          await field.blur();
+          assert.equal(await field.evaluate(el=>el.validity.valid),false,locale+": 空格不能通过必填");
+          assert.equal(await field.getAttribute("aria-invalid"),"true");
+          assert((await page.locator("#inquiry-"+name+"-error").innerText()).trim(),locale+": 本地化就地提示");
+        }
+        await page.locator(".js-inquiry-direct").click();
+        assert.equal(await page.evaluate(()=>document.activeElement.name),"product");
+        assert.equal(state.posts.length,0);
         const expected = await fillAll(page);
         let record = await readStored(page);
         assert.deepEqual(Object.keys(record).sort(), ["detailsOpen", "fields", "savedAt", "version"]);
@@ -179,6 +190,7 @@ for (const [engineName, engine] of [["Chromium", chromium], ["WebKit", webkit]])
         assert.equal(await page.evaluate((key) => localStorage.getItem(key), DRAFT_KEY), null, `${locale}: draft must never use localStorage`);
 
         await page.reload({ waitUntil: "networkidle" });
+        assert(await page.locator(".inquiry-draft-notice").evaluate(el=>el.textContent.includes(el.parentElement.dataset.draftRestored) && el.textContent.includes("30")),locale+": 恢复提示与隐私说明同在字段前方");
         assert.deepEqual(await readValues(page), expected, `${locale}: regular reload must restore all business fields`);
         assert(await page.locator('[name="referenceUrl"]').isVisible(), locale + ": 恢复时应显示已有链接");
         assert.equal(await page.locator(".inquiry-additional-details").evaluate((node) => node.open), true);
@@ -207,12 +219,25 @@ for (const [engineName, engine] of [["Chromium", chromium], ["WebKit", webkit]])
         await page.goBack({ waitUntil: "networkidle" });
         assert.deepEqual(await readValues(page), expected, `${locale}: no-BFCache policy return must restore fields`);
 
+        // 同标签页的下一次估算与原草稿不同：不触发真实提交，选择随语言保留。
+        await page.evaluate(() => {
+          sessionStorage.setItem("jabbarCalcResult", JSON.stringify({savedAt:Date.now(),product:"Ceramic mugs",note:"Ceramic mugs: 1.800 m³"}));
+          dispatchEvent(new PageTransitionEvent("pageshow", {persisted:true}));
+        });
+        const choice=page.locator(".inquiry-estimate-choice");
+        assert.deepEqual(await choice.locator("bdi").allTextContents(),[FIXTURE.product,"Ceramic mugs"]);
+        assert.equal(await page.locator(".inquiry-estimate").count(),0);
+        assert(await choice.evaluate(el=>el.scrollWidth<=el.clientWidth+1),locale+": 冲突提示不可横向溢出");
         const destination = LOCALES[(index + 1) % LOCALES.length];
         await page.locator(".site-nav-language summary").click();
         await page.locator(`.site-nav-language a[href="${pathFor(destination)}"]`).click();
         await page.waitForURL(`${BASE_URL}${pathFor(destination)}`);
         await page.waitForLoadState("networkidle");
         const translatedCategory = await page.locator('[name="category"] option[data-draft-value="kitchenware"]').getAttribute("value");
+        assert.deepEqual(await choice.locator("bdi").allTextContents(),[FIXTURE.product,"Ceramic mugs"]);
+        await choice.locator(".inquiry-estimate-keep").click();
+        assert.equal((await readStored(page)).estimate,undefined);
+        assert.equal((await readStored(page)).pendingEstimate,undefined);
         assert.deepEqual(await readValues(page), { ...FIXTURE, category: translatedCategory }, `${locale}: language switch must preserve all fields`);
         assert.equal(await page.locator(".inquiry-additional-details").evaluate((node) => node.open), false);
         assert.equal(await page.evaluate(() => location.search), "", `${locale}: draft must not be placed in URL`);
@@ -287,11 +312,34 @@ for (const [engineName, engine] of [["Chromium", chromium], ["WebKit", webkit]])
       await page.reload({ waitUntil: "networkidle" });
       assert.deepEqual(await readValues(page), FIXTURE, "导入时必须保留九项已有草稿");
       assert.equal(await page.locator(".inquiry-additional-details").evaluate(node => node.open), false);
-      assert.equal(await page.locator(".inquiry-estimate-text").textContent(), "New calculator notes");
+      assert.equal(await page.locator(".inquiry-estimate-text").count(), 0);
+      assert.deepEqual(await page.locator(".inquiry-estimate-choice bdi").allTextContents(),[FIXTURE.product,"New calculator product"]);
       assert.equal(await page.evaluate(() => sessionStorage.getItem("jabbarCalcResult")), null);
       assert.equal((await readStored(page)).fields.product, FIXTURE.product);
-      assert.equal((await readStored(page)).estimate, "New calculator notes");
-      assert.equal(await page.locator(".js-inquiry-form").getAttribute("data-calculator-prefill"), "true");
+      assert.equal((await readStored(page)).pendingEstimate.text, "New calculator notes");
+      assert.equal((await readStored(page)).estimate,undefined);
+      await page.locator(".js-inquiry-direct").click();
+      assert.equal(state.posts.length,0,"选择前不发送");
+      assert.equal(await page.evaluate(()=>document.activeElement.className),"inquiry-estimate-keep");
+      await page.evaluate(()=>window.__draftQaTurnstile["error-callback"]("300001"));
+      assert.equal(await page.locator(".inquiry-status-whatsapp").getAttribute("href"),"#inquiry-estimate-choice","备用渠道同样不能带错产品");
+      await page.reload({waitUntil:"networkidle"});
+      await page.locator(".inquiry-estimate-use").click();
+      assert.equal(await page.locator(".inquiry-estimate-text").textContent(),"New calculator notes");
+      assert.equal((await readStored(page)).fields.product,"New calculator product");
+      assert.equal((await readStored(page)).fields.contact,FIXTURE.contact);
+      assert.equal((await readStored(page)).fields.note,FIXTURE.note);
+      await page.evaluate(()=>window.__draftQaTurnstile["error-callback"]("300001"));
+      const chosenMessage=new URL(await page.locator(".inquiry-status-whatsapp").getAttribute("href")).searchParams.get("text");
+      assert(chosenMessage.includes("New calculator product") && chosenMessage.includes("New calculator notes") && !chosenMessage.includes(FIXTURE.product),"明确选择后备用内容必须与新产品一致");
+      await page.locator('[name="product"]').fill("Third product");
+      assert.equal(await page.locator(".inquiry-estimate-text").count(),0,"再次更换产品必须取消自动附加");
+      await page.locator(".inquiry-estimate-keep").click();
+      assert.equal(await page.locator(".inquiry-estimate-choice").count(),0);
+      assert.equal((await readStored(page)).estimate,undefined);
+      assert.equal((await readStored(page)).pendingEstimate,undefined);
+      const noEstimate=new URL(await page.locator(".inquiry-status-whatsapp").getAttribute("href")).searchParams.get("text");
+      assert(noEstimate.includes("Third product") && !noEstimate.includes("New calculator notes"),"保留询价产品后备用链接不得带弃选估算");
 
       // 模拟 BFCache 旧文档返回：同标签页更晚的另一语言草稿应覆盖旧非空值。
       await page.waitForTimeout(10);

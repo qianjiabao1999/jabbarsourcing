@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import assert from "node:assert/strict";
+import { checkCalculatorLanguage } from "./calculator-language-check.mjs";
 import { mkdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { chromium, webkit } from "playwright";
@@ -350,6 +351,7 @@ for (const browserType of [chromium, webkit]) {
     for (const locale of locales) await checkCalculator(context, locale, 390, browserType.name());
     for (const width of [360, 1440]) await checkCalculator(context, "en/", width, browserType.name());
     await checkHistoryReturn(context, browserType.name());
+    await checkCalculatorLanguage(context, BASE_URL);
     await checkLoaderRetryFocus(context, browserType.name());
     for (const width of [390,1440]) await checkSmallCartonsAndExcel(browser,browserType.name(),width);
     await checkNestedNotFound(context, browserType.name());

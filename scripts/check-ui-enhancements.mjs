@@ -7,7 +7,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const CSS_VERSION = "apple-204";
+const CSS_VERSION = "apple-205";
 const UI_VERSION = "ui-20261126a";
 const ORDER_VERSION = "order-20261125a";
 const CONTAINER_VERSION = "container-20261011b";
@@ -390,6 +390,9 @@ for (const { locale, file } of HOME_PAGES) {
   const proofCards = regionsForClass(html, "article", "testimonial-card--proof");
   assert.equal(proofCards.length, 1, `${file}: Boyner proof card count`);
   const proofCard = proofCards[0];
+  const visitLabels = {zh:"客户到访",en:"Client visit",es:"Visita del cliente",ar:"زيارة العميل",fr:"Visite du client",pt:"Visita do cliente",ru:"Визит клиента",de:"Kundenbesuch",it:"Visita del cliente",tr:"Müşteri ziyareti"};
+  assert(proofCard.includes("<span>" + visitLabels[locale] + "</span>"), file + ": 肯尼亚客户到访须使用公开的本语种文案");
+  assert(!html.includes("navigator.clipboard.writeText(copyText)"), file + ": 打开联系渠道不能隐式覆盖剪贴板");
   assert.equal(countClass(proofCard, "num-mono"), 0, `${file}: Boyner proof card must not contain a monospaced amount`);
   assert.match(decodeText(proofCard), /boyner/i, `${file}: Boyner proof card identity`);
   assert(decodeText(proofCard).includes(KENYA_LABELS[locale]), `${file}: localized Kenya label`);

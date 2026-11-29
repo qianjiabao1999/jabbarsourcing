@@ -43,6 +43,32 @@ for (const engine of engines) {
       const scope = engine.name() + " " + route;
       assert.equal((await page.goto(new URL(route, base).href, { waitUntil: "domcontentloaded" })).status(), 200, scope);
       const trigger = page.locator('.js-contact-modal-open[data-modal-target="wechat-modal"]').first();
+      // 普通联系入口不得写剪贴板。把外联替换为当前锚点，保留真实点击监听，不联系商家。
+      const contactGroup = page.locator(".bottom-contact-block");
+      const contactTypes = ["phone","gmail","telegram","whatsapp"];
+      for (const type of contactTypes) {
+        const link = contactGroup.locator(".contact-"+type);
+        await link.evaluate(a=>{
+          a.href="#contact"; a.target="_self"; a.dataset.appLink="#contact"; a.dataset.webLink="#contact"; a.dataset.noFallback="true";
+        });
+        await link.click();
+      }
+      const explicit = contactGroup.locator(".contact-copy-options");
+      await explicit.locator("summary").click();
+      assert.deepEqual(await page.evaluate(()=>window.testCopyCalls),[], scope+": 联系和打开复制区均不可写入");
+      for (const [i,type] of contactTypes.slice(0,3).entries()) {
+        const value = await contactGroup.locator(".contact-"+type).getAttribute("data-copy-text");
+        await page.evaluate(()=>{window.testClipboardMode="success";});
+        await explicit.locator("button").nth(i).click();
+        assert((await explicit.locator("[role=status]").innerText()).includes(value),scope+": 成功反馈应包含正确的值");
+        assert.equal(await page.evaluate(()=>window.testCopyCalls.at(-1)),value,scope);
+      }
+      assert.equal(await page.evaluate(()=>window.testCopyCalls.length),3,scope+": 每次明确操作只复制一次");
+      await page.evaluate(()=>{window.testClipboardMode="deny";});
+      await explicit.locator("button").first().click();
+      assert.equal(await page.evaluate(()=>getSelection().toString()),await contactGroup.locator(".contact-phone").getAttribute("data-copy-text"),scope+": 复制受限时可手动复制");
+      await explicit.locator("summary").click();
+      await page.evaluate(()=>{window.testCopyCalls=[];});
       const modal = page.locator("#wechat-modal");
       const close = modal.locator("button[data-close-modal]");
       const copy = modal.locator("button[data-copy-contact]");

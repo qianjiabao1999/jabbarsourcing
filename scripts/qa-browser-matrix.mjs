@@ -180,12 +180,14 @@ async function interactionProof(page, label, useTap) {
 
   if (await page.evaluate(() => innerWidth <= 767)) {
     const quote = page.locator(".phone-desk-strip .phone-quote");
+    await activate(page.locator('.phone-chapters a[href="#reviews"]'), useTap);
+    await page.waitForFunction(() => document.querySelector('.phone-chapters a[href="#reviews"]').getAttribute("aria-current") === "location");
     assert(!(await page.locator(".site-nav-links").isVisible()), `${label}: old homepage grid should be hidden on mobile`);
     assert.equal(await page.locator(".site-nav-mobile-menu").isVisible(), false, `${label}: homepage exposes a duplicate mobile menu`);
     await Promise.all([page.waitForURL(`${BASE_URL}/en/inquiry/`), activate(quote, useTap)]);
     const back = page.locator(".site-nav-links .site-nav-mobile-return-home");
     assert.equal(await page.locator(".site-nav-return-home").isVisible(), false, `${label}: inquiry exposes the desktop return action on mobile`);
-    await Promise.all([page.waitForURL(`${BASE_URL}/en/`), activate(back, useTap)]);
+    await Promise.all([page.waitForURL(`${BASE_URL}/en/#reviews`), activate(back, useTap)]);
   }
 
   await page.goto(`${BASE_URL}/en/calculator/`, { waitUntil: "domcontentloaded" });

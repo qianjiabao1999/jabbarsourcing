@@ -115,6 +115,11 @@ jobs:
         timeout-minutes: 8
         run: npm run qa:mobile-quote-path
 
+      - name: qa:quote-return
+        if: matrix.group == 'home'
+        timeout-minutes: 8
+        run: npm run qa:quote-return
+
       - name: qa:buyer-paths
         if: matrix.group == 'home'
         timeout-minutes: 10
@@ -369,6 +374,8 @@ jobs:
           test -f _site/.well-known/apple-app-site-association
           test -f _site/assets/site-enhancements.js
           test -f _site/assets/phone-home-navigation.js
+          test -s _site/assets/quote-return.js
+          test -s _site/assets/calculator-language.js
           test -f _site/assets/inquiry-form.js
           test -f _site/assets/jabbar-sourcing-mark-transparent-hd.webp
           test -f _site/assets/app-icon-512.png

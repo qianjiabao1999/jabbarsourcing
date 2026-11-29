@@ -102,7 +102,7 @@
     unit.closest(".calculator-field").after(panel);
     panel.hidden = false;
     refresh();
-    buttons[buttons[0].disabled ? 1 : 0].focus();
+    if (!form.cbmLanguageEntry) buttons[buttons[0].disabled ? 1 : 0].focus();
   });
   form.addEventListener("input", function (e) {
     var i = dims.indexOf(e.target);
@@ -121,7 +121,9 @@
     clearTimeout(timer);
     window.removeEventListener("beforeunload", saveEntry);
     if (restoring) return;
-    var values = numeric.map(function (f) { return f.value; });
+    var values = numeric.map(function (f) {
+      return f.validity.badInput || f.hasAttribute("data-reenter-number") ? null : f.value;
+    });
     try {
       var draft = { unit: applied, values: values };
       if (originals.some(Boolean)) draft.originals = originals;
@@ -130,12 +132,12 @@
       var next = Object.assign({}, state);
       next[key] = draft;
       history.replaceState(next, "");
-    } catch (ignored) { /* 不支持历史存储时仍可使用本页计算。 */ }
+    } catch (ignored) { /* 存储可选 */ }
   }
   function readEntry() {
     var d = history.state && history.state[key];
     if (!d || (d.unit !== "cm" && d.unit !== "in") || !Array.isArray(d.values) || d.values.length !== numeric.length) return null;
-    return d.values.every(function (v) { return typeof v === "string" && (v === "" || Number.isFinite(Number(v))); }) ? d : null;
+    return d.values.every(function (v) { return v === null || typeof v === "string" && (v === "" || Number.isFinite(Number(v))); }) ? d : null;
   }
   function applyEntry(d) {
     pending = "";
@@ -144,7 +146,12 @@
       originals[i] = typeof v === "string" && v && Number.isFinite(Number(v)) ? v : null;
     });
     panel.hidden = true;
-    if (d) numeric.forEach(function (f, index) { f.value = d.values[index]; });
+    if (d) numeric.forEach(function (f, index) {
+      var v = d.values[index];
+      f.toggleAttribute("data-reenter-number", v === null);
+      if (v === null) form.setAttribute("data-restore-errors", "");
+      f.value = v || "";
+    });
     applied = d ? d.unit : (unit.value === "in" ? "in" : "cm");
     unit.value = applied;
     announceUnits();
@@ -158,9 +165,8 @@
     var type = performance.navigation && performance.navigation.type;
     return type === 2 || type === 1;
   }
-  // 新打开的网址不恢复旧记录。
-  var saved = resumesEntry() && readEntry();
-  if (saved) applyEntry(saved);
+  var saved = resumesEntry() ? readEntry() : form.cbmLanguageEntry;
+  if (saved) { applyEntry(saved); saveEntry(); }
   form.addEventListener("change", saveEntry);
   form.addEventListener("input", function (e) {
     if (restoring || numeric.indexOf(e.target) < 0) return;
@@ -187,7 +193,7 @@
   unit.disabled = false;
 })();
 
-// 重排已有节点，确保朗读、链接焦点和屏幕上的顺序相符。
+// 阅读与焦点按可见顺序。
 (function () {
   function initResultLayout() {
     var results = document.querySelector(".calculator-results");

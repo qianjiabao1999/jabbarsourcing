@@ -12,6 +12,60 @@
   var originalLabel = copyButton.textContent;
   var copied = modal.getAttribute("data-copied-label");
   var manual = modal.getAttribute("data-manual-copy");
+  // 联系入口只负责打开对应渠道。另行提供明确的复制动作，拒绝权限时允许手选。
+  var copyLabels = {
+    zh: ["复制联系方式", "复制电话号码", "复制邮箱", "复制 Telegram 用户名", "请手动复制："],
+    en: ["Copy contact details", "Copy phone number", "Copy email address", "Copy Telegram username", "Copy manually:"],
+    es: ["Copiar datos de contacto", "Copiar teléfono", "Copiar correo", "Copiar usuario de Telegram", "Copia manualmente:"],
+    ar: ["نسخ بيانات التواصل", "نسخ رقم الهاتف", "نسخ البريد الإلكتروني", "نسخ اسم مستخدم تيليجرام", "انسخ يدوياً:"],
+    fr: ["Copier les coordonnées", "Copier le numéro", "Copier l’adresse e-mail", "Copier le nom Telegram", "À copier manuellement :"],
+    pt: ["Copiar contatos", "Copiar telefone", "Copiar e-mail", "Copiar usuário do Telegram", "Copie manualmente:"],
+    ru: ["Скопировать контакты", "Скопировать телефон", "Скопировать почту", "Скопировать имя в Telegram", "Скопируйте вручную:"],
+    de: ["Kontaktdaten kopieren", "Telefonnummer kopieren", "E-Mail-Adresse kopieren", "Telegram-Namen kopieren", "Manuell kopieren:"],
+    it: ["Copia i contatti", "Copia il numero di telefono", "Copia l’indirizzo email", "Copia il nome Telegram", "Copia manualmente:"],
+    tr: ["İletişim bilgilerini kopyala", "Telefon numarasını kopyala", "E-postayı kopyala", "Telegram kullanıcı adını kopyala", "Elle kopyalayın:"]
+  };
+  var contactBlock = document.querySelector(".bottom-contact-block");
+  if (contactBlock) {
+    var labels = copyLabels[document.documentElement.lang.slice(0, 2)] || copyLabels.en;
+    var details = document.createElement("details"), summary = document.createElement("summary");
+    var actions = document.createElement("div"), feedback = document.createElement("p"), revision = 0;
+    details.className = "contact-copy-options";
+    summary.textContent = labels[0];
+    feedback.setAttribute("role", "status");
+    [".contact-phone", ".contact-gmail", ".contact-telegram"].forEach(function (selector, i) {
+      var link = contactBlock.querySelector(selector);
+      var value = link && link.getAttribute("data-copy-text");
+      if (!value) return;
+      var button = document.createElement("button");
+      button.type = "button";
+      button.textContent = labels[i + 1];
+      button.addEventListener("click", async function () {
+        var request = ++revision;
+        feedback.textContent = "";
+        try {
+          await navigator.clipboard.writeText(value);
+          if (request === revision && details.open) feedback.textContent = copied + (document.documentElement.lang.startsWith("zh") ? "：" : ": ") + value;
+        } catch (_) {
+          if (request !== revision || !details.open) return;
+          var selectable = document.createElement("bdi");
+          selectable.dir = "ltr";
+          selectable.textContent = value;
+          feedback.append(labels[4] + " ", selectable);
+          var range = document.createRange(), selection = window.getSelection();
+          if (selection) { range.selectNodeContents(selectable); selection.removeAllRanges(); selection.addRange(range); }
+        }
+      });
+      actions.appendChild(button);
+    });
+    if (actions.childElementCount) {
+      details.append(summary, actions, feedback);
+      details.addEventListener("toggle", function () {
+        if (!details.open) { revision++; feedback.textContent = ""; }
+      });
+      contactBlock.appendChild(details);
+    }
+  }
   var opener = null, version = 0, timer = 0, backdropTimer = 0, press = null;
   var inertNodes = [];
 

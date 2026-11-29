@@ -3723,6 +3723,14 @@ html.gallery-ready .gallery-track {
   margin-top: 0;
 }
 
+.bottom-contact-block .contact-copy-options { margin: .5rem auto 0; text-align: center; color: var(--brand-teal); }
+.contact-copy-options summary { cursor: pointer; width: fit-content; max-width: 100%; margin-inline: auto; padding: 12px 8px; min-height: 44px; box-sizing: border-box; font-weight: 650; }
+.contact-copy-options > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.contact-copy-options button { min-height: 44px; max-width: 100%; padding: 6px 12px; border: 1px solid currentColor; border-radius: 12px; background: white; color: var(--brand-teal); font: inherit; cursor: pointer; }
+.contact-copy-options :is(button,summary):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.contact-copy-options p { margin: .5rem 0; overflow-wrap: anywhere; }
+.contact-copy-options p:empty { display: none; }
+
 .team-card-body > strong {
   min-height: 2.35em;
   display: grid;
@@ -13642,6 +13650,7 @@ main > #team .section-heading h2 {
   }
 }
 .inquiry-estimate,
+.inquiry-estimate-choice,
 .inquiry-clear-prompt {
   grid-column: 1/-1; min-width: 0; padding: 12px 14px;
   border: 1px solid var(--line); border-radius: 14px; background: #fff;
@@ -13649,6 +13658,16 @@ main > #team .section-heading h2 {
 .inquiry-estimate summary, .inquiry-estimate-remove { min-height: 44px; }
 .inquiry-estimate summary { cursor: pointer; font-weight: 650; align-content: center; }
 .inquiry-estimate-text { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.inquiry-estimate-choice { margin: 0; overflow-wrap: anywhere; }
+.inquiry-estimate-choice legend { padding-inline: 4px; font-weight: 700; max-width: 100%; }
+.inquiry-estimate-choice p { margin: 4px 0; }
+.inquiry-estimate-choice bdi { font-weight: 650; }
+.inquiry-estimate-choice button { min-height: 48px; max-width: 100%; margin-block: 6px 0; margin-inline-end: 6px;
+  padding: 8px 12px; border: 1px solid var(--brand-teal); border-radius: 10px;
+  color: var(--brand-teal); background: #fff; font: inherit; font-size: 16px; line-height: 1.4; cursor: pointer; }
+.inquiry-estimate-choice button:focus-visible { outline: 2px solid var(--brand-teal); outline-offset: 2px; }
+.inquiry-required-error { color: #9c2f20; font-size: 14px; line-height: 1.45; font-weight: 600; }
+.inquiry-required-error:empty { display: none; }
 .inquiry-clear-prompt { flex: 1 0 100%; box-sizing: border-box; }
 .inquiry-clear-prompt p { margin: 0 0 8px; }
 .inquiry-clear-prompt button, .inquiry-estimate-remove {
