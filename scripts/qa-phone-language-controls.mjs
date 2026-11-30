@@ -43,6 +43,26 @@ export async function checkPhoneLanguagePanel(page, label) {
 export async function checkReadingLanguage(page, base, home, locale, nextHome, next, label) {
   const menu = page.locator(".site-nav-language"), trigger=menu.locator("summary");
   const reviews = page.locator("#reviews");
+  // 新文档的 URL 已到达，不代表浏览器已完成原生锚点定位；只观察实际画面，不代替站点滚动。
+  const visibleStage=async stage=>{
+    const pos=await page.evaluate(stage=>new Promise(resolve=>{
+      let previous,quiet=0,frame=0,last;
+      const done=ok=>{clearTimeout(timer);cancelAnimationFrame(frame);resolve({...last,ok});};
+      const timer=setTimeout(()=>done(false),8000);
+      const tick=()=>{
+        const rect=document.querySelector(stage==="reviews"?"#reviews h2":"main h1").getBoundingClientRect();
+        const bar=document.querySelector("header.site-nav").getBoundingClientRect().bottom;
+        last={y:scrollY,top:rect.top,bottom:rect.bottom,bar,viewport:innerHeight,hash:location.hash};
+        const onScreen=rect.top>=bar-1 && rect.bottom<=innerHeight && (stage==="reviews"?scrollY>1:scrollY<=1);
+        quiet=onScreen && previous && Math.abs(previous.y-scrollY)<1 && Math.abs(previous.top-rect.top)<1?quiet+1:0;
+        previous=last;
+        if(quiet>=3)done(true);else frame=requestAnimationFrame(tick);
+      };
+      frame=requestAnimationFrame(tick);
+    }),stage);
+    assert(pos.ok,`${label}: 换语前需实际读到 ${stage} ${JSON.stringify(pos)}`);
+    return pos;
+  };
   const readReviews = async () => {
     await reviews.evaluate(el=>scrollTo({top:scrollY+el.getBoundingClientRect().top-20,behavior:"instant"}));
     await page.waitForFunction(()=>document.querySelector('.phone-chapters [aria-current="location"]')?.hash==="#reviews");
@@ -55,7 +75,12 @@ export async function checkReadingLanguage(page, base, home, locale, nextHome, n
   };
   await readReviews(); // 无锚点，直接手动滚到客户评价。
   await switchTo(next,nextHome+"#reviews");
-  await page.evaluate(()=>scrollTo({top:0,behavior:"instant"}));
+  const landed=await visibleStage("reviews");
+  if(["fr","ar","de","ru"].includes(locale)){
+    await page.mouse.move(190,420);
+    await page.mouse.wheel(0,-Math.ceil(landed.y+landed.viewport));
+  } else await page.evaluate(()=>scrollTo({top:0,behavior:"instant"}));
+  await visibleStage("home");
   await switchTo(locale,home); // 旧 #reviews，读者已经回到首屏。
   await page.locator('.phone-chapters a[href="#services"]').click();
   await page.waitForURL(base+home+"#services");
