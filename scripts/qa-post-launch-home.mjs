@@ -362,6 +362,20 @@ async function homeChecks(browser, engine, locale, width) {
 async function languageChecks(browser, engine, width) {
   const context = await contextFor(browser, width);
   const page = await context.newPage();
+  // 独立直达必须是新文档；只在会复用当前文档的路径中，用空白页隔开两个场景。
+  async function fresh(from, check) {
+    const dest = BASE_URL + from;
+    if (page.url().split("#")[0] === dest.split("#")[0]) await page.goto("about:blank");
+    await page.goto(dest, { waitUntil: "domcontentloaded" });
+    await check(page);
+  }
+  async function follow(page, action, to, label) {
+    const dest = new URL(BASE_URL + to);
+    await Promise.all([
+      page.waitForURL(url => url.origin === dest.origin && url.pathname === dest.pathname), action()
+    ]);
+    assert.equal(page.url(), dest.href, `${engine}/${width}: ${label}（须保留正确章节且不带查询参数）`);
+  }
   try {
     for (const example of [
       { from: "/en/?test_sensitive=sample#services", lang: "fr", to: "/fr/#services" },
@@ -372,14 +386,11 @@ async function languageChecks(browser, engine, width) {
       { from: "/inquiry/?unrelated=sample#contact", lang: "en", to: "/en/inquiry/#contact" },
       { from: "/en/inquiry/#inquiry", lang: "ar", to: "/ar/inquiry/#inquiry" },
       { from: "/ar/inquiry/#unknown", lang: "tr", to: "/tr/inquiry/" }
-    ]) {
-      await page.goto(BASE_URL + example.from, { waitUntil: "domcontentloaded" });
+    ]) await fresh(example.from, async page => {
       await page.waitForFunction(() => document.querySelector(".site-nav-language > summary")?.hasAttribute("aria-expanded"));
+      if (example.from === "/en/#not-a-section") assert.equal(await page.evaluate(()=>scrollY),0,"未知锚点直达应从首屏开始");
       await page.locator(".site-nav-language > summary").click();
-      await page.locator(`.site-nav-language a[lang="${example.lang}"]`).click();
-      await page.waitForURL(BASE_URL + example.to);
-      assert.equal(new URL(page.url()).pathname + new URL(page.url()).hash, example.to, `${engine}/${width}: 页首语言路由及章节`);
-      assert.equal(new URL(page.url()).search, "", `${engine}/${width}: 不转发查询参数`);
+      await follow(page, () => page.locator(`.site-nav-language a[lang="${example.lang}"]`).click(), example.to, "页首换语 " + example.from);
       if (example.to.endsWith("inquiry/#contact")) {
         await waitForScrollSettled(page, engine + "/inquiry-language-contact");
         const visible = await page.locator("#contact").evaluate(el => {
@@ -388,24 +399,39 @@ async function languageChecks(browser, engine, width) {
         });
         assert(visible, `${engine}/${width}: 切换语言后联系区仍应可见`);
       }
-    }
+    });
     for (const example of [
       { from: "/en/#faq", locale: "zh", to: "/#faq" },
       { from: "/ar/#contact", locale: "de", to: "/de/#contact" },
       { from: "/en/calculator/", locale: "fr", to: "/fr/calculator/" },
       { from: "/en/inquiry/", locale: "de", to: "/de/inquiry/" },
       { from: "/ar/inquiry/#contact", locale: "zh", to: "/inquiry/#contact" }
-    ]) {
-      await page.goto(BASE_URL + example.from, { waitUntil: "domcontentloaded" });
-      await page.locator(".site-footer-language-select").selectOption(example.locale);
-      await page.waitForURL(BASE_URL + example.to);
-    }
-    await page.goto(BASE_URL + "/en/", { waitUntil: "domcontentloaded" });
-    await page.locator(".faq-quick-tag").first().waitFor({ state: "attached" });
-    await page.evaluate(() => { window.location.hash = "social-accounts"; });
-    await page.waitForFunction(() => document.querySelector('.site-nav-language a[lang="fr"]')?.getAttribute("href") === "/fr/#social-accounts");
-    await page.evaluate(() => { window.location.hash = "not-a-section"; });
-    await page.waitForFunction(() => document.querySelector('.site-nav-language a[lang="fr"]')?.getAttribute("href") === "/fr/");
+    ]) await fresh(example.from, async page => {
+      await follow(page, () => page.locator(".site-footer-language-select").selectOption(example.locale), example.to, "页脚换语 " + example.from);
+    });
+    await fresh("/en/", async page => {
+      await page.locator(".faq-quick-tag").first().waitFor({ state: "attached" });
+      await page.evaluate(() => { window.location.hash = "social-accounts"; });
+      await page.waitForFunction(() => document.querySelector('.site-nav-language a[lang="fr"]')?.getAttribute("href") === "/fr/#social-accounts");
+      await page.evaluate(() => { window.location.hash = "not-a-section"; });
+      await page.waitForFunction(() => document.querySelector('.site-nav-language a[lang="fr"]')?.getAttribute("href") === "/fr/");
+    });
+    await fresh("/en/#reviews", async page => {
+      // 单独验证同文档路径：先确实读到评价正文，再改为未知 hash，不能借此伪造“直达首屏”。
+      await page.waitForLoadState("load");
+      await page.evaluate(()=>document.fonts.ready);
+      await page.locator("#reviews").evaluate(el=>scrollBy({top:el.getBoundingClientRect().top+30,behavior:"instant"}));
+      await waitForScrollSettled(page, `${engine}/${width}/read-reviews`);
+      const timeOrigin=await page.evaluate(()=>performance.timeOrigin);
+      await page.goto(BASE_URL+"/en/#not-a-section");
+      assert.equal(await page.evaluate(()=>performance.timeOrigin),timeOrigin,"改 hash 不应新建文档");
+      assert(await page.locator("#reviews").evaluate(el=>{
+        const r=el.getBoundingClientRect(),line=document.querySelector("header.site-nav").getBoundingClientRect().bottom+18;
+        return r.top<=line && r.bottom>line;
+      }),"这条用例必须真的停在评价，而非首屏");
+      await page.locator(".site-nav-language > summary").click();
+      await follow(page, () => page.locator('.site-nav-language a[lang="ar"]').click(), width<=767?"/ar/#reviews":"/ar/", "同文档未知锚点换语");
+    });
   } finally {
     await context.close();
   }

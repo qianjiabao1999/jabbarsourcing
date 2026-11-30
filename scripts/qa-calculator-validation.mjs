@@ -234,6 +234,34 @@ async function checkHistoryReturn(context, browserName) {
   } finally { await page.close(); }
 }
 
+async function openBuyerExcel(page, touch, earlyTouch, scope) {
+  const panel = page.locator("[data-order-analyzer]");
+  const ready = () => page.waitForFunction(() => {
+    const root=document.querySelector("[data-order-analyzer]");
+    return root?.__jabbarOrderAnalyzer && root.getAttribute("aria-busy")==="false"
+      && root.querySelector('input[type="file"][data-order-file]') && !root.querySelector("[data-order-load]");
+  });
+  if (earlyTouch) {
+    // 模拟先触碰区域就完成加载：此后再查找旧按钮，旧测试会确定性地卡住。
+    await panel.tap({position:{x:12,y:12}});
+    await ready();
+    assert.equal(await page.locator("[data-order-load]").count(),0,scope);
+  }
+  // 同一次 DOM 读取确定下一步；手势落在稳定容器，Enter 发给当前焦点，不重试已被替换的按钮。
+  const action = await panel.evaluate((root, useTouch) => {
+    const prompt=root.querySelector("[data-order-load]");
+    if (!prompt) return null;
+    if (!useTouch) { prompt.focus(); return "enter"; }
+    const box=prompt.getBoundingClientRect(), host=root.getBoundingClientRect();
+    return {x:box.left+box.width/2-host.left-root.clientLeft,y:box.top+box.height/2-host.top-root.clientTop};
+  },touch);
+  if (action==="enter") await page.keyboard.press("Enter");
+  else if (action) await panel.tap({position:action});
+  await ready();
+  if (!touch) await page.waitForFunction(() => document.activeElement===document.querySelector("[data-order-file]"));
+  return panel.locator("[data-order-file]");
+}
+
 // 十语的真实买家路径：小箱估算、复制、Excel 本地读文件、回到手算并纠正越界值。
 async function checkSmallCartonsAndExcel(browser, browserName, width) {
   const touch = width < 500;
@@ -263,14 +291,18 @@ async function checkSmallCartonsAndExcel(browser, browserName, width) {
       const report = await page.locator("[data-copy-text]").inputValue();
       assert(report.includes(await total.innerText()) && report.includes(await weight.innerText()), scope + ": 复制内容与实际测量不一致");
       const quick = page.locator('[data-calculator-mode="quick"]'), excel = page.locator('[data-calculator-mode="excel"]');
+      assert.equal(await page.locator("[data-order-file]").count(),0,scope+": 未操作 Excel 时不应提前创建上传控件");
       await activate(excel);
-      await activate(page.locator("[data-order-load]"));
-      const upload = page.locator("[data-order-file]");
-      await upload.waitFor({state:"attached"});
-      if (!touch) await page.waitForFunction(() => document.activeElement === document.querySelector("[data-order-file]"));
+      assert.equal(await excel.getAttribute("aria-selected"),"true",scope);
+      const upload = await openBuyerExcel(page,touch,touch && locale==="",scope);
       await upload.setInputFiles(spreadsheet);
       await page.locator("[data-order-results]").waitFor({state:"visible"});
       assert((await page.locator("[data-order-file-item]").innerText()).includes(spreadsheet.name),scope);
+      const parsed=await page.locator("[data-order-analyzer]").evaluate(root=>{
+        const r=root.__jabbarOrderAnalyzer.payload.result;
+        return [r.items[0]?.product,r.metrics.productRows,r.metrics.quantity,r.metrics.amounts[0]?.value];
+      });
+      assert.deepEqual(parsed,["QA local carton",1,2,20],scope+": 必须从本地工作簿读取实际商品、数量及金额");
       await activate(quick);
       assert.equal(await total.innerText(),fmt(0.000008) + " m³",scope);
       await page.locator("#length").fill("1e308");
