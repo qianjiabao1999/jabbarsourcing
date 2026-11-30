@@ -13583,6 +13583,13 @@ main > #team .section-heading h2 {
     content:""; position:absolute; inset-inline-end:8px; width:6px; height:6px; border-block-start:2px solid;
     border-inline-end:2px solid; flex:none; transform:rotate(45deg);
   }
+  /* 长词按词换行；大字号时让报价按钮向左借位，章节栏仍可横滑。 */
+  :is(html:lang(de),html:lang(ru)) .phone-desk-strip .phone-quote {
+    min-width: min-content; padding-inline: 12px; overflow-wrap: normal;
+  }
+  :is(html:lang(de),html:lang(ru)) .phone-desk-strip .phone-quote::after {
+    width: 4px; height: 4px; inset-inline-end: 3px;
+  }
   [dir=rtl] .phone-desk-strip .phone-quote::after {transform:rotate(-45deg);}
   .phone-desk-strip a:focus-visible { outline:2px solid #123c4e; outline-offset:-3px; }
 }
@@ -13729,11 +13736,13 @@ main > #team .section-heading h2 {
   }
   body.inquiry-page-compact header.site-nav > .site-nav-language {
     justify-self: end; max-width: 100%; min-width: 0;
+  }
+  body:is(.home-page,.inquiry-page-compact) header.site-nav > .site-nav-language {
     position: static !important; transform: none !important;
     -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
   }
   /* 由吸顶页头定位，不假设字号或行数；剩余视口只滚动语言列表。 */
-  body.inquiry-page-compact header.site-nav .language-options {
+  body:is(.home-page,.inquiry-page-compact) header.site-nav .language-options {
     position: absolute !important; top: calc(100% + 5px) !important;
     max-height: calc(100vh - 100% - 12px) !important;
     max-height: calc(100dvh - 100% - 12px) !important;
@@ -13752,4 +13761,11 @@ main > #team .section-heading h2 {
   body.inquiry-page-compact #contact, body.inquiry-page-compact #inquiry {
     scroll-margin-top: var(--inquiry-anchor-clearance, min(200px, 55vh));
   }
+}
+.inquiry-page-compact .inquiry-direct-panel .js-inquiry-direct:disabled:is([data-verification-state="waiting"],[data-verification-state="failed"]) {
+  background: #475569;
+  color: #fff;
+  box-shadow: none;
+  opacity: 1;
+  cursor: not-allowed;
 }

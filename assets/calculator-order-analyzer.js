@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "order-20261125a";
+  var VERSION = "order-20261130a";
   var MAX_FILE_BYTES = 50 * 1024 * 1024;
   // Main-thread parsing is an emergency compatibility path. Keep its memory
   // ceiling well below the Worker limit so older mobile browsers stay usable.
@@ -1203,6 +1203,7 @@
     this.exportButton.addEventListener("click", function () { self.exportReport(); });
     this.inquiryLink.addEventListener("click", function (event) {
       if (!self.payload) { event.preventDefault(); return; }
+      if (!window.jabbarQuoteHandoff?.(event)) return;
       self.storeInquiryResult();
     });
   };
@@ -2075,18 +2076,21 @@
     return value.slice(0, 120);
   };
 
+  Analyzer.prototype.inquiryFileText = function () {
+    var files = (this.fileResults.length ? this.fileResults : [this.payload]).map(function (item) { return item && item.fileName; }).filter(Boolean);
+    var text = files.slice(0, 5).join(", ");
+    return (files.length > 5 ? text + " +" + (files.length - 5) : text) || this.payload.fileName || "";
+  };
+
   Analyzer.prototype.inquirySummary = function () {
     var payload = this.payload;
     var result = payload && payload.result;
     var metrics = result && result.metrics;
     if (!metrics) return "";
     var estimate = this.containerEstimate(metrics.volume, result.pending && result.pending.volumeUnit);
-    var files = (this.fileResults.length ? this.fileResults : [payload]).map(function (item) { return item && item.fileName; }).filter(Boolean);
-    var fileText = files.slice(0, 5).join(", ");
-    if (files.length > 5) fileText += " +" + (files.length - 5);
     return [
       this.copy.resultTitle,
-      this.copy.file + ": " + (fileText || payload.fileName || this.copy.missing),
+      this.copy.file + ": " + (this.inquiryFileText() || this.copy.missing),
       this.copy.productRows + ": " + this.formatNumber(metrics.productRows, 0),
       this.copy.uniqueProducts + ": " + this.formatNumber(metrics.uniqueProducts, 0),
       this.copy.quantity + ": " + this.formatNumber(metrics.quantity, 2),
@@ -2105,6 +2109,9 @@
     var handoff = {
       savedAt: Date.now(),
       message: this.inquirySummary(),
+      report: { kind: "order", file: this.inquiryFileText(), count: estimate.count,
+        values: [metrics.productRows, metrics.uniqueProducts, metrics.quantity, metrics.cartons, metrics.volume, metrics.weight].map(function (v) { return v == null ? null : Number(v); }),
+        amounts: (metrics.amounts || []).map(function (a) { return { currency: a.currency || "", value: a.value == null ? null : Number(a.value) }; }) },
       product: this.inquiryProductText(),
       quantity: metrics.quantity == null ? "" : this.formatNumber(metrics.quantity, 2),
       totalCbm: metrics.volume == null ? 0 : Number(metrics.volume),

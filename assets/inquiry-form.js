@@ -431,19 +431,27 @@
     });
   }
 
-  function arrangeNarrowInquiry(form, details) {
+  function localCount(number, locale) {
+    // 浏览器的 ar 默认编号系统不一；阿语界面的分子、分母均使用阿拉伯数字字形。
+    return number.toLocaleString(locale === "ar" ? "ar-u-nu-arab" : locale, { useGrouping: false });
+  }
+
+  function arrangeNarrowInquiry(form, details, locale) {
     var media = window.matchMedia && window.matchMedia("(max-width: 767px)");
     var group = details && details.querySelector(".inquiry-additional-fields");
     var summaryLabel = details && details.querySelector("summary > span");
     var reference = form.elements.referenceUrl;
     if (!media || !group || !summaryLabel || !reference) return;
     var desktopLabel = summaryLabel.textContent;
+    var countLabel = details.querySelector("summary > small");
+    var emptyCount = countLabel.textContent;
     var firstDetail = group.firstElementChild;
     var referenceLabel = reference.closest("label");
     var linkDetails = document.createElement("details");
     linkDetails.className = "inquiry-reference-details field-wide";
     var linkSummary = document.createElement("summary");
-    linkSummary.textContent = summaryLabel.getAttribute("data-link-label");
+    var linkLabel = document.createTextNode("");
+    linkSummary.appendChild(linkLabel);
     var summaryError = document.createElement("small");
     summaryError.className = "inquiry-reference-summary-error";
     linkSummary.appendChild(summaryError);
@@ -454,6 +462,17 @@
     var intro = panel && panel.querySelector(".inquiry-copy");
     var proof = intro && intro.querySelector(".inquiry-trust-points");
     var isCompact = false;
+    function refreshLabels() {
+      // 折叠标题只反映是否已填；不把网址、公司名或备注原文放到公开可见的摘要里。
+      var count = Array.prototype.filter.call(group.querySelectorAll("input[name],select[name],textarea[name]"), function (field) {
+        return String(field.value || "").trim() !== "";
+      }).length;
+      // 只在收起时改标题，避免小屏输入第一个字符时标题换行，把当前输入框往下推。
+      var countText = !details.open && count && summaryLabel.dataset.filledCount ? summaryLabel.dataset.filledCount.replace("{n}", localCount(count, locale)) : emptyCount;
+      var linkText = (!linkDetails.open && reference.value.trim() && summaryLabel.dataset.linkEditLabel) || summaryLabel.dataset.linkLabel;
+      if (countLabel.textContent !== countText) countLabel.textContent = countText;
+      if (linkLabel.nodeValue !== linkText) linkLabel.nodeValue = linkText;
+    }
     function update() {
       if (media.matches === isCompact) return;
       isCompact = media.matches;
@@ -478,13 +497,18 @@
         else form.insertBefore(item, details);
       });
       summaryLabel.textContent = isCompact ? (summaryLabel.getAttribute("data-narrow-label") || desktopLabel) : desktopLabel;
+      refreshLabels();
       if (proof) (isCompact ? panel : intro).appendChild(proof);
       // 跨断点移动的是原字段，不拷贝值，不换控件；保留正在编辑的焦点。
       if ((movingFocus || editingReference) && document.activeElement !== active) active.focus({ preventScroll: true });
     }
     update();
+    refreshLabels();
+    details.addEventListener("toggle", refreshLabels);
+    linkDetails.addEventListener("toggle", refreshLabels);
     if (media.addEventListener) media.addEventListener("change", update);
     else media.addListener(update);
+    return refreshLabels;
   }
 
   function initializeForm(form) {
@@ -495,17 +519,23 @@
     var messages = MESSAGES[locale] || MESSAGES.en;
     var referenceField = form.elements.referenceUrl;
     var referenceFeedback = form.querySelector("#inquiry-reference-error");
+    var referenceLimit = Number(referenceField && referenceField.dataset.urlLimit) || 500;
+    // 较旧的缓存页面可能仍带原生 maxlength；不要在脚本接管后静默裁切网址。
+    if (referenceField) {
+      referenceField.removeAttribute("maxlength");
+      referenceField.id = "inquiry-reference-url";
+    }
     var referenceErrors = ({
-      zh: ["请使用不含用户名或密码的产品链接。", "编码后的链接超过 500 个字符，请缩短链接。"],
-      en: ["Use a product link without a username or password.", "The encoded link exceeds 500 characters. Please shorten it."],
-      es: ["Usa un enlace sin nombre de usuario ni contraseña.", "El enlace codificado supera los 500 caracteres. Acórtalo."],
-      ar: ["استخدم رابطًا لا يحتوي على اسم مستخدم أو كلمة مرور.", "يتجاوز الرابط بعد الترميز ٥٠٠ حرف. يُرجى اختصاره."],
-      fr: ["Utilisez un lien sans nom d’utilisateur ni mot de passe.", "Le lien encodé dépasse 500 caractères. Veuillez le raccourcir."],
-      pt: ["Use um link sem nome de usuário ou senha.", "O link codificado excede 500 caracteres. Encurte-o."],
-      ru: ["Используйте ссылку без имени пользователя и пароля.", "После кодирования ссылка длиннее 500 символов. Сократите её."],
-      de: ["Verwenden Sie einen Link ohne Benutzernamen oder Passwort.", "Der kodierte Link ist länger als 500 Zeichen. Bitte kürzen Sie ihn."],
-      it: ["Usa un link senza nome utente o password.", "Il link codificato supera i 500 caratteri. Accorcialo."],
-      tr: ["Kullanıcı adı veya parola içermeyen bir bağlantı kullanın.", "Kodlanmış bağlantı 500 karakteri aşıyor. Lütfen kısaltın."]
+      zh: ["请使用不含用户名或密码的产品链接。", "产品链接最多 500 个字符（含网址编码）。请缩短后再发送，原文已保留。"],
+      en: ["Use a product link without a username or password.", "Product links are limited to 500 characters, including URL encoding. Shorten the link before sending. Your text has been kept."],
+      es: ["Usa un enlace sin nombre de usuario ni contraseña.", "El enlace admite hasta 500 caracteres, incluidos los codificados. Acórtalo antes de enviarlo. Se ha conservado el texto."],
+      ar: ["استخدم رابطًا لا يحتوي على اسم مستخدم أو كلمة مرور.", "الحد الأقصى لرابط المنتج ٥٠٠ حرف بعد ترميزه. اختصر الرابط قبل الإرسال؛ لم يُحذف النص الأصلي."],
+      fr: ["Utilisez un lien sans nom d’utilisateur ni mot de passe.", "Le lien est limité à 500 caractères, encodage compris. Raccourcissez-le avant l’envoi. Le texte est conservé."],
+      pt: ["Use um link sem nome de usuário ou senha.", "O link aceita até 500 caracteres, incluindo a codificação. Encurte-o antes de enviar. O texto foi mantido."],
+      ru: ["Используйте ссылку без имени пользователя и пароля.", "Ссылка не должна превышать 500 символов с учётом кодирования. Сократите её перед отправкой. Исходный текст сохранён."],
+      de: ["Verwenden Sie einen Link ohne Benutzernamen oder Passwort.", "Der Produktlink darf einschließlich URL-Kodierung höchstens 500 Zeichen enthalten. Bitte kürzen Sie ihn vor dem Senden. Ihr Text bleibt erhalten."],
+      it: ["Usa un link senza nome utente o password.", "Il link può contenere al massimo 500 caratteri, inclusa la codifica. Accorcialo prima di inviarlo. Il testo originale è stato mantenuto."],
+      tr: ["Kullanıcı adı veya parola içermeyen bir bağlantı kullanın.", "Ürün bağlantısı, URL kodlaması dahil en fazla 500 karakter olabilir. Göndermeden önce kısaltın. Yazdığınız metin korunur."]
     })[locale] || [];
     var omittedReference = ({
       zh: "当前参考链接无效，不会包含在 WhatsApp 消息中。", en: "The current link is invalid and will not be included in the WhatsApp message.",
@@ -545,6 +575,7 @@
     var draftExpiryTimer = null;
     var estimateText = "";
     var estimateProduct = "";
+    var estimateReport = null;
     var pendingEstimate = null;
     var decisionPanel = null;
     // 产品名称来自买家，始终用 textContent 和独立的双向文本节点展示。
@@ -579,8 +610,10 @@
       return;
     }
 
-    var directButtonLabel = directButton.textContent;
-    arrangeNarrowInquiry(form, additionalDetails);
+    var directButtonLabel = directButton.dataset.readyLabel || directButton.textContent;
+    var waitingButtonLabel = directButton.dataset.readyLabel ? directButton.textContent : messages.turnstileChecking;
+    var verificationFailed = false;
+    var refreshDisclosureLabels = arrangeNarrowInquiry(form, additionalDetails, locale);
     keepNarrowFocusVisible(form);
 
     function analyticsParams(extra) {
@@ -662,6 +695,12 @@
       });
     }
 
+    function localEstimate(text, product, report) {
+      var helper = window.jabbarEstimateReport;
+      var localized = helper && helper.format(document.documentElement.lang, report, product);
+      return { text: localized || (helper ? helper.legacy(locale, text) : text), product: product, report: localized ? report : null };
+    }
+
     function consumeCalculatorResult() {
       var raw = null;
       try {
@@ -676,7 +715,7 @@
 
         var message = result.note || result.message;
         if (typeof message === "string" && message.trim()) {
-          return { text: message.trim(), product: typeof result.product === "string" ? result.product.trim() : "" };
+          return localEstimate(message.trim(), typeof result.product === "string" ? result.product.trim() : "", result.report);
         }
       } catch (error) {
       } finally {
@@ -716,6 +755,7 @@
     function clearEstimate() {
       estimateText = "";
       estimateProduct = "";
+      estimateReport = null;
       pendingEstimate = null;
       if (decisionPanel) decisionPanel.remove();
       decisionPanel = null;
@@ -727,13 +767,17 @@
       if (notice) notice.remove();
     }
 
-    function showEstimate(text, product) {
+    function showEstimate(text, product, report) {
       product = product || "";
-      if (!pendingEstimate && text === estimateText && product === estimateProduct) return;
+      if (!pendingEstimate && text === estimateText && product === estimateProduct) {
+        estimateReport = report || null;
+        return;
+      }
       clearEstimate();
       if (!text) return;
       estimateText = text;
       estimateProduct = product;
+      estimateReport = report || null;
       estimateSection = document.createElement("details");
       estimateSection.className = "inquiry-estimate field-wide";
       var heading = document.createElement("summary");
@@ -769,6 +813,7 @@
     function holdEstimate(result) {
       var field = form.elements.product;
       if (decisionPanel && pendingEstimate.text === result.text && pendingEstimate.product === result.product) {
+        pendingEstimate = result;
         decisionPanel.querySelector("bdi").textContent = field.value.trim() || "—";
         return;
       }
@@ -803,8 +848,9 @@
         }
         button.addEventListener("click", function () {
           if (use) {
-            field.value = result.product;
-            showEstimate(result.text, result.product);
+            var chosen = pendingEstimate || result;
+            field.value = chosen.product;
+            showEstimate(chosen.text, chosen.product, chosen.report);
           } else clearEstimate();
           checkRequired(field, false);
           saveDraft();
@@ -821,7 +867,7 @@
     function verifyEstimateProduct() {
       if (pendingEstimate) holdEstimate(pendingEstimate);
       else if (estimateProduct && estimateProduct !== readValue("product")) {
-        holdEstimate({ text: estimateText, product: estimateProduct });
+        holdEstimate({ text: estimateText, product: estimateProduct, report: estimateReport });
       }
     }
 
@@ -850,6 +896,7 @@
     }
 
     function updateDraftControls() {
+      if (refreshDisclosureLabels) refreshDisclosureLabels();
       if (draftClearButton) draftClearButton.hidden = !estimateText && !pendingEstimate && !hasDraftContent(draftFields());
       if (estimateWarning) estimateWarning.hidden = !estimateTooLong();
     }
@@ -909,7 +956,7 @@
         var savedEstimate = typeof record.estimate === "string" ? record.estimate : "";
         var pending = record.pendingEstimate;
         pending = pending && typeof pending.text === "string" && pending.text && typeof pending.product === "string" && pending.product
-          ? { text: pending.text, product: pending.product } : null;
+          ? localEstimate(pending.text, pending.product, pending.report) : null;
         // 旧版草稿只保存格式化摘要；从旧版计算器固定的第二行恢复命名的产品。
         var oldName = /^(?:产品|Product|Producto|المنتج|Produit|Produto|Товар|Produkt|Prodotto|Ürün): (.+)$/.exec(savedEstimate.split("\n")[1] || "");
         var product = typeof record.estimateProduct === "string" ? record.estimateProduct : oldName && oldName[1] !== "-" ? oldName[1].trim() : "";
@@ -917,7 +964,8 @@
           removeDraft();
           return null;
         }
-        return { fields: fields, estimate: savedEstimate, estimateProduct: product, pending: pending, detailsOpen: record.detailsOpen === true, savedAt: Number(record.savedAt) };
+        var restored = savedEstimate && localEstimate(savedEstimate, product, record.estimateReport);
+        return { fields: fields, estimate: restored ? restored.text : "", estimateProduct: product, estimateReport: restored && restored.report, pending: pending, detailsOpen: record.detailsOpen === true, savedAt: Number(record.savedAt) };
       } catch (error) {
         // 损坏的草稿或禁用存储不影响表单、原生校验和安全提交。
         removeDraft();
@@ -950,6 +998,7 @@
         // 手填字段与可移除的计算摘要分开，不保存验证令牌或提交标识。
         var record = { version: 1, savedAt: savedAt, detailsOpen: detailsOpen, fields: fields };
         if (estimateText) record.estimate = estimateText;
+        if (estimateReport) record.estimateReport = estimateReport;
         if (estimateProduct) record.estimateProduct = estimateProduct;
         if (pendingEstimate) record.pendingEstimate = pendingEstimate;
         window.sessionStorage.setItem(DRAFT_KEY, JSON.stringify(record));
@@ -989,7 +1038,7 @@
         if (additionalDetails) additionalDetails.open = record.detailsOpen;
         if (record.pending) holdEstimate(record.pending);
         else {
-          showEstimate(record.estimate, record.estimateProduct);
+          showEstimate(record.estimate, record.estimateProduct, record.estimateReport);
           verifyEstimateProduct();
         }
         if (referenceField.value && previousSavedAt !== record.savedAt) revealFieldDetails(referenceField);
@@ -1015,7 +1064,7 @@
         var productField = form.elements.product;
         if (!productField.value.trim() && calculatorPrefilled.product.length <= productField.maxLength) productField.value = calculatorPrefilled.product;
         if (calculatorPrefilled.product && calculatorPrefilled.product !== readValue("product")) holdEstimate(calculatorPrefilled);
-        else showEstimate(calculatorPrefilled.text, calculatorPrefilled.product);
+        else showEstimate(calculatorPrefilled.text, calculatorPrefilled.product, calculatorPrefilled.report);
         // 新报告只替换旧报告：箱数不是采购件数，手填字段保持原样。
         draftLastSignature = "";
         saveDraft();
@@ -1121,18 +1170,27 @@
       var whatsapp = status && status.querySelector(".inquiry-status-whatsapp");
       if (whatsapp) configureWhatsApp(whatsapp);
       var hint = status && status.querySelector(".inquiry-reference-omitted");
-      if (hint) hint.hidden = !referenceError(readValue("referenceUrl"));
+      if (hint) updateReferenceHint(hint);
+    }
+
+    function updateReferenceHint(hint) {
+      var problem = referenceError(readValue("referenceUrl"));
+      hint.hidden = !problem;
+      hint.lastChild.textContent = problem === referenceErrors[1] ? referenceFeedbackText(problem) : omittedReference || referenceField.title;
     }
 
     function configureWhatsApp(link) {
-      link.href = pendingEstimate ? "#inquiry-estimate-choice" : buildWhatsAppSummary();
-      link.target = pendingEstimate ? "_self" : "_blank";
-      link.textContent = pendingEstimate ? decisionCopy[0] : messages.whatsappFallback;
+      var shorten = referenceError(readValue("referenceUrl")) === referenceErrors[1];
+      link.href = pendingEstimate ? "#inquiry-estimate-choice" : shorten ? "#inquiry-reference-url" : buildWhatsAppSummary();
+      link.target = pendingEstimate || shorten ? "_self" : "_blank";
+      link.textContent = pendingEstimate ? decisionCopy[0] : shorten ? (referenceField.dataset.fixLinkLabel || referenceErrors[1]) : messages.whatsappFallback;
     }
 
     function updateStatusForDraftEdit() {
       if (submitting) return;
       if (status && status.dataset.securityRelated === "true") refreshVerificationFallback();
+      // 保留上一条已提交回执；若随后验证已过期，新一笔编辑必须重新露出重试入口。
+      else if (verificationFailed && !turnstileToken) showVerificationStatus(messages.turnstileUnavailable, "error", true);
       else setStatus("", "");
     }
 
@@ -1185,9 +1243,9 @@
         if (options.whatsappFallback) {
           var hint = document.createElement("span");
           hint.className = "inquiry-reference-omitted";
-          hint.hidden = !referenceError(readValue("referenceUrl"));
           hint.appendChild(document.createElement("br"));
-          hint.appendChild(document.createTextNode(omittedReference || referenceField.title));
+          hint.appendChild(document.createTextNode(""));
+          updateReferenceHint(hint);
           messageText.appendChild(hint);
           var whatsapp = document.createElement("a");
           whatsapp.className = "inquiry-status-whatsapp";
@@ -1195,10 +1253,16 @@
           whatsapp.addEventListener("click", function (event) {
             verifyEstimateProduct();
             configureWhatsApp(whatsapp);
-            if (!pendingEstimate) return;
-            event.preventDefault();
-            saveDraft();
-            decisionPanel.querySelector("button").focus();
+            if (pendingEstimate) {
+              event.preventDefault();
+              saveDraft();
+              decisionPanel.querySelector("button").focus();
+            } else if (whatsapp.target === "_self") {
+              event.preventDefault();
+              revealFieldDetails(referenceField);
+              validateReference(true);
+              referenceField.focus();
+            }
           });
           whatsapp.rel = "noopener noreferrer";
           actions.appendChild(whatsapp);
@@ -1233,15 +1297,23 @@
     function setSubmitting(value) {
       submitting = value;
       if (draftClearButton) draftClearButton.disabled = value;
-      directButton.disabled = value || !turnstileToken;
-      directButton.setAttribute("aria-busy", value ? "true" : "false");
-      directButton.textContent = value ? messages.sendingLabel : directButtonLabel;
+      refreshDirectButton();
+    }
+
+    function refreshDirectButton() {
+      var state = submitting ? "sending" : turnstileToken ? "ready" : verificationFailed ? "failed" : "waiting";
+      directButton.disabled = submitting || !turnstileToken;
+      directButton.dataset.verificationState = state;
+      directButton.setAttribute("aria-busy", submitting ? "true" : "false");
+      directButton.textContent = state === "sending" ? messages.sendingLabel
+        : state === "ready" ? directButtonLabel : state === "failed" ? (directButton.dataset.unverifiedLabel || messages.verifyError) : waitingButtonLabel;
     }
 
     function resetTurnstile() {
       stopVerificationTimer();
       turnstileToken = "";
-      directButton.disabled = true;
+      verificationFailed = false;
+      refreshDirectButton();
       if (widgetId !== null && window.turnstile && typeof window.turnstile.reset === "function") {
         try { window.turnstile.reset(widgetId); } catch (error) {}
       }
@@ -1349,24 +1421,44 @@
       trackEvent("inquiry_form_start", { form_name: "sourcing_inquiry" });
     }
 
+    function completedReference(value) {
+      // 只给明确的 www 主机补协议，不猜测邮箱、相对路径或其他文本。
+      if (!/[\s\\]/.test(value) && /^www\.(?:[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.)+[a-z]{2,63}$/i.test(value.split(/[/?#]/, 1)[0])) return "https://" + value;
+      return value.replace(/^https?(?=:\/\/)/i, function (scheme) { return scheme.toLowerCase(); });
+    }
+
     function referenceError(value) {
       if (!value || !referenceField) return "";
       var invalid = referenceField.title;
-      if (!/^https?:\/\//i.test(value)) return invalid;
+      var candidate = completedReference(value);
+      if (candidate.length > referenceLimit) return referenceErrors[1] || invalid;
+      if (!/^https?:\/\//i.test(candidate)) return invalid;
       try {
-        var url = new URL(value);
+        var url = new URL(candidate);
         if (!url.hostname) return invalid;
         if (url.username || url.password) return referenceErrors[0] || invalid;
-        if (value.length > referenceField.maxLength || url.href.length > referenceField.maxLength) return referenceErrors[1] || invalid;
+        if (url.href.length > referenceLimit) return referenceErrors[1] || invalid;
       } catch (error) { return invalid; }
+      if (!/^https?:\/\//i.test(value)) return invalid;
       return "";
+    }
+    function referenceFeedbackText(error) {
+      if (error !== referenceErrors[1]) return error;
+      var raw = referenceField.value;
+      var candidate = completedReference(raw);
+      var used = Math.max(raw.length, candidate.length);
+      try {
+        if (/^https?:\/\//i.test(candidate)) used = Math.max(used, new URL(candidate).href.length);
+      } catch (parseError) { /* 不完整的地址按原文和候选协议计数。 */ }
+      return error + " \u2066" + localCount(used, locale) + " / " + localCount(referenceLimit, locale) + "\u2069";
     }
     function validateReference(showError) {
       if (!referenceField) return;
       var error = referenceError(referenceField.value);
-      referenceField.setCustomValidity(error);
+      var message = referenceFeedbackText(error);
+      referenceField.setCustomValidity(message);
       // 不在首次打字时抢报错；失焦、恢复草稿或尝试提交后，随修改就地刷新。
-      var feedback = error && (showError === true || referenceField.hasAttribute("aria-invalid")) ? error : "";
+      var feedback = error && (showError === true || error === referenceErrors[1] || referenceField.hasAttribute("aria-invalid")) ? message : "";
       if (feedback) referenceField.setAttribute("aria-invalid", "true");
       else referenceField.removeAttribute("aria-invalid");
       if (referenceFeedback && referenceFeedback.textContent !== feedback) referenceFeedback.textContent = feedback;
@@ -1375,9 +1467,7 @@
     }
     function completeReferenceLink() {
       var value = referenceField.value;
-      var completed = value.replace(/^https?(?=:\/\/)/i, function (scheme) { return scheme.toLowerCase(); });
-      // 仅为明确的 www 主机补协议，不猜测邮箱、相对路径或其他文本。
-      if (!/[\s\\]/.test(value) && /^www\.(?:[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.)+[a-z]{2,63}$/i.test(value.split(/[/?#]/, 1)[0])) completed = "https://" + value;
+      var completed = completedReference(value);
       if (completed !== value && !referenceError(completed)) {
         referenceField.value = completed;
         saveDraft();
@@ -1457,6 +1547,7 @@
         estimateWarning.focus();
         return;
       }
+      validateReference(true);
       if (typeof form.reportValidity === "function" && !form.reportValidity()) {
         trackNativeValidationError();
         return;
@@ -1523,6 +1614,8 @@
           return;
         }
         if (response.status === 422) {
+          verificationFailed = !turnstileToken;
+          refreshDirectButton();
           setStatus(messages.verifyRetry, "error", { securityRelated: true, whatsappFallback: true, retryVerification: true });
           return;
         }
@@ -1560,7 +1653,8 @@
     function showTurnstileFailure(errorCode) {
       stopVerificationTimer();
       turnstileToken = "";
-      directButton.disabled = true;
+      verificationFailed = true;
+      refreshDirectButton();
       if (!submitting && (!status || !status.classList.contains("is-success"))) {
         showVerificationStatus(messages.turnstileUnavailable, "error", true);
       }
@@ -1570,7 +1664,8 @@
     function startTurnstile() {
       var attempt = ++verificationAttempt;
       turnstileToken = "";
-      directButton.disabled = true;
+      verificationFailed = false;
+      refreshDirectButton();
       stopVerificationTimer();
       if (cancelTurnstileLoad) cancelTurnstileLoad();
       if (widgetId !== null) {
@@ -1610,7 +1705,8 @@
               if (attempt !== verificationAttempt || !token) return;
               stopVerificationTimer();
               turnstileToken = String(token || "");
-              if (!submitting) directButton.disabled = !turnstileToken;
+              verificationFailed = false;
+              refreshDirectButton();
               if (status && status.dataset.securityRelated === "true") setStatus("", "");
             },
             "before-interactive-callback": function () {
@@ -1621,8 +1717,7 @@
             },
             "expired-callback": function () {
               if (attempt !== verificationAttempt) return;
-              turnstileToken = "";
-              directButton.disabled = true;
+              showTurnstileFailure("turnstile_expired");
             },
             "timeout-callback": function () {
               if (attempt === verificationAttempt) showTurnstileFailure("turnstile_timeout");

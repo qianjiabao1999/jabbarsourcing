@@ -1,7 +1,9 @@
-/* 手机询价页的返回来源。只传白名单内的页型／章节，不保存原始 URL 或业务数据。 */
+/* 询价返回路径与手算数字。 */
 (() => {
   "use strict";
   const key = "jabbarQuoteOriginV1";
+  const slot = "jabbarQuoteNumbersV1", report = "jabbarCalcResult";
+  const stamp = window[key] = crypto.getRandomValues(new Uint32Array(2)).join("-");
   const locales = ["zh", "en", "es", "ar", "fr", "pt", "ru", "de", "it", "tr"];
   const chapters = ["services", "how-it-works", "reviews", "faq", "social-accounts", "contact"];
   const places = ["home", "calculator", ...chapters];
@@ -12,36 +14,72 @@
   if (!localeRoot) return;
   const quote = localeRoot + "inquiry/";
   const back = document.querySelector("a.site-nav-mobile-return-home");
-  let originPlace = null;
-  let fromCalculator = false;
+  let originPlace = null, numbers = null, fromCalculator = false, nativeUntil = 0, armed;
+  const calc = localeRoot + "calculator/";
+  const form = document.getElementById("cbm-calculator");
+  const ordinary = (e,a) => !e.defaultPrevented && e.button === 0 && !e.metaKey && !e.ctrlKey &&
+    !e.shiftKey && !e.altKey && (!a.target || a.target === "_self") && !a.hasAttribute("download") && a.origin === location.origin;
+  function numeric(d, at) {
+    const list = (xs, n) => Array.isArray(xs) && xs.length === n && xs.every(x =>
+      x === null || typeof x === "string" && x.length <= 320 && (x === "" || /^-?[\d.e+-]+$/i.test(x) && Number.isFinite(Number(x))));
+    if (!d || !Number.isFinite(at) || at > Date.now() || Date.now()-at >= 1800000 || !["cm","in"].includes(d.unit) ||
+        !list(d.values,5) || (d.originals && !list(d.originals,3))) return null;
+    return {at,unit:d.unit,values:d.values,originals:d.originals};
+  }
+  function pending() {
+    const p=JSON.parse(sessionStorage.getItem(key));
+    sessionStorage.removeItem(key);
+    if (!p) return;
+    let cloned = opener && history.length < 2;
+    try { cloned ||= opener && opener[key] === p.sender; } catch (_) {}
+    const ref = document.referrer && new URL(document.referrer);
+    const nav = performance.getEntriesByType("navigation")[0];
+    // 新锚点的浏览历史可能尚未写入就刷新，只接受真实的本页锚点、重载与对应深度。
+    const fragmentReload = nav?.type === "reload" && p.anchor && p.from === page &&
+      p.anchor === location.hash && history.length === p.depth+1;
+    const arrival = (!nav || nav.type === "navigate") && !p.anchor && ref && ref.origin === location.origin && route(ref.pathname) === p.from;
+    if (!cloned && (arrival || fragmentReload) &&
+        p.to === page && places.includes(p.place) && Date.now() >= p.at && Date.now()-p.at < 90000) return p;
+    if (p.withReport) sessionStorage.removeItem(report);
+  }
 
   function saveEntry() {
-    try { history.replaceState({ ...history.state, [key]: originPlace }, ""); } catch (_) {}
+    try { history.replaceState({ ...history.state, [key]: originPlace, [slot]: numbers }, ""); } catch (_) {}
+  }
+  if (form) {
+    try {
+      const p = pending();
+      if (p?.from === quote && p.place === "calculator" && (form.cbmLanguageEntry = numeric(p.n,p.n?.at))) {
+        document.addEventListener("DOMContentLoaded", () => { delete form.cbmLanguageEntry; },{once:true});
+      }
+    } catch (_) {}
+    window.jabbarQuoteHandoff = e => {
+      const a=e.currentTarget;
+      if (!ordinary(e,a) || a.pathname !== quote || a.search || a.hash) return false;
+      remember(quote, "calculator", e, true);
+      return true;
+    };
   }
   if (page === quote && back) {
     try {
       if (places.includes(history.state?.[key])) originPlace = history.state[key];
-      const pending = JSON.parse(sessionStorage.getItem(key));
-      sessionStorage.removeItem(key);
-      if (!originPlace && pending && document.referrer) {
-        const ref = new URL(document.referrer);
-        const age = Date.now() - pending.at;
-        if (ref.origin === location.origin && route(ref.pathname) === pending.from &&
-          pending.to === quote && places.includes(pending.place) && age >= 0 && age < 90000) {
-          originPlace = pending.place;
-          fromCalculator = pending.from === localeRoot + "calculator/" && history.length === pending.depth + 1;
-        }
+      const p = pending();
+      if (!originPlace && p) {
+        originPlace = p.place;
+        fromCalculator = p.from === calc && history.length === p.depth + 1;
+        if (fromCalculator) nativeUntil=p.at+1800000;
       }
+      const d = history.state?.[slot] || p?.n;
+      if (originPlace === "calculator") numbers = numeric(d, d?.at);
     } catch (_) {}
     if (originPlace && originPlace !== "home") {
       back.setAttribute("href", originPlace === "calculator" ? "../calculator/" : "../#" + originPlace);
-      // 可见的本语言短词本来就是「返回」，不再用「返回首页」误称计算器入口。
       back.removeAttribute("aria-label");
       saveEntry();
+      if (numbers) setTimeout(() => { numbers = null; saveEntry(); }, Math.max(0,numbers.at+1800000-Date.now()));
       window.addEventListener("hashchange", () => { fromCalculator = false; saveEntry(); });
       if (originPlace === "calculator") back.addEventListener("click", event => {
-        if (!media.matches || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-        // 确认前一条就是本语种工具，才走原生后退，保留它自己的历史条目及箱规。
+        if (!media.matches || !ordinary(event,back)) return;
         let safe = fromCalculator;
         const nav = window.navigation;
         if (nav?.currentEntry && nav.entries) {
@@ -49,13 +87,26 @@
           const previousURL = previous?.url ? new URL(previous.url) : null;
           safe = previousURL?.origin === location.origin && route(previousURL.pathname) === localeRoot + "calculator/";
         }
-        if (safe) { event.preventDefault(); history.back(); }
+        if (safe && (numeric(numbers,numbers?.at) || Date.now()<nativeUntil)) { event.preventDefault(); history.back(); }
+        else remember(calc, "calculator", event);
       });
     }
   }
-  function remember(to, place) {
+  function remember(to, place, e, withReport, anchor) {
     if (!places.includes(place)) return;
-    try { sessionStorage.setItem(key, JSON.stringify({from: page, to, place, depth: history.length, at: Date.now()})); } catch (_) {}
+    try {
+      const at=Date.now();
+      const n=form && media.matches && !document.querySelector("#calculator-mode-quick")?.hidden
+        ? numeric(history.state?.jabbarQuickDimensionsV1,at) : numeric(numbers,numbers?.at);
+      const p = armed = {from:page,to,place,depth:history.length,at,n,sender:stamp,withReport,anchor};
+      const raw=JSON.stringify(p);
+      sessionStorage.setItem(key,raw);
+      if (e) setTimeout(() => {
+        try { if (e.defaultPrevented && armed===p && sessionStorage.getItem(key)===raw) {
+          sessionStorage.removeItem(key); if (withReport) sessionStorage.removeItem(report);
+        } } catch (_) {}
+      },0);
+    } catch (_) {}
   }
   function homePlace(link) {
     const section = chapters.find(id => document.getElementById(id)?.contains(link));
@@ -68,16 +119,16 @@
       return box && box.top <= line && box.bottom > line;
     }) || "home";
   }
-  // 普通锚点仍由浏览器处理；不劫持原生后退、新标签页或被校验拦截的跳转。
   document.addEventListener("click", event => {
     const link = event.target.closest?.("a[href]");
-    if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey ||
-      event.shiftKey || event.altKey || (link.target && link.target !== "_self") || link.origin !== location.origin) return;
+    if (!link || !ordinary(event,link) || link.search || link.hash && !["#contact","#inquiry"].includes(link.hash)) return;
     const to = route(link.pathname);
-    if (page === quote && originPlace && link.closest(".site-nav-language") && to.endsWith("/inquiry/")) {
-      remember(to, originPlace);
-    } else if (media.matches && to === quote && page !== quote) {
-      remember(to, page === localeRoot ? homePlace(link) : "calculator");
+    if (page === quote && originPlace && to === page && link.hash && link.hash !== location.hash) {
+      remember(page,originPlace,event,false,link.hash);
+    } else if (page === quote && originPlace && link.closest(".site-nav-language") && to.endsWith("/inquiry/")) {
+      remember(to, originPlace, event);
+    } else if (media.matches && to === quote && page !== quote && !link.matches(".calculator-inquiry-cta")) {
+      remember(to, page === localeRoot ? homePlace(link) : "calculator", event);
     }
   });
   window.addEventListener("change", event => {

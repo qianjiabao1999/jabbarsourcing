@@ -1580,6 +1580,12 @@ try {
   assert.equal(await manualQuoteLink.isVisible(), false, "switching to Excel restored the wrong inquiry CTA");
   assert.equal(await bridgeLink.getAttribute("href"), "/inquiry/", "Chinese Excel inquiry CTA path");
   assert.equal((await bridgeLink.textContent())?.trim(), "携带此结果获取报价", "Chinese Excel inquiry CTA label");
+  // 修饰键新开普通询价页，不应在源标签排队一份含文件名的摘要。
+  assert.equal(await bridgeLink.evaluate(link=>{
+    document.addEventListener("click",e=>e.preventDefault(),{once:true});
+    link.dispatchEvent(new MouseEvent("click",{ctrlKey:true,bubbles:true,cancelable:true}));
+    return sessionStorage.getItem("jabbarCalcResult");
+  }),null);
   await Promise.all([
     bridgePage.waitForURL(/\/inquiry\/$/),
     bridgeLink.click()
@@ -1620,6 +1626,15 @@ try {
   assert.equal(inquiryBridgeState.noteInAdditionalDetails, true, "Excel inquiry note must remain in the optional-details group");
   assert.equal(inquiryBridgeState.stored, null, "Excel inquiry handoff was not consumed");
   assert.equal(await bridgePage.locator(".js-inquiry-direct").isDisabled(), true, "Excel handoff must not unlock inquiry submission");
+  // 真正由本地工作簿生成的摘要随询价页换语；产品名与文件名不翻译。
+  await bridgePage.locator(".site-nav-language summary").click();
+  await bridgePage.locator('.site-nav-language a[href="/en/inquiry/"]').click();
+  await bridgePage.waitForURL(BASE_URL + "/en/inquiry/");
+  const englishOrder = await bridgePage.locator(".inquiry-estimate-text").textContent();
+  assert(englishOrder.startsWith("Order analysis\nFile: " + FIXTURE_NAME), "Excel 文件名或英文摘要标题错误");
+  for (const title of ["Product rows", "Total quantity", "Total volume", "Order value", "Container estimate"])
+    assert(englishOrder.includes("\n" + title + ": "), "Excel 摘要仍残留其他语种标签");
+  assert.equal(await bridgePage.locator('[name="product"]').inputValue(), inquiryBridgeState.product);
   assert.equal(bridgePosts, 0, "Excel inquiry handoff attempted a POST");
   assert.equal(unexpectedChallengeRequests, 0, "Excel inquiry handoff attempted a real challenge request");
   assert.deepEqual(bridgeErrors, [], `Excel inquiry bridge console errors: ${bridgeErrors.join(" | ")}`);

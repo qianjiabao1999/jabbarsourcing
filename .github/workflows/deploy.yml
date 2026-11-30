@@ -175,6 +175,11 @@ jobs:
         timeout-minutes: 10
         run: npm run qa:calculator-feedback
 
+      - name: qa:estimate-language
+        if: matrix.group == 'calculator'
+        timeout-minutes: 10
+        run: npm run qa:estimate-language
+
       - name: Stop local preview
         if: always()
         run: |
@@ -376,6 +381,7 @@ jobs:
           test -f _site/assets/phone-home-navigation.js
           test -s _site/assets/quote-return.js
           test -s _site/assets/calculator-language.js
+          test -s _site/assets/estimate-report.js
           test -f _site/assets/inquiry-form.js
           test -f _site/assets/jabbar-sourcing-mark-transparent-hd.webp
           test -f _site/assets/app-icon-512.png

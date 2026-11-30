@@ -341,6 +341,7 @@ assert(
   "A slow Turnstile response must show localized pending feedback"
 );
 assert(await slowTurnstilePage.locator(".js-inquiry-direct").isDisabled(), "Submit must remain disabled during a 15-second Turnstile load");
+assert(await slowTurnstilePage.locator(".js-inquiry-direct").innerText() === "Verifying…", "等待时按钮自身要显示正在验证");
 const slowStatus = slowTurnstilePage.locator(".inquiry-status");
 const slowRetry = slowStatus.getByRole("button", { name: "Retry security check" });
 await slowRetry.waitFor({ timeout: 12000 });
@@ -391,6 +392,7 @@ await retryCheck.click();
 await retryTurnstilePage.waitForFunction(() => Boolean(window.__turnstileOptions));
 assert((await retryStatus.textContent()).includes("Running the security check"), "Widget rendering must replace the script loading message");
 assert(await retrySubmit.isDisabled(), "Retry must keep submission gated until a fresh token arrives");
+assert(await retrySubmit.getAttribute("data-verification-state") === "waiting", "主动重试时恢复等待状态");
 assert((await retryTurnstilePage.locator('[name="product"]').inputValue()) === "Retry check draft", "Retry must keep the draft");
 await retryTurnstilePage.evaluate(() => {
   window.__firstTurnstileOptions = window.__turnstileOptions;
@@ -398,6 +400,7 @@ await retryTurnstilePage.evaluate(() => {
 });
 assert((await retryStatus.textContent()).includes("Please complete the security check"), "Interactive verification must tell the user to complete the visible check");
 await retryTurnstilePage.evaluate(() => window.__firstTurnstileOptions["timeout-callback"]());
+assert(await retrySubmit.getAttribute("data-verification-state") === "failed" && await retrySubmit.innerText() === "Not verified", "验证失败按钮文案不能伪装成就绪");
 await retryCheck.click();
 await retryTurnstilePage.waitForFunction(() => window.__turnstileRenderCount === 2);
 assert(
@@ -414,6 +417,7 @@ await retryTurnstilePage.evaluate(() => window.__issueTurnstileToken());
 await retryTurnstilePage.waitForFunction(() =>
   !document.querySelector(".js-inquiry-direct")?.disabled && !document.querySelector(".inquiry-status")?.textContent.trim()
 );
+assert(await retrySubmit.innerText() === await retrySubmit.getAttribute("data-ready-label") && await retrySubmit.getAttribute("data-verification-state") === "ready", "新验证成功后应恢复可提交按钮");
 assert(apiPayloads.length === 0, "The verification recovery scenarios must not submit an inquiry");
 await retryTurnstilePage.close();
 console.log("Security check QA passed: slow/load failure, draft clear, interactive timeout, retry, stale callbacks and fresh token.");
@@ -622,8 +626,8 @@ assert(apiPayloads[0].attribution.utm_campaign === "summer_wholesale", "Payload 
 assert(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(apiPayloads[0].submissionId), "submissionId must be UUIDv4");
 assert(apiPayloads[0].privacyAcknowledged === true, "Privacy acknowledgement must be boolean true");
 assert((await page.locator('[name="product"]').inputValue()) === "", "Success must clear product");
-assert((await page.locator(".js-inquiry-direct").textContent())?.trim() === directButtonLabel, "Submission completion must restore the original button label");
 await page.waitForFunction(() => !document.querySelector(".js-inquiry-direct")?.disabled);
+assert((await page.locator(".js-inquiry-direct").textContent())?.trim() === directButtonLabel, "Fresh verification after submission must restore the original button label");
 assert(!(await page.locator(".js-inquiry-direct").isDisabled()), "A refreshed Turnstile token must re-enable the direct-submit button");
 const submitStartEvents = await analyticsEvents("inquiry_submit_start");
 assert(submitStartEvents.length === 1, "Happy path must emit inquiry_submit_start exactly once");
@@ -851,7 +855,7 @@ for (const viewport of [
         socialPillAriaLabel: socialPill?.getAttribute("aria-label") || "",
         socialPillDisplay: socialPill ? getComputedStyle(socialPill).display : "",
         toolPill: toolPill ? getLink(toolPill) : null,
-        brokenImages: Array.from(document.images).filter((image) => image.complete && image.naturalWidth === 0).length,
+        brokenImages: Array.from(document.images).filter((image) => image.complete && image.naturalWidth === 0).map(image => image.currentSrc || image.src),
         dir: document.documentElement.dir || "ltr"
       };
     }, {
@@ -888,7 +892,7 @@ for (const viewport of [
     assert(metrics.mobileExtraEntries.some((entry) => entry.href === "../#social-accounts") && metrics.mobileExtraEntries.some((entry) => entry.href === "../calculator/"), `${item.locale} ${viewport.name} retained secondary menu routes regressed`);
     assert(metrics.socialPillCount === 1 && metrics.socialPillHref === "../#social-accounts", `${item.locale} ${viewport.name} responsive social pill target regressed`);
     assert(metrics.socialPillAriaLabel.length > 0, `${item.locale} ${viewport.name} responsive social pill has no accessible label`);
-    assert(metrics.brokenImages === 0, `${item.locale} ${viewport.name} has ${metrics.brokenImages} broken loaded images`);
+    assert(metrics.brokenImages.length === 0, `${item.locale} ${viewport.name} 图片加载失败：${metrics.brokenImages.join(", ")}`);
     if (viewport.name !== "desktop") {
       assert(metrics.socialPillDisplay === "none", `${item.locale} ${viewport.name} secondary social action duplicates the capsule link`);
       assert(metrics.headerHeight <= 82, `${item.locale} ${viewport.name} 询价单行导航遮挡表单`);

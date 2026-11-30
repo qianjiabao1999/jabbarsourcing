@@ -72,12 +72,15 @@ async function checkLanguagePanel(page, prefix, scope) {
     const focused = link => link.evaluate(el => el === document.activeElement);
     let key = "Tab";
     if (keyboard) {
+      const readingY = await page.evaluate(()=>scrollY);
       for (let i = 0; i < 10; i++) {
         const link = options.nth(i);
         await page.keyboard.press(key);
         if (!i && !(await focused(link))) {
-          // Safari/macOS may use Option+Tab for link navigation.
+          // macOS 的 Tab 可能离开菜单并滚到正文画廊；回到被测试的阅读位置再用 Option+Tab。
           await trigger.focus();
+          await page.evaluate(y=>scrollTo({top:y,behavior:"instant"}),readingY);
+          await page.waitForFunction(y=>Math.abs(scrollY-y)<=1,readingY);
           if (await trigger.getAttribute("aria-expanded") === "false") await page.keyboard.press("Enter");
           key = "Alt+Tab";
           await page.keyboard.press(key);

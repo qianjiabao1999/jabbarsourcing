@@ -16,10 +16,14 @@ for (const [engineName, engine] of [["Chromium", chromium], ["WebKit", webkit]])
       let inquiryRequests = 0;
       await context.addInitScript(() => {
         // 每个旧错误聚焦场景需要空表；草稿恢复在专用套件验收。
-        sessionStorage.removeItem("jabbarInquiryDraftV1");
+        if (!sessionStorage.getItem("qaKeepDraftOnce")) sessionStorage.removeItem("jabbarInquiryDraftV1");
+        sessionStorage.removeItem("qaKeepDraftOnce");
         localStorage.setItem("jabbar.analyticsConsent.v1", "granted");
         window.turnstile = {
           render: (element, options) => {
+            const button = document.querySelector(".js-inquiry-direct");
+            window.qaWaitingLabel = button.textContent;
+            window.qaWaitingGated = button.disabled && button.dataset.verificationState === "waiting";
             window.qaSecurityFailure = () => options["error-callback"]();
             setTimeout(() => options.callback("mock-disclosure-validation-only"), 0);
             return "mock-disclosure-widget";
@@ -134,6 +138,12 @@ for (const [engineName, engine] of [["Chromium", chromium], ["WebKit", webkit]])
         await page.goto(`${BASE_URL}${path}`, { waitUntil: "networkidle" });
         const reference = page.locator('[name="referenceUrl"]');
         if (width === 360) await linkDetails.locator("summary").click();
+        const summaryLabel = details.locator("summary > span");
+        const moreStatus = details.locator("summary > small");
+        const emptyMoreStatus = await moreStatus.innerText();
+        assert(await page.evaluate(() => window.qaWaitingGated), scope + ": 等待状态不可提交");
+        assert.equal(await submit.innerText(), await submit.getAttribute("data-ready-label"));
+        assert.notEqual(await page.evaluate(() => window.qaWaitingLabel), await submit.innerText());
         const bare = "www.alibaba.com/product-detail/tea-cup.html?options=blue%2Fred&lang=ar#details";
         const completed = "https://" + bare;
         await reference.fill(bare);
@@ -141,22 +151,81 @@ for (const [engineName, engine] of [["Chromium", chromium], ["WebKit", webkit]])
         await reference.press("Tab");
         assert.equal(await reference.inputValue(), completed, `${scope}: committed www address should gain HTTPS`);
         assert.equal(await reference.evaluate(field => field.validity.valid), true);
+        if (width === 360) {
+          await linkDetails.locator("summary").click();
+          await page.waitForFunction(() => document.querySelector(".inquiry-reference-details summary").firstChild.nodeValue === document.querySelector(".inquiry-additional-summary > span").dataset.linkEditLabel);
+          assert.equal(await linkDetails.locator("summary").innerText(), await summaryLabel.getAttribute("data-link-edit-label"));
+          await linkDetails.locator("summary").click();
+        }
+        await details.locator("summary").click();
+        await page.waitForFunction(text => document.querySelector(".inquiry-additional-summary small").textContent === text, emptyMoreStatus);
+        const editingHeader = await details.locator("summary").innerText();
+        const editingHeight = (await details.locator("summary").boundingBox()).height;
+        await quantity.fill("fixture-private-quantity");
+        assert.equal(await details.locator("summary").innerText(), editingHeader, scope + ": 输入时不改写上方的折叠标题");
+        assert.equal((await details.locator("summary").boundingBox()).height, editingHeight, scope + ": 首个可选字段输入时不应跳动");
+        await page.locator('[name="company"]').fill("fixture-private-name");
+        await details.locator("summary").click();
+        const qtyText = number => page.evaluate(n => n.toLocaleString(document.documentElement.lang === "ar" ? "ar-u-nu-arab" : document.documentElement.lang, { useGrouping: false }), number);
+        const twoFilled = (await summaryLabel.getAttribute("data-filled-count")).replace("{n}", await qtyText(2));
+        await page.waitForFunction(text => document.querySelector(".inquiry-additional-summary small").textContent === text, twoFilled);
+        assert.equal(await moreStatus.innerText(), twoFilled, scope + ": 折叠时只显示已填数");
+        assert(!(await details.locator("summary").innerText()).includes("fixture-private"), scope + ": 标题不得暴露字段值");
+        await details.locator("summary").click();
+        await quantity.fill("");
+        await page.locator('[name="company"]').fill("");
+        await details.locator("summary").click();
+        await page.waitForFunction(text => document.querySelector(".inquiry-additional-summary small").textContent === text, emptyMoreStatus);
+        assert.equal(await moreStatus.innerText(), emptyMoreStatus);
         assert.equal(await page.evaluate(() => JSON.parse(sessionStorage.getItem("jabbarInquiryDraftV1")).fields.referenceUrl), completed);
         await page.evaluate(() => window.qaSecurityFailure());
+        assert.equal(await submit.innerText(), await submit.getAttribute("data-unverified-label"));
+        assert(await submit.isDisabled() && await page.locator(".inquiry-status-retry").isVisible(), scope + ": 验证失败应提供本地化重试");
         const summaryHref = await page.locator(".inquiry-status-whatsapp").getAttribute("href");
         assert(new URL(summaryHref).searchParams.get("text").includes(completed), `${scope}: fallback must preserve the complete normalized URL`);
         // 与 Worker 相同：不接收凭据和编码后超长链接，且不把无效内容交给 WhatsApp。
         await page.locator('[name="product"]').fill("QA cup");
         await page.locator('[name="contact"]').fill("demo@example.invalid");
         const longPath = "https://example.invalid/" + (path.startsWith("/ar/") ? "ع".repeat(81) : "样".repeat(60));
-        for (const value of ["https://fixture:example-only@example.invalid/product", longPath]) {
-          await reference.fill(value);
+        const longAscii = "https://example.invalid/item?source=" + "a".repeat(477) + "&variant=blue";
+        for (const value of ["https://fixture:example-only@example.invalid/product", longPath, longAscii]) {
+          await reference.fill("");
+          await reference.press("Home");
+          await page.keyboard.insertText(value);
+          if (value === longAscii) {
+            assert.equal(await reference.getAttribute("aria-invalid"), "true", scope + ": 超长粘贴应立即提示");
+            assert.equal(await page.evaluate(() => JSON.parse(sessionStorage.getItem("jabbarInquiryDraftV1")).fields.referenceUrl), value);
+            await page.evaluate(() => {
+              const key = "jabbarInquiryDraftV1";
+              const saved = JSON.parse(sessionStorage.getItem(key));
+              saved.savedAt = Date.now() - 29 * 60 * 1000;
+              sessionStorage.setItem(key, JSON.stringify(saved));
+              sessionStorage.setItem("qaKeepDraftOnce", "yes");
+            });
+            await page.reload({ waitUntil: "networkidle" });
+            assert.equal(await reference.inputValue(), value, scope + ": 草稿恢复仍应保留原链接");
+            if (width === 360) await linkDetails.locator("summary").click();
+            await submit.click();
+            await page.waitForFunction(() => document.activeElement?.name === "referenceUrl");
+            assert.equal(inquiryRequests, 0);
+            await page.evaluate(() => window.qaSecurityFailure());
+          }
           await reference.press("Tab");
           assert.equal(await reference.inputValue(), value, scope + ": 原文需保留供修正");
           assert(await reference.evaluate(el => el.validity.customError && !!el.validationMessage), scope + ": 无效链接需要本地化提示");
           const href = await page.locator(".inquiry-status-whatsapp").getAttribute("href");
-          const text = new URL(href).searchParams.get("text");
-          assert(text.includes("QA cup") && !text.includes(value) && !text.includes("example-only"), scope + ": 无效链接不能进入备用消息");
+          if (value === longPath || value === longAscii) {
+            assert.equal(href, "#inquiry-reference-url", scope + ": 超长链接应先修正，不得转发或静默漏发");
+            if (width === 360) await linkDetails.locator("summary").click();
+            await page.locator(".inquiry-status-whatsapp").click();
+            assert.equal(await reference.evaluate(el => document.activeElement === el), true);
+            const used = Math.max(value.length, new URL(value).href.length);
+            const ratio = (await qtyText(used)) + " / " + (await qtyText(500));
+            assert((await page.locator("#inquiry-reference-error").innerText()).includes(ratio), scope + ": 超限实际编码计数 " + ratio);
+          } else {
+            const text = new URL(href).searchParams.get("text");
+            assert(text.includes("QA cup") && !text.includes(value) && !text.includes("example-only"), scope + ": 无效链接不能进入备用消息");
+          }
           assert(await page.locator(".inquiry-reference-omitted").isVisible(), scope + ": 买家须知备用消息不含该链接");
         }
         const exact = "https://example.invalid/" + "a".repeat(500 - "https://example.invalid/".length);
@@ -173,6 +242,10 @@ for (const [engineName, engine] of [["Chromium", chromium], ["WebKit", webkit]])
           await reference.fill(untouched);
           await reference.press("Tab");
           assert.equal(await reference.inputValue(), untouched, `${scope}: never reinterpret ambiguous, explicit or oversized address`);
+          if (untouched.startsWith("www.example.invalid/") && untouched.length > 490) {
+            const needed = new URL("https://" + untouched).href.length;
+            assert((await reference.evaluate(el => el.validationMessage)).includes((await qtyText(needed)) + " / " + (await qtyText(500))), scope + ": 无协议时应计入补全的 https://");
+          }
         }
         // 有效的直接提交只在本页观察原生 submit 事件；不调用任何接口。
         await page.goto(`${BASE_URL}${path}`, { waitUntil: "networkidle" });

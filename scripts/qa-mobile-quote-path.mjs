@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium, webkit } from "playwright";
+import { checkPhoneLanguagePanel, checkReadingLanguage } from "./qa-phone-language-controls.mjs";
 
 const base = new URL(process.env.BASE_URL || "http://127.0.0.1:4173").origin;
 const proof = process.env.QUOTE_PROOF_DIR;
@@ -33,6 +34,8 @@ for (const [name, engine, width, height] of [["Chromium", chromium, 320, 640], [
         assert.equal(res.status(), 200, label);
         await page.evaluate(() => document.fonts.ready);
         await page.waitForFunction(() => document.body.style.getPropertyValue("--phone-home-anchor") !== "");
+        await checkPhoneLanguagePanel(page,label);
+        await checkReadingLanguage(page,base,home,locale,pathFor(next),next,label);
         const rail = page.locator(".phone-chapters");
         const checkEdges = () => page.waitForFunction(() => {
           const bar = document.querySelector(".phone-chapters"), r = bar.getBoundingClientRect();

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { firefox } from "playwright";
+import { checkPhoneLanguagePanel } from "./qa-phone-language-controls.mjs";
 
 const origin = new URL(process.env.BASE_URL || "http://127.0.0.1:4173").origin;
 assert(["localhost", "127.0.0.1", "[::1]"].includes(new URL(origin).hostname), "Local browser QA only");
@@ -86,8 +87,13 @@ try {
   for (const [width,height] of [[320,568],[390,844],[667,320]]) {
     await page.setViewportSize({width,height});
     for (const locale of width===667 ? ["de","ar"] : locales) {
+      const prefix=locale==="zh"?"/":"/"+locale+"/";
+      await bounded(`首页/200% 字号/${locale}/${width}`,18000,async()=>{
+        await page.goto(origin+prefix,{waitUntil:"load"});
+        await page.evaluate(()=>document.fonts.ready);
+        await checkPhoneLanguagePanel(page,`${locale}/${width}/200%`);
+      });
       await bounded(`询价页/200% 字号/${locale}/${width}`,18000,async()=>{
-        const prefix=locale==="zh"?"/":"/"+locale+"/";
         await page.goto(origin+prefix+"inquiry/#contact",{waitUntil:"load"});
         await page.evaluate(()=>document.fonts.ready);
         const menu=page.locator(".site-nav-language"), summary=menu.locator("summary");
@@ -160,7 +166,7 @@ try {
       });
     }
   }
-  console.log("Firefox native 200% text-only zoom: fixed viewport and DPR, 40 homepage paths and 22 inquiry menu/anchor paths.");
+  console.log("Firefox native 200% text-only zoom: fixed viewport and DPR, 40 homepage paths, 22 homepage language/quote panels and 22 inquiry menu/anchor paths.");
 } finally {
   try {
     if (ctx) await bounded("close Firefox",20000,()=>ctx.close());

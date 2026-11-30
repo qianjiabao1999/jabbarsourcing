@@ -48,10 +48,11 @@
     <link rel="shortcut icon" href="../../favicon.ico?v=jabbar-6" />
     <link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png?v=jabbar-6" sizes="180x180" />
     <link rel="manifest" href="../../site.webmanifest?v=jabbar-6" />
-    <link rel="stylesheet" href="../../styles.min.css?v=apple-205" />
+    <link rel="stylesheet" href="../../styles.min.css?v=apple-206" />
     <script src="/assets/analytics-consent.js?v=consent-20260722a" defer></script>
-    <script src="/assets/quote-return.js?v=return-20261129a" defer></script>
-    <script src="/assets/inquiry-form.js?v=inquiry-20261129a" defer></script>
+    <script src="/assets/quote-return.js?v=return-20261130a" defer></script>
+    <script src="/assets/estimate-report.js?v=report-20261130a" defer></script>
+    <script src="/assets/inquiry-form.js?v=inquiry-20261130a" defer></script>
     <script type="application/ld+json">
       {
             "@context": "https://schema.org",
@@ -189,12 +190,12 @@
                 </label>
                 <label class="field field-wide">
                   <span id="inquiry-reference-label">URL de referencia del producto (Alibaba / Amazon / TikTok)</span>
-                  <input name="referenceUrl" aria-labelledby="inquiry-reference-label" aria-describedby="inquiry-reference-error" type="url" inputmode="url" maxlength="500" pattern="https?://.*" autocomplete="url" placeholder="https://…" title="Pega una URL completa del producto, por ejemplo https://example.com/item." />
+                  <input name="referenceUrl" id="inquiry-reference-url" aria-labelledby="inquiry-reference-label" aria-describedby="inquiry-reference-error" type="url" inputmode="url" data-url-limit="500" data-fix-link-label="Corregir el enlace" pattern="https?://.*" autocomplete="url" placeholder="https://…" title="Pega una URL completa del producto, por ejemplo https://example.com/item." />
                   <small id="inquiry-reference-error" class="inquiry-reference-error" aria-live="polite"></small>
                 </label>
                 <p class="inquiry-attachment-note field-wide">Este formulario solo admite texto y enlaces. Tras enviarlo, comparte las fotos o la lista de Excel por <a href="#contact">WhatsApp en la sección de contacto</a> e indica la referencia de tu solicitud.</p>
                 <details class="inquiry-additional-details field-wide">
-                  <summary class="inquiry-additional-summary"><span data-link-label="Añadir un enlace del producto" data-narrow-label="Más detalles">Añade detalles para una cotización más precisa</span><small>Opcional</small></summary>
+                  <summary class="inquiry-additional-summary"><span data-link-edit-label="Editar enlace del producto" data-filled-count="Completados: {n}/6" data-link-label="Añadir un enlace del producto" data-narrow-label="Más detalles">Añade detalles para una cotización más precisa</span><small>Opcional</small></summary>
                   <div class="inquiry-additional-fields">
                     <label class="field">
                       <span>Categoría</span>
@@ -239,7 +240,7 @@
                     <span>Al enviar, confirmas la <a href="/es/website-privacy-policy.html#website-inquiries" target="_blank" rel="noopener">Política de privacidad <small class="inquiry-privacy-window">(se abre en otra ventana)</small></a> y aceptas que usemos estos datos solo para gestionar y responder a tu solicitud.</span>
                   </p>
                   <div class="inquiry-turnstile js-inquiry-turnstile" data-appearance="interaction-only" data-sitekey="0x4AAAAAADz9u67h7xPWOdMV" data-action="turnstile-spin-v1" data-language="es"></div>
-                  <button type="submit" class="inquiry-button inquiry-button-primary js-inquiry-direct" disabled aria-busy="false">Enviar solicitud</button>
+                  <button type="submit" class="inquiry-button inquiry-button-primary js-inquiry-direct" disabled data-verification-state="waiting" data-unverified-label="Sin verificar" data-ready-label="Enviar solicitud" aria-busy="false">Verificando…</button>
                   <p class="inquiry-status" role="status" aria-live="polite" aria-atomic="true" tabindex="-1"></p>
                 </div>
                 <div class="inquiry-draft-actions field-wide">
@@ -330,6 +331,6 @@
       })();
     </script>
   <script src="/assets/wechat-contact.js?v=wechat-20261129a" defer></script>
-  <script src="/assets/site-enhancements.js?v=ui-20261126a" defer></script>
+  <script src="/assets/site-enhancements.js?v=ui-20261130a" defer></script>
   </body>
 </html>

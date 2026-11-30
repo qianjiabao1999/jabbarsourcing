@@ -48,9 +48,9 @@
     <link rel="shortcut icon" href="../../favicon.ico?v=jabbar-6" />
     <link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png?v=jabbar-6" sizes="180x180" />
     <link rel="manifest" href="../../site.webmanifest?v=jabbar-6" />
-    <link rel="stylesheet" href="../../styles.min.css?v=apple-205" />
+    <link rel="stylesheet" href="../../styles.min.css?v=apple-206" />
     <script src="/assets/analytics-consent.js?v=consent-20260722a" defer></script>
-    <script src="/assets/quote-return.js?v=return-20261129a" defer></script>
+    <script src="/assets/quote-return.js?v=return-20261130a" defer></script>
     <script type="application/ld+json" data-schema="organization">
 {
   "@context": "https://schema.org",
@@ -470,6 +470,7 @@
           setResultState('ready', '');
           window.dispatchEvent(new CustomEvent('jabbar:calc-result', { detail: {
             message: lastMessage,
+            report: { dims: [l,w,h], unit: unit, qty: q, per: per, total: total, buffer: buffer, kg: fields.weight.value === '' ? null : weightTotal, note: fields.note.value.trim() },
             product: fields.product.value.trim(),
             quantity: (q === 1 ? feedback.quantityOne : feedback.quantityMany).replace('{n}', String(q)),
             totalCbm: total,
@@ -520,8 +521,8 @@
       })();
     </script>
   <script src="/assets/container-visual.js?v=container-20261011b" defer></script>
-  <script src="/assets/site-enhancements.js?v=ui-20261126a" defer></script>
-  <script src="/assets/calculator-order-loader.js?v=order-20261125a" defer></script>
+  <script src="/assets/site-enhancements.js?v=ui-20261130a" defer></script>
+  <script src="/assets/calculator-order-loader.js?v=order-20261130a" defer></script>
   <script src="/assets/calculator-language.js?v=calc-lang-20261129b" defer></script>
   <script src="/assets/calculator-controls.js?v=calc-20261129a" defer></script>
   </body>

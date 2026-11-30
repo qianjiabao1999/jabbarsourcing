@@ -9,9 +9,9 @@ const ENDPOINT = "https://inquiry-api.jabbarsourcing.com/inquiry";
 const SITEKEY = "0x4AAAAAADz9u67h7xPWOdMV";
 const TURNSTILE_ACTION = "turnstile-spin-v1";
 const PRIVACY_VERSION = "2026-07-22";
-const CSS_VERSION = "apple-205";
+const CSS_VERSION = "apple-206";
 const CONSENT_VERSION = "consent-20260722a";
-const JS_VERSION = "inquiry-20261129a";
+const JS_VERSION = "inquiry-20261130a";
 
 const PAGES = [
   { file: "inquiry/index.html", locale: "zh", source: "/inquiry/" },
@@ -152,16 +152,18 @@ function checkSharedJavascript(source) {
     ["calculator handoff timestamp", "result.savedAt"],
     ["calculator message-to-note handoff", "result.note || result.message"],
     ["two-hour calculator handoff limit", "2 * 60 * 60 * 1000"],
-    ["submitting button label", "messages.sendingLabel : directButtonLabel"],
+    ["submitting button label", 'state === "sending" ? messages.sendingLabel'],
     ["accessible success icon", 'icon.setAttribute("aria-hidden", "true")'],
     ["interaction-only Turnstile", 'appearance: "interaction-only"'],
     ["light Turnstile theme", 'theme: "light"'],
     ["non-blocking Turnstile injection", 'script.async = true'],
     ["Turnstile onload callback", "jabbarTurnstileApiReady"],
     ["slow-network Turnstile allowance", "}, 30000)"],
-    ["token-gated submit button", "directButton.disabled = value || !turnstileToken"],
-    ["Turnstile reset disables submit", "directButton.disabled = true"],
-    ["Turnstile callback enables submit", "directButton.disabled = !turnstileToken"],
+    ["token-gated submit button", "directButton.disabled = submitting || !turnstileToken"],
+    ["visible verification state", "directButton.dataset.verificationState = state"],
+    ["waiting, ready, failed and submitting states", 'submitting ? "sending" : turnstileToken ? "ready" : verificationFailed ? "failed" : "waiting"'],
+    ["reference URL raw and encoded limit", "candidate.length > referenceLimit"],
+    ["reference URL serialized limit", "url.href.length > referenceLimit"],
     ["status reveal animation frame", "window.requestAnimationFrame"],
     ["status tone reset", 'status.classList.remove("is-success", "is-error", "is-pending")'],
     ["reduced-motion status reveal", 'window.matchMedia("(prefers-reduced-motion: reduce)")'],
@@ -386,10 +388,14 @@ function checkPage(page, html) {
       checkSingleTag(scope, labels, `${fieldName} explicit label`);
     }
 
-    if (control.attributes.get("maxlength") !== expectedMaximum) {
+    const limitAttribute = fieldName === "referenceUrl" ? "data-url-limit" : "maxlength";
+    if (fieldName === "referenceUrl" && control.attributes.has("maxlength")) {
+      fail(scope, "商品链接不得通过 maxlength 静默截去商品型号");
+    }
+    if (control.attributes.get(limitAttribute) !== expectedMaximum) {
       fail(
         scope,
-        `${fieldName} maxlength: expected ${expectedMaximum}, got ${control.attributes.get("maxlength") ?? "missing"}`,
+        `${fieldName} ${limitAttribute}: expected ${expectedMaximum}, got ${control.attributes.get(limitAttribute) ?? "missing"}`,
       );
     }
   }
@@ -462,6 +468,10 @@ function checkPage(page, html) {
     }
     if (!directButton.attributes.has("disabled")) {
       fail(scope, "direct-submit button must be disabled until shared JS initializes");
+    }
+    if (directButton.attributes.get("data-verification-state") !== "waiting"
+        || !directButton.attributes.get("data-unverified-label") || !directButton.attributes.get("data-ready-label")) {
+      fail(scope, "初始等待、验证失败和可提交三种按钮状态必须提供本地化文案");
     }
     if (hasClass(directButton, "js-inquiry-send")) {
       fail(scope, "direct-submit button must not be treated as a fallback button");

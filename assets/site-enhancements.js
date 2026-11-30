@@ -424,10 +424,12 @@
         event.preventDefault();
         return;
       }
+      if (!window.jabbarQuoteHandoff?.(event)) return;
       try {
         window.sessionStorage.setItem("jabbarCalcResult", JSON.stringify({
           savedAt: Date.now(),
           message: lastResult.message,
+          report: lastResult.report,
           product: lastResult.product || "",
           quantity: lastResult.quantity || "",
           totalCbm: Number(lastResult.totalCbm) || 0,
@@ -1097,33 +1099,36 @@
     var page = window.location.pathname.replace(/\/index\.html$/, "/").match(route);
     if (!page) return;
     var allowedSections = page[1] ? ["inquiry", "contact"] : ["team", "services", "how-it-works", "reviews", "faq", "social-accounts", "contact"];
-    var allowedLocales = ["zh", "en", "es", "ar", "fr", "pt", "ru", "de", "it", "tr"];
-    var links = Array.prototype.slice.call(document.querySelectorAll(".site-nav-language .language-options a[href]"));
+    var menu = document.querySelector(".site-nav-language");
+    if (!menu) return;
+    var links = menu.querySelectorAll(".language-options a[href]");
 
-    function sectionHash() {
-      var id = window.location.hash.slice(1);
+    function sectionHash(reading) {
+      var id = reading && window.jabbarHomeReading ? window.jabbarHomeReading() : location.hash.slice(1);
       return allowedSections.indexOf(id) !== -1 && document.getElementById(id) ? "#" + id : "";
     }
 
-    function updateLanguageLinks() {
-      var hash = sectionHash();
+    function updateLanguageLinks(event) {
+      var hash = sectionHash(event && event.type !== "hashchange");
       links.forEach(function (link) {
-        var destination = new URL(link.getAttribute("href"), window.location.href);
-        var target = destination.pathname.match(route);
-        if (destination.origin !== window.location.origin || !target || target[1] !== page[1]) return;
-        link.setAttribute("href", destination.pathname + hash);
+        var target = link.pathname.match(route);
+        if (link.origin === location.origin && target?.[1] === page[1]) {
+          link.setAttribute("href", link.pathname + (link.hasAttribute("aria-current") ? sectionHash() : hash));
+        }
       });
     }
 
     updateLanguageLinks();
     window.addEventListener("hashchange", updateLanguageLinks);
+    if (window.jabbarHomeReading) menu.querySelector("summary").addEventListener("click", updateLanguageLinks);
     document.addEventListener("change", function (event) {
       var select = event.target;
-      if (!select.matches(".site-footer-language-select") || !sectionHash()) return;
-      if (allowedLocales.indexOf(select.value) === -1) return;
-      // 先于页脚的异步绑定处理。
+      if (!select.matches(".site-footer-language-select")) return;
+      var hash = sectionHash(true);
+      var root = select.value === "zh" ? "/" : "/" + select.value + "/";
+      if (!hash || root.match(route)?.[1] !== "") return;
       event.stopImmediatePropagation();
-      window.location.assign((select.value === "zh" ? "/" : "/" + select.value + "/") + page[1] + sectionHash());
+      location.assign(root + page[1] + hash);
     }, true);
   }
 

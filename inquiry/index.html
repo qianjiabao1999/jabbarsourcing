@@ -48,10 +48,11 @@
     <link rel="shortcut icon" href="../favicon.ico?v=jabbar-6" />
     <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png?v=jabbar-6" sizes="180x180" />
     <link rel="manifest" href="../site.webmanifest?v=jabbar-6" />
-    <link rel="stylesheet" href="../styles.min.css?v=apple-205" />
+    <link rel="stylesheet" href="../styles.min.css?v=apple-206" />
     <script src="/assets/analytics-consent.js?v=consent-20260722a" defer></script>
-    <script src="/assets/quote-return.js?v=return-20261129a" defer></script>
-    <script src="/assets/inquiry-form.js?v=inquiry-20261129a" defer></script>
+    <script src="/assets/quote-return.js?v=return-20261130a" defer></script>
+    <script src="/assets/estimate-report.js?v=report-20261130a" defer></script>
+    <script src="/assets/inquiry-form.js?v=inquiry-20261130a" defer></script>
     <script type="application/ld+json">
       {
             "@context": "https://schema.org",
@@ -189,12 +190,12 @@
                 </label>
                 <label class="field field-wide">
                   <span id="inquiry-reference-label">产品参考链接（Alibaba / Amazon / TikTok）</span>
-                  <input name="referenceUrl" aria-labelledby="inquiry-reference-label" aria-describedby="inquiry-reference-error" type="url" inputmode="url" maxlength="500" pattern="https?://.*" autocomplete="url" placeholder="https://…" title="请粘贴完整的产品网址，例如 https://example.com/item。" />
+                  <input name="referenceUrl" id="inquiry-reference-url" aria-labelledby="inquiry-reference-label" aria-describedby="inquiry-reference-error" type="url" inputmode="url" data-url-limit="500" data-fix-link-label="请修正产品链接" pattern="https?://.*" autocomplete="url" placeholder="https://…" title="请粘贴完整的产品网址，例如 https://example.com/item。" />
                   <small id="inquiry-reference-error" class="inquiry-reference-error" aria-live="polite"></small>
                 </label>
                 <p class="inquiry-attachment-note field-wide">表单仅接收文字和链接。提交后，请通过<a href="#contact">联系区的 WhatsApp</a>补发图片或 Excel 清单，并附上询盘编号。</p>
                 <details class="inquiry-additional-details field-wide">
-                  <summary class="inquiry-additional-summary"><span data-link-label="添加产品链接" data-narrow-label="更多采购需求">补充详情，便于准确报价</span><small>可选</small></summary>
+                  <summary class="inquiry-additional-summary"><span data-link-edit-label="修改已填产品链接" data-filled-count="已填：{n}/6" data-link-label="添加产品链接" data-narrow-label="更多采购需求">补充详情，便于准确报价</span><small>可选</small></summary>
                   <div class="inquiry-additional-fields">
                     <label class="field">
                       <span>产品方向</span>
@@ -239,7 +240,7 @@
                     <span>提交即表示你已阅读《<a href="/website-privacy-policy.html#website-inquiries" target="_blank" rel="noopener">隐私政策 <small class="inquiry-privacy-window">(新窗口打开)</small></a>》，并同意我们仅使用这些信息处理和回复本次询盘。</span>
                   </p>
                   <div class="inquiry-turnstile js-inquiry-turnstile" data-appearance="interaction-only" data-sitekey="0x4AAAAAADz9u67h7xPWOdMV" data-action="turnstile-spin-v1" data-language="zh-cn"></div>
-                  <button type="submit" class="inquiry-button inquiry-button-primary js-inquiry-direct" disabled aria-busy="false">提交询盘</button>
+                  <button type="submit" class="inquiry-button inquiry-button-primary js-inquiry-direct" disabled data-verification-state="waiting" data-unverified-label="尚未通过验证" data-ready-label="提交询盘" aria-busy="false">正在验证…</button>
                   <p class="inquiry-status" role="status" aria-live="polite" aria-atomic="true" tabindex="-1"></p>
                 </div>
                 <div class="inquiry-draft-actions field-wide">
@@ -330,6 +331,6 @@
       })();
     </script>
   <script src="/assets/wechat-contact.js?v=wechat-20261129a" defer></script>
-  <script src="/assets/site-enhancements.js?v=ui-20261126a" defer></script>
+  <script src="/assets/site-enhancements.js?v=ui-20261130a" defer></script>
   </body>
 </html>
