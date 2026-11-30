@@ -111,6 +111,11 @@
   function homePlace(link) {
     const section = chapters.find(id => document.getElementById(id)?.contains(link));
     if (section) return section;
+    // 与换语共用阅读位置。
+    if (window.jabbarHomeReading) {
+      const reading = window.jabbarHomeReading();
+      return chapters.includes(reading) ? reading : "home";
+    }
     const line = (document.querySelector("header.site-nav")?.getBoundingClientRect().bottom || 0) + 18;
     const current = document.querySelector('.phone-chapters [aria-current="location"]')?.hash.slice(1);
     if (chapters.includes(current)) return current;

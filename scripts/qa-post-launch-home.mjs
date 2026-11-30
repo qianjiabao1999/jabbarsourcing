@@ -330,8 +330,29 @@ async function homeChecks(browser, engine, locale, width) {
     if (width <= 390) {
       await page.locator('.phone-chapters a[href="#reviews"]').click();
       await page.waitForFunction(() => document.querySelector('.phone-chapters a[href="#reviews"]').getAttribute("aria-current") === "location");
+      await waitForScrollSettled(page, `${scope}/read-reviews`);
+      const review = page.locator("#reviews");
+      const view = () => review.evaluate(el=>{
+        const header=document.querySelector("header.site-nav").getBoundingClientRect();
+        const title=el.querySelector("h2").getBoundingClientRect();
+        return {gap:el.getBoundingClientRect().top-header.bottom, titleVisible:title.top>=header.bottom && title.bottom<=innerHeight};
+      });
+      const landed=await view();
+      assert(landed.titleVisible,`${scope}: 点击报价前必须已读到评价标题 ${JSON.stringify(landed)}`);
+      if (width===390) {
+        // 仍在读评价：轻微上滚，使章首位于高亮探测线（栏底 + 18px）下方。
+        await page.mouse.move(width/2,450);
+        await page.mouse.wheel(0,Math.round(landed.gap-32));
+        await page.waitForFunction(()=>{
+          const gap=document.getElementById("reviews").getBoundingClientRect().top-document.querySelector("header.site-nav").getBoundingClientRect().bottom;
+          return gap>20 && gap<48;
+        },null,{timeout:5000});
+        await waitForScrollSettled(page, `${scope}/read-reviews-gap`);
+        const after=await view();
+        assert(after.titleVisible && after.gap>20 && after.gap<48,`${scope}: 从章节留白处真实进入询价 ${JSON.stringify(after)}`);
+      }
       await Promise.all([
-        page.waitForURL(BASE_URL + homePath(locale) + "inquiry/"),
+        page.waitForURL(BASE_URL + homePath(locale) + "inquiry/", {waitUntil:"load"}),
         page.locator(".phone-desk-strip .phone-quote").click()
       ]);
       await assertMobileNavigation(page, `${scope}/inquiry`, width, true, "../#reviews");

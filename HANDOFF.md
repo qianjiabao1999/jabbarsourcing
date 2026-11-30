@@ -10,6 +10,6 @@
 - 手算与 Excel 的系统摘要按询价语言和数字格式呈现，不翻译买家产品名、文件名和备注；旧草稿只迁移可验证的固定模板。采购产品与估算冲突仍须明确选择。新脚本 `assets/estimate-report.js` 仅供询价页加载。
 
 ## 3. 资源及回归
-样式 `apple-206`；共用界面、手机导航、返回交接、询价、Excel 工具及其延迟加载器、估算报告分别采用 `ui-20261130a`、`nav-20261130a`、`return-20261130a`、`inquiry-20261130a`、`order-20261130a`、`report-20261130a`。维持原有构建预算和发布白名单，新增摘要脚本存在性及预算检查。
+样式 `apple-206`；共用界面、手机导航、返回交接、询价、Excel 工具及其延迟加载器、估算报告分别采用 `ui-20261130a`、`nav-20261130a`、`return-20261130b`、`inquiry-20261130a`、`order-20261130a`、`report-20261130a`。维持原有构建预算和发布白名单，新增摘要脚本存在性及预算检查。
 
 运行 `npm run build:css`、`npm test`；重点验收 `qa:inquiry`、`qa:inquiry-draft`、`qa:inquiry-disclosure`、`qa:mobile-quote-path`、`qa:quote-return`、`qa:buyer-paths`、`qa:text-zoom` 和新增 `qa:estimate-language`。十语报价、箱规返回、换语与桌面导航基线需在正式域名复查，浏览器验收使用虚构资料，不真实提交询价。
