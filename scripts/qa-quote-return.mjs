@@ -7,6 +7,36 @@ const root = lang => lang === "zh" ? "/" : "/" + lang + "/";
 const back = ".site-nav-mobile-return-home";
 const fields = "#length,#width,#height,#qty,#weight";
 const cta = ".calculator-results .calculator-inquiry-cta";
+async function reloadInquiry(p, path, returnHref) {
+  const target=base+path;
+  assert.equal(p.url(),target,"从指定询价路径真实刷新");
+  const before=await p.evaluate(()=>performance.timeOrigin);
+  const pending=new Set();
+  const track=req=>{if(new URL(req.url()).origin===base) pending.add(req);};
+  const done=req=>pending.delete(req);
+  p.on("request",track); p.on("requestfinished",done); p.on("requestfailed",done);
+  let phase="document commit", status;
+  try {
+    // 不等无关尾部脚本的 DOMContentLoaded；必须是真正的新文档且返回功能已就绪。
+    const response=await p.reload({waitUntil:"commit",timeout:20000});
+    status=response?.status();
+    assert(response && (response.ok() || status===304),`刷新主文档 HTTP ${status}`);
+    phase="new inquiry form";
+    await p.waitForFunction(old=>performance.timeOrigin!==old &&
+      performance.getEntriesByType("navigation")[0]?.type==="reload" &&
+      document.querySelector('.js-inquiry-form[data-direct-inquiry-ready="true"]'),before,{polling:80,timeout:15000});
+    phase="return route";
+    assert.equal(p.url(),target,"刷新后保留同语种的完整 URL 和章节");
+    assert.equal(await p.locator(back).getAttribute("href"),returnHref,"刷新后保留原返回目标");
+  } catch (cause) {
+    const state=await p.locator("html").evaluate(()=>({ready:document.readyState,path:location.pathname+location.hash,
+      type:performance.getEntriesByType("navigation")[0]?.type,formReady:!!document.querySelector('[data-direct-inquiry-ready="true"]'),
+      returnHref:document.querySelector(".site-nav-mobile-return-home")?.getAttribute("href")}),null,{timeout:1500}).catch(()=>null);
+    throw new Error(`询价刷新 ${JSON.stringify({phase,path,status,state,pending:[...pending].map(r=>new URL(r.url()).pathname).slice(0,8)})}`,{cause});
+  } finally {
+    p.off("request",track); p.off("requestfinished",done); p.off("requestfailed",done);
+  }
+}
 async function backToNumbers(p, path, values) {
   const before=await p.evaluate(()=>({path:location.pathname+location.hash,place:history.state?.jabbarQuoteOriginV1,returnData:history.state?.jabbarQuoteNumbersV1?.values}));
   await p.locator(back).click(); await p.waitForURL(base+path);
@@ -50,8 +80,8 @@ for (const [engine, width] of [[chromium,320],[webkit,390]]) {
         await p.waitForURL(base+inquiry);
         assert.equal(await p.locator(back).getAttribute("href"),"../#reviews");
         assert.equal(await p.locator(".site-nav-return-home").getAttribute("href"),"../");
-        if(i%2===0) await p.reload({waitUntil:"domcontentloaded"});
         if (i%2===0) {
+          await reloadInquiry(p,inquiry,"../#reviews");
           await p.locator(".site-nav-language > summary").click();
           await p.locator('.site-nav-language a[lang="'+(next==="zh"?"zh-CN":next)+'"]').click();
         } else await p.locator(".site-footer-language-select").selectOption(next);
@@ -79,7 +109,10 @@ for (const [engine, width] of [[chromium,320],[webkit,390]]) {
         await p.locator(cta).click(); await p.waitForURL(base+inquiry);
         await p.locator("[name=contact]").fill("qa@example.invalid");
         await contact(p);
-        if(i%2) await p.reload({waitUntil:"domcontentloaded"});
+        if(i%2) {
+          await reloadInquiry(p,inquiry+"#contact","../calculator/");
+          assert(await p.locator('[name="contact"]').evaluate(el=>el.value==="qa@example.invalid"),"刷新须保留已填写的联系方式");
+        }
         await backToNumbers(p,home+"calculator/",values);
         assert.equal(await p.locator("#unit").inputValue(),"in");
         await p.locator(cta).click(); await p.waitForURL(base+inquiry);

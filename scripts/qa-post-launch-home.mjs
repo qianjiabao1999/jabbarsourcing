@@ -438,18 +438,28 @@ async function languageChecks(browser, engine, width) {
       await page.waitForFunction(() => document.querySelector('.site-nav-language a[lang="fr"]')?.getAttribute("href") === "/fr/");
     });
     await fresh("/en/#reviews", async page => {
-      // 单独验证同文档路径：先确实读到评价正文，再改为未知 hash，不能借此伪造“直达首屏”。
+      // 与上方的“未知锚点直达首屏”区分：同一文档已换到未知 hash，随后用户实际阅读评价。
       await page.waitForLoadState("load");
       await page.evaluate(()=>document.fonts.ready);
-      await page.locator("#reviews").evaluate(el=>scrollBy({top:el.getBoundingClientRect().top+30,behavior:"instant"}));
-      await waitForScrollSettled(page, `${engine}/${width}/read-reviews`);
       const timeOrigin=await page.evaluate(()=>performance.timeOrigin);
-      await page.goto(BASE_URL+"/en/#not-a-section");
+      await page.evaluate(()=>new Promise(resolve=>{
+        window.addEventListener("hashchange",()=>resolve(),{once:true});
+        location.hash="not-a-section";
+      }));
       assert.equal(await page.evaluate(()=>performance.timeOrigin),timeOrigin,"改 hash 不应新建文档");
-      assert(await page.locator("#reviews").evaluate(el=>{
-        const r=el.getBoundingClientRect(),line=document.querySelector("header.site-nav").getBoundingClientRect().bottom+18;
-        return r.top<=line && r.bottom>line;
-      }),"这条用例必须真的停在评价，而非首屏");
+      assert.equal(new URL(page.url()).hash,"#not-a-section");
+      const review=page.locator("#reviews");
+      await review.evaluate(el=>el.scrollIntoView({block:"start",behavior:"instant"}));
+      await waitForScrollSettled(page, `${engine}/${width}/reviews-after-hash`);
+      await page.mouse.move(width/2,440);
+      await page.mouse.wheel(0,180);
+      await page.waitForFunction(()=>{
+        const r=document.getElementById("reviews").getBoundingClientRect(),line=document.querySelector("header.site-nav").getBoundingClientRect().bottom+18;
+        return scrollY>0 && r.top<=line && r.bottom>line;
+      },null,{timeout:5000});
+      await waitForScrollSettled(page, `${engine}/${width}/reading-before-language`);
+      const position=await review.evaluate(el=>{const r=el.getBoundingClientRect();return {top:r.top,bottom:r.bottom,line:document.querySelector("header.site-nav").getBoundingClientRect().bottom+18,y:scrollY};});
+      assert(position.top<=position.line && position.bottom>position.line,`${engine}/${width}: 换语前确实在评价正文 ${JSON.stringify(position)}`);
       await page.locator(".site-nav-language > summary").click();
       await follow(page, () => page.locator('.site-nav-language a[lang="ar"]').click(), width<=767?"/ar/#reviews":"/ar/", "同文档未知锚点换语");
     });
