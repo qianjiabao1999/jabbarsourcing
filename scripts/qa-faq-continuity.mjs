@@ -67,8 +67,23 @@ async function test(b, l) {
       if (id) { await ready(p); await readAt(p,id); }
       else assert.equal(await back.getAttribute("href"),"../#"+second);
     }
+
+    // 模拟深链定位期间尚在服务区的中间帧，没有用户滚动时应保留明确的 FAQ 目标。
+    const footer = p.locator(".site-footer-language-select");
+    await p.goto(home+"#faq"); await ready(p); await readAt(p,"faq");
+    await p.locator("#services").evaluate(el=>el.scrollIntoView({behavior:"instant"}));
+    await p.waitForFunction(()=>window.jabbarHomeReading()==="services");
+    await footer.selectOption(next); await p.waitForURL(nextHome+"#faq");
+
+    // 用户已主动滚动则采用实际阅读章节。Tab 进入原生下拉框的自动滚屏不得覆盖该章节。
+    await ready(p); await readAt(p,"faq"); await footer.focus(); await p.keyboard.press("Shift+Tab");
+    await p.keyboard.press("PageDown");
+    await p.locator("#reviews").evaluate(el=>el.scrollIntoView({behavior:"instant"}));
+    await p.waitForFunction(()=>window.jabbarHomeReading()==="reviews");
+    await p.keyboard.press("Tab"); assert(await footer.evaluate(el=>document.activeElement===el));
+    await footer.selectOption(l); await p.waitForURL(home+"#reviews");
     assert.deepEqual(errors,[]); assert.deepEqual(writes,[]);
-    console.log(b.browserType().name()+"/"+l+"：旋转、报价返回、双后退双前进、换语、主动离开通过");
+    console.log("%s/%s：旋转、报价返回、双后退双前进、页首/页脚换语、键盘与主动离开通过", b.browserType().name(), l);
   } catch (err) {
     const page=c.pages()[0];
     const state=await page?.evaluate(()=>({url:location.pathname+location.hash,view:[innerWidth,innerHeight],reading:window.jabbarHomeReading?.(),rects:[".site-nav","#faq","#faq-item-8","#reviews"].map(s=>[s,document.querySelector(s)?.getBoundingClientRect().top]),open:document.querySelector(".faq-item[open]")?.id})).catch(()=>null);

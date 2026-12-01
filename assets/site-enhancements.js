@@ -1121,15 +1121,7 @@
     updateLanguageLinks();
     window.addEventListener("hashchange", updateLanguageLinks);
     if (window.jabbarHomeReading) menu.querySelector("summary").addEventListener("click", updateLanguageLinks);
-    document.addEventListener("change", function (event) {
-      var select = event.target;
-      if (!select.matches(".site-footer-language-select")) return;
-      var hash = sectionHash(true);
-      var root = select.value === "zh" ? "/" : "/" + select.value + "/";
-      if (!hash || root.match(route)?.[1] !== "") return;
-      event.stopImmediatePropagation();
-      location.assign(root + page[1] + hash);
-    }, true);
+    window.jabbarLanguageSection = sectionHash;
   }
 
   function initSocialAccountDisclosure() {
@@ -1277,7 +1269,7 @@
   function initFooterUtilities() {
     if (document.querySelector('script[data-footer-utilities]')) return;
     var script = document.createElement("script");
-    script.src = "/assets/site-footer-tools.js?v=footer-20260720a";
+    script.src = "/assets/site-footer-tools.js?v=footer-20261201a";
     script.async = true;
     script.setAttribute("data-footer-utilities", "");
     document.head.appendChild(script);

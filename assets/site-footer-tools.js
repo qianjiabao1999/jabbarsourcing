@@ -49,6 +49,34 @@
     return prefix + "/";
   }
 
+  function footerSection(select) {
+    var section = window.jabbarLanguageSection;
+    if (!section) return function () { return ""; };
+    if (!window.jabbarHomeReading) return function () { return section(); };
+    var scrolled = false, tabSection = null;
+    function current() {
+      var anchor = section();
+      if (!window.jabbarReadingEntry?.phone?.matches) return anchor;
+      // 初始锚点定位及原生控件的焦点滚动都不是买家改选章节。
+      if (!scrolled && anchor) {
+        var answer = /^#faq(?:$|-item-)/.test(anchor) && document.querySelector("#faq .faq-item[open]:not([hidden])");
+        return answer && /^faq-item-[1-9]$/.test(answer.id) ? "#" + answer.id : anchor;
+      }
+      return section(true);
+    }
+    function moved(e) { if (e.target !== select) { scrolled = true; tabSection = null; } }
+    window.addEventListener("wheel", moved, {passive:true});
+    window.addEventListener("touchmove", moved, {passive:true});
+    window.addEventListener("hashchange", function () { scrolled = false; tabSection = null; });
+    document.addEventListener("pointerdown", function () { tabSection = null; }, true);
+    document.addEventListener("focusin", function (e) { if (e.target !== select) tabSection = null; }, true);
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Tab") tabSection = current();
+      else if (/^(?:Page|Arrow)(?:Up|Down)$|^(?:Home|End| )$/.test(e.key)) moved(e);
+    }, true);
+    return function () { return tabSection === null ? current() : tabSection; };
+  }
+
   function initFooterTools() {
     var footerInner = document.querySelector(".site-footer-inner");
     if (!footerInner || footerInner.querySelector(".site-footer-tools")) return;
@@ -66,9 +94,10 @@
       option.selected = item[0] === lang;
       select.appendChild(option);
     });
+    var context = footerSection(select);
     select.addEventListener("change", function () {
       var destination = routeForLocale(select.value);
-      if (destination !== window.location.pathname) window.location.assign(destination);
+      if (destination !== window.location.pathname) window.location.assign(destination + context());
     });
     languageControl.appendChild(element("span", "site-footer-language-label", copy[0]));
     languageControl.appendChild(select);
