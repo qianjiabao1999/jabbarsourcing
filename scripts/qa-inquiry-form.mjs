@@ -311,10 +311,53 @@ async function clickDirect() {
 }
 
 async function analyticsEvents(eventName) {
+  // 本组正向用例已预存同意。等真实分析初始化，而不是等某个预期事件“出现”。
+  await page.waitForFunction(() => window.jabbarAnalyticsConsent?.isRegionResolved() &&
+    window.jabbarAnalyticsConsent.getState() === "granted" && typeof window.gtag === "function");
   return page.evaluate((name) => (window.dataLayer || [])
     .map((entry) => Array.from(entry))
     .filter((entry) => entry[0] === "event" && entry[1] === name)
     .map((entry) => entry[2] || {}), eventName);
+}
+
+// 归因函数就绪不等于地域/GPC 已解析，更不等于分析队列已刷新。
+// 在独立时钟中真实点击一次：门未开不能发送，放行后授权恰好一条，GPC 则保持零条。
+async function checkQueuedQuoteClick(gpc) {
+  const isolated = await browser.newContext({ serviceWorkers: "block" });
+  let release;
+  try {
+    await isolated.addInitScript(() => localStorage.setItem("jabbar.analyticsConsent.v1", "granted"));
+    const gate = new Promise(resolve => { release = resolve; });
+    await isolated.route("**/*", async route => {
+      const req = route.request(), url = new URL(req.url());
+      if (req.method() !== "GET" || url.origin !== new URL(BASE_URL).origin) return route.abort();
+      if (url.pathname !== "/api/consent-region") return route.continue();
+      await gate;
+      return route.fulfill({ json: { policy: "strict", gpc } });
+    });
+    const probe = await isolated.newPage();
+    const start = new Date("2030-01-01T00:00:00Z");
+    await probe.clock.install({ time: start });
+    await probe.clock.pauseAt(new Date(+start + 1000));
+    await probe.goto(BASE_URL + "/?utm_source=consent_gate", { waitUntil: "domcontentloaded" });
+    const pending = await probe.evaluate(() => {
+      const link = document.querySelector(".inquiry-entry-card-cta");
+      link.addEventListener("click", e => e.preventDefault(), { once: true });
+      link.click();
+      return !window.jabbarAnalyticsConsent.isRegionResolved() && !window.gtag && !window.dataLayer;
+    });
+    assert(pending, "地域和 GPC 未解析时，不得提前启用分析服务");
+    release();
+    await probe.clock.resume();
+    await probe.waitForFunction(block => {
+      const c = window.jabbarAnalyticsConsent;
+      return c.isRegionResolved() && (block ? c.getState() === "denied" && c.isGlobalPrivacyControlActive()
+        : c.getState() === "granted" && typeof window.gtag === "function");
+    }, gpc);
+    const hits = await probe.evaluate(() => (window.dataLayer || []).filter(e => e[0] === "event" && e[1] === "quote_click").map(e => e[2]));
+    assert(gpc ? hits.length === 0 : hits.length === 1 && hits[0].placement === "hero" && hits[0].utm_source === "consent_gate",
+      "地域决策后，首页报价点击必须按同意状态处理且不重复：" + JSON.stringify(hits));
+  } finally { if (release) release(); await isolated.close(); }
 }
 
 function assertInquiryEvent(event, status, scope) {
@@ -438,6 +481,9 @@ assert(
   "Explicit index.html entry must normalize to the canonical directory landing path",
 );
 await indexGuardPage.close();
+
+await checkQueuedQuoteClick(false);
+await checkQueuedQuoteClick(true);
 
 await page.goto(
   `${BASE_URL}/?utm_source=google&utm_medium=cpc&utm_campaign=summer_wholesale&utm_term=yiwu+sourcing&utm_content=hero_cta`,
