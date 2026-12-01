@@ -1,0 +1,48 @@
+import assert from "node:assert/strict";
+
+// 调用方提供本地预览页、模拟验证器和阻止所有写请求的路由。
+export async function checkInquiryLimits(page, base, path, scope) {
+  await page.goto(base + path, {waitUntil:"domcontentloaded"});
+  const product=page.locator('[name=product]'), note=page.locator('[name=note]');
+  const more=page.locator(".inquiry-additional-details"), ref=page.locator(".inquiry-reference-details");
+  const contact=page.locator('[name=contact]'), send=page.locator(".js-inquiry-direct"), wa=page.locator(".inquiry-status-whatsapp");
+  const keep=()=>page.evaluate(()=>sessionStorage.setItem("qaKeepDraftOnce","yes"));
+  const productDescription=(await product.getAttribute("aria-describedby")||"").split(/\s+/);
+  assert(productDescription.includes("inquiry-product-files") && productDescription.includes("inquiry-product-counter"),scope+": 保留附件说明和独立计数描述");
+  await contact.fill("qa@example.invalid");
+  for (const [field,limit,tail] of [[product,300,"-SKU-BLUE"],[note,1500,"-PACK-LAST"]]) {
+    const name=await field.getAttribute("name"), error=page.locator("#inquiry-"+name+"-error");
+    if(name==="note" && !await more.evaluate(d=>d.open))await more.locator("summary").click();
+    const entered="a".repeat(limit)+tail;
+    await field.fill("");await field.focus();await page.keyboard.insertText(entered);
+    assert.equal(await field.inputValue(),entered,scope+": 粘贴必须保留末尾");
+    assert(await field.evaluate(e=>!e.validity.valid));
+    assert(await error.isVisible(),scope+": 超限立即就地报错");
+    await keep();await page.reload({waitUntil:"domcontentloaded"});
+    await page.locator("[data-direct-inquiry-ready]").waitFor();
+    assert.equal(await field.inputValue(),entered,scope+": 草稿不可截断");
+    const digits=await field.evaluate(e=>{const f=n=>n.toLocaleString(document.documentElement.lang.startsWith("ar")?"ar-u-nu-arab":document.documentElement.lang,{useGrouping:false});return f(e.value.length)+" / "+f(Number(e.dataset.textLimit));});
+    assert.equal(await page.locator("#"+await field.getAttribute("id")+"-counter").innerText(),digits);
+    // 通过真实按钮触发原生校验。模拟验证成功，不会用真实令牌。
+    await page.waitForFunction(()=>!document.querySelector(".js-inquiry-direct").disabled);
+    if(name==="note")await more.locator("summary").click();
+    await send.click();await page.waitForFunction(n=>document.activeElement.name===n,name);
+    await page.evaluate(()=>window.qaSecurityFailure());
+    assert.equal(await wa.getAttribute("href"),"#"+await field.getAttribute("id"));
+    if(name==="note")await more.locator("summary").click();
+    await wa.click();assert(await field.evaluate(e=>e===document.activeElement));
+    await field.fill("a".repeat(limit));assert(await field.evaluate(e=>e.validity.valid));
+    const text=new URL(await wa.getAttribute("href")).searchParams.get("text");
+    assert(text.includes("a".repeat(limit)) && !text.includes("secure form unavailable"),scope+": 正常草稿需为买家口吻");
+    const counter=await page.locator("#"+await field.getAttribute("id")+"-counter").innerText();
+    assert(!text.includes(counter),scope+": 控件字数不能混进买家的消息");
+    if(!path.startsWith("/en/"))assert(!text.startsWith("Hello,") && !text.includes("\nInquiry page:"),scope+": 备用草稿须本地化");
+    await field.fill("QA");await keep();await page.reload({waitUntil:"domcontentloaded"});
+  }
+  await ref.locator("summary").click();
+  await page.locator('[name=referenceUrl]').fill("https://example.invalid/p?sku=blue");
+  await ref.locator("summary").click();await keep();await page.reload({waitUntil:"domcontentloaded"});
+  await page.waitForFunction(()=>!!document.querySelector(".inquiry-reference-details"));
+  assert(!await ref.evaluate(e=>e.open),scope+": 合规链接收起后刷新不应展开");
+  assert.equal(await page.locator('[name=referenceUrl]').inputValue(),"https://example.invalid/p?sku=blue");
+}

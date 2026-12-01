@@ -48,11 +48,11 @@
     <link rel="shortcut icon" href="../favicon.ico?v=jabbar-6" />
     <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png?v=jabbar-6" sizes="180x180" />
     <link rel="manifest" href="../site.webmanifest?v=jabbar-6" />
-    <link rel="stylesheet" href="../styles.min.css?v=apple-206" />
+    <link rel="stylesheet" href="../styles.min.css?v=apple-207" />
     <script src="/assets/analytics-consent.js?v=consent-20260722a" defer></script>
-    <script src="/assets/quote-return.js?v=return-20261130b" defer></script>
-    <script src="/assets/estimate-report.js?v=report-20261130a" defer></script>
-    <script src="/assets/inquiry-form.js?v=inquiry-20261130a" defer></script>
+    <script src="/assets/quote-return.js?v=return-20261201a" defer></script>
+    <script src="/assets/estimate-report.js?v=report-20261201a" data-volume-scope="仅按体积估算；承重及实际装载需另行确认。" defer></script>
+    <script src="/assets/inquiry-form.js?v=inquiry-20261201a" defer></script>
     <script type="application/ld+json">
       {
             "@context": "https://schema.org",
@@ -181,8 +181,9 @@
                   <p class="inquiry-draft-notice" id="inquiry-draft-notice">草稿含联系方式，仅在此标签页保留30分钟；提交前不会发送。</p>
                 </div>
                 <label class="field field-wide">
-                  <span>想采购的产品</span>
-                  <input name="product" type="text" maxlength="300" required pattern=".*\S.*" placeholder="例如：收纳盒" autocomplete="off" />
+                  <span id="inquiry-product-label">想采购的产品</span>
+                  <input name="product" type="text" data-text-limit="300" aria-labelledby="inquiry-product-label" aria-describedby="inquiry-product-files" required pattern=".*\S.*" placeholder="例如：收纳盒" autocomplete="off" />
+                  <small id="inquiry-product-files" class="inquiry-field-hint">先描述产品；提交后可凭询盘编号用 WhatsApp 补发照片或 Excel。</small>
                 </label>
                 <label class="field field-wide">
                   <span>联系方式</span>
@@ -231,7 +232,7 @@
                     </label>
                     <label class="field field-wide">
                       <span>补充说明</span>
-                      <textarea name="note" rows="3" maxlength="1500" placeholder="颜色、包装、交期及其他要求…"></textarea>
+                      <textarea name="note" rows="3" data-text-limit="1500" placeholder="颜色、包装、交期及其他要求…"></textarea>
                     </label>
                   </div>
                 </details>

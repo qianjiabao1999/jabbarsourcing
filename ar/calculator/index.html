@@ -48,9 +48,9 @@
     <link rel="shortcut icon" href="../../favicon.ico?v=jabbar-6" />
     <link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png?v=jabbar-6" sizes="180x180" />
     <link rel="manifest" href="../../site.webmanifest?v=jabbar-6" />
-    <link rel="stylesheet" href="../../styles.min.css?v=apple-206" />
+    <link rel="stylesheet" href="../../styles.min.css?v=apple-207" />
     <script src="/assets/analytics-consent.js?v=consent-20260722a" defer></script>
-    <script src="/assets/quote-return.js?v=return-20261130b" defer></script>
+    <script src="/assets/quote-return.js?v=return-20261201a" defer></script>
     <script type="application/ld+json" data-schema="organization">
 {
   "@context": "https://schema.org",
@@ -214,13 +214,21 @@
               <div class="calculator-result-card"><span>CBM لكل كرتون</span><strong data-per-cbm class="num-mono">0.000</strong></div>
               <div class="calculator-result-card"><span>إجمالي CBM</span><strong data-total-cbm class="num-mono">0.000</strong></div>
               <div class="calculator-result-card"><span>مع احتياط 5%</span><strong data-buffer-cbm class="num-mono">0.000</strong></div>
-              <div class="calculator-result-card"><span>اقتراح الحاوية (مع احتياط 5%)</span><strong data-container>مناسب للشحن المجمع أو طلب تجريبي</strong></div>
+              <div class="calculator-result-card"><span>اقتراح الحاوية (مع احتياط 5%)</span><strong data-container>مناسب للشحن المجمع أو طلب تجريبي</strong><small class="calculator-volume-scope" data-volume-scope>التقدير حسب الحجم فقط. يجب التأكد من حدود الوزن وإمكانية التحميل الفعلية بشكل منفصل.</small></div>
               <div class="calculator-result-card"><span>الوزن الإجمالي</span><strong data-weight-total class="num-mono">غير محدد</strong></div>
             </div>
             <p class="calculator-summary" data-summary data-result-detail hidden style="display: none">أدخل الأبعاد لعرض الاقتراح.</p>
           </aside>
         </div>
       </div>
+      <dialog class="calculator-quote-choice" aria-labelledby="calculator-quote-question">
+        <h2 id="calculator-quote-question">هل تريد إرفاق هذا التقدير بطلب عرض السعر؟</h2>
+        <div class="calculator-quote-options">
+          <button class="calculator-button" type="button" data-quote-attach>إرفاق هذا التقدير</button>
+          <a class="calculator-secondary-button" href="../inquiry/" data-quote-plain>المتابعة دون التقدير</a>
+          <button class="calculator-secondary-button" type="button" data-quote-cancel>البقاء في الحاسبة</button>
+        </div>
+      </dialog>
     </main>
     <footer class="site-footer" aria-label="Footer">
       <div class="site-footer-inner container-wide">
@@ -463,7 +471,7 @@
             t.perCbm + ': ' + reportNumber(fmt(per) + ' m³'),
             t.totalCbm + ': ' + reportNumber(fmt(total) + ' m³'),
             t.bufferCbm + ': ' + reportNumber(fmt(buffer) + ' m³'),
-            containerLabel + ': ' + reportContainer(container),
+            containerLabel + ': ' + reportContainer(container) + ' · ' + document.querySelector('[data-volume-scope]').textContent,
             t.weightTotal + ': ' + (fields.weight.value !== '' ? reportNumber(weightText) : t.noWeight),
             feedback.noteLabel + ': ' + note
           ].join('\n');
@@ -522,8 +530,9 @@
     </script>
   <script src="/assets/container-visual.js?v=container-20261011b" defer></script>
   <script src="/assets/site-enhancements.js?v=ui-20261130a" defer></script>
-  <script src="/assets/calculator-order-loader.js?v=order-20261130a" defer></script>
+  <script src="/assets/calculator-order-loader.js?v=order-20261201a" defer></script>
   <script src="/assets/calculator-language.js?v=calc-lang-20261129b" defer></script>
   <script src="/assets/calculator-controls.js?v=calc-20261129a" defer></script>
+  <script src="/assets/calculator-quote-choice.js?v=choice-20261201a" defer></script>
   </body>
 </html>

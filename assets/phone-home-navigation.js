@@ -1,4 +1,3 @@
-// 手机首页导航。
 (function () {
   "use strict";
   const header = document.querySelector(".home-page header.site-nav");
@@ -8,10 +7,10 @@
   const chapters = links.map(link => [link, document.getElementById(link.hash.slice(1))])
     .filter(([, section]) => section);
   if (!chapters.length) return;
-  const media = matchMedia("(max-width: 767px)");
+  const media = matchMedia("(max-width: 767px), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse)");
   let frame = 0, observer, current = null;
   const reading = [...document.querySelectorAll("#services,#how-it-works,#reviews,#faq,#social-accounts,.site-footer")].reverse();
-  // 平滑滚动途中保留目的地，越过后以阅读位置为准。
+  // 滚动中的目的地。
   let seeking, side;
   const distance = () => seeking.getBoundingClientRect().top - parseFloat(getComputedStyle(seeking).scrollMarginTop);
   function aim(hash) {
@@ -23,9 +22,23 @@
     const a = e.target.closest?.("a[href^='#']");
     if (a) aim(a.hash);
   }, true);
+  const menu=header.querySelector(".site-nav-language");
+  function dismiss() {
+    if (media.matches && menu?.open) {
+      menu.open=false;
+      if(menu.contains(document.activeElement))menu.querySelector("summary").focus({preventScroll:true});
+    }
+  }
   for (const type of ["scrollend","touchmove","wheel"]) window.addEventListener(type, e => {
-    if (!e.target.closest?.("header.site-nav")) seeking = null;
+    if (e.target.closest?.("header.site-nav")) return;
+    seeking = null;
+    if (type !== "scrollend") dismiss();
   }, {passive:true});
+  window.addEventListener("keydown",e=>{
+    const pageKey=/^(Page|Arrow)(Up|Down)$|^(Home|End)$/.test(e.key) ||
+      e.key===" " && e.target.matches?.("body,html");
+    if (pageKey && !e.target.closest?.(".language-options")) dismiss();
+  });
   window.jabbarHomeReading = function () {
     const id = location.hash.slice(1);
     if (!media.matches || seeking?.id === id && side * distance() > 4) return id;
@@ -61,7 +74,6 @@
       const box = section.getBoundingClientRect();
       return box.top <= line && box.bottom > line;
     });
-    // 页尾标示最后可见栏目。
     if (window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2) {
       let lowest = -Infinity;
       for (const chapter of chapters) {

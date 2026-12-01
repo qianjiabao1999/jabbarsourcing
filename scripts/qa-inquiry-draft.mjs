@@ -183,7 +183,8 @@ for (const [engineName, engine] of [["Chromium", chromium], ["WebKit", webkit]])
         assert.equal(state.posts.length,0);
         const expected = await fillAll(page);
         let record = await readStored(page);
-        assert.deepEqual(Object.keys(record).sort(), ["detailsOpen", "fields", "savedAt", "version"]);
+        assert.deepEqual(Object.keys(record).sort(), ["detailsOpen", "fields", "referenceOpen", "savedAt", "version"]);
+        assert.equal(record.referenceOpen, true, locale + ": 保存填写参考链接时的展开状态");
         assert.deepEqual(Object.keys(record.fields).sort(), [...FIELD_NAMES].sort());
         assert.deepEqual(record.fields, { ...FIXTURE, category: "kitchenware" });
         assert.equal(record.detailsOpen, true);

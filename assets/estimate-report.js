@@ -1,6 +1,7 @@
-// 与体积工具同义的报告文案，受十语一致性测试保护。只重排系统生成内容，绝不翻译买家的原文。
 (function () {
   "use strict";
+  const note = globalThis.document?.currentScript?.dataset.volumeScope;
+  const scope = note ? " · " + note : "";
   const labels = {
     zh: ["CBM 体积估算结果","产品","尺寸","箱数","单箱体积","总体积","含 5% 预留","装柜建议","总重量","备注","未填写","适合拼箱或小批量试单","40英尺高柜装载约","需要约 {n} 个40英尺高柜"],
     en: ["CBM estimate result","Product","Dimensions","Cartons","CBM / carton","Total CBM","With 5% buffer","Container suggestion","Total weight","Notes","Not provided","Suitable for LCL or trial order","40HQ about","About {n} x 40HQ needed"],
@@ -36,7 +37,7 @@
     const values = d.values.map((n,i)=>num(n,[0,0,2,2,3,2][i]) + (n === null ? "" : i === 4 ? " m³" : i === 5 ? " kg" : ""));
     const amount = d.amounts.map(a=>(a.currency ? a.currency+" " : "") + num(a.value,2) + (a.currency ? "" : " · "+t[11])).join(" / ");
     const container = d.values[4] !== null && d.values[4] <= 8 ? t[12] : d.count === 1 ? t[13] : t[14].replace("{n}",String(d.count));
-    return [t[0],...[d.file || t[10],...values,amount || t[10],container].map((v,i)=>t[i+1]+": "+v)].join("\n");
+    return [t[0],...[d.file || t[10],...values,amount || t[10],container + scope].map((v,i)=>t[i+1]+": "+v)].join("\n");
   }
   function helpers(locale) {
     const lang = locale.split("-")[0], t = labels[lang] || labels.en;
@@ -60,7 +61,7 @@
       t[13].replace("{n}", String(Math.ceil(d.buffer / 68)));
     return [t[0], t[1] + ": " + (product || "-"), t[2] + ": " + isolate(d.dims.join(" × ") + " " + d.unit),
       t[3] + ": " + isolate(d.qty), t[4] + ": " + volume(d.per), t[5] + ": " + volume(d.total), t[6] + ": " + volume(d.buffer),
-      t[7] + " (" + t[6] + "): " + recommendation(container),
+      t[7] + " (" + t[6] + "): " + recommendation(container) + scope,
       t[8] + ": " + (d.kg === null ? t[10] : isolate(small(d.kg,3) + " kg")), t[9] + ": " + (d.note || "-")].join("\n");
   }
   // 旧草稿仅迁移可确认的固定模板；不猜测未知格式。

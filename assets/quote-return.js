@@ -7,7 +7,7 @@
   const locales = ["zh", "en", "es", "ar", "fr", "pt", "ru", "de", "it", "tr"];
   const chapters = ["services", "how-it-works", "reviews", "faq", "social-accounts", "contact"];
   const places = ["home", "calculator", ...chapters];
-  const media = matchMedia("(max-width: 767px)");
+  const media = matchMedia("(max-width: 767px), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse)");
   const route = path => path.replace(/index\.html$/, "");
   const page = route(location.pathname);
   const localeRoot = page.match(/^\/(?:en\/|es\/|ar\/|fr\/|pt\/|ru\/|de\/|it\/|tr\/)?(?=calculator\/$|inquiry\/$|$)/)?.[0];

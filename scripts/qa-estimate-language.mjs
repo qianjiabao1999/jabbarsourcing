@@ -31,6 +31,14 @@ for (const [engine,width] of [[chromium,320],[webkit,390]]) {
       let report=p.locator(".inquiry-estimate-text");
       await report.waitFor({state:"attached"});
       assert.equal(await report.textContent(),original);
+      const nameField=p.locator('[name="product"]'), choice=p.locator(".inquiry-estimate-choice");
+      await nameField.fill(product+" X");await choice.waitFor();
+      await nameField.fill(product);
+      await choice.waitFor({state:"detached"});await report.waitFor({state:"attached"});
+      assert.equal(await report.textContent(),original);
+      await p.reload({waitUntil:"domcontentloaded"});
+      await report.waitFor({state:"attached"});assert.equal(await choice.count(),0);
+      assert.equal(await report.textContent(),original);
       const conflict = i % 4 === 0;
       if(conflict) {
         await p.locator('[name="product"]').fill("Different product");

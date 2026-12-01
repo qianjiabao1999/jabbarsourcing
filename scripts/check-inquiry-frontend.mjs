@@ -9,9 +9,9 @@ const ENDPOINT = "https://inquiry-api.jabbarsourcing.com/inquiry";
 const SITEKEY = "0x4AAAAAADz9u67h7xPWOdMV";
 const TURNSTILE_ACTION = "turnstile-spin-v1";
 const PRIVACY_VERSION = "2026-07-22";
-const CSS_VERSION = "apple-206";
+const CSS_VERSION = "apple-207";
 const CONSENT_VERSION = "consent-20260722a";
-const JS_VERSION = "inquiry-20261130a";
+const JS_VERSION = "inquiry-20261201a";
 
 const PAGES = [
   { file: "inquiry/index.html", locale: "zh", source: "/inquiry/" },
@@ -388,10 +388,13 @@ function checkPage(page, html) {
       checkSingleTag(scope, labels, `${fieldName} explicit label`);
     }
 
-    const limitAttribute = fieldName === "referenceUrl" ? "data-url-limit" : "maxlength";
-    if (fieldName === "referenceUrl" && control.attributes.has("maxlength")) {
-      fail(scope, "商品链接不得通过 maxlength 静默截去商品型号");
+    const editableLimit = ["product","note"].includes(fieldName);
+    const limitAttribute = fieldName === "referenceUrl" ? "data-url-limit" : editableLimit ? "data-text-limit" : "maxlength";
+    if (limitAttribute !== "maxlength" && control.attributes.has("maxlength")) {
+      fail(scope, fieldName + " 不得通过 maxlength 静默截去采购要求");
     }
+    if (fieldName === "product" && (control.attributes.get("aria-describedby") !== "inquiry-product-files" ||
+        !/<small id="inquiry-product-files"[^>]*>[^<]*Excel[^<]*<\/small>/.test(formBody))) fail(scope,"产品说明附近需明示照片或 Excel 如何补发");
     if (control.attributes.get(limitAttribute) !== expectedMaximum) {
       fail(
         scope,

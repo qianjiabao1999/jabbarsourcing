@@ -1,0 +1,69 @@
+// 只有当前模式的有效结果才提供选择；打开选择框不写草稿或跨页数据。
+(() => {
+  "use strict";
+  const box = document.querySelector(".calculator-quote-choice");
+  if (!box) return;
+  let opener, background = [];
+  const attach = box.querySelector("[data-quote-attach]");
+  const plain = box.querySelector("[data-quote-plain]");
+  const ordinary = (e,a) => !e.defaultPrevented && e.button === 0 && !e.ctrlKey && !e.metaKey &&
+    !e.shiftKey && !e.altKey && (!a.target || a.target === "_self") && !a.hasAttribute("download");
+  function current() {
+    const quick = document.querySelector('.calculator-results:not([hidden])[data-result-state="ready"] .calculator-inquiry-cta:not([hidden])');
+    if (quick) return quick;
+    const order = document.querySelector('#calculator-mode-excel:not([hidden]) [data-order-analyzer]:not([aria-busy="true"]) [data-order-results]:not([hidden])');
+    return order?.querySelector("[data-order-export]:enabled") && order.querySelector("[data-order-inquiry]");
+  }
+  function close() {
+    if (!box.hasAttribute("open")) return;
+    if (!box.hasAttribute("data-fallback")) { box.close(); return; }
+    box.removeAttribute("open"); box.removeAttribute("data-fallback"); box.removeAttribute("aria-modal");
+    document.body.classList.remove("calc-quote-choice-open");
+    for(const [el,prior] of background) {
+      if(prior===null)el.removeAttribute("aria-hidden");else el.setAttribute("aria-hidden",prior);
+    }
+    background=[];
+    document.removeEventListener("click", guard, true);
+    document.removeEventListener("focusin", guard, true);
+    opener?.focus();
+  }
+  function guard(e) {
+    if(box.contains(e.target))return;
+    e.preventDefault();e.stopPropagation();attach.focus();
+  }
+  function fallback(){
+    document.body.append(box);
+    box.setAttribute("data-fallback","");box.setAttribute("role","dialog");box.setAttribute("aria-modal","true");
+    document.body.classList.add("calc-quote-choice-open");box.setAttribute("open","");attach.focus();
+    background=Array.from(document.body.children).filter(el=>el!==box && !["SCRIPT","STYLE"].includes(el.tagName))
+      .map(el=>[el,el.getAttribute("aria-hidden")]);
+    for(const [el] of background)el.setAttribute("aria-hidden","true");
+    document.addEventListener("click", guard, true);document.addEventListener("focusin", guard, true);
+  }
+  for (const link of document.querySelectorAll("header.site-nav a.site-nav-quote")) {
+    link.addEventListener("click", e => {
+      if (!ordinary(e,link) || !current()) return;
+      e.preventDefault();
+      opener = link;
+      if (typeof box.showModal === "function") box.showModal();
+      else fallback();
+    });
+  }
+  attach.addEventListener("click", () => {
+    const result = current();
+    close();
+    // 复用结果区的链接，仍由原交接逻辑检查来源、写入和撤销。
+    if (result) result.click();
+  });
+  plain.addEventListener("click", e => { if (ordinary(e,plain)) close(); });
+  box.querySelector("[data-quote-cancel]").addEventListener("click", close);
+  box.addEventListener("keydown", e => {
+    if(!box.hasAttribute("data-fallback"))return;
+    const last=box.querySelector("[data-quote-cancel]");
+    if(e.key==="Escape"){e.preventDefault();close();}
+    if(e.key==="Tab" && (e.shiftKey?document.activeElement===attach:document.activeElement===last)){
+      e.preventDefault();(e.shiftKey?last:attach).focus();
+    }
+  });
+  window.addEventListener("pagehide",close);
+})();

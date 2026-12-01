@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright";
+import { checkInquiryLimits } from "./qa-inquiry-limits.mjs";
 
 const BASE_URL = process.env.BASE_URL || "http://127.0.0.1:4173";
 const LOCAL_ORIGIN = new URL(BASE_URL).origin;
@@ -264,6 +265,7 @@ for (const [engineName, engine] of [["Chromium", chromium], ["WebKit", webkit]])
         await reference.press("Enter");
         await page.waitForFunction(value => window.qaSubmittedReference === value, completed);
         assert.equal(inquiryRequests, 0);
+        if (width === 360) await checkInquiryLimits(page, BASE_URL, path, scope);
         console.log(`${scope}: PASS`);
       }
       assert.deepEqual(pageErrors, [], `${engineName} ${width}px: page errors`);

@@ -485,7 +485,7 @@
         linkDetails.appendChild(referenceLabel);
         if (attachment) linkDetails.appendChild(attachment);
         summaryError.textContent = reference.hasAttribute("aria-invalid") ? reference.validationMessage : "";
-        if (editingReference || reference.value) linkDetails.open = true;
+        if (editingReference || (reference.value && !reference.validity.valid)) linkDetails.open = true;
       } else {
         form.insertBefore(referenceLabel, linkDetails);
         if (attachment) form.insertBefore(attachment, linkDetails);
@@ -517,6 +517,33 @@
 
     var locale = form.getAttribute("data-inquiry-locale") || "en";
     var messages = MESSAGES[locale] || MESSAGES.en;
+    var textLimits = { product: 300, note: 1500 };
+    var textCounters = {};
+    var textCopy = ({
+      zh: ["请缩短内容后再发送，原文已保留。", "修改超长内容", "您好，我想咨询以下产品的采购报价。", "询价页面"],
+      en: ["Shorten this text before sending. Nothing has been cut.", "Shorten text", "Hello, I would like a quote for the following products.", "Inquiry page"],
+      es: ["Acorta el texto antes de enviarlo. Se ha conservado íntegro.", "Acortar texto", "Hola, quisiera un presupuesto para estos productos.", "Página de consulta"],
+      ar: ["اختصر النص قبل الإرسال. تم الاحتفاظ بالنص كاملًا.", "تعديل النص الطويل", "مرحبًا، أود الحصول على عرض سعر للمنتجات التالية.", "صفحة الاستفسار"],
+      fr: ["Raccourcissez le texte avant l’envoi. Rien n’a été supprimé.", "Raccourcir le texte", "Bonjour, je souhaite un devis pour les produits suivants.", "Page de demande"],
+      pt: ["Encurte o texto antes de enviar. O conteúdo foi preservado.", "Encurtar texto", "Olá, gostaria de um orçamento para os seguintes produtos.", "Página da consulta"],
+      ru: ["Сократите текст перед отправкой. Весь текст сохранён.", "Сократить текст", "Здравствуйте! Прошу рассчитать стоимость следующих товаров.", "Страница заявки"],
+      de: ["Bitte kürzen Sie den Text vor dem Senden. Er wurde vollständig beibehalten.", "Text kürzen", "Guten Tag, ich bitte um ein Angebot für die folgenden Produkte.", "Anfrageseite"],
+      it: ["Accorcia il testo prima di inviarlo. Non è stato tagliato.", "Accorcia il testo", "Buongiorno, vorrei un preventivo per i seguenti prodotti.", "Pagina della richiesta"],
+      tr: ["Göndermeden önce metni kısaltın. Metnin tamamı korundu.", "Metni kısalt", "Merhaba, aşağıdaki ürünler için fiyat teklifi almak istiyorum.", "Talep sayfası"]
+    })[locale] || [];
+    Object.keys(textLimits).forEach(function (name) {
+      var field = form.elements[name];
+      field.removeAttribute("maxlength"); // 兼容已缓存的旧版 HTML。
+      if (!field.id) field.id = "inquiry-" + name;
+      var counter = document.createElement("small");
+      counter.id = field.id + "-counter";
+      counter.className = "inquiry-text-counter";
+      counter.dir = "ltr";
+      counter.setAttribute("aria-hidden", "true");
+      field.closest("label").querySelector("span").appendChild(counter);
+      field.setAttribute("aria-describedby", [field.getAttribute("aria-describedby"), counter.id].filter(Boolean).join(" "));
+      textCounters[name] = counter;
+    });
     var referenceField = form.elements.referenceUrl;
     var referenceFeedback = form.querySelector("#inquiry-reference-error");
     var referenceLimit = Number(referenceField && referenceField.dataset.urlLimit) || 500;
@@ -679,7 +706,8 @@
           label.classList.add("is-optional");
           marker.textContent = "(" + (OPTIONAL_LABELS[locale] || OPTIONAL_LABELS.en) + ")";
         }
-        caption.appendChild(marker);
+        // 必填星号和“可选”描述的是字段而非字数。
+        caption.insertBefore(marker, caption.querySelector(".inquiry-text-counter"));
       });
     }
 
@@ -749,7 +777,7 @@
     }
 
     function estimateTooLong() {
-      return Boolean(estimateText && combinedNote().length > form.elements.note.maxLength);
+      return Boolean(estimateText && combinedNote().length > textLimits.note);
     }
 
     function clearEstimate() {
@@ -812,6 +840,11 @@
 
     function holdEstimate(result) {
       var field = form.elements.product;
+      // 客户改回原商品（也包括恢复旧草稿）：只消解真正同名的冲突，不覆盖其手工输入。
+      if (result.product && result.product === readValue("product") && result.product.length <= 300) {
+        showEstimate(result.text, result.product, result.report);
+        return;
+      }
       if (decisionPanel && pendingEstimate.text === result.text && pendingEstimate.product === result.product) {
         pendingEstimate = result;
         decisionPanel.querySelector("bdi").textContent = field.value.trim() || "—";
@@ -839,7 +872,7 @@
         button.className = use ? "inquiry-estimate-use" : "inquiry-estimate-keep";
         button.textContent = decisionCopy[use ? 4 : 3];
         // 产品名超过表单允许长度时，绝不静默截断或提交超长值。
-        if (use && result.product.length > field.maxLength) {
+        if (use && result.product.length > textLimits.product) {
           var shorten = {zh:"产品名称超过 300 字，请在体积工具中缩短后重新带入。",en:"Shorten the product name to 300 characters in the calculator, then try again.",es:"Acorta el nombre del producto a 300 caracteres en la calculadora y vuelve a intentarlo.",ar:"اختصر اسم المنتج إلى ٣٠٠ حرف في الحاسبة ثم أعد المحاولة.",fr:"Limitez le nom à 300 caractères dans le calculateur, puis réessayez.",pt:"Reduza o nome do produto para 300 caracteres na calculadora e tente novamente.",ru:"Сократите название в калькуляторе до 300 символов и повторите попытку.",de:"Kürzen Sie den Produktnamen im Rechner auf 300 Zeichen und versuchen Sie es erneut.",it:"Accorcia il nome del prodotto a 300 caratteri nel calcolatore, poi riprova.",tr:"Hesaplayıcıda ürün adını 300 karaktere kısaltıp tekrar deneyin."};
           var explanation = document.createElement("p");
           explanation.textContent = shorten[locale];
@@ -875,8 +908,12 @@
       return FIELD_NAMES.some(function (name) { return Boolean(String(values[name] || "").trim()); });
     }
 
+    function referenceOpen() {
+      var panel = form.querySelector(".inquiry-reference-details");
+      return panel ? panel.open : undefined;
+    }
     function draftSignature(values, detailsOpen) {
-      return JSON.stringify({ fields: values, detailsOpen: Boolean(detailsOpen), estimate: estimateText, product: estimateProduct, pending: pendingEstimate });
+      return JSON.stringify({ fields: values, detailsOpen: Boolean(detailsOpen), referenceOpen: referenceOpen(), estimate: estimateText, product: estimateProduct, pending: pendingEstimate });
     }
 
     function showDraftFeedback(kind) {
@@ -965,7 +1002,7 @@
           return null;
         }
         var restored = savedEstimate && localEstimate(savedEstimate, product, record.estimateReport);
-        return { fields: fields, estimate: restored ? restored.text : "", estimateProduct: product, estimateReport: restored && restored.report, pending: pending, detailsOpen: record.detailsOpen === true, savedAt: Number(record.savedAt) };
+        return { fields: fields, estimate: restored ? restored.text : "", estimateProduct: product, estimateReport: restored && restored.report, pending: pending, detailsOpen: record.detailsOpen === true, referenceOpen: record.referenceOpen, savedAt: Number(record.savedAt) };
       } catch (error) {
         // 损坏的草稿或禁用存储不影响表单、原生校验和安全提交。
         removeDraft();
@@ -996,7 +1033,7 @@
       try {
         var savedAt = Date.now();
         // 手填字段与可移除的计算摘要分开，不保存验证令牌或提交标识。
-        var record = { version: 1, savedAt: savedAt, detailsOpen: detailsOpen, fields: fields };
+        var record = { version: 1, savedAt: savedAt, detailsOpen: detailsOpen, referenceOpen: referenceOpen(), fields: fields };
         if (estimateText) record.estimate = estimateText;
         if (estimateReport) record.estimateReport = estimateReport;
         if (estimateProduct) record.estimateProduct = estimateProduct;
@@ -1041,7 +1078,11 @@
           showEstimate(record.estimate, record.estimateProduct, record.estimateReport);
           verifyEstimateProduct();
         }
-        if (referenceField.value && previousSavedAt !== record.savedAt) revealFieldDetails(referenceField);
+        var refPanel = form.querySelector(".inquiry-reference-details");
+        if (refPanel && previousSavedAt !== record.savedAt) {
+          refPanel.open = Boolean(referenceError(referenceField.value)) || record.referenceOpen === true ||
+            (record.referenceOpen === undefined && Boolean(referenceField.value));
+        }
         draftLastSignature = draftSignature(record.fields, record.detailsOpen);
         draftLastSavedAt = record.savedAt;
         scheduleDraftExpiry(record.savedAt);
@@ -1062,7 +1103,7 @@
       }
       if (calculatorPrefilled) {
         var productField = form.elements.product;
-        if (!productField.value.trim() && calculatorPrefilled.product.length <= productField.maxLength) productField.value = calculatorPrefilled.product;
+        if (!productField.value.trim() && calculatorPrefilled.product.length <= textLimits.product) productField.value = calculatorPrefilled.product;
         if (calculatorPrefilled.product && calculatorPrefilled.product !== readValue("product")) holdEstimate(calculatorPrefilled);
         else showEstimate(calculatorPrefilled.text, calculatorPrefilled.product, calculatorPrefilled.report);
         // 新报告只替换旧报告：箱数不是采购件数，手填字段保持原样。
@@ -1076,6 +1117,7 @@
       validateReference(Boolean(referenceField.value));
       checkRequired(form.elements.product, false);
       checkRequired(form.elements.contact, false);
+      checkRequired(form.elements.note, false);
       updateDraftControls();
       refreshVerificationFallback();
     }
@@ -1083,6 +1125,9 @@
     if (draftPanel) {
       draftPanel.hidden = false;
       if (additionalDetails) additionalDetails.addEventListener("toggle", saveDraft);
+      form.addEventListener("toggle", function (event) {
+        if (event.target.matches(".inquiry-reference-details")) saveDraft();
+      }, true);
       window.addEventListener("pagehide", saveDraft);
       function closeClearPrompt(restoreFocus) {
         if (!clearPrompt || clearPrompt.hidden) return;
@@ -1119,6 +1164,7 @@
         form.removeAttribute("data-calculator-prefill");
         checkRequired(form.elements.product, false, true);
         checkRequired(form.elements.contact, false, true);
+        checkRequired(form.elements.note, false, true);
         validateReference();
         currentSubmissionId = "";
         var draftRemoved = removeDraft();
@@ -1151,7 +1197,7 @@
         company: "Name / company",
         note: "Notes"
       };
-      var lines = ["Jabbar Sourcing inquiry: secure form unavailable"];
+      var lines = [textCopy[2]];
       Object.keys(labels).forEach(function (name) {
         var value = readValue(name);
         // 与安全表单一致，不将不合规的链接（尤其是登录凭据）写进第三方消息。
@@ -1162,7 +1208,7 @@
         if (value) lines.push((text || labels[name]) + ": " + value);
       });
       if (estimateText) lines.push(estimateCopy[0] + ":\n" + estimateText);
-      lines.push("Page: " + window.location.origin + window.location.pathname);
+      lines.push(textCopy[3] + ": " + window.location.origin + window.location.pathname);
       return "https://wa.me/8618658925544?text=" + encodeURIComponent(lines.join("\n"));
     }
 
@@ -1180,6 +1226,15 @@
     }
 
     function configureWhatsApp(link) {
+      var over = [form.elements.product, form.elements.note].find(function (field) {
+        return field.value.length > textLimits[field.name];
+      });
+      if (over) {
+        link.href = "#" + over.id;
+        link.target = "_self";
+        link.textContent = textCopy[1];
+        return over;
+      }
       var shorten = referenceError(readValue("referenceUrl")) === referenceErrors[1];
       link.href = pendingEstimate ? "#inquiry-estimate-choice" : shorten ? "#inquiry-reference-url" : buildWhatsAppSummary();
       link.target = pendingEstimate || shorten ? "_self" : "_blank";
@@ -1252,8 +1307,13 @@
           configureWhatsApp(whatsapp);
           whatsapp.addEventListener("click", function (event) {
             verifyEstimateProduct();
-            configureWhatsApp(whatsapp);
-            if (pendingEstimate) {
+            var over = configureWhatsApp(whatsapp);
+            if (over) {
+              event.preventDefault();
+              revealFieldDetails(over);
+              checkRequired(over, true);
+              over.focus();
+            } else if (pendingEstimate) {
               event.preventDefault();
               saveDraft();
               decisionPanel.querySelector("button").focus();
@@ -1363,6 +1423,7 @@
         form.reset();
         checkRequired(form.elements.product, false, true);
         checkRequired(form.elements.contact, false, true);
+        checkRequired(form.elements.note, false, true);
         var linkDetails = form.querySelector(".inquiry-reference-details");
         if (linkDetails) linkDetails.open = false;
         validateReference();
@@ -1390,7 +1451,7 @@
       });
     }
     function checkRequired(field, announce, reset) {
-      if (field !== form.elements.product && field !== form.elements.contact) return;
+      if (field !== form.elements.product && field !== form.elements.contact && field !== form.elements.note) return;
       var id = "inquiry-" + field.name + "-error";
       var feedback = document.getElementById(id);
       if (!feedback) {
@@ -1406,10 +1467,17 @@
         }
         field.setAttribute("aria-describedby", [field.getAttribute("aria-describedby"), id].filter(Boolean).join(" "));
       }
-      var error = field.value.replace(/[\u0000-\u001f\u007f]/g, " ").trim() ? "" : decisionCopy[field.name === "product" ? 5 : 6];
+      var error = !field.required || field.value.replace(/[\u0000-\u001f\u007f]/g, " ").trim() ? "" : decisionCopy[field.name === "product" ? 5 : 6];
+      var limit = textLimits[field.name];
+      var over = limit && field.value.length > limit;
+      if (limit) {
+        var count = localCount(field.value.length, locale) + " / " + localCount(limit, locale);
+        if (textCounters[field.name].textContent !== count) textCounters[field.name].textContent = count;
+        if (over) error = textCopy[0];
+      }
       // 空字符串由原生 required 处理；仅空格需补充同服务端一致的非空检查。
       field.setCustomValidity(field.value ? error : "");
-      var visible = !reset && error && (announce || field.hasAttribute("aria-invalid"));
+      var visible = !reset && error && (over || announce || field.hasAttribute("aria-invalid"));
       if (visible) field.setAttribute("aria-invalid", "true");
       else field.removeAttribute("aria-invalid");
       if (feedback.textContent !== (visible ? error : "")) feedback.textContent = visible ? error : "";
@@ -1543,6 +1611,7 @@
       }
       checkRequired(form.elements.product, false);
       checkRequired(form.elements.contact, false);
+      checkRequired(form.elements.note, false);
       if (estimateTooLong()) {
         estimateWarning.focus();
         return;

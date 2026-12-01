@@ -120,6 +120,11 @@ jobs:
         timeout-minutes: 8
         run: npm run qa:quote-return
 
+      - name: qa:phone-landscape
+        if: matrix.group == 'home'
+        timeout-minutes: 10
+        run: npm run qa:phone-landscape
+
       - name: qa:buyer-paths
         if: matrix.group == 'home'
         timeout-minutes: 10
@@ -179,6 +184,11 @@ jobs:
         if: matrix.group == 'calculator'
         timeout-minutes: 10
         run: npm run qa:estimate-language
+
+      - name: qa:calculator-quote-choice
+        if: matrix.group == 'calculator'
+        timeout-minutes: 10
+        run: npm run qa:calculator-quote-choice
 
       - name: Stop local preview
         if: always()
@@ -382,6 +392,7 @@ jobs:
           test -s _site/assets/quote-return.js
           test -s _site/assets/calculator-language.js
           test -s _site/assets/estimate-report.js
+          test -s _site/assets/calculator-quote-choice.js
           test -f _site/assets/inquiry-form.js
           test -f _site/assets/jabbar-sourcing-mark-transparent-hd.webp
           test -f _site/assets/app-icon-512.png

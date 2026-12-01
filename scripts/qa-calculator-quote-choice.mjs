@@ -1,0 +1,93 @@
+// 使用合成表格；可访问本地或正式域名，只允许同源读取。
+import assert from "node:assert/strict";
+import { chromium, webkit } from "playwright";
+const base = new URL(process.env.BASE_URL || "http://127.0.0.1:4173").origin;
+const locales = ["zh","en","es","ar","fr","pt","ru","de","it","tr"];
+const path = lang => lang==="zh"?"/":"/"+lang+"/";
+const file = {name:"QA-cups.csv",mimeType:"text/csv",buffer:Buffer.from("商品名称,数量,总体积(m³),总重(kg),金额(USD)\r\nQA Cup,10,0.5,12,9\r\n")};
+for(const engine of [chromium,webkit]){
+  const browser = await engine.launch();
+  try { for(const [i,lang] of locales.entries()){
+    const c=await browser.newContext({viewport:{width:engine===webkit?390:320,height:812},isMobile:true,hasTouch:true,reducedMotion:"reduce",serviceWorkers:"block"});
+    try{
+      const writes=[];
+      await c.route("**/*",r=>{
+        const q=r.request();
+        if(!["GET","HEAD"].includes(q.method())){writes.push(q.method());return r.abort();}
+        return new URL(q.url()).origin===base?r.continue():r.abort();
+      });
+      const p=await c.newPage(), home=base+path(lang), calc=home+"calculator/", inquiry=home+"inquiry/";
+      const go=async()=>{await p.goto(calc,{waitUntil:"domcontentloaded"});await p.waitForFunction(()=>!document.getElementById("unit").disabled);};
+      const nav=p.locator("header.site-nav .site-nav-quote:visible"), box=p.locator(".calculator-quote-choice");
+      const open=async()=>{await nav.focus();await nav.press("Enter");await box.waitFor();await p.waitForFunction(()=>!!document.querySelector("[data-quote-attach]:focus"));};
+      await go();
+      await nav.click();await p.waitForURL(inquiry);assert.equal(await p.locator(".inquiry-estimate").count(),0);
+      await p.locator("[data-direct-inquiry-ready]").waitFor();
+      await p.locator('[name=contact]').fill("buyer@example.invalid");
+      const manual=async()=>{
+        await go();
+        for(const [name,val] of [["length","60"],["width","40"],["height","30"],["qty","750"]])await p.locator("#"+name).fill(val);
+        await p.locator(".calculator-optional-summary").click();
+        await p.locator("#product").fill("QA cup");await p.locator("#weight").fill("80");
+      };
+      await manual();
+      const note=await p.locator("[data-volume-scope]").innerText();
+      assert(note.trim().length>0);
+      await open();await p.keyboard.press("Escape");await box.waitFor({state:"hidden"});
+      assert(await nav.evaluate(a=>a===document.activeElement),"取消后焦点回原入口");
+      assert.equal(await p.evaluate(()=>sessionStorage.getItem("jabbarCalcResult")),null);
+      if(i===0){
+        const [other]=await Promise.all([c.waitForEvent("page"),nav.click({modifiers:["ControlOrMeta"]})]);
+        await other.waitForURL(inquiry);await other.locator("[data-direct-inquiry-ready]").waitFor();
+        assert.equal(await other.locator(".inquiry-estimate").count(),0);await other.close();
+        await box.waitFor({state:"hidden"});
+        // 禁用原生弹窗 API，验证旧浏览器仍能看见、操作和退出选择框。
+        await p.evaluate(()=>Object.defineProperty(document.querySelector(".calculator-quote-choice"),"showModal",{value:undefined,configurable:true}));
+        await open();assert(await box.evaluate(el=>el.hasAttribute("data-fallback")));
+        assert(await box.evaluate(el=>{const r=el.getBoundingClientRect();return r.top>=0 && r.bottom<=innerHeight && r.left>=0 && r.right<=innerWidth+1;}));
+        await p.keyboard.press("Shift+Tab");assert(await box.locator("[data-quote-cancel]").evaluate(el=>el===document.activeElement));
+        await p.keyboard.press("Tab");assert(await box.locator("[data-quote-attach]").evaluate(el=>el===document.activeElement));
+        await p.keyboard.press("Escape");await box.waitFor({state:"hidden"});
+        assert(await nav.evaluate(el=>el===document.activeElement && !el.closest('[aria-hidden="true"]')));
+        await p.evaluate(()=>delete document.querySelector(".calculator-quote-choice").showModal);
+      }
+      await open();await box.locator("[data-quote-plain]").click();await p.waitForURL(inquiry);await p.locator("[data-direct-inquiry-ready]").waitFor();
+      assert.equal(await p.locator(".inquiry-estimate").count(),0);
+      assert.equal(await p.locator('[name=contact]').inputValue(),"buyer@example.invalid","不附本次估算不得清除自己原有的询价草稿");
+      await manual();await open();await p.keyboard.press("Enter");await p.waitForURL(inquiry);
+      const report=p.locator(".inquiry-estimate-text");await report.waitFor({state:"attached"});
+      assert((await report.textContent()).includes(note));assert.equal(await p.locator('[name=product]').inputValue(),"QA cup");
+      assert.equal(await p.evaluate(()=>sessionStorage.getItem("jabbarCalcResult")),null);
+      // 明确清除这次测试手算草稿，避免把它误认作第二次交接。
+      await p.locator(".inquiry-draft-clear").click();await p.locator(".inquiry-clear-confirm").click();
+      await go();await p.locator('[data-calculator-mode="excel"]').click();
+      await p.locator("[data-order-load]").click();
+      await p.locator("[data-order-file]").setInputFiles(file);
+      await p.waitForFunction(()=>document.querySelector("[data-order-export]:enabled") && !document.querySelector("[data-order-results]").hidden);
+      assert.equal(await p.locator(".order-analyzer__container .calculator-volume-scope").innerText(),note);
+      await open();await box.locator("[data-quote-attach]").click();await p.waitForURL(inquiry);await report.waitFor({state:"attached"});
+      assert((await report.textContent()).includes(file.name));assert((await report.textContent()).includes(note));
+      const next=locales[(i+1)%10];await p.locator(".site-nav-language summary").click();
+      await p.locator('.site-nav-language a[href="'+path(next)+'inquiry/"]').click();await p.waitForURL(base+path(next)+"inquiry/");await report.waitFor({state:"attached"});
+      const target=await p.locator("script[data-volume-scope]").getAttribute("data-volume-scope");
+      assert(target && target!==note && (await report.textContent()).includes(target));assert(!(await report.textContent()).includes(note));
+      if(i===0){
+        // 已打开的旧版计算器没有 scope 节点；新版懒加载 Excel 解析器仍可解析并生成完整交接。
+        await go();await p.locator("[data-volume-scope]").evaluate(el=>el.remove());
+        await p.locator('[data-calculator-mode="excel"]').click();await p.locator("[data-order-load]").click();
+        await p.locator("[data-order-file]").setInputFiles(file);
+        await p.waitForFunction(()=>document.querySelector("[data-order-export]:enabled") && !document.querySelector("[data-order-results]").hidden);
+        const link=p.locator("[data-order-inquiry]");await link.waitFor();
+        assert.equal(await p.locator(".order-analyzer__container .calculator-volume-scope").count(),0);
+        await link.evaluate(el=>el.addEventListener("click",e=>{
+          el.dataset.qaSummary=JSON.parse(sessionStorage.getItem("jabbarCalcResult"))?.message || "";
+          e.preventDefault();
+        },{once:true}));
+        await link.click();
+        const raw=await link.getAttribute("data-qa-summary");
+        assert(raw && raw.includes(file.name) && !raw.endsWith(" · ") && !raw.includes("undefined"));
+      }
+      assert.deepEqual(writes,[]);console.log(engine.name(),lang,"无结果直达、键盘选择、两种模式和换语提示通过");
+    }finally{await c.close();}
+  }}finally{await browser.close();}
+}

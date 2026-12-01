@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "order-20261130a";
+  var VERSION = "order-20261201a";
   var MAX_FILE_BYTES = 50 * 1024 * 1024;
   // Main-thread parsing is an emergency compatibility path. Keep its memory
   // ceiling well below the Worker limit so older mobile browsers stay usable.
@@ -2027,6 +2027,8 @@
 
     var footer = element("div", "order-analyzer__container-summary");
     footer.appendChild(element("strong", "", estimate.label));
+    var scope = document.querySelector("[data-volume-scope]")?.textContent;
+    if (scope) footer.appendChild(element("small", "calculator-volume-scope", scope));
     if (estimate.pending) footer.appendChild(element("span", "order-analyzer__container-pending", this.copy.provisional));
     this.containerVisual.replaceChildren(header, grid, footer);
   };
@@ -2088,6 +2090,7 @@
     var metrics = result && result.metrics;
     if (!metrics) return "";
     var estimate = this.containerEstimate(metrics.volume, result.pending && result.pending.volumeUnit);
+    var scope = document.querySelector("[data-volume-scope]")?.textContent;
     return [
       this.copy.resultTitle,
       this.copy.file + ": " + (this.inquiryFileText() || this.copy.missing),
@@ -2098,7 +2101,7 @@
       this.copy.volume + ": " + (metrics.volume == null ? this.copy.missing : this.formatNumber(metrics.volume, 3) + " m³"),
       this.copy.weight + ": " + (metrics.weight == null ? this.copy.missing : this.formatNumber(metrics.weight, 2) + " kg"),
       this.copy.amount + ": " + this.amountText(metrics.amounts),
-      this.copy.containerTitle + ": " + estimate.label
+      this.copy.containerTitle + ": " + estimate.label + (scope ? " · " + scope : "")
     ].join("\n");
   };
 

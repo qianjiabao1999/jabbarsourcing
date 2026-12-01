@@ -82,7 +82,10 @@ async function check(browser, lang, width) {
     const expectedLabels = [t.copyTitle, ...[reportLabels[lang][0], reportLabels[lang][1], t.qty, t.perCbm, t.totalCbm, t.bufferCbm, containerLabel, t.weightTotal, reportLabels[lang][2]].map((label) => `${label}: `)];
     expectedLabels.forEach((label, index) => assert(lines[index].startsWith(label), `${scope}: untranslated report field ${index}: ${lines[index]}`));
     assert(lines[2].endsWith("30 × 40 × 40 cm"), `${scope}: dimensions/units incorrect`);
-    assert(lines[7].endsWith(container), `${scope}: report recommendation differs from UI`);
+    const scopeNotice=page.locator(".calculator-result-card [data-volume-scope]");
+    assert(await scopeNotice.isVisible(), `${scope}: 建议旁必须展示本语估算范围`);
+    const scopeText=(await scopeNotice.innerText()).trim();
+    assert(scopeText && lines[7].endsWith(container+" · "+scopeText), `${scope}: 报告须与界面柜型建议和说明完全一致`);
     if (lang === "ar") assert(result.message.includes("\u206630 × 40 × 40 cm\u2069") && result.message.includes("\u206640HQ\u2069"), `${scope}: RTL numeric isolation missing`);
 
     for (const mode of ["success", "reject", "missing"]) {

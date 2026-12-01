@@ -48,11 +48,11 @@
     <link rel="shortcut icon" href="../../favicon.ico?v=jabbar-6" />
     <link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png?v=jabbar-6" sizes="180x180" />
     <link rel="manifest" href="../../site.webmanifest?v=jabbar-6" />
-    <link rel="stylesheet" href="../../styles.min.css?v=apple-206" />
+    <link rel="stylesheet" href="../../styles.min.css?v=apple-207" />
     <script src="/assets/analytics-consent.js?v=consent-20260722a" defer></script>
-    <script src="/assets/quote-return.js?v=return-20261130b" defer></script>
-    <script src="/assets/estimate-report.js?v=report-20261130a" defer></script>
-    <script src="/assets/inquiry-form.js?v=inquiry-20261130a" defer></script>
+    <script src="/assets/quote-return.js?v=return-20261201a" defer></script>
+    <script src="/assets/estimate-report.js?v=report-20261201a" data-volume-scope="Estimativa baseada apenas no volume. Confirme à parte o limite de peso e a viabilidade do carregamento." defer></script>
+    <script src="/assets/inquiry-form.js?v=inquiry-20261201a" defer></script>
     <script type="application/ld+json">
       {
             "@context": "https://schema.org",
@@ -181,8 +181,9 @@
                   <p class="inquiry-draft-notice" id="inquiry-draft-notice">O rascunho inclui seu contato: só nesta aba, por 30 minutos. Nada é enviado antes de você enviar.</p>
                 </div>
                 <label class="field field-wide">
-                  <span>Produtos desejados</span>
-                  <input name="product" type="text" maxlength="300" required pattern=".*\S.*" placeholder="Ex.: caixas organizadoras" autocomplete="off" />
+                  <span id="inquiry-product-label">Produtos desejados</span>
+                  <input name="product" type="text" data-text-limit="300" aria-labelledby="inquiry-product-label" aria-describedby="inquiry-product-files" required pattern=".*\S.*" placeholder="Ex.: caixas organizadoras" autocomplete="off" />
+                  <small id="inquiry-product-files" class="inquiry-field-hint">Descreva o produto. Após enviar, mande fotos ou uma planilha Excel pelo WhatsApp com o número da consulta.</small>
                 </label>
                 <label class="field field-wide">
                   <span>Contato</span>
@@ -231,7 +232,7 @@
                     </label>
                     <label class="field field-wide">
                       <span>Observações</span>
-                      <textarea name="note" rows="3" maxlength="1500" placeholder="Cor, embalagem, prazo de entrega e outros requisitos…"></textarea>
+                      <textarea name="note" rows="3" data-text-limit="1500" placeholder="Cor, embalagem, prazo de entrega e outros requisitos…"></textarea>
                     </label>
                   </div>
                 </details>
