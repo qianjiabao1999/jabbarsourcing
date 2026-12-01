@@ -80,7 +80,7 @@ async function check(browser,lang,next,width) {
     assert.equal(payload.product,b);assert.equal(payload.contact,"buyer@example.invalid");assert.equal(payload.locale,next);
     assert.deepEqual(writes,[]);
     metrics.push(browser.browserType().name()+":"+lang+"→"+next);
-    console.log(metrics.at(-1),"通过");
+    console.log("%s 通过",metrics.at(-1));
   } catch(e) {
     throw new Error(browser.browserType().name()+":"+lang+"→"+next+": "+e.message,{cause:e});
   } finally {await context.close();}
@@ -89,7 +89,7 @@ for(const [engine,width] of [[chromium,320],[webkit,390]]) {
   const browser=await engine.launch();
   try {
     for(const [i,lang] of langs.entries()) await check(browser,lang,langs[(i+1)%10],width);
-    console.log(engine.name()+"：10/10 原估算保留、明确替换、返回取消、跨语满额备注、独立载荷。");
+    console.log("%s：10/10 原估算保留、明确替换、返回取消、跨语满额备注、独立载荷。",engine.name());
   } finally {await browser.close();}
 }
-console.log("通过 "+metrics.length+"/20",metrics.join(" "));
+console.log("通过 %d/20 %s",metrics.length,metrics.join(" "));
