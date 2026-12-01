@@ -82,6 +82,9 @@ async function test(b, l) {
     await p.waitForFunction(()=>window.jabbarHomeReading()==="reviews");
     await p.keyboard.press("Tab"); assert(await footer.evaluate(el=>document.activeElement===el));
     await footer.selectOption(l); await p.waitForURL(home+"#reviews");
+    // 此次真正进入已可见的页脚选语言，不能继续使用地址里的旧 #reviews。
+    await ready(p); await footer.scrollIntoViewIfNeeded();
+    await footer.selectOption(next); await p.waitForURL(nextHome+"#contact");
     assert.deepEqual(errors,[]); assert.deepEqual(writes,[]);
     console.log("%s/%s：旋转、报价返回、双后退双前进、页首/页脚换语、键盘与主动离开通过", b.browserType().name(), l);
   } catch (err) {

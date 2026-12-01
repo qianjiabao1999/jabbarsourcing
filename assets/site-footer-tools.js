@@ -57,12 +57,16 @@
     function current() {
       var anchor = section();
       if (!window.jabbarReadingEntry?.phone?.matches) return anchor;
+      var live = section(true), rect = select.getBoundingClientRect();
+      // 已在联系区并看得到下拉框时，当前页脚优先于地址里的旧章节；
+      // 键盘 Tab 的情况仍由下方 tabSection 保留聚焦前的位置。
+      if (live === "#contact" && rect.top < innerHeight && rect.bottom > document.querySelector("header.site-nav").getBoundingClientRect().bottom) return live;
       // 初始锚点定位及原生控件的焦点滚动都不是买家改选章节。
       if (!scrolled && anchor) {
         var answer = /^#faq(?:$|-item-)/.test(anchor) && document.querySelector("#faq .faq-item[open]:not([hidden])");
         return answer && /^faq-item-[1-9]$/.test(answer.id) ? "#" + answer.id : anchor;
       }
-      return section(true);
+      return live;
     }
     function moved(e) { if (e.target !== select) { scrolled = true; tabSection = null; } }
     window.addEventListener("wheel", moved, {passive:true});
