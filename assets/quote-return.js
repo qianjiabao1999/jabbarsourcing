@@ -1,4 +1,3 @@
-/* 询价返回路径与手算数字。 */
 (() => {
   "use strict";
   const key = "jabbarQuoteOriginV1";
@@ -8,6 +7,16 @@
   const chapters = ["services", "how-it-works", "reviews", "faq", "social-accounts", "contact"];
   const places = ["home", "calculator", ...chapters, ...Array.from({length:9},(_,i)=> "faq-item-"+(i+1))];
   const media = matchMedia("(max-width: 767px), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse)");
+  const memo = window.jabbarReadingEntry = value => {
+    try {
+      const id = window.navigation?.currentEntry?.key;
+      if (!id) return;
+      const old = JSON.parse(sessionStorage.jabbarReading || "[]");
+      if (value === undefined) return old.find(row => row[0] === id)?.[1];
+      sessionStorage.jabbarReading = JSON.stringify([[id,value],...old.filter(row => row[0] !== id)].slice(0,24));
+    } catch (_) {}
+  };
+  memo.phone = media;
   const route = path => path.replace(/index\.html$/, "");
   const page = route(location.pathname);
   const localeRoot = page.match(/^\/(?:en\/|es\/|ar\/|fr\/|pt\/|ru\/|de\/|it\/|tr\/)?(?=calculator\/$|inquiry\/$|$)/)?.[0];
@@ -34,7 +43,6 @@
     try { cloned ||= opener && opener[key] === p.sender; } catch (_) {}
     const ref = document.referrer && new URL(document.referrer);
     const nav = performance.getEntriesByType("navigation")[0];
-    // 锚点刷新须核对历史深度。
     const fragmentReload = nav?.type === "reload" && p.anchor && p.from === page &&
       p.anchor === location.hash && history.length === p.depth+1;
     const arrival = (!nav || nav.type === "navigate") && !p.anchor && ref && ref.origin === location.origin && route(ref.pathname) === p.from;
@@ -62,7 +70,8 @@
   }
   if (page === quote && back) {
     try {
-      if (places.includes(history.state?.[key])) originPlace = history.state[key];
+      const saved = history.state?.[key] || memo();
+      if (places.includes(saved)) originPlace = saved;
       const p = pending();
       if (!originPlace && p) {
         originPlace = p.place;
@@ -76,6 +85,7 @@
       back.setAttribute("href", originPlace === "calculator" ? "../calculator/" : "../#" + originPlace);
       back.removeAttribute("aria-label");
       saveEntry();
+      memo(originPlace);
       if (numbers) setTimeout(() => { numbers = null; saveEntry(); }, Math.max(0,numbers.at+1800000-Date.now()));
       window.addEventListener("hashchange", () => { fromCalculator = false; saveEntry(); });
       if (originPlace === "calculator") back.addEventListener("click", event => {
@@ -116,8 +126,6 @@
       return places.includes(id) ? id : "home";
     }
     const line = (document.querySelector("header.site-nav")?.getBoundingClientRect().bottom || 0) + 18;
-    const current = document.querySelector('.phone-chapters [aria-current="location"]')?.hash.slice(1);
-    if (chapters.includes(current)) return current;
     return chapters.find(id => {
       const box = document.getElementById(id)?.getBoundingClientRect();
       return box && box.top <= line && box.bottom > line;

@@ -6,7 +6,9 @@
   const read = window.jabbarHomeReading;
   if (!items.length || !read) return;
   const header = document.querySelector("header.site-nav");
-  const phone = matchMedia("(max-width:767px), (max-width:1024px) and (max-height:500px) and (orientation:landscape) and (pointer:coarse)");
+  const memo = window.jabbarReadingEntry;
+  if (!memo) return;
+  const phone = memo.phone;
   const key = "jabbarFaqReading", opened = () => items.find(el => el.open && !el.hidden);
   const getItem = id => items.find(el => el.id === id);
   const top = () => header.getBoundingClientRect().bottom;
@@ -63,10 +65,15 @@
   for (const event of ["touchstart", "wheel", "pointerdown", "keydown"]) addEventListener(event, e => {
     if (!e.target.closest?.(".phone-quote,.site-nav-language")) stop();
   }, {passive:true, capture:true});
-  addEventListener("pagehide", () => {
+  function save() {
     const item = opened();
-    try { history.replaceState({...history.state, [key]: {id:item?.id, reading:phone.matches && inFaq() && inView(item)}}, ""); } catch (_) {}
-  });
+    const data = {id:item?.id, reading:phone.matches && inFaq() && inView(item)};
+    memo(data);
+    try { history.replaceState({...history.state, [key]: data}, ""); } catch (_) {}
+  }
+  const savedReading = () => history.state?.[key] || memo();
+  addEventListener("pagehide", save);
+  document.addEventListener("click", e => { if (e.target.closest?.("a[href]")) save(); }, true);
   function reveal(el) {
     for (const item of items) {
       item.hidden = item !== el;
@@ -74,7 +81,7 @@
     }
   }
   function arrive(restored) {
-    const state = restored && history.state?.[key];
+    const state = restored && savedReading();
     const target = getItem(state ? state.id : location.hash.slice(1));
     if (target) {
       reveal(target);
@@ -89,7 +96,7 @@
     arrive(event.persisted || mode === "back_forward" || mode === "reload");
   });
   // 在浏览器处理初始片段前先展开目标，使原生滚动也识别正确高度。
-  const saved = history.state?.[key];
+  const saved = savedReading();
   const first = getItem(saved ? saved.id : location.hash.slice(1));
   if (first) reveal(first);
   if (phone.matches) items.forEach(item => { item.style.scrollMarginTop = "var(--phone-home-anchor, 108px)"; });

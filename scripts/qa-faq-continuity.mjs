@@ -52,8 +52,23 @@ async function test(b, l) {
     await p.locator("#reviews").evaluate(el=>el.scrollIntoView({behavior:"instant"}));
     await p.waitForFunction(()=>window.jabbarHomeReading()==="reviews");
     await quote.tap(); await p.waitForURL(base+root(next)+"inquiry/"); assert.equal(await back.getAttribute("href"),"../#reviews");
+
+    // WebKit 深层遍历会丢 history.state；同一地址里两次选择不能以 URL 当成同一记录。
+    await p.goto(home+"#faq"); await ready(p); await readAt(p,"faq");
+    await p.locator('[aria-controls="'+target+'"]').tap(); await readAt(p,target);
+    await menu.locator("summary").tap(); await lang.tap(); await p.waitForURL(base+root(next)+"#"+target);
+    await ready(p); await readAt(p,target);
+    const second="faq-item-2", nextHome=base+root(next);
+    await p.locator('[aria-controls="'+second+'"]').tap(); await readAt(p,second);
+    await quote.tap(); await p.waitForURL(nextHome+"inquiry/"); assert.equal(await back.getAttribute("href"),"../#"+second);
+    for (const [operation,url,id] of [["goBack",nextHome+"#"+target,second],["goBack",home+"#faq",target],
+      ["goForward",nextHome+"#"+target,second],["goForward",nextHome+"inquiry/",""]]) {
+      await p[operation](); await p.waitForURL(url);
+      if (id) { await ready(p); await readAt(p,id); }
+      else assert.equal(await back.getAttribute("href"),"../#"+second);
+    }
     assert.deepEqual(errors,[]); assert.deepEqual(writes,[]);
-    console.log(b.browserType().name()+"/"+l+"：旋转、报价返回、历史返回、换语、主动离开通过");
+    console.log(b.browserType().name()+"/"+l+"：旋转、报价返回、双后退双前进、换语、主动离开通过");
   } catch (err) {
     const page=c.pages()[0];
     const state=await page?.evaluate(()=>({url:location.pathname+location.hash,view:[innerWidth,innerHeight],reading:window.jabbarHomeReading?.(),rects:[".site-nav","#faq","#faq-item-8","#reviews"].map(s=>[s,document.querySelector(s)?.getBoundingClientRect().top]),open:document.querySelector(".faq-item[open]")?.id})).catch(()=>null);
