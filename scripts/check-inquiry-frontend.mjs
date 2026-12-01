@@ -11,7 +11,7 @@ const TURNSTILE_ACTION = "turnstile-spin-v1";
 const PRIVACY_VERSION = "2026-07-22";
 const CSS_VERSION = "apple-207";
 const CONSENT_VERSION = "consent-20260722a";
-const JS_VERSION = "inquiry-20261201a";
+const JS_VERSION = "inquiry-20261201b";
 
 const PAGES = [
   { file: "inquiry/index.html", locale: "zh", source: "/inquiry/" },
@@ -40,6 +40,7 @@ const BUSINESS_FIELDS = [
 
 const PAYLOAD_FIELDS = [
   ...BUSINESS_FIELDS,
+  "estimate",
   "locale",
   "sourcePath",
   "privacyAcknowledged",
@@ -172,8 +173,10 @@ function checkSharedJavascript(source) {
     ["non-disruptive status focus guard", "var mayMoveFocus"],
     ["localized optional field labels", "OPTIONAL_LABELS"],
     ["prefilled detail disclosure", "revealPopulatedDetails();"],
-    ["restored form context", 'window.addEventListener("pageshow", restoreInquiryContext)'],
-    ["restored detail disclosure", "function restoreInquiryContext()"],
+    ["restored form context", 'window.addEventListener("pageshow", function () {'],
+    ["reconciled history after explicit clear", "restoreInquiryContext(stale);"],
+    ["reconciled browser-restored controls", "restoreInquiryContext(true);"],
+    ["restored detail disclosure", "function restoreInquiryContext(forceStored)"],
     ["temporary draft lifetime", "var DRAFT_MAX_AGE = 30 * 60 * 1000"],
     ["temporary draft storage", "window.sessionStorage.setItem(DRAFT_KEY"],
     ["invalid-field detail disclosure", "revealFieldDetails(event.target)"],
@@ -227,6 +230,11 @@ function checkSharedJavascript(source) {
     returnedObject[1].matchAll(/^\s*([A-Za-z_$][A-Za-z0-9_$]*)\s*:/gm),
     (match) => match[1],
   );
+  // 旧前端没有 estimate；新版仅在保留了报告时才发送，不能用空串改变旧请求形状。
+  const conditionalFields = returnedObject[1].split("\n").filter(line => line.trimStart().startsWith("..."));
+  if (conditionalFields.length !== 1 || !/^\s*\.\.\.\(estimateText\s*\?\s*\{\s*estimate:\s*estimateText\s*\}\s*:\s*\{\}\),?\s*$/.test(conditionalFields[0])) {
+    fail(scope, "only the optional attached estimate may extend the base payload");
+  } else keys.push("estimate");
   expectExactSet(scope, "payload fields", keys, PAYLOAD_FIELDS);
   if (new Set(keys).size !== keys.length) {
     fail(scope, "payload object contains duplicate field names");
@@ -388,7 +396,7 @@ function checkPage(page, html) {
       checkSingleTag(scope, labels, `${fieldName} explicit label`);
     }
 
-    const editableLimit = ["product","note"].includes(fieldName);
+    const editableLimit = ["product","note","quantity"].includes(fieldName);
     const limitAttribute = fieldName === "referenceUrl" ? "data-url-limit" : editableLimit ? "data-text-limit" : "maxlength";
     if (limitAttribute !== "maxlength" && control.attributes.has("maxlength")) {
       fail(scope, fieldName + " 不得通过 maxlength 静默截去采购要求");
@@ -562,6 +570,10 @@ function checkPage(page, html) {
 
 const sharedJavascript = await readFile(resolve(ROOT, "assets/inquiry-form.js"), "utf8");
 checkSharedJavascript(sharedJavascript);
+const backend = await readFile(resolve(ROOT, "cloudflare/inquiry-api/src/index.ts"), "utf8");
+const allowed = backend.match(/const PAYLOAD_FIELDS = new Set\(\[([\s\S]*?)\]\);/);
+expectExactSet("cloudflare/inquiry-api", "frontend/backend payload fields",
+  Array.from((allowed?.[1] || "").matchAll(/"([a-zA-Z]+)"/g), m => m[1]), PAYLOAD_FIELDS);
 const attributionJavascript = await readFile(resolve(ROOT, "assets/site-enhancements.js"), "utf8");
 checkAttributionJavascript(attributionJavascript);
 const stylesheetSource = await readFile(resolve(ROOT, "styles.css"), "utf8");

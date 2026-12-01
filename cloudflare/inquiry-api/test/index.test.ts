@@ -259,7 +259,7 @@ describe("inquiry Worker security regressions", () => {
     await expect(health.json()).resolves.toEqual({
       ok: true,
       service: "jabbar-sourcing-inquiry-api",
-      version: "1.0.0",
+      version: "1.1.0",
     });
 
     const allowed = await SELF.fetch("https://worker.example/inquiry", {
@@ -714,7 +714,17 @@ describe("inquiry Worker security regressions", () => {
     expect(context.email.sent[0]?.text).toContain("Privacy notice version: 2026-07-22");
   });
 
-  it.each(["referenceUrl", "attribution"])(
+  it.each(["2026-07-18","2026-07-19"])("does not allow a new estimate with the cached %s contract", async (privacyVersion) => {
+    vi.setSystemTime(new Date("2026-07-22T12:00:00Z"));
+    const context=createEnv();
+    const response=await handleRequest(inquiryRequest(validPayload({privacyVersion,estimate:"Report"})),context.env);
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({error:"invalid_privacy_version"});
+    expect(context.turnstileCalls).toHaveLength(0);
+    expect(context.email.attempts).toBe(0);
+  });
+
+  it.each(["referenceUrl", "attribution", "estimate"])(
     "rejects the legacy privacy version when the new %s field is present",
     async (newField) => {
       vi.setSystemTime(new Date("2026-07-22T12:00:00Z"));
@@ -723,7 +733,7 @@ describe("inquiry Worker security regressions", () => {
       const payload = validPayload({ privacyVersion: "2026-07-12" });
       delete payload.referenceUrl;
       delete payload.attribution;
-      payload[newField] = source[newField];
+      payload[newField] = newField === "estimate" ? "Test estimate" : source[newField];
 
       const response = await handleRequest(inquiryRequest(payload), context.env);
 
@@ -764,6 +774,29 @@ describe("inquiry Worker security regressions", () => {
     expect(context.email.sent[0]?.text).toContain("External referrer host: www.google.com");
     expect(context.email.sent[0]?.text).toContain("UTM campaign: summer_wholesale");
     expect(context.email.sent[0]?.html).toContain("https://www.alibaba.com/product-detail/example-123.html");
+  });
+
+  it("keeps full buyer notes and a separate escaped estimate, distinguishing changed reports on retry", async () => {
+    const context = createEnv();
+    const note = "N".repeat(1500);
+    const estimate = "<box>\n" + "E".repeat(4090);
+    const payload = validPayload({ note, estimate });
+    expect((await handleRequest(inquiryRequest(payload), context.env)).status).toBe(201);
+    expect(context.email.sent[0]?.text).toContain("Notes: " + note + "\nCalculator estimate: " + estimate);
+    expect(context.email.sent[0]?.html).toContain("&lt;box&gt;\n" + "E".repeat(4090));
+    expect(context.email.sent[0]?.html).not.toContain("<box>");
+    expect((await handleRequest(inquiryRequest(payload), context.env)).status).toBe(200);
+    expect((await handleRequest(inquiryRequest({ ...payload, estimate: "Changed carton count" }), context.env)).status).toBe(409);
+    expect(context.email.sent).toHaveLength(1);
+  });
+
+  it.each([["estimate", 4097], ["note", 1501]] as const)("rejects an oversized %s before delivery", async (field, len) => {
+    const context = createEnv();
+    const response = await handleRequest(inquiryRequest(validPayload({ [field]: "X".repeat(len) })), context.env);
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({error: field + "_too_long"});
+    expect(context.turnstileCalls).toHaveLength(0);
+    expect(context.email.attempts).toBe(0);
   });
 
   it("requires the current privacy acknowledgement before Turnstile or email", async () => {
@@ -871,6 +904,41 @@ describe("inquiry Worker security regressions", () => {
     expect(response.status).toBe(413);
     await expect(response.json()).resolves.toMatchObject({ error: "payload_too_large" });
     expect(context.trace).toEqual(["edge"]);
+    expect(context.turnstileCalls).toHaveLength(0);
+    expect(context.email.attempts).toBe(0);
+  });
+
+  it("only grants the bounded profile extra room for the actual multibyte estimate", async () => {
+    const note="箱".repeat(1500), estimate="货".repeat(4096);
+    const payload=validPayload({note,estimate});
+    expect(new TextEncoder().encode(JSON.stringify(payload)).byteLength).toBeGreaterThan(16*1024);
+    const context=createEnv();
+    const legacy=await handleRequest(inquiryRequest(payload),context.env);
+    expect(legacy.status).toBe(413);
+    expect(context.email.sent).toHaveLength(0);
+    const options={contentType:'application/json; charset=utf-8; profile="estimate-v1"'};
+    const profiled=await handleRequest(inquiryRequest(payload,options),context.env);
+    expect(profiled.status).toBe(201);
+    expect(context.email.sent[0]?.text).toContain("Notes: "+note+"\nCalculator estimate: "+estimate);
+    const junk=await handleRequest(inquiryRequest({...payload,foreignField:"not accepted"},options),context.env);
+    expect(junk.status).toBe(400);
+    await expect(junk.json()).resolves.toMatchObject({error:"unknown_field"});
+    const padded=await handleRequest(rawInquiryRequest(" ".repeat(14*1024)+JSON.stringify(validPayload({note,estimate:"1 m³"})),options),context.env);
+    expect(padded.status).toBe(413);
+    const missing=await handleRequest(rawInquiryRequest(" ".repeat(16*1024)+JSON.stringify(validPayload()),options),context.env);
+    expect(missing.status).toBe(413);
+    expect(context.email.sent).toHaveLength(1);
+    expect(context.turnstileCalls).toHaveLength(1);
+  });
+
+  it("enforces the attachment streaming ceiling with or without a declared length", async () => {
+    const context=createEnv();
+    const options={contentType:"application/json; profile=estimate-v1"};
+    const oversized="x".repeat(16*1024+3*4096+17);
+    const streamed=await handleRequest(rawInquiryRequest(oversized,options),context.env);
+    const declared=await handleRequest(inquiryRequest(validPayload(),{...options,contentLength:String(oversized.length)}),context.env);
+    expect(streamed.status).toBe(413);
+    expect(declared.status).toBe(413);
     expect(context.turnstileCalls).toHaveLength(0);
     expect(context.email.attempts).toBe(0);
   });

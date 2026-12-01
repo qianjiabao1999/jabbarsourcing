@@ -50,9 +50,9 @@
     <link rel="manifest" href="../../site.webmanifest?v=jabbar-6" />
     <link rel="stylesheet" href="../../styles.min.css?v=apple-207" />
     <script src="/assets/analytics-consent.js?v=consent-20260722a" defer></script>
-    <script src="/assets/quote-return.js?v=return-20261201a" defer></script>
+    <script src="/assets/quote-return.js?v=return-20261201b" defer></script>
     <script src="/assets/estimate-report.js?v=report-20261201a" data-volume-scope="Estimativa baseada apenas no volume. Confirme à parte o limite de peso e a viabilidade do carregamento." defer></script>
-    <script src="/assets/inquiry-form.js?v=inquiry-20261201a" defer></script>
+    <script src="/assets/inquiry-form.js?v=inquiry-20261201b" defer></script>
     <script type="application/ld+json">
       {
             "@context": "https://schema.org",
@@ -213,8 +213,8 @@
                     </label>
                     <label class="field">
                       <span id="inquiry-quantity-label">Quantidade estimada</span>
-                      <input name="quantity" type="text" maxlength="120" placeholder="1.000 peças" aria-labelledby="inquiry-quantity-label" aria-describedby="inquiry-quantity-hint" autocomplete="off" />
-                      <small class="inquiry-field-hint" id="inquiry-quantity-hint">ex.: 1.000 peças / um contêiner / pedido teste</small>
+                      <input name="quantity" type="text" data-text-limit="120" placeholder="1.000 peças" aria-labelledby="inquiry-quantity-label" aria-describedby="inquiry-quantity-hint" autocomplete="off" />
+                      <small class="inquiry-field-hint" id="inquiry-quantity-hint">Informe o total, por exemplo, 1.000 peças. Detalhe as quantidades por produto nas observações.</small>
                     </label>
                     <label class="field">
                       <span id="inquiry-budget-label">Faixa de orçamento</span>
@@ -332,6 +332,6 @@
       })();
     </script>
   <script src="/assets/wechat-contact.js?v=wechat-20261129a" defer></script>
-  <script src="/assets/site-enhancements.js?v=ui-20261130a" defer></script>
+  <script src="/assets/site-enhancements.js?v=ui-20261201b" defer></script>
   </body>
 </html>

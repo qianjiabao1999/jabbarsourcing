@@ -55,7 +55,18 @@
     // 复用结果区的链接，仍由原交接逻辑检查来源、写入和撤销。
     if (result) result.click();
   });
-  plain.addEventListener("click", e => { if (ordinary(e,plain)) close(); });
+  plain.addEventListener("click", e => {
+    if (!ordinary(e,plain)) return;
+    close();
+    // 明确拒绝尚未确认的替换；占位交接仅在这次同标签页导航有效。
+    try {
+      const raw=JSON.stringify({ savedAt:Date.now(), withoutEstimate:true });
+      sessionStorage.setItem("jabbarCalcResult",raw);
+      setTimeout(()=>{try {
+        if (e.defaultPrevented && sessionStorage.getItem("jabbarCalcResult")===raw) sessionStorage.removeItem("jabbarCalcResult");
+      } catch (_) {}},0);
+    } catch (_) {}
+  });
   box.querySelector("[data-quote-cancel]").addEventListener("click", close);
   box.addEventListener("keydown", e => {
     if(!box.hasAttribute("data-fallback"))return;

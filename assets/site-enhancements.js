@@ -1105,7 +1105,7 @@
 
     function sectionHash(reading) {
       var id = reading && window.jabbarHomeReading ? window.jabbarHomeReading() : location.hash.slice(1);
-      return allowedSections.indexOf(id) !== -1 && document.getElementById(id) ? "#" + id : "";
+      return (allowedSections.includes(id) || !page[1] && /^faq-item-[1-9]$/.test(id)) && document.getElementById(id) ? "#" + id : "";
     }
 
     function updateLanguageLinks(event) {

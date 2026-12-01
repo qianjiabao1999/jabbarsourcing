@@ -16,6 +16,8 @@
   var CALCULATOR_RESULT_KEY = "jabbarCalcResult";
   var CALCULATOR_RESULT_MAX_AGE = 2 * 60 * 60 * 1000;
   var DRAFT_KEY = "jabbarInquiryDraftV1";
+  // 只保存清空代次，不在历史记录中复制任何客户字段。
+  var CLEAR_EPOCH = "jabbarInquiryClearEpochV1";
   var DRAFT_MAX_AGE = 30 * 60 * 1000;
   var ATTRIBUTION_KEY = "jabbarAttributionV1";
   var ATTRIBUTION_FIELDS = [
@@ -469,6 +471,12 @@
       }).length;
       // 只在收起时改标题，避免小屏输入第一个字符时标题换行，把当前输入框往下推。
       var countText = !details.open && count && summaryLabel.dataset.filledCount ? summaryLabel.dataset.filledCount.replace("{n}", localCount(count, locale)) : emptyCount;
+      var invalid = !details.open && group.querySelector('[aria-invalid="true"]');
+      if (invalid) {
+        var caption = invalid.closest("label").querySelector("span");
+        var counter = caption && caption.querySelector(".inquiry-text-counter");
+        if (caption && caption.firstChild) countText = "⚠ " + caption.firstChild.textContent.trim() + (counter ? ": " + counter.textContent : "");
+      }
       var linkText = (!linkDetails.open && reference.value.trim() && summaryLabel.dataset.linkEditLabel) || summaryLabel.dataset.linkLabel;
       if (countLabel.textContent !== countText) countLabel.textContent = countText;
       if (linkLabel.nodeValue !== linkText) linkLabel.nodeValue = linkText;
@@ -517,8 +525,9 @@
 
     var locale = form.getAttribute("data-inquiry-locale") || "en";
     var messages = MESSAGES[locale] || MESSAGES.en;
-    var textLimits = { product: 300, note: 1500 };
+    var textLimits = { product: 300, note: 1500, quantity: 120 };
     var textCounters = {};
+    var ownTextErrors = {};
     var textCopy = ({
       zh: ["请缩短内容后再发送，原文已保留。", "修改超长内容", "您好，我想咨询以下产品的采购报价。", "询价页面"],
       en: ["Shorten this text before sending. Nothing has been cut.", "Shorten text", "Hello, I would like a quote for the following products.", "Inquiry page"],
@@ -599,6 +608,7 @@
     var draftLastSavedAt = 0;
     var draftStorageReadable = true;
     var draftRemovalPending = false;
+    var restoringClearedPage = false;
     var draftExpiryTimer = null;
     var estimateText = "";
     var estimateProduct = "";
@@ -621,16 +631,16 @@
     var estimateSection = null;
     var estimateWarning = null;
     var estimateCopy = ({
-      zh: ["随询价发送的计算摘要", "移除计算摘要", "备注和计算摘要合计超过 1,500 字符。请缩短备注或移除摘要后提交；已填内容不会被截断。"],
-      en: ["Attached calculator summary", "Remove summary", "Notes and the summary exceed 1,500 characters. Shorten your notes or remove the summary to submit. Your text has not been cut."],
-      es: ["Resumen de cálculo adjunto", "Quitar el resumen", "Las notas y el resumen superan los 1.500 caracteres. Acorta las notas o quita el resumen para enviar. Tu texto se conserva."],
-      ar: ["ملخص الحساب المرفق", "إزالة الملخص", "تتجاوز الملاحظات والملخص ١٥٠٠ حرف. اختصر الملاحظات أو أزل الملخص قبل الإرسال. لم يُحذف أي نص."],
-      fr: ["Récapitulatif du calcul joint", "Retirer le récapitulatif", "Les notes et le récapitulatif dépassent 1 500 caractères. Raccourcissez les notes ou retirez le récapitulatif pour envoyer. Votre texte est conservé."],
-      pt: ["Resumo do cálculo anexado", "Remover o resumo", "As notas e o resumo excedem 1.500 caracteres. Encurte as notas ou remova o resumo antes de enviar. O texto foi mantido."],
-      ru: ["Приложенная сводка расчёта", "Убрать сводку", "Примечания и сводка содержат более 1 500 символов. Сократите примечания или уберите сводку перед отправкой. Текст сохранён."],
-      de: ["Beigefügte Berechnung", "Berechnung entfernen", "Notizen und Berechnung überschreiten 1.500 Zeichen. Kürzen Sie die Notizen oder entfernen Sie die Berechnung vor dem Senden. Ihr Text bleibt erhalten."],
-      it: ["Riepilogo del calcolo allegato", "Rimuovi il riepilogo", "Note e riepilogo superano 1.500 caratteri. Accorcia le note o rimuovi il riepilogo prima dell’invio. Il testo è conservato."],
-      tr: ["Eklenen hesaplama özeti", "Özeti kaldır", "Notlar ve özet toplam 1.500 karakteri aşıyor. Göndermek için notları kısaltın veya özeti kaldırın. Metniniz korunur."]
+      zh: ["随询价发送的计算摘要", "移除计算摘要", "计算摘要超过 4,096 字符。请在计算器中缩短摘要，或移除它；询价备注不受影响。"],
+      en: ["Attached calculator summary", "Remove summary", "The estimate exceeds 4,096 characters. Shorten it in the calculator or remove it. Your inquiry notes are unaffected."],
+      es: ["Resumen de cálculo adjunto", "Quitar el resumen", "El cálculo supera los 4096 caracteres. Acórtalo en la calculadora o quítalo. No afecta a tus notas."],
+      ar: ["ملخص الحساب المرفق", "إزالة الملخص", "يتجاوز التقدير ٤٠٩٦ حرفًا. اختصره في الحاسبة أو أزله. ملاحظات الاستفسار لا تتأثر."],
+      fr: ["Récapitulatif du calcul joint", "Retirer le récapitulatif", "L’estimation dépasse 4 096 caractères. Raccourcissez-la dans le calculateur ou retirez-la. Vos notes ne sont pas concernées."],
+      pt: ["Resumo do cálculo anexado", "Remover o resumo", "A estimativa excede 4096 caracteres. Reduza-a na calculadora ou remova-a. As suas notas não são afetadas."],
+      ru: ["Приложенная сводка расчёта", "Убрать сводку", "Расчёт длиннее 4096 символов. Сократите его в калькуляторе или уберите. Примечания к заявке менять не нужно."],
+      de: ["Beigefügte Berechnung", "Berechnung entfernen", "Die Berechnung überschreitet 4096 Zeichen. Kürzen Sie sie im Rechner oder entfernen Sie sie. Ihre Anfragenotizen bleiben unverändert."],
+      it: ["Riepilogo del calcolo allegato", "Rimuovi il riepilogo", "La stima supera 4096 caratteri. Accorciala nel calcolatore o rimuovila. Le tue note non cambiano."],
+      tr: ["Eklenen hesaplama özeti", "Özeti kaldır", "Tahmin 4096 karakteri aşıyor. Hesaplayıcıda kısaltın veya kaldırın. Talep notlarınız etkilenmez."]
     })[locale];
 
     if (!directButton || !turnstileElement || !endpoint || !sourcePath || !privacyVersion) {
@@ -740,6 +750,7 @@
         if (savedAt < 1000000000000) savedAt *= 1000;
         var age = Date.now() - savedAt;
         if (age < -5 * 60 * 1000 || age > CALCULATOR_RESULT_MAX_AGE) return;
+        if (result.withoutEstimate === true) return { withoutEstimate: true };
 
         var message = result.note || result.message;
         if (typeof message === "string" && message.trim()) {
@@ -771,22 +782,22 @@
       return values;
     }
 
-    function combinedNote() {
-      var note = readValue("note");
-      return note && estimateText ? note + "\n\n" + estimateText : note || estimateText;
+    function estimateTooLong() {
+      return estimateText.length > 4096;
     }
 
-    function estimateTooLong() {
-      return Boolean(estimateText && combinedNote().length > textLimits.note);
+    function cancelCandidate() {
+      pendingEstimate = null;
+      if (decisionPanel) decisionPanel.remove();
+      decisionPanel = null;
+      if (estimateSection) estimateSection.querySelector("button").disabled = false;
     }
 
     function clearEstimate() {
       estimateText = "";
       estimateProduct = "";
       estimateReport = null;
-      pendingEstimate = null;
-      if (decisionPanel) decisionPanel.remove();
-      decisionPanel = null;
+      cancelCandidate();
       if (estimateSection) estimateSection.remove();
       if (estimateWarning) estimateWarning.remove();
       estimateSection = estimateWarning = null;
@@ -845,13 +856,16 @@
         showEstimate(result.text, result.product, result.report);
         return;
       }
+      // 仅手工编辑到另一个商品时，原摘要才转为候选；新导入的 B 不动 A 的完整草稿。
+      if (estimateText && estimateProduct && estimateProduct !== readValue("product")) clearEstimate();
       if (decisionPanel && pendingEstimate.text === result.text && pendingEstimate.product === result.product) {
         pendingEstimate = result;
         decisionPanel.querySelector("bdi").textContent = field.value.trim() || "—";
         return;
       }
-      clearEstimate();
+      cancelCandidate();
       pendingEstimate = result;
+      if (estimateSection) estimateSection.querySelector("button").disabled = true;
       decisionPanel = document.createElement("fieldset");
       decisionPanel.className = "inquiry-estimate-choice field-wide";
       decisionPanel.id = "inquiry-estimate-choice";
@@ -871,6 +885,12 @@
         button.type = "button";
         button.className = use ? "inquiry-estimate-use" : "inquiry-estimate-keep";
         button.textContent = decisionCopy[use ? 4 : 3];
+        if (!use && estimateText) button.textContent = {
+          zh:"保留询价产品和原估算",en:"Keep inquiry product and its original estimate",es:"Conservar el producto y su cálculo original",
+          ar:"الاحتفاظ بمنتج الاستفسار وتقديره الأصلي",fr:"Garder le produit et son estimation initiale",pt:"Manter o produto e a estimativa original",
+          ru:"Оставить товар из заявки и его исходный расчёт",de:"Anfrageprodukt und ursprüngliche Berechnung behalten",
+          it:"Mantieni il prodotto e la sua stima originale",tr:"Talepteki ürünü ve ilk tahminini koru"
+        }[locale];
         // 产品名超过表单允许长度时，绝不静默截断或提交超长值。
         if (use && result.product.length > textLimits.product) {
           var shorten = {zh:"产品名称超过 300 字，请在体积工具中缩短后重新带入。",en:"Shorten the product name to 300 characters in the calculator, then try again.",es:"Acorta el nombre del producto a 300 caracteres en la calculadora y vuelve a intentarlo.",ar:"اختصر اسم المنتج إلى ٣٠٠ حرف في الحاسبة ثم أعد المحاولة.",fr:"Limitez le nom à 300 caractères dans le calculateur, puis réessayez.",pt:"Reduza o nome do produto para 300 caracteres na calculadora e tente novamente.",ru:"Сократите название в калькуляторе до 300 символов и повторите попытку.",de:"Kürzen Sie den Produktnamen im Rechner auf 300 Zeichen und versuchen Sie es erneut.",it:"Accorcia il nome del prodotto a 300 caratteri nel calcolatore, poi riprova.",tr:"Hesaplayıcıda ürün adını 300 karaktere kısaltıp tekrar deneyin."};
@@ -884,7 +904,7 @@
             var chosen = pendingEstimate || result;
             field.value = chosen.product;
             showEstimate(chosen.text, chosen.product, chosen.report);
-          } else clearEstimate();
+          } else cancelCandidate();
           checkRequired(field, false);
           saveDraft();
           currentSubmissionId = "";
@@ -1012,7 +1032,7 @@
     }
 
     function saveDraft() {
-      if (!draftPanel) return;
+      if (!draftPanel || restoringClearedPage) return;
       // 删除失败时保留内存重试标记；可访问后先删除旧副本，不让它复活。
       if (draftRemovalPending && !removeDraft()) {
         updateDraftControls();
@@ -1047,13 +1067,13 @@
       } catch (error) { draftStorageUnavailable(); }
     }
 
-    function restoreInquiryContext() {
+    function restoreInquiryContext(forceStored) {
       var calculatorPrefilled = consumeCalculatorResult();
       var previousSavedAt = draftLastSavedAt;
       var record = draftPanel ? readDraft() : null;
       var browserRestoredDetails = false;
       if (record) {
-        var newerDraft = previousSavedAt > 0 && record.savedAt > previousSavedAt;
+        var newerDraft = forceStored === true || (previousSavedAt > 0 && record.savedAt > previousSavedAt);
         FIELD_NAMES.forEach(function (name) {
           var field = form.elements[name];
           if (!field) return;
@@ -1073,11 +1093,9 @@
           }
         });
         if (additionalDetails) additionalDetails.open = record.detailsOpen;
+        showEstimate(record.estimate, record.estimateProduct, record.estimateReport);
         if (record.pending) holdEstimate(record.pending);
-        else {
-          showEstimate(record.estimate, record.estimateProduct, record.estimateReport);
-          verifyEstimateProduct();
-        }
+        else verifyEstimateProduct();
         var refPanel = form.querySelector(".inquiry-reference-details");
         if (refPanel && previousSavedAt !== record.savedAt) {
           refPanel.open = Boolean(referenceError(referenceField.value)) || record.referenceOpen === true ||
@@ -1089,11 +1107,13 @@
         if (previousSavedAt !== record.savedAt) showDraftFeedback("restored");
       } else {
         // 同标签页另一语言已清除/过期：BFCache 的旧表单不得复活该草稿。
-        if (draftStorageReadable && previousSavedAt > 0) {
+        if (draftStorageReadable && (previousSavedAt > 0 || forceStored === true)) {
           FIELD_NAMES.forEach(function (name) {
             if (form.elements[name]) form.elements[name].value = "";
           });
           if (additionalDetails) additionalDetails.open = false;
+          var clearedReference = form.querySelector(".inquiry-reference-details");
+          if (clearedReference) clearedReference.open = false;
           clearEstimate();
           draftLastSavedAt = 0;
           if (draftFeedback && draftFeedback.hidden) showDraftFeedback("cleared");
@@ -1101,7 +1121,10 @@
         revealPopulatedDetails();
         draftLastSignature = draftSignature(draftFields(), additionalDetails && additionalDetails.open);
       }
-      if (calculatorPrefilled) {
+      if (calculatorPrefilled && calculatorPrefilled.withoutEstimate) {
+        // 只拒绝尚未接受的新报告；已经附上且仍属于当前产品的报告不变。
+        if (pendingEstimate) { cancelCandidate(); saveDraft(); }
+      } else if (calculatorPrefilled) {
         var productField = form.elements.product;
         if (!productField.value.trim() && calculatorPrefilled.product.length <= textLimits.product) productField.value = calculatorPrefilled.product;
         if (calculatorPrefilled.product && calculatorPrefilled.product !== readValue("product")) holdEstimate(calculatorPrefilled);
@@ -1118,8 +1141,34 @@
       checkRequired(form.elements.product, false);
       checkRequired(form.elements.contact, false);
       checkRequired(form.elements.note, false);
+      checkRequired(form.elements.quantity, false);
       updateDraftControls();
       refreshVerificationFallback();
+    }
+
+    function currentClearEpoch() {
+      try { return window.sessionStorage.getItem(CLEAR_EPOCH) || "0"; } catch (_) { return null; }
+    }
+    function markHistoryEpoch(epoch) {
+      if (epoch === null) return;
+      try { history.replaceState(Object.assign({}, history.state, { jabbarInquiryClearEpochV1: epoch }), ""); } catch (_) {}
+    }
+    function recordExplicitClear() {
+      try {
+        var epoch = String(Number(currentClearEpoch()) + 1);
+        window.sessionStorage.setItem(CLEAR_EPOCH, epoch);
+        markHistoryEpoch(epoch);
+      } catch (_) {}
+    }
+    function staleHistoryEntry() {
+      var epoch = currentClearEpoch();
+      if (epoch === null) return false;
+      var saved = history.state && history.state[CLEAR_EPOCH];
+      if (saved != null) return saved !== epoch;
+      var nav = performance.getEntriesByType && performance.getEntriesByType("navigation")[0];
+      if (epoch !== "0" && nav && nav.type === "back_forward") return true;
+      markHistoryEpoch(epoch);
+      return false;
     }
 
     if (draftPanel) {
@@ -1165,9 +1214,11 @@
         checkRequired(form.elements.product, false, true);
         checkRequired(form.elements.contact, false, true);
         checkRequired(form.elements.note, false, true);
+        checkRequired(form.elements.quantity, false, true);
         validateReference();
         currentSubmissionId = "";
         var draftRemoved = removeDraft();
+        recordExplicitClear();
         draftLastSavedAt = 0;
         draftLastSignature = draftSignature(draftFields(), false);
         updateDraftControls();
@@ -1180,8 +1231,19 @@
         }
       });
     }
-    restoreInquiryContext();
-    window.addEventListener("pageshow", restoreInquiryContext);
+    restoreInquiryContext(staleHistoryEntry());
+    window.addEventListener("pageshow", function () {
+      var stale = staleHistoryEntry();
+      restoreInquiryContext(stale);
+      if (!stale) return;
+      // 历史遍历时浏览器可能在 pageshow 返回后才回填旧值；在下一任务再以当前会话为准。
+      restoringClearedPage = true;
+      window.setTimeout(function () {
+        restoringClearedPage = false;
+        restoreInquiryContext(true);
+        markHistoryEpoch(currentClearEpoch());
+      }, 0);
+    });
 
     decorateFieldLabels();
 
@@ -1226,7 +1288,7 @@
     }
 
     function configureWhatsApp(link) {
-      var over = [form.elements.product, form.elements.note].find(function (field) {
+      var over = [form.elements.product, form.elements.quantity, form.elements.note].find(function (field) {
         return field.value.length > textLimits[field.name];
       });
       if (over) {
@@ -1406,7 +1468,8 @@
         market: readValue("market"),
         contact: readValue("contact"),
         company: readValue("company"),
-        note: combinedNote(),
+        note: readValue("note"),
+        ...(estimateText ? { estimate: estimateText } : {}),
         locale: locale,
         sourcePath: sourcePath,
         privacyAcknowledged: true,
@@ -1424,12 +1487,14 @@
         checkRequired(form.elements.product, false, true);
         checkRequired(form.elements.contact, false, true);
         checkRequired(form.elements.note, false, true);
+        checkRequired(form.elements.quantity, false, true);
         var linkDetails = form.querySelector(".inquiry-reference-details");
         if (linkDetails) linkDetails.open = false;
         validateReference();
         clearEstimate();
       }
       var submittedDraftRemoved = removeDraft();
+      if (submittedDraftRemoved) recordExplicitClear();
       draftLastSavedAt = 0;
       // 仅清除已提交副本；请求期间的新输入仍是未提交草稿，不能丢失。
       draftLastSignature = hasNewEdits ? "" : draftSignature(draftFields(), additionalDetails && additionalDetails.open);
@@ -1451,7 +1516,7 @@
       });
     }
     function checkRequired(field, announce, reset) {
-      if (field !== form.elements.product && field !== form.elements.contact && field !== form.elements.note) return;
+      if (field !== form.elements.contact && !Object.prototype.hasOwnProperty.call(textLimits, field.name)) return;
       var id = "inquiry-" + field.name + "-error";
       var feedback = document.getElementById(id);
       if (!feedback) {
@@ -1476,7 +1541,13 @@
         if (over) error = textCopy[0];
       }
       // 空字符串由原生 required 处理；仅空格需补充同服务端一致的非空检查。
-      field.setCustomValidity(field.value ? error : "");
+      // 不撤销其他规则注册的错误，例如折叠字段的独立原生校验。
+      if (!reset && field.validity.customError && field.validationMessage !== ownTextErrors[field.name]) {
+        error = field.validationMessage;
+      } else {
+        ownTextErrors[field.name] = field.value ? error : "";
+        field.setCustomValidity(ownTextErrors[field.name]);
+      }
       var visible = !reset && error && (over || announce || field.hasAttribute("aria-invalid"));
       if (visible) field.setAttribute("aria-invalid", "true");
       else field.removeAttribute("aria-invalid");
@@ -1612,6 +1683,7 @@
       checkRequired(form.elements.product, false);
       checkRequired(form.elements.contact, false);
       checkRequired(form.elements.note, false);
+      checkRequired(form.elements.quantity, false);
       if (estimateTooLong()) {
         estimateWarning.focus();
         return;
@@ -1650,7 +1722,7 @@
       fetch(endpoint, {
         method: "POST",
         credentials: "omit",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": payload.estimate ? "application/json; profile=estimate-v1" : "application/json" },
         body: JSON.stringify(payload),
         signal: controller ? controller.signal : undefined
       }).then(function (response) {

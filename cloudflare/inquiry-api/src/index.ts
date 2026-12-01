@@ -1,8 +1,11 @@
 import { DurableObject } from "cloudflare:workers";
 
 const SERVICE_NAME = "jabbar-sourcing-inquiry-api";
-const SERVICE_VERSION = "1.0.0";
+const SERVICE_VERSION = "1.1.0";
 const MAX_BODY_BYTES = 16 * 1024;
+const MAX_ESTIMATE_CHARS = 4096;
+// 每个 UTF-16 单元最多 3 个普通 UTF-8 字节，另留 JSON 字段边界；未声明附件的请求绝不增加读流预算。
+const MAX_ESTIMATE_BODY_BYTES = MAX_BODY_BYTES + 3 * MAX_ESTIMATE_CHARS + 16;
 const EXPECTED_TURNSTILE_ACTION = "turnstile-spin-v1";
 const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 const PENDING_LEASE_MS = 10 * 60 * 1000;
@@ -40,6 +43,7 @@ const PAYLOAD_FIELDS = new Set([
   "contact",
   "company",
   "note",
+  "estimate",
   "locale",
   "sourcePath",
   "privacyAcknowledged",
@@ -79,6 +83,7 @@ interface InquiryPayload {
   contact: string;
   company: string;
   note: string;
+  estimate: string;
   locale: Locale;
   sourcePath: string;
   privacyAcknowledged: true;
@@ -299,8 +304,10 @@ async function readBoundedJson(request: Request): Promise<unknown> {
     throw new HttpError(415, "unsupported_content_type");
   }
 
+  const withEstimate = contentType.split(";").slice(1).some(part => /^profile\s*=\s*(?:estimate-v1|"estimate-v1")$/i.test(part.trim()));
+  const wireLimit = withEstimate ? MAX_ESTIMATE_BODY_BYTES : MAX_BODY_BYTES;
   const declaredLength = Number(request.headers.get("Content-Length"));
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) {
+  if (Number.isFinite(declaredLength) && declaredLength > wireLimit) {
     throw new HttpError(413, "payload_too_large");
   }
 
@@ -318,7 +325,7 @@ async function readBoundedJson(request: Request): Promise<unknown> {
     if (chunk.done) break;
 
     totalBytes += chunk.value.byteLength;
-    if (totalBytes > MAX_BODY_BYTES) {
+    if (totalBytes > wireLimit) {
       await reader.cancel();
       throw new HttpError(413, "payload_too_large");
     }
@@ -328,11 +335,20 @@ async function readBoundedJson(request: Request): Promise<unknown> {
 
   text += decoder.decode();
 
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
+  const bytes = Math.max(totalBytes, Number.isFinite(declaredLength) ? declaredLength : 0);
+  let parsed: unknown;
+  try { parsed = JSON.parse(text) as unknown; }
+  catch {
+    if (bytes > MAX_BODY_BYTES) throw new HttpError(413, "payload_too_large");
     throw new HttpError(400, "invalid_json");
   }
+  if (bytes > MAX_BODY_BYTES) {
+    if (!isRecord(parsed) || typeof parsed.estimate !== "string") throw new HttpError(413, "payload_too_large");
+    const estimate = readText(parsed, "estimate", MAX_ESTIMATE_CHARS, true, true);
+    const attachmentBytes = new TextEncoder().encode(',"estimate":' + JSON.stringify(estimate)).byteLength;
+    if (bytes - attachmentBytes > MAX_BODY_BYTES) throw new HttpError(413, "payload_too_large");
+  }
+  return parsed;
 }
 
 function normalizeSingleLine(value: string): string {
@@ -487,9 +503,10 @@ function validatePayload(input: unknown, env: Env): InquiryPayload {
   }
 
   const privacyVersion = readText(input, "privacyVersion", 20, true);
+  const hasEstimate = Object.prototype.hasOwnProperty.call(input, "estimate");
   const hasNewInquiryFields = Object.prototype.hasOwnProperty.call(input, "referenceUrl") ||
     Object.prototype.hasOwnProperty.call(input, "attribution");
-  const acceptsCachedPrivacyVersions = Date.now() <= CACHED_PRIVACY_COMPATIBILITY_UNTIL;
+  const acceptsCachedPrivacyVersions = !hasEstimate && Date.now() <= CACHED_PRIVACY_COMPATIBILITY_UNTIL;
   const isCurrentPrivacyVersion = privacyVersion === env.PRIVACY_VERSION;
   const isPreviousPrivacyVersion = acceptsCachedPrivacyVersions &&
     env.PRIVACY_VERSION === CURRENT_PRIVACY_VERSION &&
@@ -519,6 +536,7 @@ function validatePayload(input: unknown, env: Env): InquiryPayload {
     contact: readText(input, "contact", 200, true),
     company: readText(input, "company", 160, false),
     note: readText(input, "note", 1500, false, true),
+    estimate: readText(input, "estimate", MAX_ESTIMATE_CHARS, false, true),
     locale,
     sourcePath,
     privacyAcknowledged: true,
@@ -551,6 +569,8 @@ async function inquiryPayloadFingerprint(payload: InquiryPayload): Promise<strin
     payload.attribution.utm_campaign,
     payload.attribution.utm_term,
     payload.attribution.utm_content,
+    // 无附件的旧请求保留原幂等指纹，跨版本重试不产生重复投递。
+    ...(payload.estimate ? [payload.estimate] : []),
   ]);
   const digest = new Uint8Array(
     await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonicalPayload)),
@@ -753,6 +773,7 @@ function buildEmailText(payload: InquiryPayload, requestId: string, receivedAt: 
     `Contact: ${payload.contact}`,
     `Name or company: ${displayValue(payload.company)}`,
     `Notes: ${displayValue(payload.note)}`,
+    ...(payload.estimate ? [`Calculator estimate: ${payload.estimate}`] : []),
     `Privacy notice version: ${payload.privacyVersion}`,
   ].join("\n");
 }
@@ -779,6 +800,7 @@ function buildEmailHtml(payload: InquiryPayload, requestId: string, receivedAt: 
     ["Contact", payload.contact],
     ["Name or company", displayValue(payload.company)],
     ["Notes", displayValue(payload.note)],
+    ...(payload.estimate ? [["Calculator estimate", payload.estimate] as [string, string]] : []),
     ["Privacy notice version", payload.privacyVersion],
   ];
 

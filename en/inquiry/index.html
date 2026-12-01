@@ -50,9 +50,9 @@
     <link rel="manifest" href="../../site.webmanifest?v=jabbar-6" />
     <link rel="stylesheet" href="../../styles.min.css?v=apple-207" />
     <script src="/assets/analytics-consent.js?v=consent-20260722a" defer></script>
-    <script src="/assets/quote-return.js?v=return-20261201a" defer></script>
+    <script src="/assets/quote-return.js?v=return-20261201b" defer></script>
     <script src="/assets/estimate-report.js?v=report-20261201a" data-volume-scope="Volume estimate only. Confirm weight limits and actual fit separately." defer></script>
-    <script src="/assets/inquiry-form.js?v=inquiry-20261201a" defer></script>
+    <script src="/assets/inquiry-form.js?v=inquiry-20261201b" defer></script>
     <script type="application/ld+json">
       {
             "@context": "https://schema.org",
@@ -214,8 +214,8 @@
                     </label>
                     <label class="field">
                       <span id="inquiry-quantity-label">Estimated quantity</span>
-                      <input name="quantity" type="text" maxlength="120" placeholder="1,000 pcs" aria-labelledby="inquiry-quantity-label" aria-describedby="inquiry-quantity-hint" autocomplete="off" />
-                      <small class="inquiry-field-hint" id="inquiry-quantity-hint">e.g. 1,000 pcs / one container / trial order</small>
+                      <input name="quantity" type="text" data-text-limit="120" placeholder="1,000 pcs" aria-labelledby="inquiry-quantity-label" aria-describedby="inquiry-quantity-hint" autocomplete="off" />
+                      <small class="inquiry-field-hint" id="inquiry-quantity-hint">Enter a total, e.g. 1,000 pcs. List quantities for individual products in the notes.</small>
                     </label>
                     <label class="field">
                       <span id="inquiry-budget-label">Budget range</span>
@@ -334,6 +334,6 @@
       })();
     </script>
   <script src="/assets/wechat-contact.js?v=wechat-20261129a" defer></script>
-  <script src="/assets/site-enhancements.js?v=ui-20261130a" defer></script>
+  <script src="/assets/site-enhancements.js?v=ui-20261201b" defer></script>
   </body>
 </html>

@@ -6,7 +6,7 @@
   const stamp = window[key] = crypto.getRandomValues(new Uint32Array(2)).join("-");
   const locales = ["zh", "en", "es", "ar", "fr", "pt", "ru", "de", "it", "tr"];
   const chapters = ["services", "how-it-works", "reviews", "faq", "social-accounts", "contact"];
-  const places = ["home", "calculator", ...chapters];
+  const places = ["home", "calculator", ...chapters, ...Array.from({length:9},(_,i)=> "faq-item-"+(i+1))];
   const media = matchMedia("(max-width: 767px), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse)");
   const route = path => path.replace(/index\.html$/, "");
   const page = route(location.pathname);
@@ -34,7 +34,7 @@
     try { cloned ||= opener && opener[key] === p.sender; } catch (_) {}
     const ref = document.referrer && new URL(document.referrer);
     const nav = performance.getEntriesByType("navigation")[0];
-    // 新锚点的浏览历史可能尚未写入就刷新，只接受真实的本页锚点、重载与对应深度。
+    // 锚点刷新须核对历史深度。
     const fragmentReload = nav?.type === "reload" && p.anchor && p.from === page &&
       p.anchor === location.hash && history.length === p.depth+1;
     const arrival = (!nav || nav.type === "navigate") && !p.anchor && ref && ref.origin === location.origin && route(ref.pathname) === p.from;
@@ -110,11 +110,10 @@
   }
   function homePlace(link) {
     const section = chapters.find(id => document.getElementById(id)?.contains(link));
-    if (section) return section;
-    // 与换语共用阅读位置。
+    if (section) return section === "faq" ? document.querySelector("#faq details[open]")?.id || section : section;
     if (window.jabbarHomeReading) {
-      const reading = window.jabbarHomeReading();
-      return chapters.includes(reading) ? reading : "home";
+      const id = window.jabbarHomeReading();
+      return places.includes(id) ? id : "home";
     }
     const line = (document.querySelector("header.site-nav")?.getBoundingClientRect().bottom || 0) + 18;
     const current = document.querySelector('.phone-chapters [aria-current="location"]')?.hash.slice(1);

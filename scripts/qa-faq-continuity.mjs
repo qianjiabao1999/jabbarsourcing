@@ -1,0 +1,68 @@
+// 十语逐一走公开买家路径，正式站同样只放行本站 GET/HEAD。
+import assert from "node:assert/strict";
+import { chromium, webkit } from "playwright";
+const base = new URL(process.env.BASE_URL || "http://127.0.0.1:4173").origin;
+const languages = ["zh","en","es","ar","fr","pt","ru","de","it","tr"];
+const root = lang => lang === "zh" ? "/" : "/" + lang + "/";
+const portrait = {width:390,height:844}, landscape = {width:844,height:390};
+async function ready(p) {
+  await p.locator(".faq-quick-tag").last().waitFor({state:"attached"});
+  await p.evaluate(() => document.fonts.ready);
+}
+async function readAt(p, id) {
+  await p.waitForFunction(id => {
+    const el = document.getElementById(id), rect = el?.getBoundingClientRect();
+    if (!rect || !scrollY || rect.top < document.querySelector(".site-nav").getBoundingClientRect().bottom - 2 || rect.top >= innerHeight - 16) return false;
+    return id === "faq" || el.open && !el.hidden && document.querySelector('[aria-controls="' + id + '"]')?.getAttribute("aria-expanded") === "true";
+  },id);
+}
+async function test(b, l) {
+  const next = languages[(languages.indexOf(l) + 1) % languages.length];
+  const c = await b.newContext({viewport:portrait,isMobile:true,hasTouch:true,reducedMotion:"reduce",serviceWorkers:"block"});
+  const writes=[], errors=[];
+  try {
+    await c.route("**/*",r=>{
+      if (!["GET","HEAD"].includes(r.request().method())) { writes.push(r.request().method()); return r.abort(); }
+      return new URL(r.request().url()).origin === base ? r.continue() : r.abort();
+    });
+    const p=await c.newPage(); p.setDefaultTimeout(10000); p.on("pageerror",e=>errors.push(String(e)));
+    const quote=p.locator(".phone-quote"), back=p.locator(".site-nav-mobile-return-home");
+    const menu=p.locator(".site-nav-language"), lang=menu.locator('a[lang="'+(next==="zh"?"zh-CN":next)+'"]');
+    const home=base+root(l), target="faq-item-8";
+    await p.goto(home+"#faq"); await ready(p); await readAt(p,"faq");
+    await p.setViewportSize(landscape); await readAt(p,"faq");
+    await quote.tap(); await p.waitForURL(home+"inquiry/"); assert.equal(await back.getAttribute("href"),"../#faq");
+    await back.tap(); await p.waitForURL(home+"#faq"); await ready(p); await readAt(p,"faq");
+    await p.setViewportSize(portrait); await readAt(p,"faq");
+    await p.locator('[aria-controls="'+target+'"]').tap(); await readAt(p,target);
+    await quote.tap(); await p.waitForURL(home+"inquiry/"); assert.equal(await back.getAttribute("href"),"../#"+target);
+    await p.goBack(); await ready(p); await readAt(p,target);
+    await quote.tap(); await p.waitForURL(home+"inquiry/");
+    await back.tap(); await p.waitForURL(home+"#"+target); await ready(p); await readAt(p,target);
+    await menu.locator("summary").tap(); assert.equal(await lang.getAttribute("href"),root(next)+"#"+target);
+    await lang.tap(); await p.waitForURL(base+root(next)+"#"+target); await ready(p); await readAt(p,target);
+    await p.setViewportSize(landscape); await readAt(p,target);
+    // 主动关闭后不应因旧地址中的主题被重新展开；主动滚到评价则按评价返回。
+    await p.locator("#"+target+" summary").tap();
+    assert.equal(await p.locator("#"+target).evaluate(el=>el.open),false);
+    await p.locator("#reviews").evaluate(el=>el.scrollIntoView({behavior:"instant"}));
+    await p.waitForFunction(()=>window.jabbarHomeReading()==="reviews");
+    await p.setViewportSize(portrait); await p.evaluate(()=>document.fonts.ready);
+    assert.equal(await p.locator("#"+target).evaluate(el=>el.open),false);
+    await p.locator("#reviews").evaluate(el=>el.scrollIntoView({behavior:"instant"}));
+    await p.waitForFunction(()=>window.jabbarHomeReading()==="reviews");
+    await quote.tap(); await p.waitForURL(base+root(next)+"inquiry/"); assert.equal(await back.getAttribute("href"),"../#reviews");
+    assert.deepEqual(errors,[]); assert.deepEqual(writes,[]);
+    console.log(b.browserType().name()+"/"+l+"：旋转、报价返回、历史返回、换语、主动离开通过");
+  } catch (err) {
+    const page=c.pages()[0];
+    const state=await page?.evaluate(()=>({url:location.pathname+location.hash,view:[innerWidth,innerHeight],reading:window.jabbarHomeReading?.(),rects:[".site-nav","#faq","#faq-item-8","#reviews"].map(s=>[s,document.querySelector(s)?.getBoundingClientRect().top]),open:document.querySelector(".faq-item[open]")?.id})).catch(()=>null);
+    throw new Error(b.browserType().name()+"/"+l+" "+JSON.stringify(state),{cause:err});
+  } finally { await c.close(); }
+}
+for (const engine of [chromium,webkit]) {
+  if (process.env.FAQ_ENGINE && process.env.FAQ_ENGINE!==engine.name()) continue;
+  const browser=await engine.launch();
+  try { for(const l of languages) if(!process.env.FAQ_LOCALE || process.env.FAQ_LOCALE===l) await test(browser,l); }
+  finally { await browser.close(); }
+}

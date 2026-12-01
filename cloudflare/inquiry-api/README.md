@@ -15,7 +15,14 @@ It does not replace the normal contact links in the site footer. It sends valida
   through 2026-08-21 UTC. The Worker rejects those cached versions after that
   deadline, and this compatibility code should be removed in the next release.
 - Rejects unlisted browser origins.
-- Caps JSON request bodies at 16 KiB, requires the exact JSON media type, and rejects unknown fields.
+- Caps ordinary JSON request bodies at 16 KiB, requires the exact JSON media type, and rejects unknown fields.
+- Buyer notes (`note`, 1,500 characters) and the optional attached calculator summary
+  (`estimate`, 4,096 characters) are validated independently and included separately in
+  the email. The website uses `application/json; profile=estimate-v1` only for attached summaries.
+  This profile adds at most 12 KiB + 16 bytes to the streaming ceiling for multibyte text. Above
+  16 KiB, only the actual encoded, validated summary field is exempted from the ordinary budget;
+  the rest of the raw body must still fit within 16 KiB. No extra CORS header is needed.
+  Requests without a summary retain their existing idempotency fingerprint.
 - Verifies Turnstile through the separately deployed stock Turnstile Spin Worker using a service binding.
 - Checks Turnstile success, action, and hostname before email delivery.
 - Applies a pre-Turnstile client-IP hash limit and a separate post-Turnstile contact hash limit without logging either value.
