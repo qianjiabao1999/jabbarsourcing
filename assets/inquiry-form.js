@@ -598,6 +598,12 @@
     var privacyVersion = form.getAttribute("data-privacy-version") || "";
     var directButton = form.querySelector(".js-inquiry-direct");
     var status = form.querySelector(".inquiry-status");
+    var feedbackRevision = 0, buyerActivity = 0, activityAtSubmit = 0;
+    var feedbackDraftKey = null;
+    document.addEventListener("focusin", function (event) {
+      if (event.target !== status && event.target !== document.body && event.target !== document.documentElement) buyerActivity++;
+    });
+    form.addEventListener("input", function () { buyerActivity++; }, true);
     var turnstileElement = form.querySelector(".js-inquiry-turnstile");
     var widgetId = null;
     var verificationAttempt = 0;
@@ -1324,6 +1330,8 @@
 
     function updateStatusForDraftEdit() {
       if (submitting) return;
+      // 失焦有时会补发 change。业务内容没变时，不能在按下复制按钮和 click 之间移除回执。
+      if (feedbackDraftKey !== null && contentKey() === feedbackDraftKey) return;
       if (status && status.dataset.securityRelated === "true") refreshVerificationFallback();
       // 保留上一条已提交回执；若随后验证已过期，新一笔编辑必须重新露出重试入口。
       else if (verificationFailed && !turnstileToken) showVerificationStatus(messages.turnstileUnavailable, "error", true);
@@ -1333,6 +1341,9 @@
     function setStatus(message, tone, options) {
       if (!status) return;
       options = options || {};
+      var revision = ++feedbackRevision, activity = buyerActivity;
+      // 仅在该条反馈可见时于内存比较；不另存客户资料。安全验证有自己的重试状态。
+      feedbackDraftKey = message && !options.securityRelated && (tone === "success" || tone === "error") ? contentKey() : null;
       while (status.firstChild) status.removeChild(status.firstChild);
       status.classList.remove("is-success", "is-error", "is-pending");
       delete status.dataset.securityRelated;
@@ -1445,8 +1456,10 @@
         status.textContent = message;
       }
 
-      if (options.skipScroll) return;
+      if (options.skipScroll || (submitting && activity !== activityAtSubmit)) return;
       window.requestAnimationFrame(function () {
+        // 回执仍可读，但过期的绘制、或买家已经开始的下一项操作，不得抢走视口和焦点。
+        if (revision !== feedbackRevision || activity !== buyerActivity) return;
         var reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         try {
           status.scrollIntoView({ block: "nearest", behavior: reducedMotion ? "auto" : "smooth" });
@@ -1469,6 +1482,7 @@
 
     function setSubmitting(value) {
       submitting = value;
+      if (value) activityAtSubmit = buyerActivity;
       if (draftClearButton) draftClearButton.disabled = value;
       refreshDirectButton();
     }
@@ -1632,7 +1646,7 @@
       }
       forgetRetry(submissionId);
       resetTurnstile();
-      setStatus(message, "success", { reference: requestId });
+      setStatus(message, "success", { reference: requestId, skipScroll: hasNewEdits });
       trackEvent("inquiry_submit", {
         method: "direct",
         status: Number(statusCode),

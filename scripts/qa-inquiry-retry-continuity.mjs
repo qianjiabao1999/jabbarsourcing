@@ -57,7 +57,27 @@ async function verify(browser, width, lang, index) {
       const count = sent.length;
       await form.locator(".js-inquiry-direct").click();
       await page.waitForFunction(failed => !!document.querySelector(failed ? ".inquiry-status.is-error" : ".inquiry-status.is-success") &&
-        !document.querySelector(".js-inquiry-direct").disabled, mode === lost);
+        !document.querySelector(".js-inquiry-direct").disabled, mode === lost).catch(async error => {
+        // 只在失败后采样，保留原点击时序；不输出输入值、回执编号或模拟请求内容。
+        const state = await page.evaluate(() => {
+          const button = document.querySelector(".js-inquiry-direct");
+          const status = document.querySelector(".inquiry-status");
+          const active = document.activeElement;
+          const knownFields = ["product", "contact", "quantity", "category", "budget", "market", "company", "referenceUrl", "note"];
+          return {
+            disabled: button?.disabled ?? null,
+            verification: ["ready", "waiting", "sending", "failed"].find(s => s === button?.dataset.verificationState) || "unknown",
+            feedback: ["is-success", "is-error", "is-pending"].find(s => status?.classList.contains(s)) || "none",
+            focus: active === button ? "submit" : active === status ? "feedback" : knownFields.find(name => active?.getAttribute("name") === name) || active?.localName || "none"
+          };
+        }).catch(() => null);
+        console.error("询价反馈未满足原断言：%j", {
+          engine: browser.browserType().name(), width, lang, mode, attempt: count + 1,
+          scenario: ["首次提交", "同页重试", "刷新后重试", "确认回执", "成功后立即填写下一笔"][count] || "补充边界",
+          received: sent.length > count, state
+        });
+        throw error;
+      });
       assert.equal(sent.length, count + 1);
       return sent.at(-1);
     }
@@ -89,6 +109,10 @@ async function verify(browser, width, lang, index) {
     await fill();
     const newOrder = await send();
     assert.notEqual(newOrder.submissionId, first.submissionId);
+    // 下一笔断网时，浏览器补发一次无变化的 change 也不能清空刚出现的失败反馈。
+    await form.locator("[name=contact]").dispatchEvent("change");
+    assert(await form.locator(".inquiry-status.is-error").isVisible(), "内容未变时须保留本次失败反馈");
+    assert.equal((await read()).id, newOrder.submissionId);
     if (index === 0) {
       // 作废途径：修改、显式清空、固定期限、归因变更、切换语言、存储不可写。
       await form.locator("[name=product]").fill(product + " B");

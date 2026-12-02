@@ -8,6 +8,13 @@ const locales = ["zh", "en", "es", "ar", "fr", "pt", "ru", "de", "it", "tr"];
 const cases = [
   [201, {}], [200, { duplicate: true }], [202, { status: "accepted" }], [201, { missing: true }]
 ];
+const copyFeedback = {
+  zh:["编号已复制","请手动复制上方编号。"], en:["Reference copied","Please copy the reference above manually."],
+  es:["Referencia copiada","Copia manualmente la referencia de arriba."], ar:["تم نسخ الرقم","يرجى نسخ الرقم المرجعي أعلاه يدويًا."],
+  fr:["Référence copiée","Copiez manuellement la référence ci-dessus."], pt:["Referência copiada","Copie manualmente a referência acima."],
+  ru:["Номер скопирован","Скопируйте указанный выше номер вручную."], de:["Nummer kopiert","Bitte kopieren Sie die Nummer oben manuell."],
+  it:["Riferimento copiato","Copia manualmente il riferimento qui sopra."], tr:["Referans kopyalandı","Yukarıdaki referansı elle kopyalayın."]
+};
 
 async function verify(browser, lang, width) {
   const context = await browser.newContext({
@@ -39,7 +46,11 @@ async function verify(browser, lang, width) {
         if (options?.method === "POST" && new URL(input, location.href).href === "https://inquiry-api.jabbarsourcing.com/inquiry") {
           const reply = window.receiptTestReply;
           window.receiptTestCalls.push(JSON.parse(options.body).submissionId);
-          return Promise.resolve(new Response(JSON.stringify(reply.body), { status: reply.status, headers: { "Content-Type": "application/json" } }));
+          const respond = () => new Response(JSON.stringify(reply.body), { status: reply.status, headers: { "Content-Type": "application/json" } });
+          if (reply.hold) return new Promise(resolve => {
+            window.releaseReceipt = () => { delete window.releaseReceipt; resolve(respond()); };
+          });
+          return Promise.resolve(respond());
         }
         return native.apply(this, arguments);
       };
@@ -89,6 +100,33 @@ async function verify(browser, lang, width) {
         assert.equal(await page.evaluate(() => window.receiptTestCalls.length), i + 1);
       }
     }
+    // 第一笔尚未返回时，客户已经开始在同一输入框填第二笔。原生失焦 change
+    // 在指针按下和 click 之间到达；不能让它摘掉正要复制的回执按钮。
+    for (const [i, status] of [201, 202].entries()) {
+      const id = randomUUID(), product = form.locator("[name=product]");
+      await page.evaluate(reply => { window.receiptCopy = null; window.receiptTestReply = reply; },
+        { status, hold: true, body: { ok: true, requestId: id } });
+      await product.fill("First receipt fixture");
+      await form.locator("[name=contact]").fill("sample@example.invalid");
+      await form.locator(".js-inquiry-direct").click();
+      await page.waitForFunction(() => typeof window.releaseReceipt === "function");
+      await product.fill("Unsent second fixture");
+      await page.evaluate(() => window.releaseReceipt());
+      await form.locator(".inquiry-status.is-success").waitFor();
+      const number = form.locator(".inquiry-status-reference bdi");
+      assert.equal(await number.textContent(), id);
+      assert(await product.evaluate(el => document.activeElement === el), lang + "：慢回执不能抢走第二笔输入焦点");
+      await form.locator("[data-copy-reference]").click();
+      assert.equal(await number.count(), 1, lang + "：原生失焦不能在复制前移除第一笔回执");
+      await page.waitForFunction(expected => document.querySelector(".inquiry-status-actions small")?.textContent === expected,
+        copyFeedback[lang][i]);
+      assert.equal(await page.evaluate(manual => manual ? getSelection().toString() : window.receiptCopy, status === 202), id);
+      assert.equal(await product.inputValue(), "Unsent second fixture");
+      assert.equal(await page.evaluate(() => JSON.parse(sessionStorage.getItem("jabbarInquiryDraftV1")).fields.product), "Unsent second fixture");
+      await product.fill("Second fixture edited again");
+      assert.equal(await number.count(), 0, lang + "：实质修改后应撤下上一笔回执");
+      assert.equal(await page.evaluate(() => window.receiptTestCalls.length), cases.length + i + 1, "编辑或复制不能发送第二笔询价");
+    }
     assert.deepEqual(writes, []);
     assert.deepEqual(pageErrors, []);
   } finally { await context.close(); }
@@ -99,7 +137,7 @@ await Promise.all([chromium, webkit].map(async engine => {
   try {
     for (const width of [320, 1280]) {
       for (const lang of locales) await verify(browser, lang, width);
-      console.log("%s %dpx：十语 × 四种回复通过", engine.name(), width);
+      console.log("%s %dpx：十语 × 四种回复及两种慢回执的连续填写与复制通过", engine.name(), width);
     }
   } finally { await browser.close(); }
 }));
