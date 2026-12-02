@@ -441,6 +441,15 @@ async function languageChecks(browser, engine, width) {
       // 与上方的“未知锚点直达首屏”区分：同一文档已换到未知 hash，随后用户实际阅读评价。
       await page.waitForLoadState("load");
       await page.evaluate(()=>document.fonts.ready);
+      // load 与字体就绪不代表浏览器已完成 #reviews 的平滑滚动。
+      // 先让真实的初始锚点落在导航下并停稳，避免把尚未结束的动画算作买家的滚轮输入。
+      await page.waitForFunction(()=>{
+        const section=document.getElementById("reviews"), top=section.getBoundingClientRect().top;
+        const header=document.querySelector("header.site-nav").getBoundingClientRect().bottom;
+        const title=section.querySelector("h2").getBoundingClientRect();
+        return scrollY>0 && top>=header-4 && top<=header+60 && title.top>=header && title.bottom<=innerHeight;
+      },null,{timeout:8000});
+      await waitForScrollSettled(page, `${engine}/${width}/initial-reviews-arrival`);
       const timeOrigin=await page.evaluate(()=>performance.timeOrigin);
       await page.evaluate(()=>new Promise(resolve=>{
         window.addEventListener("hashchange",()=>resolve(),{once:true});
@@ -449,14 +458,13 @@ async function languageChecks(browser, engine, width) {
       assert.equal(await page.evaluate(()=>performance.timeOrigin),timeOrigin,"改 hash 不应新建文档");
       assert.equal(new URL(page.url()).hash,"#not-a-section");
       const review=page.locator("#reviews");
-      await review.evaluate(el=>el.scrollIntoView({block:"start",behavior:"instant"}));
-      await waitForScrollSettled(page, `${engine}/${width}/reviews-after-hash`);
+      const beforeWheel=await page.evaluate(()=>scrollY);
       await page.mouse.move(width/2,440);
       await page.mouse.wheel(0,180);
-      await page.waitForFunction(()=>{
+      await page.waitForFunction(before=>{
         const r=document.getElementById("reviews").getBoundingClientRect(),line=document.querySelector("header.site-nav").getBoundingClientRect().bottom+18;
-        return scrollY>0 && r.top<=line && r.bottom>line;
-      },null,{timeout:5000});
+        return scrollY>before+5 && r.top<=line && r.bottom>line;
+      },beforeWheel,{timeout:5000});
       await waitForScrollSettled(page, `${engine}/${width}/reading-before-language`);
       const position=await review.evaluate(el=>{const r=el.getBoundingClientRect();return {top:r.top,bottom:r.bottom,line:document.querySelector("header.site-nav").getBoundingClientRect().bottom+18,y:scrollY};});
       assert(position.top<=position.line && position.bottom>position.line,`${engine}/${width}: 换语前确实在评价正文 ${JSON.stringify(position)}`);
