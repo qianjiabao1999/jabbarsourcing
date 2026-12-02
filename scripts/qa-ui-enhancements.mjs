@@ -1659,24 +1659,24 @@ async function calculatorMatrix(browserType) {
   const cases = [
     {
       qty: 5,
-      containers: [{ pct: "7%", cap: "40英尺高柜 1/1 · 5.0 / 68 立方米", load: 5 / 68 * 100, full: false }]
+      containers: [{ pct: "7%", cap: "40英尺高柜 1/1 · 5 / 68 立方米", load: 5 / 68 * 100, full: false }]
     },
     {
       qty: 40,
-      containers: [{ pct: "59%", cap: "40英尺高柜 1/1 · 40.0 / 68 立方米", load: 40 / 68 * 100, full: false }]
+      containers: [{ pct: "59%", cap: "40英尺高柜 1/1 · 40 / 68 立方米", load: 40 / 68 * 100, full: false }]
     },
     {
       qty: 70,
       containers: [
-        { pct: "100%", cap: "40英尺高柜 1/2 · 68.0 / 68 立方米", load: 100, full: true },
-        { pct: "3%", cap: "40英尺高柜 2/2 · 2.0 / 68 立方米", load: 2 / 68 * 100, full: false }
+        { pct: "100%", cap: "40英尺高柜 1/2 · 68 / 68 立方米", load: 100, full: true },
+        { pct: "3%", cap: "40英尺高柜 2/2 · 2 / 68 立方米", load: 2 / 68 * 100, full: false }
       ]
     },
     {
       qty: 90,
       containers: [
-        { pct: "100%", cap: "40英尺高柜 1/2 · 68.0 / 68 立方米", load: 100, full: true },
-        { pct: "32%", cap: "40英尺高柜 2/2 · 22.0 / 68 立方米", load: 22 / 68 * 100, full: false }
+        { pct: "100%", cap: "40英尺高柜 1/2 · 68 / 68 立方米", load: 100, full: true },
+        { pct: "32%", cap: "40英尺高柜 2/2 · 22 / 68 立方米", load: 22 / 68 * 100, full: false }
       ]
     }
   ];
