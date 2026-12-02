@@ -6,7 +6,7 @@
 (function (scope) {
   "use strict";
 
-  var VERSION = "order-20261201a";
+  var VERSION = "order-20261202b";
   var MAX_ROWS = 10000;
   var MAX_COLUMNS = 100;
   var XLSX_URL = "/assets/vendor/xlsx.full.min.js?v=0.20.3";
@@ -715,6 +715,7 @@
     var volumeMeaningAmbiguous = mapping.unitVolume != null && !hasExplicitUnitMeaning(headerFor(table, mapping, "unitVolume"), "volume");
     var unique = {};
     var totals = { quantity: 0, cartons: 0, volume: 0, weight: 0, amounts: {} };
+    var volumeRows = 0;
     var present = { quantity: false, cartons: false, volume: false, weight: false, amount: false };
     var pending = {
       volumeUnit: false,
@@ -843,7 +844,10 @@
       if (quantity != null) { totals.quantity += quantity; present.quantity = true; }
       if (cartons != null) { totals.cartons += cartons; present.cartons = true; }
       if (computedWeight != null) { totals.weight += computedWeight; present.weight = true; }
-      if (computedVolume != null) { totals.volume += computedVolume; present.volume = true; }
+      // 明示的 0 与空白不同（合装行可记 0）；仅当整单净体积为正时才能估柜。
+      if (Number.isFinite(computedVolume) && computedVolume >= 0) {
+        totals.volume += computedVolume; present.volume = true; volumeRows++;
+      }
       if (computedAmount != null) {
         var currencyKey = rowCurrency || "UNKNOWN";
         totals.amounts[currencyKey] = (totals.amounts[currencyKey] || 0) + computedAmount;
@@ -904,7 +908,9 @@
         uniqueProducts: Object.keys(unique).length || null,
         quantity: present.quantity ? totals.quantity : null,
         cartons: present.cartons ? totals.cartons : null,
-        volume: present.volume ? totals.volume : null,
+        volume: present.volume && volumeRows === items.length ? totals.volume : null,
+        knownVolume: present.volume ? totals.volume : null,
+        volumeRows: volumeRows,
         weight: present.weight ? totals.weight : null,
         amounts: present.amount ? amountGroups : []
       },

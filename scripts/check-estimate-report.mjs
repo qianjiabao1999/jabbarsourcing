@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import vm from "node:vm";
 const env={window:{}};
-vm.runInNewContext(readFileSync(new URL("../assets/estimate-report.js",import.meta.url),"utf8"),env);
+for (const file of ["order-volume","estimate-report"]) vm.runInNewContext(readFileSync(new URL("../assets/"+file+".js",import.meta.url),"utf8"),env);
 const {format,legacy}=env.window.jabbarEstimateReport;
 const langs=["zh","en","es","ar","fr","pt","ru","de","it","tr"];
 const product="Notes: 买家原文",note="备注: 保留\nNotes: stay exactly as typed";
@@ -20,6 +20,13 @@ for (let i=0;i<langs.length;i++){
     assert(!migrated.includes("undefined"));assert.equal(legacy(l,saved),saved);
     if(data===excel) assert(migrated.includes(excel.file)); else {assert(migrated.includes(product));assert(migrated.endsWith(note));}
   }
+  const policy = env.window.JabbarOrderVolume.assess(l, 1, 1, 65);
+  const exact = format(l,{...excel, coveredRows:1, values:[1,1,65,65,65,null]},product);
+  assert(exact.includes(policy.bufferLabel) && exact.includes((68.25).toLocaleString(l)) && exact.includes(policy.coverage));
+  const oldText = "Order analysis\nFile: raw-name.xlsx\nProduct rows: 2\nUnique products: 2\nTotal quantity: 400\nTotal cartons: Not provided\nTotal volume: 0.5 m³\nTotal weight: Not provided\nOrder value: Not provided\nContainer estimate: LCL / trial shipment · old scope";
+  const safe = legacy(l,oldText);
+  assert(safe.includes(policy.unavailable) && safe.includes("raw-name.xlsx") && !safe.includes("trial shipment"));
+  assert.equal(legacy(l,safe),safe);
   assert.equal(legacy(other,"买家自写\nNotes: abc"),"买家自写\nNotes: abc");
   assert.equal(format(l,{...d,qty:-2},product),"");
 }

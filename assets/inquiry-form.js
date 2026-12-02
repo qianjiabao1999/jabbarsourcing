@@ -16,6 +16,7 @@
   var CALCULATOR_RESULT_KEY = "jabbarCalcResult";
   var CALCULATOR_RESULT_MAX_AGE = 2 * 60 * 60 * 1000;
   var DRAFT_KEY = "jabbarInquiryDraftV1";
+  var RETRY_KEY = "jabbarInquiryRetryV1";
   // 只保存清空代次，不在历史记录中复制任何客户字段。
   var CLEAR_EPOCH = "jabbarInquiryClearEpochV1";
   var DRAFT_MAX_AGE = 30 * 60 * 1000;
@@ -32,6 +33,18 @@
   var OPTIONAL_LABELS = {
     zh: "可选", en: "optional", es: "opcional", ar: "اختياري", fr: "facultatif",
     pt: "opcional", ru: "необязательно", de: "optional", it: "facoltativo", tr: "isteğe bağlı"
+  };
+  var RECEIPT_COPY = {
+    zh: ["复制编号", "编号已复制", "请手动复制上方编号。"],
+    en: ["Copy reference", "Reference copied", "Please copy the reference above manually."],
+    es: ["Copiar referencia", "Referencia copiada", "Copia manualmente la referencia de arriba."],
+    ar: ["نسخ الرقم المرجعي", "تم نسخ الرقم", "يرجى نسخ الرقم المرجعي أعلاه يدويًا."],
+    fr: ["Copier la référence", "Référence copiée", "Copiez manuellement la référence ci-dessus."],
+    pt: ["Copiar referência", "Referência copiada", "Copie manualmente a referência acima."],
+    ru: ["Скопировать номер", "Номер скопирован", "Скопируйте указанный выше номер вручную."],
+    de: ["Nummer kopieren", "Nummer kopiert", "Bitte kopieren Sie die Nummer oben manuell."],
+    it: ["Copia il riferimento", "Riferimento copiato", "Copia manualmente il riferimento qui sopra."],
+    tr: ["Referansı kopyala", "Referans kopyalandı", "Yukarıdaki referansı elle kopyalayın."]
   };
   var MESSAGES = {
     zh: {
@@ -590,7 +603,7 @@
     var verificationAttempt = 0;
     var verificationTimer = null;
     var turnstileToken = "";
-    var currentSubmissionId = "";
+    var retryRecord = null, retryContent = null, restoredRetryBaseline = null, retryTimer = null;
     var submitting = false;
     var formStarted = false;
     var nativeValidationTracked = false;
@@ -831,7 +844,7 @@
       remove.textContent = estimateCopy[1];
       remove.addEventListener("click", function () {
         clearEstimate();
-        if (!submitting) currentSubmissionId = "";
+        forgetEditedRetry();
         saveDraft();
         updateStatusForDraftEdit();
         refreshVerificationFallback();
@@ -907,7 +920,7 @@
           } else cancelCandidate();
           checkRequired(field, false);
           saveDraft();
-          currentSubmissionId = "";
+          forgetEditedRetry();
           updateStatusForDraftEdit();
           refreshVerificationFallback();
           field.focus();
@@ -1216,7 +1229,7 @@
         checkRequired(form.elements.note, false, true);
         checkRequired(form.elements.quantity, false, true);
         validateReference();
-        currentSubmissionId = "";
+        forgetRetry();
         var draftRemoved = removeDraft();
         recordExplicitClear();
         draftLastSavedAt = 0;
@@ -1232,9 +1245,15 @@
       });
     }
     restoreInquiryContext(staleHistoryEntry());
+    restoreRetry();
     window.addEventListener("pageshow", function () {
       var stale = staleHistoryEntry();
       restoreInquiryContext(stale);
+      if (stale) {
+        // 另一页面可能已成功或清空；旧 BFCache 不能复活已作废的提交键。
+        retryRecord = retryContent = restoredRetryBaseline = null;
+        restoreRetry();
+      }
       if (!stale) return;
       // 历史遍历时浏览器可能在 pageshow 返回后才回填旧值；在下一任务再以当前会话为准。
       restoringClearedPage = true;
@@ -1339,6 +1358,33 @@
           referenceId.textContent = options.reference;
           reference.appendChild(referenceId);
           text.appendChild(reference);
+          var labels = RECEIPT_COPY[locale] || RECEIPT_COPY.en;
+          var actions = document.createElement("span");
+          actions.className = "inquiry-status-actions";
+          var copy = document.createElement("button");
+          copy.type = "button";
+          copy.className = "inquiry-status-retry";
+          copy.setAttribute("data-copy-reference", "");
+          copy.textContent = labels[0];
+          var feedback = document.createElement("small");
+          copy.addEventListener("click", async function () {
+            try {
+              await navigator.clipboard.writeText(referenceId.textContent);
+              feedback.textContent = labels[1];
+            } catch (_) {
+              if (!referenceId.isConnected) return;
+              var selection = window.getSelection();
+              if (selection) {
+                var range = document.createRange();
+                range.selectNodeContents(referenceId);
+                selection.removeAllRanges();
+                selection.addRange(range);
+              }
+              feedback.textContent = labels[2];
+            }
+          });
+          actions.append(copy, feedback);
+          text.appendChild(actions);
         }
         status.appendChild(icon);
         status.appendChild(text);
@@ -1462,8 +1508,81 @@
       ]));
     }
 
+    function forgetRetry(onlyId) {
+      if (onlyId && retryRecord && retryRecord.id !== onlyId) return;
+      retryRecord = retryContent = restoredRetryBaseline = null;
+      window.clearTimeout(retryTimer);
+      try {
+        if (onlyId && JSON.parse(window.sessionStorage.getItem(RETRY_KEY))?.id !== onlyId) return;
+        window.sessionStorage.removeItem(RETRY_KEY);
+      } catch (_) {}
+    }
+
+    function forgetEditedRetry() {
+      if (!submitting && retryRecord && (retryContent || restoredRetryBaseline) !== contentKey()) forgetRetry();
+    }
+
+    function validRetry(record) {
+      var age = record && Date.now() - record.createdAt;
+      return record && typeof record.createdAt === "number" && age >= 0 && age < DRAFT_MAX_AGE &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(record.id);
+    }
+
+    function expireRetry(record) {
+      window.clearTimeout(retryTimer);
+      retryTimer = window.setTimeout(function () {
+        if (retryRecord !== record) return;
+        retryRecord = retryContent = restoredRetryBaseline = null;
+        try {
+          var stored = JSON.parse(window.sessionStorage.getItem(RETRY_KEY));
+          if (stored && stored.id === record.id) window.sessionStorage.removeItem(RETRY_KEY);
+        } catch (_) {}
+      }, Math.max(0, record.createdAt + DRAFT_MAX_AGE - Date.now()));
+    }
+
+    function restoreRetry() {
+      try {
+        var raw = window.sessionStorage.getItem(RETRY_KEY);
+        if (!raw) return;
+        // 新窗口可能从 opener 复制 sessionStorage；独立发起的询价不可继承重试资格。
+        var nav = performance.getEntriesByType && performance.getEntriesByType("navigation")[0];
+        if (window.opener && history.length === 1 && (!nav || nav.type === "navigate")) { forgetRetry(); return; }
+        var record = JSON.parse(raw);
+        if (!validRetry(record) || !/^[a-f0-9]{64}$/.test(record.hash)) { forgetRetry(); return; }
+        retryRecord = record;
+        // 只用于忽略没有实际变化的 change 事件；恢复的编号仍必须由摘要校验才能发送。
+        restoredRetryBaseline = contentKey();
+        expireRetry(record);
+      } catch (_) { forgetRetry(); }
+    }
+
+    // 存储只含随机编号、以该编号加盐的摘要和首次尝试时间，不含表单、来源原文或验证令牌。
+    async function retryHash(id, key) {
+      var bytes = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(id + "\u0000" + key));
+      return Array.from(new Uint8Array(bytes), function (n) { return n.toString(16).padStart(2, "0"); }).join("");
+    }
+
+    async function prepareRetry(payload, key) {
+      var record = retryRecord;
+      if (validRetry(record) && retryContent === key) { payload.submissionId = record.id; return; }
+      try {
+        if (!validRetry(record) || !record.hash || await retryHash(record.id, key) !== record.hash) {
+          var id = payload.submissionId;
+          record = { id: id, hash: await retryHash(id, key), createdAt: Date.now() };
+        }
+      } catch (_) {
+        // 摘要 API 不可用时，同页仍可去重，不落盘未验证的指纹。
+        record = { id: payload.submissionId, createdAt: Date.now() };
+      }
+      // 写入失败不应丢弃刚刚验证过的旧编号；也不能阻止正常发送。
+      try { if (record.hash) window.sessionStorage.setItem(RETRY_KEY, JSON.stringify(record)); } catch (_) {}
+      retryRecord = record;
+      retryContent = key;
+      expireRetry(record);
+      payload.submissionId = record.id;
+    }
+
     function buildPayload() {
-      if (!currentSubmissionId) currentSubmissionId = newSubmissionId();
       return {
         product: readValue("product"),
         referenceUrl: readValue("referenceUrl"),
@@ -1479,13 +1598,13 @@
         sourcePath: sourcePath,
         privacyAcknowledged: true,
         privacyVersion: privacyVersion,
-        submissionId: currentSubmissionId,
+        submissionId: newSubmissionId(),
         turnstileToken: turnstileToken,
         attribution: attribution
       };
     }
 
-    function completeSubmission(message, submittedContentKey, statusCode, startedAt, requestId) {
+    function completeSubmission(message, submittedContentKey, statusCode, startedAt, requestId, submissionId) {
       var hasNewEdits = Boolean(submittedContentKey && contentKey() !== submittedContentKey);
       if (!hasNewEdits) {
         form.reset();
@@ -1511,7 +1630,7 @@
       } else {
         showDraftFeedback("delete-failed");
       }
-      currentSubmissionId = "";
+      forgetRetry(submissionId);
       resetTurnstile();
       setStatus(message, "success", { reference: requestId });
       trackEvent("inquiry_submit", {
@@ -1639,7 +1758,7 @@
         revealFieldDetails(field);
         saveDraft();
         markFormStart();
-        if (!submitting) currentSubmissionId = "";
+        forgetEditedRetry();
         updateStatusForDraftEdit();
       });
       field.addEventListener("change", function () {
@@ -1648,7 +1767,7 @@
         revealFieldDetails(field);
         saveDraft();
         markFormStart();
-        if (!submitting) currentSubmissionId = "";
+        forgetEditedRetry();
         updateStatusForDraftEdit();
       });
     });
@@ -1724,12 +1843,14 @@
       setStatus(messages.sending, "pending");
       trackEvent("inquiry_submit_start", { method: "direct", duration_ms: 0 });
 
-      fetch(endpoint, {
-        method: "POST",
-        credentials: "omit",
-        headers: { "Content-Type": payload.estimate ? "application/json; profile=estimate-v1" : "application/json" },
-        body: JSON.stringify(payload),
-        signal: controller ? controller.signal : undefined
+      prepareRetry(payload, submittedContentKey).then(function () {
+        return fetch(endpoint, {
+          method: "POST",
+          credentials: "omit",
+          headers: { "Content-Type": payload.estimate ? "application/json; profile=estimate-v1" : "application/json" },
+          body: JSON.stringify(payload),
+          signal: controller ? controller.signal : undefined
+        });
       }).then(function (response) {
         return parseResponse(response).then(function (body) {
           return { response: response, body: body };
@@ -1739,11 +1860,11 @@
         var body = result.body || {};
 
         if (response.status === 200 || response.status === 201) {
-          completeSubmission(messages.success, submittedContentKey, response.status, submissionStartedAt, body.requestId);
+          completeSubmission(messages.success, submittedContentKey, response.status, submissionStartedAt, body.requestId, payload.submissionId);
           return;
         }
         if (response.status === 202) {
-          completeSubmission(messages.accepted, submittedContentKey, response.status, submissionStartedAt, body.requestId);
+          completeSubmission(messages.accepted, submittedContentKey, response.status, submissionStartedAt, body.requestId, payload.submissionId);
           return;
         }
 
@@ -1755,7 +1876,7 @@
           return;
         }
         if (response.status === 409 && body.error === "submission_id_conflict") {
-          currentSubmissionId = "";
+          forgetRetry(payload.submissionId);
           setStatus(messages.conflict, "error");
           return;
         }
@@ -1777,7 +1898,7 @@
         trackSubmitError("network_or_timeout", 0, "network", submissionStartedAt);
       }).finally(function () {
         if (timeoutId !== null) window.clearTimeout(timeoutId);
-        if (submittedContentKey && contentKey() !== submittedContentKey) currentSubmissionId = "";
+        if (submittedContentKey && contentKey() !== submittedContentKey) forgetRetry(payload.submissionId);
         setSubmitting(false);
       });
     });

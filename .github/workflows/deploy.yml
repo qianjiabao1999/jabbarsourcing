@@ -126,6 +126,11 @@ jobs:
         timeout-minutes: 10
         run: npm run qa:phone-landscape
 
+      - name: qa:guide-quote-return
+        if: matrix.group == 'home'
+        timeout-minutes: 10
+        run: npm run qa:guide-quote-return
+
       - name: qa:faq-continuity
         if: matrix.group == 'home'
         timeout-minutes: 10
@@ -160,6 +165,11 @@ jobs:
         if: matrix.group == 'inquiry'
         timeout-minutes: 10
         run: npm run qa:inquiry-draft
+
+      - name: qa:inquiry-retry-continuity
+        if: matrix.group == 'inquiry'
+        timeout-minutes: 10
+        run: npm run qa:inquiry-retry-continuity
 
       - name: qa:clear-quantity
         if: matrix.group == 'inquiry'
@@ -210,6 +220,11 @@ jobs:
         if: matrix.group == 'calculator'
         timeout-minutes: 10
         run: npm run qa:estimate-integrity
+
+      - name: qa:order-volume-coverage
+        if: matrix.group == 'calculator'
+        timeout-minutes: 10
+        run: npm run qa:order-volume-coverage
 
       - name: Stop local preview
         if: always()
@@ -413,6 +428,8 @@ jobs:
           test -f _site/assets/phone-home-navigation.js
           test -s _site/assets/faq-continuity.js
           test -s _site/assets/quote-return.js
+          test -s _site/assets/guide-quote-return.js
+          test -s _site/assets/order-volume.js
           test -s _site/assets/calculator-language.js
           test -s _site/assets/estimate-report.js
           test -s _site/assets/calculator-quote-choice.js

@@ -1,0 +1,159 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { chromium, webkit } from "playwright";
+
+// 模拟“邮件已受理但买家没有收到回执”；生产域名也只放行同源 GET/HEAD。
+const origin = new URL(process.env.BASE_URL || "http://127.0.0.1:4173").origin;
+const locales = ["zh", "en", "es", "ar", "fr", "pt", "ru", "de", "it", "tr"];
+const path = lang => origin + (lang === "zh" ? "" : "/" + lang) + "/inquiry/";
+const key = "jabbarInquiryRetryV1", product = "Échantillon 🧰", contact = "retry@example.invalid";
+const lost = "lost";
+
+async function verify(browser, width, lang, index) {
+  const context = await browser.newContext({ viewport: { width, height: 850 }, isMobile: width < 600,
+    hasTouch: width < 600, serviceWorkers: "block", reducedMotion: "reduce" });
+  const writes = [], sent = [], errors = [], orders = new Map();
+  let next = lost;
+  try {
+    await context.route("**/*", r => {
+      if (!["GET", "HEAD"].includes(r.request().method())) { writes.push(r.request().method()); return r.abort(); }
+      return new URL(r.request().url()).origin === origin ? r.continue() : r.abort();
+    });
+    await context.exposeBinding("retryTestPost", (_, payload) => {
+      sent.push(payload);
+      // 后端看见相同幂等键时，业务内容（含归因、估算、语言）必须一样，只有验证码可更新。
+      const { submissionId, turnstileToken, ...business } = payload;
+      const previous = orders.get(submissionId);
+      if (previous) assert.deepEqual(business, previous.business);
+      const id = previous?.id || randomUUID();
+      orders.set(submissionId, { business, id });
+      return { mode: next, status: next === "accepted" ? 202 : previous ? 200 : 201, id };
+    });
+    await context.addInitScript(() => {
+      let callback;
+      const issue = () => setTimeout(() => callback("test-" + crypto.randomUUID()), 0);
+      window.turnstile = { render(_, opts) { callback = opts.callback; issue(); return "local"; }, reset: issue };
+      const native = window.fetch;
+      window.fetch = async function(input, options) {
+        if (options?.method === "POST" && new URL(input, location.href).href === "https://inquiry-api.jabbarsourcing.com/inquiry") {
+          const result = await window.retryTestPost(JSON.parse(options.body));
+          if (result.mode === "lost") throw new TypeError("Simulated offline response");
+          return new Response(JSON.stringify({ ok: true, requestId: result.id }), { status: result.status, headers: { "Content-Type": "application/json" } });
+        }
+        return native.apply(this, arguments);
+      };
+    });
+    const page = await context.newPage();
+    page.on("pageerror", error => errors.push(error.message));
+    page.setDefaultTimeout(12000);
+    const form = page.locator('.js-inquiry-form[data-direct-inquiry-ready="true"]');
+    const read = () => page.evaluate(k => JSON.parse(sessionStorage.getItem(k)), key);
+    async function fill() {
+      await form.locator("[name=product]").fill(product);
+      await form.locator("[name=contact]").fill(contact);
+    }
+    async function send(mode = lost) {
+      next = mode;
+      const count = sent.length;
+      await form.locator(".js-inquiry-direct").click();
+      await page.waitForFunction(failed => !!document.querySelector(failed ? ".inquiry-status.is-error" : ".inquiry-status.is-success") &&
+        !document.querySelector(".js-inquiry-direct").disabled, mode === lost);
+      assert.equal(sent.length, count + 1);
+      return sent.at(-1);
+    }
+    await page.goto(path(lang), { waitUntil: "domcontentloaded" });
+    await fill();
+    const first = await send(), before = await read();
+    assert.deepEqual(Object.keys(before).sort(), ["createdAt", "hash", "id"]);
+    assert.equal(before.id, first.submissionId);
+    assert.match(before.hash, /^[0-9a-f]{64}$/);
+    assert.equal(await page.evaluate(k => localStorage.getItem(k), key), null);
+    const withinPage = await send();
+    assert.equal(withinPage.submissionId, first.submissionId);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await form.waitFor();
+    assert.equal(await form.locator("[name=contact]").inputValue(), contact);
+    await form.locator("[name=contact]").dispatchEvent("change");
+    assert.deepEqual(await read(), before, "相同值的 change 不应作废提交键");
+    const retried = await send();
+    assert.equal(retried.submissionId, first.submissionId, "刷新后必须复用原提交编号");
+    assert.notEqual(retried.turnstileToken, first.turnstileToken);
+    assert.deepEqual(await read(), before, "重试不能滑动延长有效期");
+    const done = await send(index % 2 ? "accepted" : "confirmed");
+    assert.equal(orders.size, 1);
+    assert.equal(done.submissionId, first.submissionId);
+    assert.equal(await form.locator(".inquiry-status-reference bdi").textContent(), orders.get(done.submissionId).id);
+    assert.equal(await read(), null);
+
+    // 确认成功后，主动再次填写同样的内容应该作为一条新询价。
+    await fill();
+    const newOrder = await send();
+    assert.notEqual(newOrder.submissionId, first.submissionId);
+    if (index === 0) {
+      // 作废途径：修改、显式清空、固定期限、归因变更、切换语言、存储不可写。
+      await form.locator("[name=product]").fill(product + " B");
+      assert.equal(await read(), null);
+      const edited = await send();
+      assert.notEqual(edited.submissionId, newOrder.submissionId);
+      await form.locator(".inquiry-draft-clear").click();
+      await form.locator(".inquiry-clear-confirm").click();
+      assert.equal(await read(), null);
+      await fill();
+      const afterClear = await send();
+      assert.notEqual(afterClear.submissionId, newOrder.submissionId);
+      if (width === 390) {
+        const popupPromise = context.waitForEvent("page");
+        await page.evaluate(url => { window.open(url, "_blank"); }, path(lang));
+        const popup = await popupPromise;
+        try {
+          await popup.locator('.js-inquiry-form[data-direct-inquiry-ready="true"]').waitFor();
+          assert.equal(await popup.evaluate(k => sessionStorage.getItem(k), key), null, "独立窗口不可继承重试资格");
+          assert.equal((await read()).id, afterClear.submissionId);
+        } finally { await popup.close(); }
+      }
+      await page.evaluate(k => {
+        const data = JSON.parse(sessionStorage.getItem(k));
+        data.createdAt = Date.now() - 30 * 60 * 1000;
+        sessionStorage.setItem(k, JSON.stringify(data));
+      }, key);
+      await page.reload({ waitUntil: "domcontentloaded" }); await form.waitFor();
+      assert.equal(await read(), null);
+      const expired = await send();
+      assert.notEqual(expired.submissionId, afterClear.submissionId);
+      await page.evaluate(() => {
+        const at = JSON.parse(sessionStorage.getItem("jabbarAttributionV1"));
+        at.utm_campaign = "different-test-source";
+        sessionStorage.setItem("jabbarAttributionV1", JSON.stringify(at));
+      });
+      await page.reload({ waitUntil: "domcontentloaded" });
+      const otherSource = await send();
+      assert.notEqual(otherSource.submissionId, expired.submissionId);
+      await page.goto(path("ar"), { waitUntil: "domcontentloaded" });
+      const translated = await send();
+      assert.notEqual(translated.submissionId, otherSource.submissionId);
+      await page.evaluate(k => {
+        const native = Storage.prototype.setItem;
+        Storage.prototype.setItem = function(name, value) {
+          if (name === k) throw new Error("storage denied in fixture");
+          return native.call(this, name, value);
+        };
+      }, key);
+      await form.locator("[name=product]").fill("Private window");
+      const unavailable = await send();
+      assert.equal(await read(), null);
+      assert.equal((await send("confirmed")).submissionId, unavailable.submissionId);
+    }
+    assert.deepEqual(writes, []);
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+}
+
+await Promise.all([chromium, webkit].map(async engine => {
+  const browser = await engine.launch();
+  try {
+    for (const width of [390, 1280]) {
+      for (const [index, lang] of locales.entries()) await verify(browser, width, lang, index);
+      console.log("%s %dpx：十语断网、刷新、重试、确认与隐私检查通过", engine.name(), width);
+    }
+  } finally { await browser.close(); }
+}));

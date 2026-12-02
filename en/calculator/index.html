@@ -486,7 +486,7 @@
             bufferedCbm: buffer,
             container: containerLabel + ': ' + container
           } }));
-          if (window.renderCbmVisual) window.renderCbmVisual(total);
+          if (window.renderCbmVisual) window.renderCbmVisual(total, Math.ceil(buffer / 68) > Math.ceil(total / 68) ? containerLabel + ': ' + container + ' · ' + fmt(buffer) + ' m³' : '');
           return true;
         }
         form.addEventListener('submit', function (event) {
@@ -529,9 +529,10 @@
         calculate(false);
       })();
     </script>
-  <script src="/assets/container-visual.js?v=container-20261011b" defer></script>
+  <script src="/assets/container-visual.js?v=container-20261202b" defer></script>
   <script src="/assets/site-enhancements.js?v=ui-20261201c" defer></script>
-  <script src="/assets/calculator-order-loader.js?v=order-20261201a" defer></script>
+  <script src="/assets/order-volume.js?v=volume-20261202b" defer></script>
+  <script src="/assets/calculator-order-loader.js?v=order-20261202b" defer></script>
   <script src="/assets/calculator-language.js?v=calc-lang-20261129b" defer></script>
   <script src="/assets/calculator-controls.js?v=calc-20261129a" defer></script>
   <script src="/assets/calculator-quote-choice.js?v=choice-20261201b" defer></script>

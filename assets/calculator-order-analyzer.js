@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "order-20261201a";
+  var VERSION = "order-20261202b";
   var MAX_FILE_BYTES = 50 * 1024 * 1024;
   // Main-thread parsing is an emergency compatibility path. Keep its memory
   // ceiling well below the Worker limit so older mobile browsers stay usable.
@@ -1502,6 +1502,8 @@
     var pending = {};
     var assumptions = {};
     var metrics = { productRows: 0, uniqueProducts: null, quantity: null, cartons: null, volume: null, weight: null, amounts: [] };
+    metrics.knownVolume = null;
+    metrics.volumeRows = 0;
     var complete = { quantity: true, cartons: true, volume: true, weight: true, amounts: true };
     var skippedSummaryRows = 0;
     var negativeValuesSkipped = 0;
@@ -1510,6 +1512,8 @@
       var result = payload.result || {};
       var sourceMetrics = result.metrics || {};
       metrics.productRows += Number(sourceMetrics.productRows) || 0;
+      metrics.volumeRows += sourceMetrics.volumeRows;
+      if (sourceMetrics.knownVolume != null) metrics.knownVolume = (metrics.knownVolume || 0) + sourceMetrics.knownVolume;
       ["quantity", "cartons", "volume", "weight"].forEach(function (key) {
         if (sourceMetrics[key] == null || !Number.isFinite(Number(sourceMetrics[key]))) {
           complete[key] = false;
@@ -1952,7 +1956,8 @@
 
   Analyzer.prototype.containerEstimate = function (volume, pending) {
     var t = this.copy;
-    if (volume == null) return { label: t.fortyHq, capacity: CONTAINER_CAPACITY_CBM, percent: 0, count: 1, loads: [0], loadIndexes: [0], pending: false };
+    if (!Number.isFinite(volume) || volume <= 0) return { label: window.JabbarOrderVolume.assess(this.locale, 0, 0, null).unavailable,
+      capacity: null, percent: null, volume: null, count: 0, loads: [], loadIndexes: [], pending: false };
     var numericVolume = Number(volume);
     var value = Number.isFinite(numericVolume) ? Math.max(0, numericVolume) : 0;
     var count = Math.max(1, Math.ceil((value - CONTAINER_EPSILON_CBM) / CONTAINER_CAPACITY_CBM));
@@ -1983,7 +1988,7 @@
   };
 
   Analyzer.prototype.visibleContainerLoads = function (estimate, limit) {
-    var loads = estimate && Array.isArray(estimate.loads) && estimate.loads.length ? estimate.loads : [0];
+    var loads = estimate && Array.isArray(estimate.loads) ? estimate.loads : [];
     var indexes = estimate && Array.isArray(estimate.loadIndexes) && estimate.loadIndexes.length === loads.length
       ? estimate.loadIndexes : loads.map(function (_, index) { return index; });
     var maximum = Math.max(1, Math.floor(Number(limit) || loads.length));
@@ -1992,11 +1997,19 @@
     return selected;
   };
 
-  Analyzer.prototype.renderContainer = function (estimate) {
+  Analyzer.prototype.volumeState = function (metrics) {
+    return window.JabbarOrderVolume.assess(this.locale, metrics.productRows, metrics.volumeRows, metrics.knownVolume);
+  };
+
+  Analyzer.prototype.volumeDisplay = function (metrics) {
+    return metrics.knownVolume == null ? this.copy.missing : this.formatNumber(metrics.knownVolume, 3) + " m³";
+  };
+
+  Analyzer.prototype.renderContainer = function (estimate, policy) {
     var loads = this.visibleContainerLoads(estimate, MAX_CONTAINER_BARS);
     var header = element("div", "order-analyzer__container-head");
     header.appendChild(element("strong", "order-analyzer__container-title", this.copy.containerTitle));
-    header.appendChild(element("span", "num-mono order-analyzer__container-volume", estimate.volume == null ? "—" : this.formatNumber(estimate.volume, 3) + " m³"));
+    header.appendChild(element("span", "num-mono order-analyzer__container-volume", estimate.volume == null ? "—" : (policy ? policy.bufferLabel + ": " : "") + this.formatNumber(estimate.volume, 3) + " m³"));
 
     var grid = element("div", "order-analyzer__container-grid");
     var builder = window.JabbarContainerVisual;
@@ -2027,6 +2040,7 @@
 
     var footer = element("div", "order-analyzer__container-summary");
     footer.appendChild(element("strong", "", estimate.label));
+    if (policy) footer.appendChild(element("small", "calculator-volume-scope", policy.coverage));
     var scope = document.querySelector("[data-volume-scope]")?.textContent;
     if (scope) footer.appendChild(element("small", "calculator-volume-scope", scope));
     if (estimate.pending) footer.appendChild(element("span", "order-analyzer__container-pending", this.copy.provisional));
@@ -2041,7 +2055,8 @@
     this.metric(this.copy.uniqueProducts, this.formatNumber(metrics.uniqueProducts, 0));
     this.metric(this.copy.quantity, this.formatNumber(metrics.quantity, 2));
     this.metric(this.copy.cartons, this.formatNumber(metrics.cartons, 2));
-    this.metric(this.copy.volume, metrics.volume == null ? this.copy.missing : this.formatNumber(metrics.volume, 3) + " m³" + (result.pending.volumeUnit ? " · " + this.copy.unitPending : ""));
+    var policy = this.volumeState(metrics);
+    this.metric(policy.complete ? this.copy.volume : policy.known, this.volumeDisplay(metrics) + (result.pending.volumeUnit ? " · " + this.copy.unitPending : ""));
     this.metric(this.copy.weight, metrics.weight == null ? this.copy.missing : this.formatNumber(metrics.weight, 2) + " kg" + (result.pending.weightUnit ? " · " + this.copy.unitPending : ""));
     this.metric(this.copy.amount, this.amountText(metrics.amounts), Boolean(metrics.amounts && metrics.amounts.length));
     this.warningList.innerHTML = "";
@@ -2055,8 +2070,8 @@
         this.warningList.appendChild(element("li", "", replaceVars(message, { n: count == null ? "" : count })));
       }, this);
     }
-    var estimate = this.containerEstimate(metrics.volume, result.pending.volumeUnit);
-    this.renderContainer(estimate);
+    var estimate = this.containerEstimate(policy.buffer, result.pending.volumeUnit);
+    this.renderContainer(estimate, policy);
     var detailPayload = this.fileResults[this.activeFileIndex] || payload;
     this.renderTable(detailPayload.result.items, detailPayload.fileName);
   };
@@ -2084,42 +2099,30 @@
     return (files.length > 5 ? text + " +" + (files.length - 5) : text) || this.payload.fileName || "";
   };
 
-  Analyzer.prototype.inquirySummary = function () {
-    var payload = this.payload;
-    var result = payload && payload.result;
-    var metrics = result && result.metrics;
-    if (!metrics) return "";
-    var estimate = this.containerEstimate(metrics.volume, result.pending && result.pending.volumeUnit);
+  Analyzer.prototype.inquiryReport = function () {
+    var metrics = this.payload.result.metrics;
+    return { kind: "order", file: this.inquiryFileText(), count: this.volumeState(metrics).count, coveredRows: metrics.volumeRows,
+      values: [metrics.productRows, metrics.uniqueProducts, metrics.quantity, metrics.cartons, metrics.knownVolume, metrics.weight],
+      amounts: metrics.amounts.map(function (a) { return { currency: a.currency || "", value: a.value }; }) };
+  };
+
+  Analyzer.prototype.inquirySummary = function (report) {
+    if (!this.payload || !this.payload.result) return "";
     var scope = document.querySelector("[data-volume-scope]")?.textContent;
-    return [
-      this.copy.resultTitle,
-      this.copy.file + ": " + (this.inquiryFileText() || this.copy.missing),
-      this.copy.productRows + ": " + this.formatNumber(metrics.productRows, 0),
-      this.copy.uniqueProducts + ": " + this.formatNumber(metrics.uniqueProducts, 0),
-      this.copy.quantity + ": " + this.formatNumber(metrics.quantity, 2),
-      this.copy.cartons + ": " + this.formatNumber(metrics.cartons, 2),
-      this.copy.volume + ": " + (metrics.volume == null ? this.copy.missing : this.formatNumber(metrics.volume, 3) + " m³"),
-      this.copy.weight + ": " + (metrics.weight == null ? this.copy.missing : this.formatNumber(metrics.weight, 2) + " kg"),
-      this.copy.amount + ": " + this.amountText(metrics.amounts),
-      this.copy.containerTitle + ": " + estimate.label + (scope ? " · " + scope : "")
-    ].join("\n");
+    return window.JabbarOrderVolume.format(this.locale, report || this.inquiryReport(), scope ? " · " + scope : "");
   };
 
   Analyzer.prototype.storeInquiryResult = function () {
     var metrics = this.payload && this.payload.result && this.payload.result.metrics;
     if (!metrics) return false;
-    var estimate = this.containerEstimate(metrics.volume, this.payload.result.pending && this.payload.result.pending.volumeUnit);
+    var policy = this.volumeState(metrics);
+    var report = this.inquiryReport();
     var handoff = {
-      savedAt: Date.now(),
-      message: this.inquirySummary(),
-      report: { kind: "order", file: this.inquiryFileText(), count: estimate.count,
-        values: [metrics.productRows, metrics.uniqueProducts, metrics.quantity, metrics.cartons, metrics.volume, metrics.weight].map(function (v) { return v == null ? null : Number(v); }),
-        amounts: (metrics.amounts || []).map(function (a) { return { currency: a.currency || "", value: a.value == null ? null : Number(a.value) }; }) },
+      savedAt: Date.now(), message: this.inquirySummary(report), report: report,
       product: this.inquiryProductText(),
       quantity: metrics.quantity == null ? "" : this.formatNumber(metrics.quantity, 2),
-      totalCbm: metrics.volume == null ? 0 : Number(metrics.volume),
-      bufferedCbm: metrics.volume == null ? 0 : Number(metrics.volume),
-      container: estimate.label
+      totalCbm: metrics.volume, bufferedCbm: policy.buffer,
+      container: this.containerEstimate(policy.buffer, this.payload.result.pending.volumeUnit).label
     };
     try { window.sessionStorage.setItem("jabbarCalcResult", JSON.stringify(handoff)); } catch (_) {}
     trackEvent("calculator_inquiry", { method: "excel", file_count: this.fileResults.length || 1 });
@@ -2173,6 +2176,7 @@
   };
 
   Analyzer.prototype.drawContainerLoadBars = function (ctx, x, y, width, height, estimate) {
+    if (!estimate.count) return;
     var maximum = Math.max(1, Math.floor(height / 24));
     var entries = this.visibleContainerLoads(estimate, maximum);
     var gap = entries.length > 1 ? 5 : 0;
@@ -2236,7 +2240,7 @@
     ctx.fillText(this.fitCanvasText(ctx, firstLine, width - 68), textX, y + 96);
     ctx.fillStyle = "#0f172a";
     ctx.font = '800 26px ui-monospace,"SF Mono","Cascadia Mono",Consolas,monospace';
-    var secondLine = this.copy.weight + " " + (metrics.weight == null ? this.copy.missing : this.formatNumber(metrics.weight, 2) + " kg") + "  ·  " + this.copy.volume + " " + (metrics.volume == null ? this.copy.missing : this.formatNumber(metrics.volume, 3) + " m³") + "  ·  " + this.copy.amount + " " + this.amountText(metrics.amounts);
+    var secondLine = this.copy.weight + " " + (metrics.weight == null ? this.copy.missing : this.formatNumber(metrics.weight, 2) + " kg") + "  ·  " + (this.volumeState(metrics).complete ? this.copy.volume : this.volumeState(metrics).known) + " " + this.volumeDisplay(metrics) + "  ·  " + this.copy.amount + " " + this.amountText(metrics.amounts);
     ctx.fillText(this.fitCanvasText(ctx, secondLine, width - 68), textX, y + 140);
   };
 
@@ -2271,12 +2275,13 @@
     ctx.fillText(this.fitCanvasText(ctx, sourceText, width - margin * 2), startX, 295);
 
     var metrics = this.payload.result.metrics;
+    var policy = this.volumeState(metrics);
     var metricValues = [
       [this.copy.productRows, this.formatNumber(metrics.productRows, 0)],
       [this.copy.uniqueProducts, this.formatNumber(metrics.uniqueProducts, 0)],
       [this.copy.quantity, this.formatNumber(metrics.quantity, 2)],
       [this.copy.cartons, this.formatNumber(metrics.cartons, 2)],
-      [this.copy.volume, metrics.volume == null ? this.copy.missing : this.formatNumber(metrics.volume, 3) + " m³"],
+      [policy.complete ? this.copy.volume : policy.known, this.volumeDisplay(metrics)],
       [this.copy.weight, metrics.weight == null ? this.copy.missing : this.formatNumber(metrics.weight, 2) + " kg"],
       [this.copy.amount, this.amountText(metrics.amounts)]
     ];
@@ -2286,13 +2291,15 @@
       this.drawUhdMetric(ctx, margin + (index % 4) * (metricWidth + metricGap), 340 + Math.floor(index / 4) * 164, metricWidth, entry[0], entry[1]);
     }, this);
 
-    var estimate = this.containerEstimate(metrics.volume, this.payload.result.pending.volumeUnit);
+    var estimate = this.containerEstimate(policy.buffer, this.payload.result.pending.volumeUnit);
     var containerY = 680;
     this.roundRect(ctx, margin, containerY, width - margin * 2, 220, 28, "#f8fbff", "#d5e5f0");
     this.drawContainerLoadBars(ctx, margin + 310, containerY + 70, width - margin * 2 - 620, 88, estimate);
     ctx.fillStyle = "#0f172a";
     ctx.font = '900 34px -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",sans-serif';
-    ctx.fillText(this.copy.containerTitle + " · " + estimate.label + " · " + (metrics.volume == null ? "—" : this.formatNumber(metrics.volume, 3) + " / " + this.formatNumber(estimate.capacity, 0) + " m³"), width / 2, containerY + 46);
+    ctx.textAlign = "center";
+    ctx.fillText(estimate.label + (policy.complete ? " · " + policy.bufferLabel + ": " + this.formatNumber(policy.buffer, 3) + " m³" : ""), width / 2, containerY + 46);
+    ctx.fillText(policy.coverage, width / 2, containerY + 198);
 
     ctx.textAlign = this.rtl ? "right" : "left";
     ctx.fillStyle = "#0f172a";

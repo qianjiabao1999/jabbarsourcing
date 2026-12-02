@@ -28,6 +28,12 @@ async function verify(browser, lang, width) {
       const issue = () => setTimeout(() => callback("local-test-token"), 0);
       window.turnstile = { render(_, opts) { callback = opts.callback; issue(); return "local"; }, reset: issue };
       window.receiptTestCalls = [];
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+        async writeText(text) {
+          if (window.receiptTestReply.status === 202) throw new Error("模拟剪贴板不可用");
+          window.receiptCopy = text;
+        }
+      }});
       const native = window.fetch;
       window.fetch = function(input, options) {
         if (options?.method === "POST" && new URL(input, location.href).href === "https://inquiry-api.jabbarsourcing.com/inquiry") {
@@ -55,8 +61,10 @@ async function verify(browser, lang, width) {
         document.querySelector(".inquiry-status.is-success") && !document.querySelector("[name=product]").value, i + 1);
       const client = await page.evaluate(() => window.receiptTestCalls.at(-1));
       const label = form.locator(".inquiry-status-reference");
+      const copy = form.locator("[data-copy-reference]");
       if (flags.missing) {
         assert.equal(await label.count(), 0, "未收到编号时不能编造一个");
+        assert.equal(await copy.count(), 0);
       } else {
         assert.notEqual(client, id);
         const number = label.locator("bdi");
@@ -69,6 +77,16 @@ async function verify(browser, lang, width) {
           const bounds = el.closest(".inquiry-status").getBoundingClientRect();
           return Array.from(range.getClientRects()).every(r => r.left >= Math.max(0, bounds.left) - 1 && r.right <= Math.min(innerWidth, bounds.right) + 1);
         }), lang + "：编号超出可见回执");
+        await copy.click();
+        const feedback = form.locator(".inquiry-status-actions small");
+        await feedback.waitFor();
+        assert((await feedback.innerText()).trim());
+        if (status === 202) {
+          assert.equal(await page.evaluate(() => getSelection().toString()), id, "剪贴板不可用时应仅选中完整编号");
+        } else {
+          assert.equal(await page.evaluate(() => window.receiptCopy), id, "只能复制编号，不夹带客户资料或方向符号");
+        }
+        assert.equal(await page.evaluate(() => window.receiptTestCalls.length), i + 1);
       }
     }
     assert.deepEqual(writes, []);

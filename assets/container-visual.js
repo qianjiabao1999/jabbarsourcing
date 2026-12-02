@@ -136,7 +136,7 @@
       else results.insertBefore(visual, results.firstChild);
     }
 
-    window.renderCbmVisual = function (totalCbm) {
+    window.renderCbmVisual = function (totalCbm, planLabel) {
       totalCbm = Math.max(0, Number(totalCbm) || 0);
       var count = totalCbm > 0
         ? Math.max(1, Math.ceil((totalCbm - CONTAINER_EPSILON_CBM) / CONTAINER_CAPACITY_CBM))
@@ -154,6 +154,7 @@
       visual.setAttribute("data-container-count", String(count));
       renderCards(visual, entries, { title: copy.actual });
       visual.appendChild(createElement("p", "calculator-summary cbm-visual-note", copy.actual));
+      if (planLabel) visual.appendChild(createElement("p", "calculator-summary cbm-plan-note", planLabel));
       if (count > MAX_VISIBLE_CONTAINERS) {
         visual.appendChild(createElement("p", "cbm-visual-overflow", "+" + (count - MAX_VISIBLE_CONTAINERS)));
       }
@@ -169,7 +170,7 @@
     capacity: CONTAINER_CAPACITY_CBM,
     createCard: createCard,
     renderCards: renderCards,
-    version: "container-20261011b"
+    version: "container-20261202b"
   };
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initQuickCalculator, { once: true });

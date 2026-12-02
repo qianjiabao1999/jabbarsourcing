@@ -127,6 +127,7 @@ async function check(browser, lang, width) {
     assert(Math.abs(bufferedBoundary.totalCbm - 64.8) < 1e-9 && Math.abs(bufferedBoundary.bufferedCbm - 68.04) < 1e-9, `${scope}: buffered boundary changed`);
     assert.equal(await page.locator("[data-container]").textContent(), multiContainer, `${scope}: 5% buffer should recommend two containers at 68.04 CBM`);
     assert.equal(await page.locator(".cbm-visual").getAttribute("data-container-count"), "1", `${scope}: illustration should retain one actual-volume container at 64.8 CBM`);
+    assert((await page.locator(".cbm-plan-note").textContent()).includes(multiContainer), scope + ": reserve-based recommendation missing beside the net-volume diagram");
     assert.equal(bufferedBoundary.container, `${containerLabel}: ${multiContainer}`, `${scope}: multi-container payload diverged`);
     assert(stripBidi(bufferedBoundary.message).includes(bufferedBoundary.container), `${scope}: multi-container report diverged`);
     assert((await page.locator("[data-summary]").textContent()).includes(bufferedBoundary.container), `${scope}: multi-container summary diverged`);

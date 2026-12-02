@@ -124,8 +124,8 @@ try {
   await page.waitForFunction(() => window.JABBAR_ORDER_ANALYZER_QA?.ready === true);
 
   const cases = [
-    { name: "negative", volume: -1, count: 1, loads: [0] },
-    { name: "zero", volume: 0, count: 1, loads: [0] },
+    { name: "negative", volume: -1, count: 0, loads: [] },
+    { name: "zero", volume: 0, count: 0, loads: [] },
     { name: "below-boundary-noise", volume: 67.99999995, count: 1, loads: [100] },
     { name: "one-full", volume: 68, count: 1, loads: [100] },
     { name: "above-boundary-noise", volume: 68.00000005, count: 1, loads: [100] },
@@ -169,7 +169,7 @@ try {
     const instance = document.querySelector("[data-order-analyzer]")?.__jabbarOrderAnalyzer;
     return [Number.POSITIVE_INFINITY, Number.NaN].map((volume) => instance.containerEstimate(volume, false).loads);
   });
-  assert.deepEqual(invalidState, [[0], [0]], "non-finite volumes must fall back to an empty allocation");
+  assert.deepEqual(invalidState, [[], []], "non-finite volumes must not invent a container");
 
   await page.evaluate(() => {
     const root = document.querySelector("[data-order-analyzer]");

@@ -47,7 +47,7 @@ try {
         version: qa.version, fileName, sheetName: "Sheet1", sheetNames: ["Sheet1"], headerRow: 1,
         headers: [], mapping: {}, overrides: { weightUnit: "kg", volumeUnit: "m3", dimensionUnit: "cm", currency: "CNY", mappingConfirmed: true },
         result: {
-          metrics: { productRows: 1, uniqueProducts: 1, quantity, cartons: 1, volume: 1, weight: 1, amounts: [{ currency: "CNY", value: 10 }, { currency: "USD", value: 2 }] },
+          metrics: { productRows: 1, uniqueProducts: 1, quantity, cartons: 1, volume: 1, knownVolume: 1, volumeRows: 1, weight: 1, amounts: [{ currency: "CNY", value: 10 }, { currency: "USD", value: 2 }] },
           pending: {}, assumptions: {}, warnings: [], warningCounts: {}, skippedSummaryRows: 0, negativeValuesSkipped: 0, subtotalMismatchCount: 0,
           items: [{ row: 2, product: "Test product", sku, quantity, cartons: 1, volume: 1, volumeUnit: "m3", weight: 1, weightUnit: "kg", unitPrice: 5, amount: 10, currency: "CNY" }]
         }
@@ -88,6 +88,39 @@ try {
   assert.equal(result.sceneDirection, "ltr", "RTL inheritance can still corrupt the physical container scene");
   assert.match(result.exportLabel, /4K PNG overview/i, "export still promises a complete paginated result");
   assert.equal(result.fallbackMax, 8 * 1024 * 1024, "main-thread fallback limit is not exposed to QA");
+
+  // 合并文件以后未知体积仍未知，PNG 不能把一个文件的小计当成全单并绘制货柜。
+  const reports = await page.evaluate(() => {
+    const a = window.JABBAR_ORDER_ANALYZER_QA.instances[0], rowSets = [[65, null], [null, null], [40, 25]];
+    const previous = a.payload, files = a.fileResults;
+    const original = CanvasRenderingContext2D.prototype.fillText;
+    try {
+      return rowSets.map(volumes => {
+        const parts = files.map((file, i) => {
+          const copy = structuredClone(file), net = volumes[i];
+          Object.assign(copy.result.metrics, {knownVolume:net, volume:net, volumeRows:net === null ? 0 : 1});
+          return copy;
+        });
+        a.fileResults = parts;
+        a.payload = a.combinePayloads(parts);
+        const texts = [];
+        CanvasRenderingContext2D.prototype.fillText = function (value, ...args) {
+          texts.push(String(value)); return original.call(this,value,...args);
+        };
+        const canvas = a.drawUhdReport(), m = a.payload.result.metrics;
+        return { width:canvas.width, text:texts, total:m.volume, subtotal:m.knownVolume, covered:m.volumeRows };
+      });
+    } finally { CanvasRenderingContext2D.prototype.fillText = original; a.payload = previous; a.fileResults = files; }
+  });
+  assert.deepEqual(reports.map(r=>[r.total,r.subtotal,r.covered]), [[null,65,1],[null,null,0],[65,65,2]]);
+  for (const [index,r] of reports.entries()) {
+    assert.equal(r.width,3840);
+    assert(r.text.some(s=>s.includes("Rows with volume: " + [1,0,2][index] + "/2")));
+    if(index < 2) {
+      assert(r.text.includes("Known volume subtotal") && r.text.some(s=>s.includes("Insufficient data")));
+      assert(!r.text.some(s=>/40HQ|^#\d+$|^\d+%$/.test(s)), "体积不完整的 PNG 不应绘制柜型或装载百分比");
+    } else assert(r.text.some(s=>s.includes("68.25 m³") && s.includes("5%")));
+  }
 
   const fallbackPage = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   await fallbackPage.addInitScript(() => {

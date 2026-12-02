@@ -9,8 +9,8 @@ import { fileURLToPath } from "node:url";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CSS_VERSION = "apple-207";
 const UI_VERSION = "ui-20261201c";
-const ORDER_VERSION = "order-20261201a";
-const CONTAINER_VERSION = "container-20261011b";
+const ORDER_VERSION = "order-20261202b";
+const CONTAINER_VERSION = "container-20261202b";
 const LOCALES = ["zh", "en", "es", "ar", "fr", "pt", "ru", "de", "it", "tr"];
 const SOCIAL_ACCOUNT_NAV_LABELS = {
   zh: "社媒账号",
@@ -444,7 +444,7 @@ for (const { locale, file } of CALCULATOR_PAGES) {
   assert.match(html, /function\s+setTextWithMonoNumbers\s*\(element,\s*value\)/, `${file}: dynamic numeric wrapper helper missing`);
   assert.match(html, /setTextWithMonoNumbers\(out\.container,\s*container\)/, `${file}: dynamic container numbers are not wrapped`);
   assert.match(html, /setTextWithMonoNumbers\(out\.summary,\s*containerLabel\s*\+\s*': '\s*\+\s*container\s*\+/, `${file}: dynamic summary numbers and buffer basis are not wrapped`);
-  assert.equal(count(html, /window\.renderCbmVisual\(total\)/g), 1, `${file}: CBM visual hook count`);
+  assert.equal(count(html, /window\.renderCbmVisual\(total, Math\.ceil\(buffer \/ 68\)/g), 1, `${file}: CBM visual hook count`);
   assert.equal(count(html, /["']jabbar:calc-result["']/g), 1, `${file}: calculator result bridge event count`);
   for (const detailField of ["message", "product", "quantity", "totalCbm", "bufferedCbm", "container"]) {
     assert.match(html, new RegExp(`${detailField}:`), `${file}: calculator result event missing ${detailField}`);
@@ -621,16 +621,16 @@ assert.doesNotMatch(inquiryFormJavascript, /trackEvent\(["']channel_fallback["']
 {
   const PUBLIC_ORIGIN = "https://www.jabbarsourcing.com";
   const EXPECTED_LANGUAGE_MATRIX_LASTMOD = {
-    home: "2026-11-25",
-    calculator: "2026-11-25",
-    inquiry: "2026-11-25"
+    home: "2026-12-02",
+    calculator: "2026-12-02",
+    inquiry: "2026-12-02"
   };
   const EXPECTED_LEGAL_LASTMOD = {
     [`${PUBLIC_ORIGIN}/privacy-policy.html`]: "2026-08-14",
-    [`${PUBLIC_ORIGIN}/website-privacy-policy.html`]: "2026-10-11",
+    [`${PUBLIC_ORIGIN}/website-privacy-policy.html`]: "2026-12-02",
     ...Object.fromEntries(LOCALES.filter((locale) => locale !== "zh").map((locale) => [
       `${PUBLIC_ORIGIN}/${locale}/website-privacy-policy.html`,
-      "2026-10-11"
+      "2026-12-02"
     ])),
     [`${PUBLIC_ORIGIN}/support.html`]: "2026-08-14"
   };

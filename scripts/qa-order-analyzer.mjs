@@ -770,7 +770,7 @@ try {
   const containerLoads = await page.locator("[data-order-results] [data-container-load]").evaluateAll((nodes) => nodes.map((node) => Number(node.getAttribute("data-container-load"))));
   assert.equal(containerLoads.length, 2, "packing fixture: 90 CBM did not render two containers");
   near(containerLoads[0], 100, 1e-8, "packing fixture: first container load");
-  near(containerLoads[1], 22 / 68 * 100, 1e-8, "packing fixture: second container load");
+  near(containerLoads[1], (90 * 1.05 - 68) / 68 * 100, 1e-8, "packing fixture: second container load");
   assert.equal(await page.locator("[data-order-clear]").isVisible(), true, "clear selected files button is not visible after upload");
   await page.locator("[data-order-clear]").click();
   const clearedState = await page.evaluate(() => ({
@@ -1476,7 +1476,7 @@ try {
       overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth
     }));
     near(packingContainerState.loads[0], 100, 1e-8, "packing-list workbook: first container must be full");
-    near(packingContainerState.loads[1], (74.8881445148 - 68) / 68 * 100, 1e-8, "packing-list workbook: second container remainder");
+    near(packingContainerState.loads[1], (74.8881445148 * 1.05 - 68) / 68 * 100, 1e-8, "packing-list workbook: second container remainder");
     assert(packingContainerState.cargoSources.every((src) => /container-cargo-stack-20260722e\.webp$/.test(src)), "packing-list workbook: branded cargo asset missing");
     assert(packingContainerState.overflow <= 1, `packing-list desktop overflow by ${packingContainerState.overflow}px`);
     await page.locator(".order-analyzer__container").screenshot({ path: `${OUTPUT_DIR}/packing-container-branded-1280.png` });

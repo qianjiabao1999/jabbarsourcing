@@ -11,7 +11,7 @@ const TURNSTILE_ACTION = "turnstile-spin-v1";
 const PRIVACY_VERSION = "2026-07-22";
 const CSS_VERSION = "apple-207";
 const CONSENT_VERSION = "consent-20260722a";
-const JS_VERSION = "inquiry-20261202a";
+const JS_VERSION = "inquiry-20261202b";
 
 const PAGES = [
   { file: "inquiry/index.html", locale: "zh", source: "/inquiry/" },
@@ -605,7 +605,8 @@ if (!websitePrivacy.includes("Google Analytics 4") ||
     !websitePrivacy.includes("first landing-page path") ||
     !websitePrivacy.includes("product reference URL") ||
     !websitePrivacy.includes("Analytics settings") ||
-    !websitePrivacy.includes("October 11, 2026") ||
+    !websitePrivacy.includes("December 2, 2026") ||
+    !websitePrivacy.includes("data-inquiry-retry-notice") ||
     !websitePrivacy.includes("data-inquiry-draft-notice") ||
     !websitePrivacy.includes("sessionStorage") ||
     !websitePrivacy.includes("Cloudflare Workers Logs") ||
