@@ -990,6 +990,7 @@ for (const viewport of [
     mentionsReferenceUrl: document.querySelector("#website-inquiries")?.textContent.includes("product reference URL") || false,
     mentionsWorkersLogs: document.querySelector("#website-inquiries")?.textContent.includes("Cloudflare Workers Logs") || false,
     mentionsDecisionRetention: document.querySelector("#website-inquiries")?.textContent.includes("Decide later choice is stored for up to 30 days") || false,
+    mentionsRetryWindow: document.querySelector("[data-inquiry-retry-notice]")?.textContent.includes("30 分钟") || false,
     updatedDate: document.querySelector(".legal-hero p")?.textContent || "",
     title: document.title
   }));
@@ -1000,7 +1001,7 @@ for (const viewport of [
   assert(privacyMetrics.mentionsReferenceUrl, "Privacy policy must disclose the product reference URL field");
   assert(privacyMetrics.mentionsWorkersLogs, "Privacy policy must disclose the structured Workers Logs metric");
   assert(privacyMetrics.mentionsDecisionRetention, "Privacy policy must disclose the 30-day Decide later retention");
-  assert(privacyMetrics.updatedDate.includes("October 11, 2026"), "Privacy policy must display the current disclosure date");
+  assert(privacyMetrics.updatedDate.includes("December 2, 2026") && privacyMetrics.mentionsRetryWindow, "隐私页必须显示当前说明日期与重试有效期");
   assert(privacyMetrics.title === "Jabbar Sourcing Website Inquiry Privacy Notice", "Privacy page title must cover public website inquiries");
 
   await page.goto(`${BASE_URL}/privacy-policy.html#website-inquiries`, { waitUntil: "domcontentloaded" });
@@ -1025,14 +1026,14 @@ for (const policy of [
   {
     locale: "en",
     path: "/en/website-privacy-policy.html",
-    date: "October 11, 2026",
+    date: "December 2, 2026",
     later: "Decide later choice is stored for up to 30 days",
     rtl: false
   },
   {
     locale: "ar",
     path: "/ar/website-privacy-policy.html",
-    date: "11 أكتوبر 2026",
+    date: "2 ديسمبر 2026",
     later: "القرار لاحقاً» لمدة تصل إلى 30 يوماً",
     rtl: true
   }
