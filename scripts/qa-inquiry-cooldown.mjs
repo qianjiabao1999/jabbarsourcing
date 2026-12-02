@@ -9,7 +9,7 @@ assert(["localhost", "127.0.0.1", "[::1]"].includes(new URL(base).hostname) ||
 const langs = ["zh", "en", "es", "ar", "fr", "pt", "ru", "de", "it", "tr"];
 const path = l => (l === "zh" ? "" : "/" + l) + "/inquiry/";
 const invalidHeaders = [null, "0", "-1", "soon", "1.5", "Sat, 01 Jan 2000 00:00:00 GMT"];
-const waitKey = "jabbarInquiryWaitV1";
+const waitStorageItem = "jabbarInquiryWaitV1";
 const labels = {zh:"请等待 {} 秒",en:"Wait {} s",es:"Espera {} s",ar:"انتظر {} ث",fr:"Patientez {} s",
   pt:"Aguarde {} s",ru:"Подождите {} с",de:"Bitte {} s warten",it:"Attendi {} s",tr:"{} sn bekleyin"};
 const product = "QA sample fixture", contact = "cooldown@example.invalid";
@@ -92,7 +92,7 @@ async function verify(browser, width, lang, index) {
       assert(number,scope+"：等待按钮必须显示可辨认的剩余秒数");
       assert.equal(label.replace(number[0],"{}"),labels[locale],scope+"：等待文案须跟随当前页面语种");
       if (locale === "ar") assert(/^[٠-٩]+$/.test(number[1]));
-      const [record, durable] = await p.evaluate(key => [JSON.parse(sessionStorage.getItem(key)),localStorage.getItem(key)], waitKey);
+      const [record, durable] = await p.evaluate(item => [JSON.parse(sessionStorage.getItem(item)),localStorage.getItem(item)], waitStorageItem);
       assert.equal(durable,null); assert.equal(record.scope,type); assert(Number.isSafeInteger(record.until));
       assert.deepEqual(Object.keys(record).sort(), type === "form" ? ["scope","until"] : ["id","locale","scope","until"],
         scope+"：临时等待记录不得包含客户资料");

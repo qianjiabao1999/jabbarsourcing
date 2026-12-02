@@ -17,7 +17,7 @@
   var CALCULATOR_RESULT_MAX_AGE = 2 * 60 * 60 * 1000;
   var DRAFT_KEY = "jabbarInquiryDraftV1";
   var RETRY_KEY = "jabbarInquiryRetryV1";
-  var WAIT_KEY = "jabbarInquiryWaitV1";
+  var WAIT_STORAGE_ITEM = "jabbarInquiryWaitV1"; // 保留原名称，刷新后仍能恢复已有的等待记录。
   var WAIT_COPY = {
     zh:"请等待 {n} 秒", en:"Wait {n} s", es:"Espera {n} s", ar:"انتظر {n} ث",
     fr:"Patientez {n} s", pt:"Aguarde {n} s", ru:"Подождите {n} с", de:"Bitte {n} s warten",
@@ -1544,14 +1544,14 @@
     function storeWait(record) {
       waitRecord = record;
       try {
-        if (record) window.sessionStorage.setItem(WAIT_KEY, JSON.stringify(record));
-        else window.sessionStorage.removeItem(WAIT_KEY);
+        if (record) window.sessionStorage.setItem(WAIT_STORAGE_ITEM, JSON.stringify(record));
+        else window.sessionStorage.removeItem(WAIT_STORAGE_ITEM);
         waitStorageFailed = false;
       } catch (_) { waitStorageFailed = true; }
     }
     function restoreWait() {
       try {
-        var saved = window.sessionStorage.getItem(WAIT_KEY);
+        var saved = window.sessionStorage.getItem(WAIT_STORAGE_ITEM);
         if (saved) waitRecord = JSON.parse(saved);
         else if (!waitStorageFailed) waitRecord = null;
       } catch (_) { /* 存储不可用仍在当前页面等待。 */ }
