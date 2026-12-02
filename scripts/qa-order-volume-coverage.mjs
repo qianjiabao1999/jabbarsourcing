@@ -49,9 +49,22 @@ async function verify(browser, width, lang, next, n) {
     if (n === 2) {
       assert.equal(Number(await bars.first().getAttribute("data-container-load")),100);
       assert(Math.abs(Number(await bars.last().getAttribute("data-container-load")) - 0.25 / 68 * 100) < 0.001);
+      assert.equal(await bars.last().locator(".cbm-container-percentage").innerText(), "<1%", "少量余货不能显示为空柜");
     }
     const displayed = await p.locator(".order-analyzer__container").innerText();
     assert(displayed.trim());
+    if (width <= 560) {
+      const lines = await p.locator(".order-analyzer__container-summary").evaluate(el => Array.from(el.children)
+        .filter(n => n.getBoundingClientRect().height > 0).map(n => {
+          const rect = n.getBoundingClientRect();
+          return {top:rect.top,bottom:rect.bottom,width:rect.width,available:el.clientWidth};
+        }));
+      assert(lines.length >= 3, "手机装柜结论应包括结论、覆盖行数和实际装载提示");
+      lines.forEach((line, i) => {
+        assert(line.width >= line.available - 2);
+        if (i) assert(line.top >= lines[i-1].bottom - 1, "手机上的装柜说明不得互挤为多列");
+      });
+    }
     await p.locator("[data-order-inquiry]").click(); await p.waitForURL(path(lang, "inquiry"));
     async function checkReport(l) {
       const report = p.locator(".inquiry-estimate-text"); await report.waitFor({state:"attached"});
@@ -66,6 +79,7 @@ async function verify(browser, width, lang, next, n) {
         const locale = await p.locator("html").getAttribute("lang");
         assert(v.includes((68.25).toLocaleString(locale)) && v.includes(status.bufferLabel));
         assert(v.includes((65).toLocaleString(locale)), l + "：净体积不能被预留体积替代");
+        assert(v.includes("<1%"), l + "：询价摘要必须保留第二柜的真实装载情况");
       }
     }
     await checkReport(lang);

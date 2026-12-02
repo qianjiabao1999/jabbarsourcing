@@ -2,7 +2,7 @@
   var root = document.querySelector("[data-order-analyzer]");
   if (!root || root.getAttribute("data-order-loader-bound") === "true") return;
 
-  var VERSION = "order-20261202b";
+  var VERSION = "order-20261202c";
   var SCRIPT_URL = "/assets/calculator-order-analyzer.js?v=" + VERSION;
   var language = (document.documentElement.lang || "en").slice(0, 2).toLowerCase();
   var labels = {
@@ -165,14 +165,31 @@
       loadButton.setAttribute("aria-disabled", "true");
       loadButton.textContent = copy.loading;
     }
-    var script = document.createElement("script");
-    failedScript = script;
-    script.src = SCRIPT_URL;
-    script.async = true;
-    script.setAttribute("data-order-analyzer-runtime", "");
-    script.addEventListener("load", finishLoading, { once: true });
-    script.addEventListener("error", showLoadError, { once: true });
-    document.head.appendChild(script);
+    function startRuntime() {
+      var script = document.createElement("script");
+      failedScript = script;
+      script.src = SCRIPT_URL;
+      script.async = true;
+      script.setAttribute("data-order-analyzer-runtime", "");
+      script.addEventListener("load", finishLoading, { once: true });
+      script.addEventListener("error", showLoadError, { once: true });
+      document.head.appendChild(script);
+    }
+    if (window.JabbarOrderVolume && window.JabbarOrderVolume.percentText) { startRuntime(); return; }
+    // 旧标签页可能没有这个依赖；成功后再初始化分析，下载失败沿用已有重试入口。
+    if (window.JabbarContainerVisual && window.JabbarContainerVisual.ensureVolumePolicy) {
+      window.JabbarContainerVisual.ensureVolumePolicy().then(startRuntime, showLoadError);
+      return;
+    }
+    var dependency = document.createElement("script");
+    failedScript = dependency;
+    dependency.src = "/assets/order-volume.js?v=volume-20261202c";
+    dependency.onload = function () {
+      if (window.JabbarOrderVolume && window.JabbarOrderVolume.percentText) startRuntime();
+      else showLoadError();
+    };
+    dependency.onerror = showLoadError;
+    document.head.appendChild(dependency);
   }
 
   showLoadPrompt();

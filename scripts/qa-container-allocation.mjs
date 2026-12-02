@@ -43,6 +43,8 @@ try {
 
   for (const testCase of [
     { name: "quick-empty", volume: 0, count: 1, loads: [0] },
+    { name: "quick-tiny-cargo", volume: 0.25, count: 1, loads: [0.25/68*100], labels: ["<1%"] },
+    { name: "quick-nearly-full", volume: 67.9999, count: 1, loads: [67.9999/68*100], labels: [">99%"] },
     { name: "quick-one-full", volume: 68, count: 1, loads: [100] },
     { name: "quick-full-plus-remainder", volume: 90, count: 2, loads: [100, 22 / 68 * 100] },
     { name: "quick-two-full", volume: 136, count: 2, loads: [100, 100] }
@@ -64,7 +66,7 @@ try {
     testCase.loads.forEach((expected, index) => {
       near(state.loads[index], expected, 1e-8, `${testCase.name}: quick rendered load ${index + 1}`);
       near(state.ariaNow[index], expected, 1e-8, `${testCase.name}: quick aria load ${index + 1}`);
-      assert(state.labels[index].includes(`${Math.round(expected)}%`), `${testCase.name}: quick accessible label misses ${Math.round(expected)}%`);
+      assert(state.labels[index].includes(testCase.labels?.[index] || `${Math.round(expected)}%`), `${testCase.name}: quick accessible label misses ${Math.round(expected)}%`);
     });
   }
 
@@ -126,7 +128,8 @@ try {
   const cases = [
     { name: "negative", volume: -1, count: 0, loads: [] },
     { name: "zero", volume: 0, count: 0, loads: [] },
-    { name: "below-boundary-noise", volume: 67.99999995, count: 1, loads: [100] },
+    { name: "below-boundary-noise", volume: 67.99999995, count: 1, loads: [67.99999995/68*100], labels: [">99%"] },
+    { name: "two-containers-with-very-small-remainder", volume: 68.25, count: 2, loads: [100,0.25/68*100], labels: ["100%","<1%"] },
     { name: "one-full", volume: 68, count: 1, loads: [100] },
     { name: "above-boundary-noise", volume: 68.00000005, count: 1, loads: [100] },
     { name: "110-percent", volume: 74.8, count: 2, loads: [100, 10] },
@@ -161,7 +164,7 @@ try {
       near(state.loads[index], expected, 1e-8, `${testCase.name}: calculated load ${index + 1}`);
       near(state.domLoads[index], expected, 1e-8, `${testCase.name}: rendered load ${index + 1}`);
       near(state.ariaNow[index], expected, 1e-8, `${testCase.name}: rendered aria load ${index + 1}`);
-      assert(state.ariaLabels[index].includes(`${Math.round(expected)}%`), `${testCase.name}: accessible label misses ${Math.round(expected)}%`);
+      assert(state.ariaLabels[index].includes(testCase.labels?.[index] || `${Math.round(expected)}%`), `${testCase.name}: accessible label misses ${Math.round(expected)}%`);
     });
   }
 
@@ -203,6 +206,37 @@ try {
   });
   await page.locator(".order-analyzer__container").screenshot({ path: `${OUTPUT_DIR}/container-allocation-110-percent.png` });
   assert.equal(errors.length, 0, `browser console errors: ${errors.join(" | ")}`);
+  // 旧 HTML 没有共享计算脚本（或只有旧版本），但缓存刷新后可能拿到新版 loader。
+  // 同时验证无三维图时的纯文字降级；阿语中比较符号和原始 ARIA 数字均须正确。
+  for (const fallback of [false, true]) {
+    const older = await context.newPage(), runtimeErrors = [];
+    older.on("pageerror", err => runtimeErrors.push(err.message));
+    await older.route("**/ar/calculator/", async route => {
+      const response = await route.fetch();
+      const body = (await response.text()).replace(/<script src="[^"]*order-volume\.js[^"]*" defer><\/script>/,
+        fallback ? "<script>window.JabbarOrderVolume={assess:function(){}}</script>" : "");
+      await route.fulfill({ response, body });
+    });
+    if (fallback) await older.route("**/assets/container-visual.js*", route => route.fulfill({ contentType:"application/javascript", body:"/* unavailable */" }));
+    await older.goto(BASE_URL + "/ar/calculator/");
+    await older.locator('[data-calculator-mode="excel"]').click();
+    if (await older.locator("[data-order-load]").isVisible()) await older.locator("[data-order-load]").click();
+    await older.waitForFunction(() => window.JABBAR_ORDER_ANALYZER_QA?.ready === true);
+    const checked = await older.evaluate(() => {
+      const a = window.JABBAR_ORDER_ANALYZER_QA.instances[0]; const r=[];
+      for (const volume of [0.25,67.9999,68]) {
+        a.renderContainer(a.containerEstimate(volume, false));
+        const el = a.containerVisual.querySelector("[data-container-load]");
+        r.push([el.getAttribute("aria-valuetext"),Number(el.getAttribute("aria-valuenow")),el.classList.contains("is-full")]);
+      }
+      return r;
+    });
+    for (const [i,[value,expected]] of [[0.25,"<1%"],[67.9999,">99%"],[68,"100%"]].entries()) {
+      assert(checked[i][0].includes(expected)); near(checked[i][1],value/68*100,1e-8,"旧页或阿语的真实数值");
+      if (!fallback) assert.equal(checked[i][2], i===2, "接近满柜不应使用满柜标记");
+    }
+    assert.deepEqual(runtimeErrors, []); await older.close();
+  }
   await context.close();
 } finally {
   await browser.close();

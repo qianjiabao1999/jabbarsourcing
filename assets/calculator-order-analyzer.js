@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "order-20261202b";
+  var VERSION = "order-20261202c";
   var MAX_FILE_BYTES = 50 * 1024 * 1024;
   // Main-thread parsing is an emergency compatibility path. Keep its memory
   // ceiling well below the Worker limit so older mobile browsers stay usable.
@@ -1967,9 +1967,9 @@
     for (var index = 0; index < renderedCount; index += 1) {
       var containerIndex = count > MAX_CONTAINER_BARS && index === renderedCount - 1 ? count - 1 : index;
       var remaining = value - containerIndex * CONTAINER_CAPACITY_CBM;
-      var load = remaining >= CONTAINER_CAPACITY_CBM - CONTAINER_EPSILON_CBM
+      var load = remaining >= CONTAINER_CAPACITY_CBM
         ? 100
-        : remaining <= CONTAINER_EPSILON_CBM ? 0 : remaining / CONTAINER_CAPACITY_CBM * 100;
+        : remaining <= 0 ? 0 : remaining / CONTAINER_CAPACITY_CBM * 100;
       loads.push(Math.max(0, Math.min(100, load)));
       loadIndexes.push(containerIndex);
     }
@@ -2016,7 +2016,7 @@
     loads.forEach(function (entry, position) {
       var safePct = Math.max(0, Math.min(100, entry.percent || 0));
       var loadedVolume = Math.min(CONTAINER_CAPACITY_CBM, Math.max(0, Number(estimate.volume || 0) - entry.index * CONTAINER_CAPACITY_CBM));
-      var capacityText = this.copy.fortyHq + " " + (entry.index + 1) + "/" + estimate.count + " · " + this.formatNumber(loadedVolume, 1) + " / " + CONTAINER_CAPACITY_CBM + " m³";
+      var capacityText = this.copy.fortyHq + " " + (entry.index + 1) + "/" + estimate.count + " · " + window.JabbarOrderVolume.loadVolume(loadedVolume, this.locale) + " / " + CONTAINER_CAPACITY_CBM + " m³";
       if (builder && typeof builder.createCard === "function") {
         grid.appendChild(builder.createCard({
           percentage: safePct,
@@ -2027,7 +2027,7 @@
         }));
         return;
       }
-      var fallback = element("p", "order-analyzer__container-fallback", "#" + (entry.index + 1) + " · " + Math.round(safePct) + "% · " + capacityText);
+      var fallback = element("p", "order-analyzer__container-fallback", "#" + (entry.index + 1) + " · " + window.JabbarOrderVolume.percentText(safePct) + " · " + capacityText);
       fallback.dir = "ltr";
       fallback.setAttribute("data-container-load", String(safePct));
       fallback.setAttribute("data-container-index", String(entry.index));
@@ -2035,6 +2035,7 @@
       fallback.setAttribute("aria-valuemin", "0");
       fallback.setAttribute("aria-valuemax", "100");
       fallback.setAttribute("aria-valuenow", String(safePct));
+      fallback.setAttribute("aria-valuetext", window.JabbarOrderVolume.percentText(safePct) + " · " + capacityText);
       grid.appendChild(fallback);
     }, this);
 
@@ -2179,6 +2180,7 @@
     if (!estimate.count) return;
     var maximum = Math.max(1, Math.floor(height / 24));
     var entries = this.visibleContainerLoads(estimate, maximum);
+    ctx.save();
     var gap = entries.length > 1 ? 5 : 0;
     var barHeight = (height - gap * (entries.length - 1)) / entries.length;
     entries.forEach(function (entry, rowIndex) {
@@ -2197,8 +2199,10 @@
       ctx.textAlign = "center";
       ctx.fillStyle = "#04342c";
       ctx.font = '900 ' + Math.max(11, Math.min(20, barHeight * 0.48)) + 'px ui-monospace,"SF Mono",Consolas,monospace';
-      ctx.fillText(Math.round(safePct) + "%", boxX + boxWidth / 2, rowY + barHeight * 0.69);
+      ctx.direction = "ltr";
+      ctx.fillText(window.JabbarOrderVolume.percentText(safePct), boxX + boxWidth / 2, rowY + barHeight * 0.69);
     }, this);
+    ctx.restore();
   };
 
   Analyzer.prototype.canvasBlob = function (canvas) {

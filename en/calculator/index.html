@@ -48,7 +48,7 @@
     <link rel="shortcut icon" href="../../favicon.ico?v=jabbar-6" />
     <link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png?v=jabbar-6" sizes="180x180" />
     <link rel="manifest" href="../../site.webmanifest?v=jabbar-6" />
-    <link rel="stylesheet" href="../../styles.min.css?v=apple-207" />
+    <link rel="stylesheet" href="../../styles.min.css?v=apple-208" />
     <script src="/assets/analytics-consent.js?v=consent-20260722a" defer></script>
     <script src="/assets/quote-return.js?v=return-20261201c" defer></script>
     <script type="application/ld+json" data-schema="organization">
@@ -354,7 +354,7 @@
         }
         function reportContainer(value) {
           return document.documentElement.dir === 'rtl'
-            ? value.replace(/[0-9]+(?:HQ|%)?/g, function (number) { return reportNumber(number); })
+            ? value.replace(/[<>]?[0-9]+(?:HQ|%)?/g, function (number) { return reportNumber(number); })
             : value;
         }
         var locale = document.documentElement.lang || navigator.language || 'en';
@@ -366,19 +366,20 @@
           return value.toLocaleString(locale, value > 0 && value < 0.001 ? { maximumSignificantDigits: 3 } : options);
         }
         var fmt = function (num) { return num > 0 && num < 0.001 ? smallNumber(num, 6) : num.toLocaleString(locale, { maximumFractionDigits: 3, minimumFractionDigits: 3 }); };
-        var pct = function (num) { return Math.min(100, Math.round(num)); };
+        var pct = function (num) { return window.JabbarOrderVolume && window.JabbarOrderVolume.percentText ? window.JabbarOrderVolume.percentText(num) : (num > 99 && num < 100 ? '>99%' : Math.round(num) + '%'); };
         var val = function (name) { return Number(fields[name].value || 0); };
         function setTextWithMonoNumbers(element, value) {
           if (!element) return;
           var text = String(value == null ? '' : value);
           var fragment = document.createDocumentFragment();
-          var pattern = /[\p{Nd}]+(?:[\s\u00a0\u202f.,٬٫'’][\p{Nd}]+)*(?:\s*[%％])?/gu;
+          var pattern = /[<>]?[\p{Nd}]+(?:[\s\u00a0\u202f.,٬٫'’][\p{Nd}]+)*(?:\s*[%％])?/gu;
           var cursor = 0;
           var match;
           while ((match = pattern.exec(text))) {
             if (match.index > cursor) fragment.appendChild(document.createTextNode(text.slice(cursor, match.index)));
             var number = document.createElement('span');
             number.className = 'num-mono';
+            if (/^[<>]/.test(match[0])) number.dir = 'ltr';
             number.textContent = match[0];
             fragment.appendChild(number);
             cursor = pattern.lastIndex;
@@ -453,7 +454,7 @@
           var weightText = fields.weight.value !== '' ? smallNumber(weightTotal, 3) + ' kg' : t.noWeight;
           var container = '';
           if (buffer <= 8) container = t.lcl;
-          else if (buffer <= 68) container = t.forty + ' ' + pct(buffer / 68 * 100) + '%';
+          else if (buffer <= 68) container = t.forty + ' ' + pct(buffer / 68 * 100);
           else container = t.multi.replace('{n}', Math.ceil(buffer / 68));
           out.per.textContent = fmt(per) + ' m³';
           out.total.textContent = fmt(total) + ' m³';
@@ -529,10 +530,10 @@
         calculate(false);
       })();
     </script>
-  <script src="/assets/container-visual.js?v=container-20261202b" defer></script>
+  <script src="/assets/order-volume.js?v=volume-20261202c" defer></script>
   <script src="/assets/site-enhancements.js?v=ui-20261201c" defer></script>
-  <script src="/assets/order-volume.js?v=volume-20261202b" defer></script>
-  <script src="/assets/calculator-order-loader.js?v=order-20261202b" defer></script>
+  <script src="/assets/container-visual.js?v=container-20261202c" defer></script>
+  <script src="/assets/calculator-order-loader.js?v=order-20261202c" defer></script>
   <script src="/assets/calculator-language.js?v=calc-lang-20261129b" defer></script>
   <script src="/assets/calculator-controls.js?v=calc-20261129a" defer></script>
   <script src="/assets/calculator-quote-choice.js?v=choice-20261201b" defer></script>

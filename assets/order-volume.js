@@ -27,6 +27,18 @@
     it: ["Subtotale del volume noto","Righe con volume","Dati insufficienti per stimare i container","Con il 5% di margine","Rapporto precedente: completezza del volume non verificata"],
     tr: ["Bilinen hacim ara toplamı","Hacmi bilinen satırlar","Konteyner tahmini için veri yetersiz","%5 pay ile","Eski rapor: hacim verilerinin tamlığı doğrulanmadı"]
   };
+  // 保留零、满柜和真实中间状态的区别，特别是最后一个柜子的微小余量。
+  function percentText(value) {
+    if (!(value > 0)) return "0%";
+    if (value >= 100) return "100%";
+    if (value < 1) return "<1%";
+    if (value > 99) return ">99%";
+    return Math.round(value) + "%";
+  }
+  function loadVolume(value, locale) {
+    const num = n => n.toLocaleString(locale, {maximumFractionDigits:3});
+    return value > 0 && value < 0.001 ? "<" + num(0.001) : value > 67.999 && value < 68 ? "<" + num(68) : num(value);
+  }
   function terms(locale) { return phrases[locale.split("-")[0]] || phrases.en; }
   function assess(locale, rows, covered, net) {
     const t = terms(locale), coverageKnown = Number.isSafeInteger(rows) && rows >= 0 &&
@@ -51,28 +63,12 @@
       (i === 5 && !state.complete ? state.known : t[i+1])+": "+v)];
     lines.push(state.coverage);
     if (state.complete) lines.push(state.bufferLabel + ": " + num(state.buffer,3) + " m³");
+    if (state.count > 0 && state.buffer > 8) {
+      const tail = Math.min(68, Math.max(0,state.buffer - (state.count - 1)*68));
+      const usage = "40HQ #" + state.count + ": " + percentText(tail/68*100);
+      lines.push(locale.split("-")[0] === "ar" ? "\u2066" + usage + "\u2069" : usage);
+    }
     return lines.join("\n");
   }
-  // 旧草稿无法证明每一商品行都有体积。保留原来文件名/金额，旧柜型不作结论。
-  function legacy(locale, text) {
-    const lines = text.split("\n"), t = orderLabels[locale.split("-")[0]] || orderLabels.en, q = terms(locale);
-    const old = Object.values(orderLabels).find(row => row[0] === lines[0] &&
-      (lines.length === 10 || lines.length === 11) && lines[1]?.startsWith(row[1]+": "));
-    if (!old) return text;
-    const sourceTerms = terms(Object.keys(orderLabels).find(key => orderLabels[key] === old));
-    const result = [t[0]];
-    for(let i=1;i<10;i++) {
-      const prefix = (i===6 && lines[i].startsWith(sourceTerms[0]+": ") ? sourceTerms[0] : old[i]) + ": ";
-      if (!lines[i].startsWith(prefix)) return text;
-      let value = lines[i].slice(prefix.length);
-      if (i>1 && value === old[10]) value = t[10];
-      if (i===8) value = value.split(" · "+old[11]).join(" · "+t[11]);
-      if (i===9) value = q[2];
-      result.push((i===6 ? q[0] : t[i])+": "+value);
-    }
-    if (lines.length===11 && lines[10]!==sourceTerms[4]) return text;
-    result.push(q[4]);
-    return result.join("\n");
-  }
-  window.JabbarOrderVolume = { assess, format, legacy };
+  window.JabbarOrderVolume = { assess, format, percentText, loadVolume, templates:orderLabels, terms };
 }());

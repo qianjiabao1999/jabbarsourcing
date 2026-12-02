@@ -119,7 +119,10 @@ try {
     if(index < 2) {
       assert(r.text.includes("Known volume subtotal") && r.text.some(s=>s.includes("Insufficient data")));
       assert(!r.text.some(s=>/40HQ|^#\d+$|^\d+%$/.test(s)), "体积不完整的 PNG 不应绘制柜型或装载百分比");
-    } else assert(r.text.some(s=>s.includes("68.25 m³") && s.includes("5%")));
+    } else {
+      assert(r.text.some(s=>s.includes("68.25 m³") && s.includes("5%")));
+      assert(r.text.includes("<1%") && r.text.includes("100%") && !r.text.includes("0%"), "PNG 中剩余 0.25 m³ 不等于空柜");
+    }
   }
 
   const fallbackPage = await browser.newPage({ viewport: { width: 1280, height: 900 } });

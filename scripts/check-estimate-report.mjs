@@ -23,11 +23,25 @@ for (let i=0;i<langs.length;i++){
   const policy = env.window.JabbarOrderVolume.assess(l, 1, 1, 65);
   const exact = format(l,{...excel, coveredRows:1, values:[1,1,65,65,65,null]},product);
   assert(exact.includes(policy.bufferLabel) && exact.includes((68.25).toLocaleString(l)) && exact.includes(policy.coverage));
+  assert(exact.includes("40HQ #2: <1%"), l + "：第二柜 0.25 m³ 不得标为 0%");
+  for(const [pct, expected] of [[0,"0%"],[0.003,"<1%"],[0.99,"<1%"],[1,"1%"],[99,"99%"],[99.1,">99%"],[99.99999,">99%"],[100,"100%"]]) {
+    assert.equal(env.window.JabbarOrderVolume.percentText(pct), expected);
+  }
+  for(const [net, expected] of [[67.9999,">99%"],[68,"100%"]]) {
+    const manual = format(l,{...d,buffer:net},product);
+    assert(manual.includes(expected), l + "：" + expected);
+    if(l==="ar") assert(manual.includes("\u2066" + expected + "\u2069"));
+  }
   const oldText = "Order analysis\nFile: raw-name.xlsx\nProduct rows: 2\nUnique products: 2\nTotal quantity: 400\nTotal cartons: Not provided\nTotal volume: 0.5 m³\nTotal weight: Not provided\nOrder value: Not provided\nContainer estimate: LCL / trial shipment · old scope";
   const safe = legacy(l,oldText);
   assert(safe.includes(policy.unavailable) && safe.includes("raw-name.xlsx") && !safe.includes("trial shipment"));
   assert.equal(legacy(l,safe),safe);
   assert.equal(legacy(other,"买家自写\nNotes: abc"),"买家自写\nNotes: abc");
   assert.equal(format(l,{...d,qty:-2},product),"");
+}
+for(const oldHelper of [undefined, {format:()=>"旧版报告"}]) {
+  env.window.JabbarOrderVolume = oldHelper;
+  assert(format("en",{...d,buffer:67.99},product).includes(">99%"));
+  assert.equal(legacy("en","untouched"),"untouched");
 }
 console.log("十语人工与 Excel 估算模板、旧草稿迁移和用户原文检查通过。");

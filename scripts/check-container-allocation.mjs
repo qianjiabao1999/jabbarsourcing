@@ -16,7 +16,7 @@ for (const token of [
 }
 
 assert.match(source, /Math\.ceil\(\(value - CONTAINER_EPSILON_CBM\) \/ CONTAINER_CAPACITY_CBM\)/, "container count must tolerate floating-point noise at exact-capacity boundaries");
-assert.match(source, /remaining >= CONTAINER_CAPACITY_CBM - CONTAINER_EPSILON_CBM[\s\S]*\? 100/, "full containers must receive 100% before the remainder");
+assert.match(source, /remaining >= CONTAINER_CAPACITY_CBM[\s\S]*\? 100/, "full containers must receive 100% before the remainder");
 assert.doesNotMatch(source, /value\s*\/\s*\(count\s*\*\s*(?:68|CONTAINER_CAPACITY_CBM)\)\s*\*\s*100/, "multi-container load must not be averaged across all containers");
 assert.match(source, /Analyzer\.prototype\.renderContainer[\s\S]*var loads = this\.visibleContainerLoads\(estimate, MAX_CONTAINER_BARS\)/, "page cards must use the shared per-container loads");
 assert.equal(count(/drawContainerLoadBars\(/g), 1, "the single 4K PNG overview path must use per-container bars");

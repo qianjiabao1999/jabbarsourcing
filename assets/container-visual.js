@@ -57,12 +57,12 @@
   function createCard(options) {
     options = options || {};
     var percentage = clampPercentage(options.percentage);
-    var percentageText = Math.round(percentage) + "%";
-    var isFull = percentage >= 99.999;
+    var percentageText = window.JabbarOrderVolume.percentText(percentage);
+    var isFull = percentage === 100;
     var index = Math.max(0, Math.floor(Number(options.index) || 0));
     var capacityText = String(options.capacityText || copy.forty);
     var title = String(options.title || copy.title);
-    var statusText = isFull ? copy.full : percentageText + " " + copy.loaded;
+    var statusText = isFull ? copy.full : (lang === "ar" ? "\u2066" + percentageText + "\u2069" : percentageText) + " " + copy.loaded;
 
     var card = createElement("article", "cbm-container-visual container-load-card" + (isFull ? " is-full" : ""));
     card.setAttribute("data-container-load", String(percentage));
@@ -77,6 +77,7 @@
     var meta = createElement("div", "container-load-card__meta");
     var identity = createElement("span", "container-load-card__identity", "#" + (index + 1) + " · 40HQ");
     var percentageNode = createElement("strong", "num-mono cbm-container-percentage", percentageText);
+    percentageNode.dir = "ltr";
     if (options.primary) percentageNode.id = "cbmPct";
     meta.appendChild(identity);
     meta.appendChild(percentageNode);
@@ -125,7 +126,27 @@
     });
   }
 
+  var policyRequest;
+  function ensureVolumePolicy() {
+    if (window.JabbarOrderVolume && window.JabbarOrderVolume.percentText) return Promise.resolve();
+    if (!policyRequest) policyRequest = new Promise(function (resolve, reject) {
+      var dependency = document.createElement("script");
+      dependency.src = "/assets/order-volume.js?v=volume-20261202c";
+      dependency.onload = function () {
+        if (window.JabbarOrderVolume && window.JabbarOrderVolume.percentText) resolve();
+        else reject(new Error("volume_policy_unavailable"));
+      };
+      dependency.onerror = function () { reject(new Error("volume_policy_unavailable")); };
+      document.head.appendChild(dependency);
+    }).catch(function (err) { policyRequest = null; throw err; });
+    return policyRequest;
+  }
+
   function initQuickCalculator() {
+    if (!window.JabbarOrderVolume || !window.JabbarOrderVolume.percentText) {
+      ensureVolumePolicy().then(initQuickCalculator, function () {});
+      return;
+    }
     var results = document.querySelector(".calculator-results");
     if (!results) return;
     var visual = results.querySelector(".cbm-visual");
@@ -148,7 +169,7 @@
         entries.push({
           percentage: Math.min(100, Math.max(0, load / CONTAINER_CAPACITY_CBM * 100)),
           index: index,
-          capacityText: copy.forty + " " + (index + 1) + "/" + count + " · " + load.toFixed(1) + " / " + CONTAINER_CAPACITY_CBM + " " + copy.unit
+          capacityText: copy.forty + " " + (index + 1) + "/" + count + " · " + window.JabbarOrderVolume.loadVolume(load, lang) + " / " + CONTAINER_CAPACITY_CBM + " " + copy.unit
         });
       }
       visual.setAttribute("data-container-count", String(count));
@@ -169,8 +190,9 @@
     assets: { shell: SHELL_ASSET, cargo: CARGO_ASSET },
     capacity: CONTAINER_CAPACITY_CBM,
     createCard: createCard,
+    ensureVolumePolicy: ensureVolumePolicy,
     renderCards: renderCards,
-    version: "container-20261202b"
+    version: "container-20261202c"
   };
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initQuickCalculator, { once: true });

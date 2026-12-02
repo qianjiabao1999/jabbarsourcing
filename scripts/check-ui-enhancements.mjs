@@ -7,10 +7,10 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const CSS_VERSION = "apple-207";
+const CSS_VERSION = "apple-208";
 const UI_VERSION = "ui-20261201c";
-const ORDER_VERSION = "order-20261202b";
-const CONTAINER_VERSION = "container-20261202b";
+const ORDER_VERSION = "order-20261202c";
+const CONTAINER_VERSION = "container-20261202c";
 const LOCALES = ["zh", "en", "es", "ar", "fr", "pt", "ru", "de", "it", "tr"];
 const SOCIAL_ACCOUNT_NAV_LABELS = {
   zh: "社媒账号",
@@ -1061,7 +1061,7 @@ for (const token of [
   assert(orderAnalyzer.includes(token), `calculator-order-analyzer.js: missing full-container-first allocation token ${token}`);
 }
 assert.match(orderAnalyzer, /Math\.ceil\(\(value - CONTAINER_EPSILON_CBM\) \/ CONTAINER_CAPACITY_CBM\)/, "calculator-order-analyzer.js: container count must tolerate floating-point noise at exact-capacity boundaries");
-assert.match(orderAnalyzer, /remaining >= CONTAINER_CAPACITY_CBM - CONTAINER_EPSILON_CBM[\s\S]*\? 100/, "calculator-order-analyzer.js: full containers must receive 100% before the remainder");
+assert.match(orderAnalyzer, /remaining >= CONTAINER_CAPACITY_CBM[\s\S]*\? 100/, "calculator-order-analyzer.js: full containers must receive 100% before the remainder");
 assert.doesNotMatch(orderAnalyzer, /value\s*\/\s*\(count\s*\*\s*(?:68|CONTAINER_CAPACITY_CBM)\)\s*\*\s*100/, "calculator-order-analyzer.js: multi-container load must not be averaged across all containers");
 assert.match(orderAnalyzer, /Analyzer\.prototype\.renderContainer[\s\S]*var loads = this\.visibleContainerLoads\(estimate, MAX_CONTAINER_BARS\)/, "calculator-order-analyzer.js: page cards must use the shared per-container loads");
 assert.match(orderAnalyzer, /builder\.createCard\(/, "calculator-order-analyzer.js: shared 3D card builder is not used");
