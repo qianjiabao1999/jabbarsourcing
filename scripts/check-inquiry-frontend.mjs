@@ -11,7 +11,7 @@ const TURNSTILE_ACTION = "turnstile-spin-v1";
 const PRIVACY_VERSION = "2026-07-22";
 const CSS_VERSION = "apple-208";
 const CONSENT_VERSION = "consent-20260722a";
-const JS_VERSION = "inquiry-20261202c";
+const JS_VERSION = "inquiry-20261202d";
 
 const PAGES = [
   { file: "inquiry/index.html", locale: "zh", source: "/inquiry/" },
@@ -166,7 +166,7 @@ function checkSharedJavascript(source) {
     ["reference URL raw and encoded limit", "candidate.length > referenceLimit"],
     ["reference URL serialized limit", "url.href.length > referenceLimit"],
     ["status reveal animation frame", "window.requestAnimationFrame"],
-    ["status tone reset", 'status.classList.remove("is-success", "is-error", "is-pending")'],
+    ["status tone reset", 'region.classList.remove("is-success", "is-error", "is-pending")'],
     ["reduced-motion status reveal", 'window.matchMedia("(prefers-reduced-motion: reduce)")'],
     ["nearest status reveal", 'status.scrollIntoView({ block: "nearest"'],
     ["status focus without extra scrolling", "status.focus({ preventScroll: true })"],

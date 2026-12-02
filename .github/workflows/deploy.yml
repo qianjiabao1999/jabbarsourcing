@@ -166,6 +166,11 @@ jobs:
         timeout-minutes: 10
         run: npm run qa:inquiry-feedback
 
+      - name: qa:inquiry-reset-recovery
+        if: matrix.group == 'inquiry'
+        timeout-minutes: 10
+        run: npm run qa:inquiry-reset-recovery
+
       - name: qa:inquiry-draft
         if: matrix.group == 'inquiry'
         timeout-minutes: 10

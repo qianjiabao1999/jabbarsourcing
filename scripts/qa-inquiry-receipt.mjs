@@ -16,6 +16,42 @@ const copyFeedback = {
   it:["Riferimento copiato","Copia manualmente il riferimento qui sopra."], tr:["Referans kopyalandı","Yukarıdaki referansı elle kopyalayın."]
 };
 
+async function checkDelayedCopy(page, form, lang, id) {
+  const copy = form.locator("[data-copy-reference]"), feedback = form.locator(".inquiry-status-actions small");
+  const [copied, manual] = copyFeedback[lang];
+  await page.evaluate(() => { window.pendingCopies = []; window.receiptCopy = null; });
+  const finish = (index, allowed) => page.evaluate(([i, ok]) => window.pendingCopies[i](ok), [index, allowed]);
+  await copy.click(); await copy.click();
+  await finish(1, true); await finish(0, false);
+  assert.equal(await feedback.textContent(), copied, lang + "：旧请求失败不得覆盖后来复制成功的提示");
+  assert.equal(await page.evaluate(() => window.receiptCopy), id);
+  await copy.click(); await copy.click();
+  await finish(3, false); await finish(2, true);
+  assert.equal(await feedback.textContent(), manual, lang + "：旧请求成功不得覆盖本次手动复制提示");
+  assert.equal(await page.evaluate(() => getSelection().toString()), id, "这次拒绝仍应选中完整编号");
+
+  await copy.click();
+  const hint = form.locator("#inquiry-product-files");
+  const selected = await hint.evaluate(el => {
+    const range = document.createRange(); range.selectNodeContents(el);
+    const selection = getSelection(); selection.removeAllRanges(); selection.addRange(range);
+    return selection.toString();
+  });
+  assert(selected && selected !== id);
+  await finish(4, false);
+  assert.equal(await page.evaluate(() => getSelection().toString()), selected, lang + "：迟到的拒绝不能覆盖买家自己的选区");
+  assert.equal(await feedback.textContent(), manual);
+
+  await copy.click();
+  const product = form.locator("[name=product]");
+  await product.focus();
+  await finish(5, false);
+  assert(await product.evaluate(el => document.activeElement === el), lang + "：迟到的拒绝不能夺走新焦点");
+  assert.notEqual(await page.evaluate(() => getSelection().toString()), id);
+  assert.equal(await feedback.textContent(), manual);
+  await page.evaluate(() => { delete window.pendingCopies; });
+}
+
 async function verify(browser, lang, width) {
   const context = await browser.newContext({
     viewport: { width, height: 850 }, isMobile: width < 600, hasTouch: width < 600,
@@ -37,6 +73,9 @@ async function verify(browser, lang, width) {
       window.receiptTestCalls = [];
       Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
         async writeText(text) {
+          if (window.pendingCopies) {
+            await new Promise((resolve, reject) => window.pendingCopies.push(ok => ok ? resolve() : reject(new Error("模拟延后拒绝"))));
+          }
           if (window.receiptTestReply.status === 202) throw new Error("模拟剪贴板不可用");
           window.receiptCopy = text;
         }
@@ -97,6 +136,7 @@ async function verify(browser, lang, width) {
         } else {
           assert.equal(await page.evaluate(() => window.receiptCopy), id, "只能复制编号，不夹带客户资料或方向符号");
         }
+        if (i === 0) await checkDelayedCopy(page, form, lang, id);
         assert.equal(await page.evaluate(() => window.receiptTestCalls.length), i + 1);
       }
     }
@@ -137,7 +177,7 @@ await Promise.all([chromium, webkit].map(async engine => {
   try {
     for (const width of [320, 1280]) {
       for (const lang of locales) await verify(browser, lang, width);
-      console.log("%s %dpx：十语 × 四种回复及两种慢回执的连续填写与复制通过", engine.name(), width);
+      console.log("%s %dpx：十语 × 六种回执及四种异步复制检查通过", engine.name(), width);
     }
   } finally { await browser.close(); }
 }));

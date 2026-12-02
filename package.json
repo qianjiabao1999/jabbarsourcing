@@ -19,6 +19,7 @@
     "qa:inquiry": "node scripts/qa-inquiry-form.mjs",
     "qa:inquiry-receipt": "node scripts/qa-inquiry-receipt.mjs",
     "qa:inquiry-feedback": "node scripts/qa-inquiry-feedback.mjs",
+    "qa:inquiry-reset-recovery": "node scripts/qa-inquiry-reset-recovery.mjs",
     "qa:inquiry-retry-continuity": "node scripts/qa-inquiry-retry-continuity.mjs",
     "qa:guide-quote-return": "node scripts/qa-guide-quote-return.mjs",
     "qa:order-volume-coverage": "node scripts/qa-order-volume-coverage.mjs",

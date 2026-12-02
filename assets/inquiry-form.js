@@ -58,6 +58,7 @@
       turnstileUnavailable: "暂时无法完成安全验证。请重试，或改用 WhatsApp。",
       turnstileRetryLabel: "重试安全验证",
       verifyRetry: "安全验证已失效。请完成新的验证后再次提交。",
+      verifiedResubmit: "安全验证已更新。请点击「提交询盘」发送询盘。",
       whatsappFallback: "改用 WhatsApp",
       referenceLabel: "询盘编号",
       success: "我们已收到您的询盘，将在 24 小时内回复。",
@@ -79,6 +80,7 @@
       turnstileUnavailable: "The security check could not be completed. Retry or continue on WhatsApp.",
       turnstileRetryLabel: "Retry security check",
       verifyRetry: "The security check expired. Complete the new check, then submit again.",
+      verifiedResubmit: "Verification is complete. Select Submit to send your inquiry.",
       whatsappFallback: "Continue on WhatsApp",
       referenceLabel: "Inquiry reference",
       success: "We have received your inquiry and will reply within 24 hours.",
@@ -100,6 +102,7 @@
       turnstileUnavailable: "No se pudo completar la verificación. Inténtalo de nuevo o continúa por WhatsApp.",
       turnstileRetryLabel: "Reintentar la verificación",
       verifyRetry: "La verificación de seguridad caducó. Completa la nueva verificación y vuelve a enviar.",
+      verifiedResubmit: "La verificación se ha completado. Pulsa Enviar para enviar tu consulta.",
       whatsappFallback: "Continuar por WhatsApp",
       referenceLabel: "Referencia de solicitud",
       success: "Hemos recibido tu solicitud y responderemos en un plazo de 24 horas.",
@@ -121,6 +124,7 @@
       turnstileUnavailable: "تعذّر إكمال التحقق الأمني. أعد المحاولة أو تابع عبر WhatsApp.",
       turnstileRetryLabel: "إعادة محاولة التحقق الأمني",
       verifyRetry: "انتهت صلاحية التحقق الأمني. أكمل التحقق الجديد ثم أرسل الطلب مجددًا.",
+      verifiedResubmit: "اكتمل التحقق الأمني. اضغط على زر الإرسال لإرسال استفسارك.",
       whatsappFallback: "المتابعة عبر WhatsApp",
       referenceLabel: "مرجع الطلب",
       success: "لقد استلمنا طلبك وسنرد عليك خلال 24 ساعة.",
@@ -142,6 +146,7 @@
       turnstileUnavailable: "La vérification n’a pas pu aboutir. Réessayez ou continuez sur WhatsApp.",
       turnstileRetryLabel: "Relancer la vérification",
       verifyRetry: "La vérification de sécurité a expiré. Effectuez la nouvelle vérification, puis renvoyez la demande.",
+      verifiedResubmit: "La vérification est terminée. Cliquez sur le bouton d’envoi pour envoyer votre demande.",
       whatsappFallback: "Continuer sur WhatsApp",
       referenceLabel: "Référence de la demande",
       success: "Nous avons bien reçu votre demande et vous répondrons sous 24 heures.",
@@ -163,6 +168,7 @@
       turnstileUnavailable: "Não foi possível concluir a verificação. Tente novamente ou continue no WhatsApp.",
       turnstileRetryLabel: "Tentar a verificação de novo",
       verifyRetry: "A verificação de segurança expirou. Conclua a nova verificação e envie novamente.",
+      verifiedResubmit: "A verificação foi concluída. Selecione o botão de envio para enviar a sua consulta.",
       whatsappFallback: "Continuar no WhatsApp",
       referenceLabel: "Referência da solicitação",
       success: "Recebemos sua solicitação e responderemos em até 24 horas.",
@@ -184,6 +190,7 @@
       turnstileUnavailable: "Не удалось завершить проверку. Повторите попытку или продолжите в WhatsApp.",
       turnstileRetryLabel: "Повторить проверку",
       verifyRetry: "Срок проверки безопасности истёк. Пройдите новую проверку и отправьте запрос ещё раз.",
+      verifiedResubmit: "Проверка завершена. Нажмите кнопку отправки, чтобы отправить запрос.",
       whatsappFallback: "Продолжить в WhatsApp",
       referenceLabel: "Номер запроса",
       success: "Мы получили ваш запрос и ответим в течение 24 часов.",
@@ -205,6 +212,7 @@
       turnstileUnavailable: "Die Sicherheitsprüfung konnte nicht abgeschlossen werden. Versuchen Sie es erneut oder fahren Sie über WhatsApp fort.",
       turnstileRetryLabel: "Sicherheitsprüfung wiederholen",
       verifyRetry: "Die Sicherheitsprüfung ist abgelaufen. Schließen Sie die neue Prüfung ab und senden Sie erneut.",
+      verifiedResubmit: "Die Sicherheitsprüfung ist abgeschlossen. Klicken Sie auf die Schaltfläche zum Senden, um Ihre Anfrage abzuschicken.",
       whatsappFallback: "Über WhatsApp fortfahren",
       referenceLabel: "Anfragereferenz",
       success: "Wir haben Ihre Anfrage erhalten und antworten innerhalb von 24 Stunden.",
@@ -226,6 +234,7 @@
       turnstileUnavailable: "Non è stato possibile completare la verifica. Riprova o continua su WhatsApp.",
       turnstileRetryLabel: "Ripeti la verifica",
       verifyRetry: "La verifica di sicurezza è scaduta. Completa la nuova verifica e invia di nuovo.",
+      verifiedResubmit: "Verifica completata. Premi il pulsante di invio per inviare la richiesta.",
       whatsappFallback: "Continua su WhatsApp",
       referenceLabel: "Riferimento richiesta",
       success: "Abbiamo ricevuto la tua richiesta e risponderemo entro 24 ore.",
@@ -247,6 +256,7 @@
       turnstileUnavailable: "Güvenlik kontrolü tamamlanamadı. Tekrar deneyin veya WhatsApp ile devam edin.",
       turnstileRetryLabel: "Güvenlik kontrolünü tekrarla",
       verifyRetry: "Güvenlik kontrolünün süresi doldu. Yeni kontrolü tamamlayıp tekrar gönderin.",
+      verifiedResubmit: "Güvenlik doğrulaması tamamlandı. Talebinizi iletmek için gönder düğmesine basın.",
       whatsappFallback: "WhatsApp ile devam et",
       referenceLabel: "Talep referansı",
       success: "Talebinizi aldık ve 24 saat içinde yanıt vereceğiz.",
@@ -608,6 +618,8 @@
     var widgetId = null;
     var verificationAttempt = 0;
     var verificationTimer = null;
+    var resettingCheck = false, resetProblem = "", resetNotice = null, retryInNotice = false;
+    var rejectedCheck = false;
     var turnstileToken = "";
     var retryRecord = null, retryContent = null, restoredRetryBaseline = null, retryTimer = null;
     var submitting = false;
@@ -1221,6 +1233,7 @@
       }
       if (clearConfirm) clearConfirm.addEventListener("click", function () {
         if (submitting || clearPrompt.hidden) return;
+        rejectedCheck = false;
         closeClearPrompt(false);
         clearEstimate();
         FIELD_NAMES.forEach(function (name) {
@@ -1300,10 +1313,12 @@
     }
 
     function refreshVerificationFallback() {
-      var whatsapp = status && status.querySelector(".inquiry-status-whatsapp");
-      if (whatsapp) configureWhatsApp(whatsapp);
-      var hint = status && status.querySelector(".inquiry-reference-omitted");
-      if (hint) updateReferenceHint(hint);
+      [status, resetNotice].forEach(function (region) {
+        var whatsapp = region && region.querySelector(".inquiry-status-whatsapp");
+        if (whatsapp) configureWhatsApp(whatsapp);
+        var hint = region && region.querySelector(".inquiry-reference-omitted");
+        if (hint) updateReferenceHint(hint);
+      });
     }
 
     function updateReferenceHint(hint) {
@@ -1334,21 +1349,26 @@
       if (feedbackDraftKey !== null && contentKey() === feedbackDraftKey) return;
       if (status && status.dataset.securityRelated === "true") refreshVerificationFallback();
       // 保留上一条已提交回执；若随后验证已过期，新一笔编辑必须重新露出重试入口。
-      else if (verificationFailed && !turnstileToken) showVerificationStatus(messages.turnstileUnavailable, "error", true);
+      else if (verificationFailed && !turnstileToken && !resetProblem && !retryInNotice) showVerificationStatus(messages.turnstileUnavailable, "error", true);
       else setStatus("", "");
+      if (resetProblem) showResetProblem();
+      else if (retryInNotice) refreshVerificationFallback();
     }
 
     function setStatus(message, tone, options) {
       if (!status) return;
       options = options || {};
-      var revision = ++feedbackRevision, activity = buyerActivity;
+      var region = options.region || status, revision, activity = buyerActivity;
       // 仅在该条反馈可见时于内存比较；不另存客户资料。安全验证有自己的重试状态。
-      feedbackDraftKey = message && !options.securityRelated && (tone === "success" || tone === "error") ? contentKey() : null;
-      while (status.firstChild) status.removeChild(status.firstChild);
-      status.classList.remove("is-success", "is-error", "is-pending");
-      delete status.dataset.securityRelated;
-      if (tone) status.classList.add("is-" + tone);
-      if (options.securityRelated) status.dataset.securityRelated = "true";
+      if (region === status) {
+        revision = ++feedbackRevision;
+        feedbackDraftKey = message && !options.securityRelated && (tone === "success" || tone === "error") ? contentKey() : null;
+      }
+      while (region.firstChild) region.removeChild(region.firstChild);
+      region.classList.remove("is-success", "is-error", "is-pending");
+      delete region.dataset.securityRelated;
+      if (tone) region.classList.add("is-" + tone);
+      if (options.securityRelated) region.dataset.securityRelated = "true";
       if (!message) return;
 
       if (tone === "success") {
@@ -1378,14 +1398,22 @@
           copy.setAttribute("data-copy-reference", "");
           copy.textContent = labels[0];
           var feedback = document.createElement("small");
+          var latestCopy = 0;
           copy.addEventListener("click", async function () {
+            var attempt = ++latestCopy, activity = buyerActivity, focused = document.activeElement;
+            var before = window.getSelection();
+            // 只保存选区端点，不读取剪贴板或买家选中的文本；Safari 点按钮不一定改变焦点。
+            var anchor = before && before.anchorNode, anchorOffset = before && before.anchorOffset;
+            var end = before && before.focusNode, endOffset = before && before.focusOffset;
             try {
               await navigator.clipboard.writeText(referenceId.textContent);
-              feedback.textContent = labels[1];
+              if (attempt === latestCopy && referenceId.isConnected) feedback.textContent = labels[1];
             } catch (_) {
-              if (!referenceId.isConnected) return;
+              if (attempt !== latestCopy || !referenceId.isConnected) return;
               var selection = window.getSelection();
-              if (selection) {
+              if (selection && activity === buyerActivity && focused === document.activeElement &&
+                  selection.anchorNode === anchor && selection.anchorOffset === anchorOffset &&
+                  selection.focusNode === end && selection.focusOffset === endOffset) {
                 var range = document.createRange();
                 range.selectNodeContents(referenceId);
                 selection.removeAllRanges();
@@ -1403,7 +1431,7 @@
         var messageText = document.createElement("span");
         messageText.className = "inquiry-status-message";
         messageText.textContent = message;
-        status.appendChild(messageText);
+        region.appendChild(messageText);
 
         var actions = document.createElement("span");
         actions.className = "inquiry-status-actions";
@@ -1414,8 +1442,10 @@
           retryButton.textContent = messages.turnstileRetryLabel;
           retryButton.addEventListener("click", function () {
             if (submitting) return;
-            startTurnstile();
-            try { status.focus({ preventScroll: true }); } catch (error) { status.focus(); }
+            startTurnstile(region === resetNotice);
+            if (region.isConnected) {
+              try { region.focus({ preventScroll: true }); } catch (error) { region.focus(); }
+            }
           });
           actions.appendChild(retryButton);
         }
@@ -1451,12 +1481,12 @@
           whatsapp.rel = "noopener noreferrer";
           actions.appendChild(whatsapp);
         }
-        status.appendChild(actions);
+        region.appendChild(actions);
       } else {
-        status.textContent = message;
+        region.textContent = message;
       }
 
-      if (options.skipScroll || (submitting && activity !== activityAtSubmit)) return;
+      if (region !== status || options.skipScroll || (submitting && activity !== activityAtSubmit)) return;
       window.requestAnimationFrame(function () {
         // 回执仍可读，但过期的绘制、或买家已经开始的下一项操作，不得抢走视口和焦点。
         if (revision !== feedbackRevision || activity !== buyerActivity) return;
@@ -1485,6 +1515,7 @@
       if (value) activityAtSubmit = buyerActivity;
       if (draftClearButton) draftClearButton.disabled = value;
       refreshDirectButton();
+      if (!value && resetProblem) showResetProblem();
     }
 
     function refreshDirectButton() {
@@ -1498,12 +1529,23 @@
 
     function resetTurnstile() {
       stopVerificationTimer();
+      resettingCheck = true;
+      resetProblem = "";
       turnstileToken = "";
       verificationFailed = false;
       refreshDirectButton();
+      // 先启动计时：组件可能同步返回新 token，也可能因网络中断既不成功也不报错。
+      var attempt = verificationAttempt;
+      verificationTimer = window.setTimeout(function () {
+        if (attempt !== verificationAttempt || !resettingCheck || turnstileToken) return;
+        verificationTimer = null;
+        resetProblem = messages.turnstileSlow;
+        showResetProblem();
+      }, 8000);
       if (widgetId !== null && window.turnstile && typeof window.turnstile.reset === "function") {
-        try { window.turnstile.reset(widgetId); } catch (error) {}
+        try { window.turnstile.reset(widgetId); return; } catch (_) {}
       }
+      showTurnstileFailure("turnstile_reset_failed");
     }
 
     function readValue(name) {
@@ -1678,12 +1720,12 @@
         if (textCounters[field.name].textContent !== count) textCounters[field.name].textContent = count;
         if (over) error = textCopy[0];
       }
-      // 空字符串由原生 required 处理；仅空格需补充同服务端一致的非空检查。
+      // 仍由原生 required 拦截空值；显示错误时，浏览器气泡使用网页语种而非系统语种。
       // 不撤销其他规则注册的错误，例如折叠字段的独立原生校验。
       if (!reset && field.validity.customError && field.validationMessage !== ownTextErrors[field.name]) {
         error = field.validationMessage;
       } else {
-        ownTextErrors[field.name] = field.value ? error : "";
+        ownTextErrors[field.name] = (field.value || (!reset && (announce || field.hasAttribute("aria-invalid")))) ? error : "";
         field.setCustomValidity(ownTextErrors[field.name]);
       }
       var visible = !reset && error && (over || announce || field.hasAttribute("aria-invalid"));
@@ -1853,6 +1895,7 @@
       var controller = typeof AbortController === "function" ? new AbortController() : null;
       var timeoutId = controller ? window.setTimeout(function () { controller.abort(); }, 20000) : null;
       var submissionStartedAt = Date.now();
+      rejectedCheck = false;
       setSubmitting(true);
       setStatus(messages.sending, "pending");
       trackEvent("inquiry_submit_start", { method: "direct", duration_ms: 0 });
@@ -1895,9 +1938,11 @@
           return;
         }
         if (response.status === 422) {
+          rejectedCheck = !turnstileToken;
           verificationFailed = !turnstileToken;
           refreshDirectButton();
-          setStatus(messages.verifyRetry, "error", { securityRelated: true, whatsappFallback: true, retryVerification: true });
+          if (turnstileToken) setStatus(messages.verifiedResubmit, "pending", { skipScroll:true });
+          else setStatus(messages.verifyRetry, "error", { securityRelated: true, whatsappFallback: true, retryVerification: true });
           return;
         }
         if (response.status === 429) {
@@ -1922,8 +1967,41 @@
       verificationTimer = null;
     }
 
+    function clearResetNotice() {
+      if (resetNotice) resetNotice.remove();
+      resetNotice = null;
+    }
+    function resetNoticeRegion() {
+      if (!resetNotice) {
+        resetNotice = document.createElement("div");
+        resetNotice.className = "inquiry-reset-notice field-wide";
+        resetNotice.setAttribute("role", "status");
+        resetNotice.setAttribute("aria-atomic", "true");
+        resetNotice.tabIndex = -1;
+        status.after(resetNotice);
+      }
+      return resetNotice;
+    }
+    function showResetProblem() {
+      if (!status || submitting || !resetProblem || turnstileToken) return;
+      // 成功件已完成，不提示买家再次发送；开始另一笔后才说明下一笔需要重新验证。
+      if ((status.classList.contains("is-success") && !FIELD_NAMES.some(readValue)) ||
+          (status.dataset.securityRelated === "true" && status.querySelector(".inquiry-status-whatsapp"))) {
+        clearResetNotice();
+        return;
+      }
+      var region = resetNoticeRegion();
+      if (region.dataset.notice !== resetProblem) {
+        region.dataset.notice = resetProblem;
+        setStatus(resetProblem, resetProblem === messages.turnstileUnavailable ? "error" : "pending", {
+          region:region, securityRelated:true, retryVerification:true, whatsappFallback:true
+        });
+      } else refreshVerificationFallback();
+    }
+
     function showVerificationStatus(message, tone, showActions) {
       setStatus(message, tone, {
+        region: retryInNotice ? resetNoticeRegion() : status,
         securityRelated: true,
         skipScroll: true,
         whatsappFallback: showActions,
@@ -1936,14 +2014,21 @@
       turnstileToken = "";
       verificationFailed = true;
       refreshDirectButton();
-      if (!submitting && (!status || !status.classList.contains("is-success"))) {
+      if (resettingCheck) {
+        resetProblem = messages.turnstileUnavailable;
+        showResetProblem();
+      } else if (!submitting && (retryInNotice || !status || !status.classList.contains("is-success"))) {
         showVerificationStatus(messages.turnstileUnavailable, "error", true);
       }
       trackSubmitError(errorCode, 0, "turnstile");
     }
 
-    function startTurnstile() {
+    function startTurnstile(inNotice) {
       var attempt = ++verificationAttempt;
+      resettingCheck = false;
+      resetProblem = "";
+      retryInNotice = Boolean(inNotice);
+      if (!retryInNotice) clearResetNotice();
       turnstileToken = "";
       verificationFailed = false;
       refreshDirectButton();
@@ -1987,12 +2072,27 @@
               stopVerificationTimer();
               turnstileToken = String(token || "");
               verificationFailed = false;
+              resettingCheck = retryInNotice = false;
+              resetProblem = "";
+              var returnToSubmit = resetNotice && resetNotice.contains(document.activeElement);
               refreshDirectButton();
-              if (status && status.dataset.securityRelated === "true") setStatus("", "");
+              clearResetNotice();
+              if (returnToSubmit && !directButton.disabled) directButton.focus({ preventScroll:true });
+              if (rejectedCheck) {
+                rejectedCheck = false;
+                setStatus(messages.verifiedResubmit, "pending", { skipScroll:true });
+              } else if (status && status.dataset.securityRelated === "true") setStatus("", "");
             },
             "before-interactive-callback": function () {
-              if (attempt !== verificationAttempt || submitting || turnstileToken
-                  || !status || status.dataset.securityRelated !== "true") return;
+              if (attempt !== verificationAttempt || turnstileToken) return;
+              if (resettingCheck) {
+                stopVerificationTimer();
+                resetProblem = messages.verifyError;
+                showResetProblem();
+                return;
+              }
+              if (submitting
+                  || !status || (!retryInNotice && status.dataset.securityRelated !== "true")) return;
               stopVerificationTimer();
               showVerificationStatus(messages.verifyError, "pending", false);
             },

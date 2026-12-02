@@ -8,12 +8,41 @@ const BASE_URL = process.env.BASE_URL || "http://127.0.0.1:4173";
 const LOCAL_ORIGIN = new URL(BASE_URL).origin;
 const PAGES = ["", "en/", "es/", "ar/", "fr/", "pt/", "ru/", "de/", "it/", "tr/"].map(prefix => "/" + prefix + "inquiry/");
 
+async function checkRequiredLanguage(field, corrected, scope) {
+  const name = await field.getAttribute("name");
+  const feedback = field.page().locator("#inquiry-" + name + "-error");
+  const blank = await field.evaluate(el => {
+    const valid = el.checkValidity(); // 触发真实 invalid 事件，但不留下遮挡后续操作的系统弹窗。
+    return {valid, missing:el.validity.valueMissing, message:el.validationMessage};
+  });
+  assert(!blank.valid && blank.missing, scope + "：" + name + " 仍须保留原生必填校验");
+  const inline = await feedback.innerText();
+  assert(inline.trim(), scope + "：" + name + " 缺少本页语言的行内错误提示");
+  assert.equal(blank.message, inline, scope + "：" + name + " 的原生和行内错误必须使用同一文案");
+  assert((await field.getAttribute("aria-describedby")).split(/\s+/).includes(await feedback.getAttribute("id")));
+  await field.fill(corrected);
+  assert(await field.evaluate(el => el.validity.valid && el.validationMessage === ""));
+  assert.equal(await feedback.textContent(), "");
+  assert.equal(await field.getAttribute("aria-invalid"), null);
+  // 即使必填项有值，此处也不能清除其他业务规则设置的验证错误。
+  const external = "QA external validation";
+  const message = await field.evaluate((el, text) => {
+    el.setCustomValidity(text);
+    el.checkValidity();
+    return el.validationMessage;
+  }, external);
+  assert.equal(message, external);
+  assert.equal(await feedback.innerText(), external);
+  await field.evaluate(el => { el.setCustomValidity(""); el.dispatchEvent(new Event("input", {bubbles:true})); });
+  assert(await field.evaluate(el => el.validity.valid));
+}
+
 // 只测前端错误路径；任何真实询盘请求都阻断并计为失败。
 for (const [engineName, engine] of [["Chromium", chromium], ["WebKit", webkit]]) {
   const browser = await engine.launch({ headless: true });
   try {
     for (const width of [360, 1280]) {
-      const context = await browser.newContext({ viewport: { width, height: 800 }, serviceWorkers: "block" });
+      const context = await browser.newContext({ locale: "en-US", viewport: { width, height: 800 }, serviceWorkers: "block" });
       let inquiryRequests = 0;
       await context.addInitScript(() => {
         // 每个旧错误聚焦场景需要空表；草稿恢复在专用套件验收。
@@ -56,8 +85,8 @@ for (const [engineName, engine] of [["Chromium", chromium], ["WebKit", webkit]])
         const submit = page.locator(".js-inquiry-direct");
         const quantity = page.locator('[name="quantity"]');
         assert.equal(await details.evaluate((node) => node.open), false, `${scope}: empty disclosure must start closed`);
-        await page.locator('[name="product"]').fill("QA disclosure product");
-        await page.locator('[name="contact"]').fill("disclosure-check@example.invalid");
+        await checkRequiredLanguage(page.locator('[name="product"]'), "QA disclosure product", scope);
+        await checkRequiredLanguage(page.locator('[name="contact"]'), "disclosure-check@example.invalid", scope);
         await page.evaluate(() => {
           document.querySelector('[name="quantity"]').setCustomValidity("QA quantity error");
           document.querySelector('[name="budget"]').setCustomValidity("QA later budget error");
