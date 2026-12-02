@@ -147,16 +147,23 @@ for (const [engineName, engine] of [["Chromium", chromium], ["WebKit", webkit]])
         assert.notEqual(await page.evaluate(() => window.qaWaitingLabel), await submit.innerText());
         const bare = "www.alibaba.com/product-detail/tea-cup.html?options=blue%2Fred&lang=ar#details";
         const completed = "https://" + bare;
+        // 这一项只验收补协议和折叠标题。Tab 会使下一控件平滑滚入视口，
+        // 在此小段使用用户可选的减弱动画，避免在滚动途中点到移动的标题。
+        if (width === 360) await page.emulateMedia({ reducedMotion: "reduce" });
         await reference.fill(bare);
         assert.equal(await reference.inputValue(), bare, `${scope}: typing must not move the caret by rewriting the URL`);
         await reference.press("Tab");
         assert.equal(await reference.inputValue(), completed, `${scope}: committed www address should gain HTTPS`);
         assert.equal(await reference.evaluate(field => field.validity.valid), true);
         if (width === 360) {
+          assert(await linkDetails.evaluate(el => el.open), scope + ": 收起前面板必须已打开");
           await linkDetails.locator("summary").click();
+          await page.waitForSelector("details.inquiry-reference-details:not([open])", { state: "attached" });
           await page.waitForFunction(() => document.querySelector(".inquiry-reference-details summary").firstChild.nodeValue === document.querySelector(".inquiry-additional-summary > span").dataset.linkEditLabel);
           assert.equal(await linkDetails.locator("summary").innerText(), await summaryLabel.getAttribute("data-link-edit-label"));
           await linkDetails.locator("summary").click();
+          await page.waitForSelector("details.inquiry-reference-details[open]", { state: "attached" });
+          await page.emulateMedia({ reducedMotion: null });
         }
         await details.locator("summary").click();
         await page.waitForFunction(text => document.querySelector(".inquiry-additional-summary small").textContent === text, emptyMoreStatus);
