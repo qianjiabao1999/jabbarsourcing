@@ -757,6 +757,22 @@ await page.evaluate(() => {
 await page.waitForFunction(() => !document.querySelector(".js-inquiry-direct")?.disabled);
 assert(await page.locator(".inquiry-status .inquiry-status-whatsapp").count() === 0, "A new token must clear the 422 fallback");
 
+// 使用短的模拟等待头，而不修改页面时钟或依赖正式限流窗口。
+await fillRequired("QA rate limited product", "qa-limit@example.invalid");
+const beforeLimit = apiPayloads.length;
+const beforeLimitEvents = (await analyticsEvents("inquiry_submit")).length;
+apiResponses.push(response(429, { ok: false, error: "rate_limit_exceeded" }, { "Retry-After": "2" }));
+await clickDirect();
+await page.waitForFunction(() => document.querySelector(".inquiry-status")?.textContent.includes("\u20682\u2069 秒"));
+await page.evaluate(() => window.__issueTurnstileToken());
+assert(await page.locator(".js-inquiry-direct").isDisabled(), "429 等待期间，即使获得有效验证也不可直接发送");
+await page.locator('[name="product"]').fill("QA edited while rate limited");
+await page.locator(".js-inquiry-form").evaluate(form => form.requestSubmit());
+await page.waitForFunction(() => !document.querySelector(".js-inquiry-direct")?.disabled, null, { timeout: 9000 });
+assert(apiPayloads.length === beforeLimit + 1, "429 不能提前发送、自动重发或因编辑而绕开");
+assert(await page.locator('[name="product"]').inputValue() === "QA edited while rate limited", "限流期间仍可编辑草稿");
+assert((await analyticsEvents("inquiry_submit")).length === beforeLimitEvents, "429 及等待结束不能上报成功事件");
+
 await fillRequired("QA pending product", "qa-pending@example.com");
 apiResponses.push(
   response(409, { ok: false, error: "submission_in_progress" }, { "Retry-After": "5" }),
@@ -769,7 +785,11 @@ await page.waitForFunction(() => document.querySelector(".inquiry-status")?.text
 assert(await page.locator(".inquiry-status").evaluate((status) => status.textContent.includes("\u20685\u2069 秒")), "409 pending response must localize and bidi-isolate Retry-After seconds");
 assert((await analyticsEvents("inquiry_submit")).length === beforePendingEvents, "409 pending response must not emit inquiry_submit");
 const pendingId = apiPayloads[beforePending].submissionId;
-await page.waitForFunction(() => !document.querySelector(".js-inquiry-direct")?.disabled);
+await page.evaluate(() => window.__issueTurnstileToken());
+assert(await page.locator(".js-inquiry-direct").isDisabled(), "原询价仍在处理时，即使获得新验证也要等待");
+await page.locator(".js-inquiry-form").evaluate(form => form.requestSubmit());
+await page.waitForFunction(() => !document.querySelector(".js-inquiry-direct")?.disabled, null, { timeout: 12000 });
+assert(apiPayloads.length === beforePending + 1, "409 等待期间和结束时均不能自动发起业务请求");
 await clickDirect();
 await page.waitForFunction(() => document.querySelector(".inquiry-status")?.classList.contains("is-success"));
 assert(apiPayloads[beforePending + 1].submissionId === pendingId, "Pending retry must preserve submissionId");
@@ -827,7 +847,7 @@ assert(turnstileErrors.at(-1)?.error_code === "turnstile_missing" && turnstileEr
 await page.evaluate(() => window.__issueTurnstileToken());
 await page.waitForFunction(() => !document.querySelector(".js-inquiry-direct")?.disabled);
 
-// The deliberate 502 and 409 response cases above produce Chromium network
+// The deliberate 502, 429 and 409 response cases above produce Chromium network
 // console entries. Start a clean console audit for normal page rendering.
 consoleErrors.length = 0;
 

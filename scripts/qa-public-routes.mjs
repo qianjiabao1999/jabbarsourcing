@@ -13,6 +13,7 @@ const sitemap = await readFile(resolve(root, "sitemap.xml"), "utf8");
 const paths = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, url]) => new URL(url).pathname).concat("/404.html");
 assert.equal(new Set(paths).size, 46, "发布页面清单");
 const langs = ["en", "es", "ar", "fr", "pt", "ru", "de", "it", "tr"];
+const languageNames = ["中文", "English", "Español", "العربية", "Français", "Português", "Русский", "Deutsch", "Italiano", "Türkçe"];
 const profiles = [[320,568],[390,844],[844,390],[768,1024],[1440,900]];
 const problems = new Set(), ids = new Map(), links = new Set();
 const notFound = await readFile(resolve(root,"404.html"),"utf8");
@@ -74,6 +75,12 @@ for (const engine of [chromium, webkit]) {
         const label=engine.name()+" "+width+"×"+height+" "+path;
         const response=await page.goto(base+path,{waitUntil:"load"});
         assert(response && (response.ok() || path==="/404.html" && response.status()===404), label);
+        if (path !== "/404.html") {
+          const select = page.locator(".site-footer-language-select");
+          const options = await select.evaluate(el => Array.from(el.options, o => [o.value, o.text, o.lang, o.dir]));
+          assert.deepEqual(options, ["zh", ...langs].map((value, i) =>
+            [value, languageNames[i], value === "zh" ? "zh-CN" : value, value === "ar" ? "rtl" : "ltr"]), label + " 页脚语种文字、顺序、发音或方向错误");
+        }
         const p=await page.evaluate(() => {
           const doc=document.documentElement;
           return {lang:doc.lang,dir:getComputedStyle(doc).direction,viewport:doc.clientWidth,

@@ -11,7 +11,7 @@ const TURNSTILE_ACTION = "turnstile-spin-v1";
 const PRIVACY_VERSION = "2026-07-22";
 const CSS_VERSION = "apple-208";
 const CONSENT_VERSION = "consent-20260722a";
-const JS_VERSION = "inquiry-20261202d";
+const JS_VERSION = "inquiry-20261202e";
 
 const PAGES = [
   { file: "inquiry/index.html", locale: "zh", source: "/inquiry/" },
@@ -173,7 +173,9 @@ function checkSharedJavascript(source) {
     ["non-disruptive status focus guard", "var mayMoveFocus"],
     ["localized optional field labels", "OPTIONAL_LABELS"],
     ["prefilled detail disclosure", "revealPopulatedDetails();"],
-    ["restored form context", 'window.addEventListener("pageshow", function () {'],
+    ["restored form context", 'window.addEventListener("pageshow", function (event) {'],
+    ["submission wait guard", 'if (remainingWait()) { refreshDirectButton(); return; }'],
+    ["time and verification must both allow submission", 'directButton.disabled = submitting || !turnstileToken || remaining > 0'],
     ["reconciled history after explicit clear", "restoreInquiryContext(stale);"],
     ["reconciled browser-restored controls", "restoreInquiryContext(true);"],
     ["restored detail disclosure", "function restoreInquiryContext(forceStored)"],

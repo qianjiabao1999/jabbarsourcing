@@ -17,6 +17,12 @@
   var CALCULATOR_RESULT_MAX_AGE = 2 * 60 * 60 * 1000;
   var DRAFT_KEY = "jabbarInquiryDraftV1";
   var RETRY_KEY = "jabbarInquiryRetryV1";
+  var WAIT_KEY = "jabbarInquiryWaitV1";
+  var WAIT_COPY = {
+    zh:"请等待 {n} 秒", en:"Wait {n} s", es:"Espera {n} s", ar:"انتظر {n} ث",
+    fr:"Patientez {n} s", pt:"Aguarde {n} s", ru:"Подождите {n} с", de:"Bitte {n} s warten",
+    it:"Attendi {n} s", tr:"{n} sn bekleyin"
+  };
   // 只保存清空代次，不在历史记录中复制任何客户字段。
   var CLEAR_EPOCH = "jabbarInquiryClearEpochV1";
   var DRAFT_MAX_AGE = 30 * 60 * 1000;
@@ -290,10 +296,19 @@
     return response.json().catch(function () { return {}; });
   }
 
-  function formatRetryAfter(value, unit) {
+  function formatRetryAfter(value, unit, locale) {
     var seconds = typeof value === "string" ? value.trim() : "";
     if (!/^\d+$/.test(seconds)) return "";
-    return " (\u2068" + seconds + "\u2069 " + unit + ")";
+    return " (\u2068" + localCount(Number(seconds), locale) + "\u2069 " + unit + ")";
+  }
+
+  function waitSeconds(value) {
+    // 当前询价服务使用十进制秒。也接受标准 HTTP 日期；异常值不能造成无限期禁用。
+    var raw = String(value || "").trim();
+    var seconds = /^\d{1,10}$/.test(raw) ? Number(raw) :
+      /^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT$/.test(raw) ?
+        Math.ceil((Date.parse(raw) - Date.now()) / 1000) : 0;
+    return Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds, DRAFT_MAX_AGE / 1000) : 0;
   }
 
   function normalizeAttributionValue(value, maximum) {
@@ -622,6 +637,7 @@
     var rejectedCheck = false;
     var turnstileToken = "";
     var retryRecord = null, retryContent = null, restoredRetryBaseline = null, retryTimer = null;
+    var waitRecord = null, waitTimer = null, waitStorageFailed = false;
     var submitting = false;
     var formStarted = false;
     var nativeValidationTracked = false;
@@ -1265,7 +1281,11 @@
     }
     restoreInquiryContext(staleHistoryEntry());
     restoreRetry();
-    window.addEventListener("pageshow", function () {
+    restoreWait();
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden) refreshDirectButton();
+    });
+    window.addEventListener("pageshow", function (event) {
       var stale = staleHistoryEntry();
       restoreInquiryContext(stale);
       if (stale) {
@@ -1273,6 +1293,7 @@
         retryRecord = retryContent = restoredRetryBaseline = null;
         restoreRetry();
       }
+      if (event.persisted) restoreWait();
       if (!stale) return;
       // 历史遍历时浏览器可能在 pageshow 返回后才回填旧值；在下一任务再以当前会话为准。
       restoringClearedPage = true;
@@ -1345,6 +1366,7 @@
 
     function updateStatusForDraftEdit() {
       if (submitting) return;
+      if (waitRecord) refreshDirectButton();
       // 失焦有时会补发 change。业务内容没变时，不能在按下复制按钮和 click 之间移除回执。
       if (feedbackDraftKey !== null && contentKey() === feedbackDraftKey) return;
       if (status && status.dataset.securityRelated === "true") refreshVerificationFallback();
@@ -1362,6 +1384,7 @@
       // 仅在该条反馈可见时于内存比较；不另存客户资料。安全验证有自己的重试状态。
       if (region === status) {
         revision = ++feedbackRevision;
+        if (options.retryWait) status.dataset.retryWait = "true"; else delete status.dataset.retryWait;
         feedbackDraftKey = message && !options.securityRelated && (tone === "success" || tone === "error") ? contentKey() : null;
       }
       while (region.firstChild) region.removeChild(region.firstChild);
@@ -1518,13 +1541,63 @@
       if (!value && resetProblem) showResetProblem();
     }
 
+    function storeWait(record) {
+      waitRecord = record;
+      try {
+        if (record) window.sessionStorage.setItem(WAIT_KEY, JSON.stringify(record));
+        else window.sessionStorage.removeItem(WAIT_KEY);
+        waitStorageFailed = false;
+      } catch (_) { waitStorageFailed = true; }
+    }
+    function restoreWait() {
+      try {
+        var saved = window.sessionStorage.getItem(WAIT_KEY);
+        if (saved) waitRecord = JSON.parse(saved);
+        else if (!waitStorageFailed) waitRecord = null;
+      } catch (_) { /* 存储不可用仍在当前页面等待。 */ }
+      if (waitRecord && (!Number.isSafeInteger(waitRecord.until) || waitRecord.until <= Date.now() ||
+          waitRecord.until - Date.now() > DRAFT_MAX_AGE || !["form", "request"].includes(waitRecord.scope))) storeWait(null);
+      // 换语时是另一份业务内容，不拦新询价；若只是回到原语种且仍是原编号，仍遵守原截止时间。
+      if (waitRecord && waitRecord.scope === "request" &&
+          (!retryRecord || waitRecord.id !== retryRecord.id || waitRecord.locale !== locale)) waitRecord = null;
+      var restored = waitRecord;
+      if (restored && restored.scope === "request" && retryRecord && retryRecord.hash) {
+        var record = retryRecord;
+        retryHash(record.id, contentKey()).then(function (hash) {
+          if (restored === waitRecord && record.hash !== hash) { storeWait(null); refreshDirectButton(); }
+        }).catch(function () { /* 验证条件不齐时，遵守原有的短期等待。 */ });
+      }
+      refreshDirectButton();
+    }
+    function startWait(header, scope, id, key) {
+      var seconds = waitSeconds(header);
+      if (!seconds || (scope === "request" && key !== contentKey())) return 0;
+      var record = { scope:scope, until:Date.now() + seconds * 1000 };
+      if (scope === "request") { record.id = id; record.locale = locale; }
+      storeWait(record);
+      return seconds;
+    }
+    function remainingWait() {
+      if (!waitRecord) return 0;
+      var remaining = Math.ceil((waitRecord.until - Date.now()) / 1000);
+      if (remaining > 0 && (waitRecord.scope === "form" || (retryRecord && waitRecord.id === retryRecord.id &&
+          (retryContent || restoredRetryBaseline) === contentKey()))) return remaining;
+      storeWait(null);
+      if (status && status.dataset.retryWait === "true") setStatus("", "");
+      return 0;
+    }
     function refreshDirectButton() {
+      var remaining = remainingWait();
       var state = submitting ? "sending" : turnstileToken ? "ready" : verificationFailed ? "failed" : "waiting";
-      directButton.disabled = submitting || !turnstileToken;
+      directButton.disabled = submitting || !turnstileToken || remaining > 0;
       directButton.dataset.verificationState = state;
       directButton.setAttribute("aria-busy", submitting ? "true" : "false");
-      directButton.textContent = state === "sending" ? messages.sendingLabel
+      var label = state === "sending" ? messages.sendingLabel : remaining ?
+        (WAIT_COPY[locale] || WAIT_COPY.en).replace("{n}", "\u2068" + localCount(remaining, locale) + "\u2069")
         : state === "ready" ? directButtonLabel : state === "failed" ? (directButton.dataset.unverifiedLabel || messages.verifyError) : waitingButtonLabel;
+      if (directButton.textContent !== label) directButton.textContent = label;
+      window.clearTimeout(waitTimer);
+      if (remaining) waitTimer = window.setTimeout(refreshDirectButton, Math.max(1, (waitRecord.until - Date.now()) - (remaining - 1) * 1000));
     }
 
     function resetTurnstile() {
@@ -1853,6 +1926,7 @@
     form.addEventListener("submit", function (event) {
       event.preventDefault();
       if (submitting) return;
+      if (remainingWait()) { refreshDirectButton(); return; }
 
       verifyEstimateProduct();
       if (pendingEstimate) {
@@ -1928,8 +2002,8 @@
         trackSubmitError(body.error, response.status, "response", submissionStartedAt);
         resetTurnstile();
         if (response.status === 409 && body.error === "submission_in_progress") {
-          var pendingRetryAfter = response.headers.get("Retry-After");
-          setStatus(messages.pending + formatRetryAfter(pendingRetryAfter, messages.retryAfterUnit), "pending");
+          var pendingSeconds = startWait(response.headers.get("Retry-After"), "request", payload.submissionId, submittedContentKey);
+          setStatus(messages.pending + formatRetryAfter(pendingSeconds ? String(pendingSeconds) : "", messages.retryAfterUnit, locale), "pending", { retryWait: !!pendingSeconds });
           return;
         }
         if (response.status === 409 && body.error === "submission_id_conflict") {
@@ -1946,8 +2020,8 @@
           return;
         }
         if (response.status === 429) {
-          var retryAfter = response.headers.get("Retry-After");
-          setStatus(messages.rateLimit + formatRetryAfter(retryAfter, messages.retryAfterUnit), "error");
+          var limitedSeconds = startWait(response.headers.get("Retry-After"), "form");
+          setStatus(messages.rateLimit + formatRetryAfter(limitedSeconds ? String(limitedSeconds) : "", messages.retryAfterUnit, locale), "error", { retryWait: !!limitedSeconds });
           return;
         }
         setStatus(messages.genericError, "error");

@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CSS_VERSION = "apple-208";
-const UI_VERSION = "ui-20261201c";
+const UI_VERSION = "ui-20261202a";
 const ORDER_VERSION = "order-20261202c";
 const CONTAINER_VERSION = "container-20261202c";
 const LOCALES = ["zh", "en", "es", "ar", "fr", "pt", "ru", "de", "it", "tr"];
@@ -744,7 +744,7 @@ for (const token of [
   "reducedMotionQuery.addEventListener", 'event.key === "Escape"', "company-metric-visual",
   "initSocialAccountDisclosure", "initCalculatorModes",
   "calculator_mode_change", "social_profile_click", "social_accounts_view", "social_platform_filter",
-  "initFooterUtilities", "site-footer-tools.js", "data-footer-utilities",
+  "initFooterUtilities", "site-footer-tools.js?v=footer-20261202a", "data-footer-utilities",
   "initGalleryMarquee", "galleryLoopInitialized", "galleryOriginalCount",
   "data-gallery-clone", "--gallery-loop-distance", "--gallery-loop-duration",
   "calculator-optional-details", "calculator-optional-summary", "calculator-optional-fields",

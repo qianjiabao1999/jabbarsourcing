@@ -62,7 +62,7 @@
           <p>Al enviar una consulta, recopilamos los requisitos del producto, la URL de referencia, la categoría, la cantidad prevista, el presupuesto, el mercado de destino, los datos de contacto, el nombre o la empresa y las notas que decida proporcionar.</p>
           <p>Para atribuir el origen, el correo de la consulta puede incluir la ruta de la primera página visitada, el dominio del sitio remitente y los valores UTM source, medium, campaign, term y content de longitud limitada. Cloudflare puede tratar la dirección IP, la información del navegador y señales de seguridad de red para impedir abusos.</p>
           <p data-inquiry-draft-notice>Para conservar su trabajo al recargar o cambiar de idioma, el formulario guarda temporalmente el producto, los datos de contacto y los detalles opcionales en sessionStorage de esta pestaña. El borrador es válido durante 30 minutos desde la última edición, no se envía a nuestro servidor y puede eliminarse con «Borrar esta consulta». No se restaura un borrador caducado; un envío exitoso elimina el borrador enviado; los cambios nuevos realizados durante el envío y aún no enviados se conservan.</p>
-          <p data-inquiry-retry-notice>Para evitar solicitudes duplicadas, esta pestaña registra un identificador aleatorio de reintento, una huella del contenido y la hora del primer intento, sin guardar el texto original ni el token de verificación en ese registro. Es válido durante 30 minutos desde el primer intento. Una vez caducado, no se reutiliza y se elimina al volver a abrir el formulario.</p>
+          <p data-inquiry-retry-notice>Para evitar solicitudes duplicadas, esta pestaña registra un identificador aleatorio de reintento, una huella del contenido y la hora del primer intento, sin guardar el texto original ni el token de verificación en ese registro. Es válido durante 30 minutos desde el primer intento. Una vez caducado, no se reutiliza y se elimina al volver a abrir el formulario. Si el servidor pide esperar antes de reintentar, esta pestaña conserva el plazo y su alcance durante un máximo de 30 minutos. Para una consulta concreta utiliza el identificador aleatorio existente y el idioma de la página, no el texto de la consulta.</p>
         </section>
         <section>
           <h2>Finalidades y fundamento</h2>
@@ -144,6 +144,6 @@
           </section>
         </div>
       </footer>
-    <script src="/assets/site-enhancements.js?v=ui-20261201c" defer></script>
+    <script src="/assets/site-enhancements.js?v=ui-20261202a" defer></script>
   </body>
 </html>

@@ -62,7 +62,7 @@
           <p>Quando invii una richiesta raccogliamo requisiti del prodotto, URL di riferimento, categoria, quantità prevista, budget, mercato di destinazione, recapiti, nome o azienda e note che scegli di fornire.</p>
           <p>Per attribuire la provenienza, l’e-mail può includere il percorso della prima pagina, il dominio referente e i valori UTM source, medium, campaign, term e content con lunghezza limitata. Cloudflare può trattare indirizzo IP, dati del browser e segnali di sicurezza di rete per impedire abusi.</p>
           <p data-inquiry-draft-notice>Per preservare i dati durante il ricaricamento o il cambio di lingua, il modulo salva temporaneamente prodotto, recapiti e dettagli facoltativi nel sessionStorage di questa scheda. La bozza è valida per 30 minuti dall’ultima modifica, non viene inviata al nostro server e può essere rimossa con “Cancella questa richiesta”. Una bozza scaduta non viene ripristinata; l’invio riuscito cancella la bozza inviata, ma conserva le nuove modifiche non ancora inviate apportate durante l’invio.</p>
-          <p data-inquiry-retry-notice>Per evitare richieste duplicate, questa scheda registra un identificatore casuale, un’impronta del contenuto e l’ora del primo tentativo, senza includere il testo originale né il token di verifica nel record. Il record è valido per 30 minuti dal primo tentativo. Una volta scaduto non viene riutilizzato e viene eliminato alla riapertura del modulo.</p>
+          <p data-inquiry-retry-notice>Per evitare richieste duplicate, questa scheda registra un identificatore casuale, un’impronta del contenuto e l’ora del primo tentativo, senza includere il testo originale né il token di verifica nel record. Il record è valido per 30 minuti dal primo tentativo. Una volta scaduto non viene riutilizzato e viene eliminato alla riapertura del modulo. Se il server chiede di attendere prima di riprovare, la scheda conserva la scadenza e l’ambito dell’attesa per un massimo di 30 minuti. Per una singola richiesta usa l’identificativo casuale esistente e la lingua della pagina, non il testo della richiesta.</p>
         </section>
         <section>
           <h2>Finalità e basi</h2>
@@ -144,6 +144,6 @@
           </section>
         </div>
       </footer>
-    <script src="/assets/site-enhancements.js?v=ui-20261201c" defer></script>
+    <script src="/assets/site-enhancements.js?v=ui-20261202a" defer></script>
   </body>
 </html>

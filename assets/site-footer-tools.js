@@ -95,6 +95,8 @@
     languages.forEach(function (item) {
       var option = element("option", "", item[1]);
       option.value = item[0];
+      option.lang = item[0] === "zh" ? "zh-CN" : item[0];
+      option.dir = item[0] === "ar" ? "rtl" : "ltr";
       option.selected = item[0] === lang;
       select.appendChild(option);
     });
