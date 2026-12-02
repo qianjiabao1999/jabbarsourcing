@@ -64,7 +64,9 @@ for(const engine of [chromium,webkit]){
       await p.locator("[data-order-load]").click();
       await p.locator("[data-order-file]").setInputFiles(file);
       await p.waitForFunction(()=>document.querySelector("[data-order-export]:enabled") && !document.querySelector("[data-order-results]").hidden);
-      assert.equal(await p.locator(".order-analyzer__container .calculator-volume-scope").innerText(),note);
+      const excelScope = p.locator(".order-analyzer__container").getByText(note, {exact:true});
+      assert.equal(await excelScope.count(), 1, "结果应保留一份完整的本语种承重提示");
+      assert(await excelScope.isVisible());
       await open();await box.locator("[data-quote-attach]").click();await p.waitForURL(inquiry);await report.waitFor({state:"attached"});
       assert((await report.textContent()).includes(file.name));assert((await report.textContent()).includes(note));
       const next=locales[(i+1)%10];await p.locator(".site-nav-language summary").click();
@@ -78,7 +80,9 @@ for(const engine of [chromium,webkit]){
         await p.locator("[data-order-file]").setInputFiles(file);
         await p.waitForFunction(()=>document.querySelector("[data-order-export]:enabled") && !document.querySelector("[data-order-results]").hidden);
         const link=p.locator("[data-order-inquiry]");await link.waitFor();
-        assert.equal(await p.locator(".order-analyzer__container .calculator-volume-scope").count(),0);
+        assert.equal(await excelScope.count(),0, "旧页未提供承重提示时不能凭空生成");
+        const coverage = await p.evaluate(() => window.JabbarOrderVolume.assess("zh",1,1,0.5).coverage);
+        assert(await p.locator(".order-analyzer__container").getByText(coverage,{exact:true}).isVisible());
         await link.evaluate(el=>el.addEventListener("click",e=>{
           el.dataset.qaSummary=JSON.parse(sessionStorage.getItem("jabbarCalcResult"))?.message || "";
           e.preventDefault();

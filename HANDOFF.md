@@ -10,7 +10,7 @@
 ## 4. 验证
 - 全站静态、询价后台 71 项和安全响应头后台 12 项测试，460 组页面/视口回归，含阿语 RTL 和 647 个站内链接。
 - qa:order-volume-coverage：十语 × 两引擎 × 三类实际工作簿（60 组），验证本地导入、柜数与询价跨语交接。补有多文件、4K PNG 与历史摘要测试。
-- qa:inquiry-retry-continuity、qa:guide-quote-return：各 40 个语种/引擎/视口组合；qa:inquiry-receipt 的 160 个场景包含复制成功/剪贴板不可用/无编号等边界。正式站运行以上四项时拦截外发，禁止向生产邮箱发测试询价。
+- qa:inquiry-retry-continuity、qa:guide-quote-return：各 40 个语种/引擎/视口组合；qa:inquiry-receipt 的 160 个场景包含复制成功/剪贴板不可用/无编号等边界。qa:calculator-quote-choice 按原文精确定位承重提示，不会将新增的覆盖行数误认作第二条承重提示；旧缓存页面仍验证承重提示缺失但覆盖行数存在。正式站运行验收套件时拦截外发，禁止向生产邮箱发测试询价。
 ## 5. 缓存与依赖
 十语询价脚本 inquiry-20261202b、指南返回 guide-return-20261202a；估算的 order/report/container/volume 使用 20261202c。两个新增小脚本纳入产物非空检查和压缩预算。样式 apple-208 的布局改动只作用于窄屏 Excel 装柜说明，所有公开页面与生成模板同步更新缓存标识。
 ## 6. 注意事项
