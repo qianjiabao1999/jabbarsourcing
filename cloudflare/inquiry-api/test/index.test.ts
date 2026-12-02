@@ -7,6 +7,7 @@ import {
 } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { handleRequest, type InquiryIdempotency } from "../src/index";
+import { readInquiryAttachment } from "./read-inquiry-attachment";
 
 const ALLOWED_ORIGIN = "https://www.jabbarsourcing.com";
 const RECIPIENT = "qianjiabao1999@gmail.com";
@@ -252,6 +253,57 @@ afterEach(async () => {
   await reset();
 });
 
+describe("询价 Excel 附件", () => {
+  it.each([
+    ["zh", "绿色收纳盒"], ["en", "Storage boxes"], ["es", "Cajas de almacén"],
+    ["ar", "صناديق تخزين"], ["fr", "Boîtes de rangement"], ["pt", "Caixas de arrumação"],
+    ["ru", "Ящики для хранения"], ["de", "Grüne Aufbewahrungsboxen"], ["it", "Scatole per l’ordine"],
+    ["tr", "Yeşil düzenleme kutuları"],
+  ] as const)("%s：一次询价一份可编辑的工作簿，编号与回执、邮件一致", async (locale, name) => {
+    const context = createEnv();
+    const note = "+00123 < & > \" ' 📦\n第二行\t保留\n" + "n".repeat(1440);
+    const estimate = "总体积：65.2 m³\n" + "a".repeat(4080);
+    const referenceUrl = "https://example.com/p?x=1&y=" + "r".repeat(471);
+    const product = "=1+2 " + name + " _x0041_";
+    const payload = validPayload({ locale, sourcePath: locale === "zh" ? "/inquiry/" : "/" + locale + "/inquiry/",
+      product, company: name + " & Co.", contact: "+001234567890", category: name, referenceUrl,
+      quantity: "000042", budget: "EUR 1.240,00", market: name + " 市场", note, estimate });
+    const response = await handleRequest(inquiryRequest(payload), context.env);
+    expect(response.status).toBe(201);
+    const result = await response.json() as { requestId: string };
+    expect(result.requestId).toMatch(/^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i);
+    expect(result.requestId).not.toBe(payload.submissionId);
+    expect(context.email.sent).toHaveLength(1);
+    const mail = context.email.sent[0]!;
+    expect(mail.to).toBe(RECIPIENT);
+    const { fields, sheet } = readInquiryAttachment(mail, result.requestId);
+    expect(Object.fromEntries(fields)).toMatchObject({
+      客户语言: locale, 姓名或公司: payload.company, 联系方式: payload.contact, 产品: product,
+      产品链接: referenceUrl, 产品类别: name, 数量: "000042", 预算: payload.budget, 目标市场: payload.market,
+      客户备注: note, 计算器估算: estimate, 负责人: "", 报价: "", 跟进状态: "",
+    });
+    const received = fields.get("接收时间（UTC）");
+    expect(received).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
+    expect(mail.text).toContain("Received: " + received);
+    for (const hidden of [String(payload.submissionId), "test-turnstile-token", "summer_wholesale", CLIENT_IP]) {
+      expect(sheet).not.toContain(hidden);
+    }
+  });
+
+  it("可选项和跟进项未填时是空单元格，不会伪造客户数据", async () => {
+    const context = createEnv();
+    const optional = ["company", "referenceUrl", "category", "quantity", "budget", "market", "note", "estimate"];
+    const payload = validPayload(Object.fromEntries(optional.map(key => [key, ""])));
+    const response = await handleRequest(inquiryRequest(payload), context.env);
+    expect(response.status).toBe(201);
+    const result = await response.json() as { requestId: string };
+    const { fields } = readInquiryAttachment(context.email.sent[0]!, result.requestId);
+    for (const label of ["姓名或公司", "产品链接", "产品类别", "数量", "预算", "目标市场", "客户备注", "计算器估算", "负责人", "报价", "跟进状态"]) {
+      expect(fields.get(label)).toBe("");
+    }
+  });
+});
+
 describe("inquiry Worker security regressions", () => {
   it("serves health and enforces CORS through the real SELF entrypoint", async () => {
     const health = await SELF.fetch("https://worker.example/health");
@@ -259,7 +311,7 @@ describe("inquiry Worker security regressions", () => {
     await expect(health.json()).resolves.toEqual({
       ok: true,
       service: "jabbar-sourcing-inquiry-api",
-      version: "1.1.0",
+      version: "1.2.0",
     });
 
     const allowed = await SELF.fetch("https://worker.example/inquiry", {
@@ -438,7 +490,9 @@ describe("inquiry Worker security regressions", () => {
 
       const response = await handleRequest(inquiryRequest(validPayload()), context.env);
       expect(response.status).toBe(202);
-      await expect(response.json()).resolves.toMatchObject({ ok: true, status: "accepted" });
+      const body = await response.json() as { requestId: string };
+      expect(body).toMatchObject({ ok: true, status: "accepted" });
+      readInquiryAttachment(context.email.sent[0]!, body.requestId);
       const successEvents = logSpy.mock.calls
         .map(([message]) => message)
         .filter((message): message is Record<string, unknown> =>
@@ -963,6 +1017,7 @@ describe("inquiry Worker security regressions", () => {
 
       expect(context.email.attempts).toBe(1);
       expect(context.email.sent).toHaveLength(1);
+      readInquiryAttachment(context.email.sent[0]!, firstBody.requestId);
       expect(context.turnstileCalls).toHaveLength(1);
       expect(context.edgeRateLimit.keys).toHaveLength(2);
       expect(context.contactRateLimit.keys).toHaveLength(1);
@@ -1021,7 +1076,9 @@ describe("inquiry Worker security regressions", () => {
     const stub = testEnv.INQUIRY_IDEMPOTENCY.getByName(
       String(payload.submissionId),
     );
-    await expect(stub.getStatus(payloadFingerprint)).resolves.toMatchObject({ state: "failed" });
+    const failed = await stub.getStatus(payloadFingerprint);
+    expect(failed).toMatchObject({ state: "failed" });
+    expect(context.email.sent).toHaveLength(0);
 
     const retryPayload = {
       ...payload,
@@ -1029,6 +1086,9 @@ describe("inquiry Worker security regressions", () => {
     };
     const retry = await handleRequest(inquiryRequest(retryPayload), context.env);
     expect(retry.status).toBe(201);
+    const body = await retry.json() as { requestId: string };
+    expect(failed).toMatchObject({ requestId: body.requestId });
+    readInquiryAttachment(context.email.sent[0]!, body.requestId);
     await expect(stub.getStatus(payloadFingerprint)).resolves.toMatchObject({ state: "sent" });
     expect(context.email.attempts).toBe(2);
     expect(context.email.sent).toHaveLength(1);

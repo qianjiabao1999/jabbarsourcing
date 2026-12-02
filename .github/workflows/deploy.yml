@@ -151,6 +151,11 @@ jobs:
         timeout-minutes: 10
         run: npm run qa:inquiry-disclosure
 
+      - name: qa:inquiry-receipt
+        if: matrix.group == 'inquiry'
+        timeout-minutes: 10
+        run: npm run qa:inquiry-receipt
+
       - name: qa:inquiry-draft
         if: matrix.group == 'inquiry'
         timeout-minutes: 10

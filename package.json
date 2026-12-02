@@ -17,6 +17,7 @@
     "test:email-fallback": "node scripts/check-email-fallback.mjs",
     "qa:ui": "node scripts/qa-ui-enhancements.mjs",
     "qa:inquiry": "node scripts/qa-inquiry-form.mjs",
+    "qa:inquiry-receipt": "node scripts/qa-inquiry-receipt.mjs",
     "qa:inquiry-disclosure": "node scripts/qa-inquiry-disclosure.mjs",
     "qa:calculator-order": "node scripts/qa-order-analyzer.mjs",
     "qa:order-resilience": "node scripts/qa-order-analyzer-resilience.mjs",

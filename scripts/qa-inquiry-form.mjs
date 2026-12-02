@@ -648,7 +648,8 @@ const formStartEvents = await analyticsEvents("inquiry_form_start");
 assert(formStartEvents.length === 1, "First business-field interaction must emit inquiry_form_start once");
 assert((await analyticsEvents("form_start")).length === 0, "Custom inquiry funnel must not duplicate GA4 form_start");
 const directButtonLabel = (await page.locator(".js-inquiry-direct").textContent())?.trim();
-apiResponses.push({ ...response(201, { ok: true, requestId: "qa-201" }), delay: 300 });
+const createdReference = "abcd1234-0000-4000-8000-000000000201";
+apiResponses.push({ ...response(201, { ok: true, requestId: createdReference }), delay: 300 });
 await clickDirect();
 await page.waitForFunction(() => document.querySelector(".js-inquiry-direct")?.getAttribute("aria-busy") === "true");
 assert((await page.locator(".js-inquiry-direct").textContent())?.trim() === "提交中…", "Submitting must replace the button label");
@@ -681,8 +682,8 @@ assert(submitStartEvents[0].duration_ms === 0, "Submit-start duration must begin
 assert((await analyticsEvents("inquiry_submit_success")).length === 0, "Existing inquiry_submit must remain the sole success event");
 assert((await page.locator(".inquiry-status").textContent()).includes("24"), "Success feedback must promise a reply within 24 hours");
 assert(
-  (await page.locator(".inquiry-status .inquiry-status-reference").textContent()).includes(apiPayloads[0].submissionId.slice(0, 8)),
-  "Success feedback must show the first eight characters of the submission reference"
+  (await page.locator(".inquiry-status-reference bdi[dir=ltr]").textContent()) === createdReference,
+  "成功回执须展示完整的服务器询价编号，不得截断或使用客户端去重编号"
 );
 assert(await page.locator(".inquiry-status .inquiry-status-icon").getAttribute("aria-hidden") === "true", "Success check must not duplicate the live-region announcement");
 assert(await page.locator(".inquiry-status .inquiry-status-whatsapp").count() === 0, "Success feedback must not restore a redundant fallback action");
@@ -701,7 +702,7 @@ assertInquiryEvent(inquiryEvents[0], 201, "201 success");
 await fillRequired("QA retry product", "qa-retry@example.com");
 apiResponses.push(
   response(502, { ok: false, error: "email_delivery_failed" }),
-  response(200, { ok: true, requestId: "qa-retry" })
+  response(200, { ok: true, duplicate: true, requestId: "abcd1234-0000-4000-8000-000000000200" })
 );
 const beforeRetry = apiPayloads.length;
 const beforeRetryEvents = inquiryEvents.length;
@@ -724,6 +725,7 @@ const firstRetryId = apiPayloads[beforeRetry].submissionId;
 await clickDirect();
 await page.waitForFunction(() => document.querySelector(".inquiry-status")?.classList.contains("is-success"));
 assert(apiPayloads[beforeRetry + 1].submissionId === firstRetryId, "Same-content retry must reuse submissionId");
+assert(await page.locator(".inquiry-status-reference bdi").textContent() === "abcd1234-0000-4000-8000-000000000200", "重复提交的回执使用原服务器编号");
 inquiryEvents = await analyticsEvents("inquiry_submit");
 assert(inquiryEvents.length === beforeRetryEvents + 1, "Retry success must emit inquiry_submit exactly once");
 assertInquiryEvent(inquiryEvents.at(-1), 200, "200 retry success");
@@ -758,7 +760,7 @@ assert(await page.locator(".inquiry-status .inquiry-status-whatsapp").count() ==
 await fillRequired("QA pending product", "qa-pending@example.com");
 apiResponses.push(
   response(409, { ok: false, error: "submission_in_progress" }, { "Retry-After": "5" }),
-  response(202, { ok: true, requestId: "qa-pending-complete" })
+  response(202, { ok: true, requestId: "abcd1234-0000-4000-8000-000000000202" })
 );
 const beforePending = apiPayloads.length;
 const beforePendingEvents = inquiryEvents.length;
@@ -771,6 +773,7 @@ await page.waitForFunction(() => !document.querySelector(".js-inquiry-direct")?.
 await clickDirect();
 await page.waitForFunction(() => document.querySelector(".inquiry-status")?.classList.contains("is-success"));
 assert(apiPayloads[beforePending + 1].submissionId === pendingId, "Pending retry must preserve submissionId");
+assert(await page.locator(".inquiry-status-reference bdi").textContent() === "abcd1234-0000-4000-8000-000000000202", "已接收但待确认的回执使用完整服务器编号");
 inquiryEvents = await analyticsEvents("inquiry_submit");
 assert(inquiryEvents.length === beforePendingEvents + 1, "202 acceptance must emit inquiry_submit exactly once");
 assertInquiryEvent(inquiryEvents.at(-1), 202, "202 acceptance");
@@ -788,6 +791,7 @@ assert(
   (await page.locator('[name="product"]').inputValue()) === "QA unsent edit must remain",
   "A successful in-flight request must not clear later user edits"
 );
+assert(await page.locator(".inquiry-status-reference").count() === 0, "服务器未给出有效编号时不得伪造回执编号");
 assert(
   await page.locator('[name="product"]').evaluate((field) => document.activeElement === field),
   "Async feedback must not steal focus from a field edited during submission"

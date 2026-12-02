@@ -37,7 +37,12 @@ It does not replace the normal contact links in the site footer. It sends valida
   policies, as disclosed in the website privacy notice.
 - Keeps only random request and lease-claim IDs, a SHA-256 fingerprint that includes the random submission ID, timestamps, and `pending`/`sent`/`failed` delivery state.
 - Treats this state as expired after 24 hours and schedules an alarm to remove it; cleanup failures are explicitly rescheduled.
-- Does not accept attachments.
+- Does not accept uploads from customers. Each outgoing inquiry notification includes one
+  server-generated Excel workbook named `<requestId>.xlsx`. The full, stable server request ID is
+  identical in the API receipt, email subject/body and workbook. The workbook contains only
+  operational inquiry fields (including buyer notes and the optional estimate) and blank follow-up
+  fields. All buyer values are plain text, never formulas or external workbook links. It is created
+  in memory only, sent to the existing restricted recipient and never published for download.
 
 The public website email remains `qianjiabao1999@gmail.com`. `inquiry@jabbarsourcing.com` is only the technical sender required by Cloudflare Email Service.
 

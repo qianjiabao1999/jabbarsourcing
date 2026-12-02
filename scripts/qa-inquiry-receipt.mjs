@@ -1,0 +1,87 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { chromium, webkit } from "playwright";
+
+// 所有成功回复都在当前浏览器内产生。即使对正式域名运行，也不会联系邮箱或询价接口。
+const origin = new URL(process.env.BASE_URL || "http://127.0.0.1:4173").origin;
+const locales = ["zh", "en", "es", "ar", "fr", "pt", "ru", "de", "it", "tr"];
+const cases = [
+  [201, {}], [200, { duplicate: true }], [202, { status: "accepted" }], [201, { missing: true }]
+];
+
+async function verify(browser, lang, width) {
+  const context = await browser.newContext({
+    viewport: { width, height: 850 }, isMobile: width < 600, hasTouch: width < 600,
+    reducedMotion: "reduce", serviceWorkers: "block"
+  });
+  try {
+    const writes = [], pageErrors = [];
+    await context.route("**/*", route => {
+      const req = route.request();
+      if (!["GET", "HEAD"].includes(req.method())) {
+        writes.push(req.method()); return route.abort();
+      }
+      return new URL(req.url()).origin === origin ? route.continue() : route.abort();
+    });
+    await context.addInitScript(() => {
+      let callback;
+      const issue = () => setTimeout(() => callback("local-test-token"), 0);
+      window.turnstile = { render(_, opts) { callback = opts.callback; issue(); return "local"; }, reset: issue };
+      window.receiptTestCalls = [];
+      const native = window.fetch;
+      window.fetch = function(input, options) {
+        if (options?.method === "POST" && new URL(input, location.href).href === "https://inquiry-api.jabbarsourcing.com/inquiry") {
+          const reply = window.receiptTestReply;
+          window.receiptTestCalls.push(JSON.parse(options.body).submissionId);
+          return Promise.resolve(new Response(JSON.stringify(reply.body), { status: reply.status, headers: { "Content-Type": "application/json" } }));
+        }
+        return native.apply(this, arguments);
+      };
+    });
+    const page = await context.newPage();
+    page.on("pageerror", err => pageErrors.push(err.message));
+    page.setDefaultTimeout(12000);
+    await page.goto(origin + (lang === "zh" ? "" : "/" + lang) + "/inquiry/", { waitUntil: "domcontentloaded" });
+    const form = page.locator('.js-inquiry-form[data-direct-inquiry-ready="true"]');
+    await form.waitFor();
+    for (const [i, [status, flags]] of cases.entries()) {
+      const id = randomUUID();
+      const body = flags.missing ? { ok: true } : { ok: true, requestId: id, ...flags };
+      await page.evaluate(reply => { window.receiptTestReply = reply; }, { status, body });
+      await form.locator("[name=product]").fill("Receipt fixture " + i);
+      await form.locator("[name=contact]").fill("sample@example.invalid");
+      await form.locator(".js-inquiry-direct").click();
+      await page.waitForFunction(expected => window.receiptTestCalls.length === expected &&
+        document.querySelector(".inquiry-status.is-success") && !document.querySelector("[name=product]").value, i + 1);
+      const client = await page.evaluate(() => window.receiptTestCalls.at(-1));
+      const label = form.locator(".inquiry-status-reference");
+      if (flags.missing) {
+        assert.equal(await label.count(), 0, "未收到编号时不能编造一个");
+      } else {
+        assert.notEqual(client, id);
+        const number = label.locator("bdi");
+        assert.equal(await number.textContent(), id);
+        assert.equal(await number.getAttribute("dir"), "ltr");
+        assert(!(await label.innerText()).includes(client));
+        assert(await number.evaluate(el => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const bounds = el.closest(".inquiry-status").getBoundingClientRect();
+          return Array.from(range.getClientRects()).every(r => r.left >= Math.max(0, bounds.left) - 1 && r.right <= Math.min(innerWidth, bounds.right) + 1);
+        }), lang + "：编号超出可见回执");
+      }
+    }
+    assert.deepEqual(writes, []);
+    assert.deepEqual(pageErrors, []);
+  } finally { await context.close(); }
+}
+
+await Promise.all([chromium, webkit].map(async engine => {
+  const browser = await engine.launch();
+  try {
+    for (const width of [320, 1280]) {
+      for (const lang of locales) await verify(browser, lang, width);
+      console.log("%s %dpx：十语 × 四种回复通过", engine.name(), width);
+    }
+  } finally { await browser.close(); }
+}));

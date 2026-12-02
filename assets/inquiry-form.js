@@ -1329,10 +1329,15 @@
         var text = document.createElement("span");
         text.className = "inquiry-status-message";
         text.textContent = message;
-        if (options.reference) {
+        // 只显示服务端回执中的完整编号；客户端 submissionId 仅负责重试去重。
+        if (typeof options.reference === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(options.reference)) {
           var reference = document.createElement("small");
           reference.className = "inquiry-status-reference";
-          reference.textContent = messages.referenceLabel + ": " + options.reference;
+          reference.textContent = messages.referenceLabel + ": ";
+          var referenceId = document.createElement("bdi");
+          referenceId.dir = "ltr";
+          referenceId.textContent = options.reference;
+          reference.appendChild(referenceId);
           text.appendChild(reference);
         }
         status.appendChild(icon);
@@ -1480,7 +1485,7 @@
       };
     }
 
-    function completeSubmission(message, submittedContentKey, statusCode, startedAt, submissionId) {
+    function completeSubmission(message, submittedContentKey, statusCode, startedAt, requestId) {
       var hasNewEdits = Boolean(submittedContentKey && contentKey() !== submittedContentKey);
       if (!hasNewEdits) {
         form.reset();
@@ -1508,7 +1513,7 @@
       }
       currentSubmissionId = "";
       resetTurnstile();
-      setStatus(message, "success", { reference: String(submissionId || "").slice(0, 8) });
+      setStatus(message, "success", { reference: requestId });
       trackEvent("inquiry_submit", {
         method: "direct",
         status: Number(statusCode),
@@ -1734,11 +1739,11 @@
         var body = result.body || {};
 
         if (response.status === 200 || response.status === 201) {
-          completeSubmission(messages.success, submittedContentKey, response.status, submissionStartedAt, payload.submissionId);
+          completeSubmission(messages.success, submittedContentKey, response.status, submissionStartedAt, body.requestId);
           return;
         }
         if (response.status === 202) {
-          completeSubmission(messages.accepted, submittedContentKey, response.status, submissionStartedAt, payload.submissionId);
+          completeSubmission(messages.accepted, submittedContentKey, response.status, submissionStartedAt, body.requestId);
           return;
         }
 

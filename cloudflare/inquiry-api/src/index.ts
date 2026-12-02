@@ -1,7 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
+import { inquiryWorkbookAttachment } from "./inquiry-workbook";
 
 const SERVICE_NAME = "jabbar-sourcing-inquiry-api";
-const SERVICE_VERSION = "1.1.0";
+const SERVICE_VERSION = "1.2.0";
 const MAX_BODY_BYTES = 16 * 1024;
 const MAX_ESTIMATE_CHARS = 4096;
 // 每个 UTF-16 单元最多 3 个普通 UTF-8 字节，另留 JSON 字段边界；未声明附件的请求绝不增加读流预算。
@@ -835,6 +836,7 @@ async function sendInquiryEmail(payload: InquiryPayload, requestId: string, env:
       subject: `New sourcing inquiry ${requestId}`,
       text: buildEmailText(payload, requestId, receivedAt),
       html: buildEmailHtml(payload, requestId, receivedAt),
+      attachments: [inquiryWorkbookAttachment(payload, requestId, receivedAt)],
     });
   } catch (error) {
     console.error(
