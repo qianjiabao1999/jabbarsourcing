@@ -144,7 +144,7 @@ function createEnv(options: MockOptions = {}): {
     ALLOWED_HOSTNAMES: "www.jabbarsourcing.com,jabbarsourcing.com",
     INQUIRY_RECIPIENT: RECIPIENT,
     INQUIRY_FROM: SENDER,
-    PRIVACY_VERSION: "2026-07-22",
+    PRIVACY_VERSION: "2026-12-02",
   } satisfies Env;
 
   return {
@@ -155,6 +155,13 @@ function createEnv(options: MockOptions = {}): {
     trace,
     turnstileCalls,
   };
+}
+
+function createJulyEnv() {
+  const context = createEnv();
+  // 历史回归显式使用当时的配置；新版配置从不接受 7/12、7/18 或 7/19。
+  Object.assign(context.env, { PRIVACY_VERSION: "2026-07-22" });
+  return context;
 }
 
 function validPayload(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -171,7 +178,7 @@ function validPayload(overrides: Record<string, unknown> = {}): Record<string, u
     locale: "en",
     sourcePath: "/en/inquiry/",
     privacyAcknowledged: true,
-    privacyVersion: "2026-07-22",
+    privacyVersion: "2026-12-02",
     submissionId: "8f86cdd2-fcb8-4b39-9cc1-04ef23780243",
     turnstileToken: "test-turnstile-token",
     attribution: {
@@ -311,7 +318,7 @@ describe("inquiry Worker security regressions", () => {
     await expect(health.json()).resolves.toEqual({
       ok: true,
       service: "jabbar-sourcing-inquiry-api",
-      version: "1.2.0",
+      version: "1.3.0",
     });
 
     const allowed = await SELF.fetch("https://worker.example/inquiry", {
@@ -664,7 +671,7 @@ describe("inquiry Worker security regressions", () => {
   it("keeps the exact 7/12 legacy shape compatible during the atomic rollout", async () => {
     // Only mock Date; leave real timers running for Durable Object RPC and alarms.
     vi.setSystemTime(new Date("2026-07-22T12:00:00Z"));
-    const context = createEnv();
+    const context = createJulyEnv();
     const payload = validPayload({ privacyVersion: "2026-07-12" });
     delete payload.referenceUrl;
     delete payload.attribution;
@@ -680,7 +687,7 @@ describe("inquiry Worker security regressions", () => {
     vi.setSystemTime(new Date("2026-07-22T12:00:00Z"));
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
     try {
-      const context = createEnv();
+      const context = createJulyEnv();
       const response = await handleRequest(
         inquiryRequest(validPayload({ privacyVersion: "2026-07-19" })),
         context.env,
@@ -701,7 +708,7 @@ describe("inquiry Worker security regressions", () => {
 
   it("keeps the 7/18 cached page compatible while older caches expire", async () => {
     vi.setSystemTime(new Date("2026-07-22T12:00:00Z"));
-    const context = createEnv();
+    const context = createJulyEnv();
     const response = await handleRequest(
       inquiryRequest(validPayload({ privacyVersion: "2026-07-18" })),
       context.env,
@@ -717,7 +724,7 @@ describe("inquiry Worker security regressions", () => {
     "accepts cached privacy version %s at the exact compatibility deadline",
     async (privacyVersion) => {
       vi.setSystemTime(new Date("2026-08-21T23:59:59.000Z"));
-      const context = createEnv();
+      const context = createJulyEnv();
       const payload = validPayload({ privacyVersion });
       if (privacyVersion === "2026-07-12") {
         delete payload.referenceUrl;
@@ -738,7 +745,7 @@ describe("inquiry Worker security regressions", () => {
     async (privacyVersion) => {
       vi.setSystemTime(new Date("2026-08-21T23:59:59.001Z"));
       try {
-        const context = createEnv();
+        const context = createJulyEnv();
         const payload = validPayload({ privacyVersion });
         if (privacyVersion === "2026-07-12") {
           delete payload.referenceUrl;
@@ -758,14 +765,14 @@ describe("inquiry Worker security regressions", () => {
   );
 
   it("keeps the current privacy version valid after the cached compatibility deadline", async () => {
-    vi.setSystemTime(new Date("2026-08-22T00:00:00Z"));
+    vi.setSystemTime(new Date("2026-12-15T00:00:01Z"));
     const context = createEnv();
     const response = await handleRequest(inquiryRequest(validPayload()), context.env);
 
     expect(response.status).toBe(201);
     expect(context.turnstileCalls).toHaveLength(1);
     expect(context.email.sent).toHaveLength(1);
-    expect(context.email.sent[0]?.text).toContain("Privacy notice version: 2026-07-22");
+    expect(context.email.sent[0]?.text).toContain("Privacy notice version: 2026-12-02");
   });
 
   it.each(["2026-07-18","2026-07-19"])("does not allow a new estimate with the cached %s contract", async (privacyVersion) => {
@@ -782,7 +789,7 @@ describe("inquiry Worker security regressions", () => {
     "rejects the legacy privacy version when the new %s field is present",
     async (newField) => {
       vi.setSystemTime(new Date("2026-07-22T12:00:00Z"));
-      const context = createEnv();
+      const context = createJulyEnv();
       const source = validPayload();
       const payload = validPayload({ privacyVersion: "2026-07-12" });
       delete payload.referenceUrl;
@@ -801,7 +808,7 @@ describe("inquiry Worker security regressions", () => {
 
   it("does not accept arbitrary older privacy versions for a legacy-shaped payload", async () => {
     vi.setSystemTime(new Date("2026-07-22T12:00:00Z"));
-    const context = createEnv();
+    const context = createJulyEnv();
     const payload = validPayload({ privacyVersion: "2026-07-01" });
     delete payload.referenceUrl;
     delete payload.attribution;
@@ -813,6 +820,32 @@ describe("inquiry Worker security regressions", () => {
     expect(context.trace).toEqual(["edge"]);
     expect(context.turnstileCalls).toHaveLength(0);
     expect(context.email.attempts).toBe(0);
+  });
+
+  it.each([
+    ["2026-07-22", "2026-12-14T23:59:59.999Z", 201],
+    ["2026-07-22", "2026-12-15T00:00:00.000Z", 400],
+    ["2026-12-02", "2026-12-15T00:00:00.000Z", 201],
+    ["2026-07-19", "2026-12-07T00:00:00.000Z", 400],
+    ["2026-07-18", "2026-12-07T00:00:00.000Z", 400],
+    ["2026-07-12", "2026-12-07T00:00:00.000Z", 400],
+  ] as const)("12 月告知发布：%s 在 %s 状态为 %i", async (privacyVersion, clock, status) => {
+    vi.setSystemTime(new Date(clock));
+    const context = createEnv();
+    const payload = validPayload({ privacyVersion, estimate: "80 m³" });
+    const response = await handleRequest(inquiryRequest(payload), context.env);
+    expect(response.status).toBe(status);
+    if (status === 201) {
+      expect(context.email.sent).toHaveLength(1);
+      expect(context.email.sent[0]?.text).toContain("Privacy notice version: " + privacyVersion);
+      const replay = await handleRequest(inquiryRequest(payload), context.env);
+      expect(replay.status).toBe(200);
+      expect(context.email.sent).toHaveLength(1);
+    } else {
+      await expect(response.json()).resolves.toMatchObject({error:"invalid_privacy_version"});
+      expect(context.turnstileCalls).toHaveLength(0);
+      expect(context.email.attempts).toBe(0);
+    }
   });
 
   it("includes the product reference and restricted attribution fields in the inquiry email", async () => {

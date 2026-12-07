@@ -9,11 +9,9 @@ It does not replace the normal contact links in the site footer. It sends valida
 ## Security contract
 
 - Accepts only the 10 retained inquiry-page paths and locales.
-- Requires the current privacy acknowledgement and notice version. During the
-  atomic 2026-07-22 rollout it also accepts complete cached 2026-07-19 and
-  2026-07-18 payloads, plus only the exact reduced 2026-07-12 legacy shape,
-  through 2026-08-21 UTC. The Worker rejects those cached versions after that
-  deadline, and this compatibility code should be removed in the next release.
+- 询价告知版本为 2026-12-02。先部署本 Worker，再发布新版网页；只为上个正式版本 2026-07-22
+  （含已部署的估算字段）保留至 2026-12-15 00:00 UTC 之前的短期兼容。邮件始终记载请求实际提交的
+  告知版本。7/12、7/18、7/19 的历史过渡期不重开。分析偏好版本独立，不因本次切换重新授权。
 - Rejects unlisted browser origins.
 - Caps ordinary JSON request bodies at 16 KiB, requires the exact JSON media type, and rejects unknown fields.
 - Buyer notes (`note`, 1,500 characters) and the optional attached calculator summary
@@ -84,7 +82,7 @@ The Workers Rate Limiting bindings are coarse abuse controls rather than exact g
 
 ## Consent-independent submission measurement
 
-Every successful new delivery submitted under the current 2026-07-22 notice
+Every successful new delivery submitted under the current 2026-12-02 notice
 emits exactly one structured `inquiry_submit`
 Worker log after email delivery. This gives the operational funnel a
 server-side denominator that does not depend on browser analytics consent.

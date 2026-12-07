@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import { inquiryWorkbookAttachment } from "./inquiry-workbook";
 
 const SERVICE_NAME = "jabbar-sourcing-inquiry-api";
-const SERVICE_VERSION = "1.2.0";
+const SERVICE_VERSION = "1.3.0";
 const MAX_BODY_BYTES = 16 * 1024;
 const MAX_ESTIMATE_CHARS = 4096;
 // 每个 UTF-16 单元最多 3 个普通 UTF-8 字节，另留 JSON 字段边界；未声明附件的请求绝不增加读流预算。
@@ -12,7 +12,10 @@ const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 const PENDING_LEASE_MS = 10 * 60 * 1000;
 const IDEMPOTENCY_STORAGE_KEY = "submission";
 const UUID_V4_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const CURRENT_PRIVACY_VERSION = "2026-07-22";
+const CURRENT_PRIVACY_VERSION = "2026-12-02";
+const JULY_NOTICE = "2026-07-22";
+// 固定的单次上线窗口，不随请求、缓存或部署时间滚动延期。
+const JULY_NOTICE_EXPIRES = Date.parse("2026-12-15T00:00:00Z");
 const PREVIOUS_PRIVACY_VERSION = "2026-07-19";
 const PREVIOUS_CACHED_PRIVACY_VERSION = "2026-07-18";
 const LEGACY_CACHED_PRIVACY_VERSION = "2026-07-12";
@@ -507,19 +510,19 @@ function validatePayload(input: unknown, env: Env): InquiryPayload {
   const hasEstimate = Object.prototype.hasOwnProperty.call(input, "estimate");
   const hasNewInquiryFields = Object.prototype.hasOwnProperty.call(input, "referenceUrl") ||
     Object.prototype.hasOwnProperty.call(input, "attribution");
-  const acceptsCachedPrivacyVersions = !hasEstimate && Date.now() <= CACHED_PRIVACY_COMPATIBILITY_UNTIL;
-  const isCurrentPrivacyVersion = privacyVersion === env.PRIVACY_VERSION;
+  const configuredNotice = String(env.PRIVACY_VERSION);
+  const acceptsCachedPrivacyVersions = configuredNotice === JULY_NOTICE && !hasEstimate && Date.now() <= CACHED_PRIVACY_COMPATIBILITY_UNTIL;
+  const isCurrentPrivacyVersion = privacyVersion === configuredNotice;
+  const isDuringDecemberRollout = configuredNotice === CURRENT_PRIVACY_VERSION && privacyVersion === JULY_NOTICE &&
+    Date.now() < JULY_NOTICE_EXPIRES;
   const isPreviousPrivacyVersion = acceptsCachedPrivacyVersions &&
-    env.PRIVACY_VERSION === CURRENT_PRIVACY_VERSION &&
     privacyVersion === PREVIOUS_PRIVACY_VERSION;
   const isPreviousCachedPrivacyVersion = acceptsCachedPrivacyVersions &&
-    env.PRIVACY_VERSION === CURRENT_PRIVACY_VERSION &&
     privacyVersion === PREVIOUS_CACHED_PRIVACY_VERSION;
   const isStrictLegacyCachePayload = acceptsCachedPrivacyVersions &&
-    env.PRIVACY_VERSION === CURRENT_PRIVACY_VERSION &&
     privacyVersion === LEGACY_CACHED_PRIVACY_VERSION &&
     !hasNewInquiryFields;
-  if (!isCurrentPrivacyVersion && !isPreviousPrivacyVersion && !isPreviousCachedPrivacyVersion && !isStrictLegacyCachePayload) {
+  if (!isCurrentPrivacyVersion && !isDuringDecemberRollout && !isPreviousPrivacyVersion && !isPreviousCachedPrivacyVersion && !isStrictLegacyCachePayload) {
     throw new HttpError(400, "invalid_privacy_version");
   }
 
