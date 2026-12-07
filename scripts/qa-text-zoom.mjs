@@ -83,6 +83,35 @@ try {
   const page = await bounded("relaunch Firefox at 200%",55000,start);
   const after = await bounded("200% calibration",40000,()=>probe(page,"200%"));
   assert(Math.abs(after[0]/before[0]-2)<0.03 && before[1]===after[1] && before[2]===after[2], `Native 200% text-only zoom not active: ${JSON.stringify({before,after})}`);
+  // 复现横屏大字原本看不到的部分：内部可滚，背景不滚；退出后焦点归还入口。
+  for (const [lang,width,height,type] of [["fr",568,320,"consent"],["de",320,568,"consent"],["de",667,375,"wechat"]]) {
+    await bounded(`弹窗/200%/${lang}/${width}/${type}`,20000,async()=>{
+      await page.setViewportSize({width,height});
+      const consent=type==="consent";
+      await page.goto(origin+"/"+lang+"/"+(consent?"website-privacy-policy.html":"#contact"),{waitUntil:"load"});
+      const opener=page.locator(consent?"[data-analytics-consent-open]":".contact-wechat").first();
+      await opener.click();
+      const card=page.locator(consent?".jabbar-consent-card":"#wechat-modal .contact-modal-card");
+      const bounds=await card.evaluate(el=>{
+        const r=el.getBoundingClientRect();
+        return {top:r.top,bottom:r.bottom,scroll:el.scrollTop,extent:el.scrollHeight-el.clientHeight,
+          focused:el.contains(document.activeElement),y:scrollY};
+      });
+      assert(bounds.top>=0 && bounds.bottom<=height+1 && bounds.scroll<=1 && bounds.focused,JSON.stringify(bounds));
+      assert(bounds.extent>0,"测试样本必须实际溢出");
+      await page.keyboard.press("End");
+      await page.waitForFunction(selector=>{const c=document.querySelector(selector);return c.scrollTop+c.clientHeight>=c.scrollHeight-2;},
+        consent?".jabbar-consent-card":"#wechat-modal .contact-modal-card", {timeout:4000});
+      assert.equal(await page.evaluate(()=>scrollY),bounds.y,"阅读弹窗时背景不可滚动");
+      const last=card.locator(consent?".jabbar-consent-privacy":".contact-modal-hint");
+      assert(await last.evaluate(el=>{const y=el.getBoundingClientRect();return y.top>=0 && y.bottom<=innerHeight+1;}),"末尾内容须能读全");
+      await page.keyboard.press("Escape");
+      assert(!(await card.isVisible()) && await opener.evaluate(el=>el===document.activeElement),"关闭并归还焦点");
+      await opener.click();
+      assert(await card.evaluate(el=>el.scrollTop<=1),"重新打开应从开头阅读");
+      await page.keyboard.press("Escape");
+    });
+  }
   // 真正使用 200% 纯文本缩放：语言面板不能盖住增高后的页头，也不能让末项滚不到。
   for (const [width,height] of [[320,568],[390,844],[667,320]]) {
     await page.setViewportSize({width,height});

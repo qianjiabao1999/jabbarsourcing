@@ -7,15 +7,15 @@ const base = new URL(process.env.BASE_URL || "http://127.0.0.1:4173").origin;
 assert(["localhost", "127.0.0.1", "[::1]"].includes(new URL(base).hostname), "只在回环预览上运行");
 const locales = ["zh", "en", "es", "ar", "fr", "pt", "ru", "de", "it", "tr"];
 const businessCopy = {
-  zh: ["安全提交暂时不可用", "安全验证已失效"], en: ["Secure submission is temporarily unavailable", "The security check expired"],
-  es: ["El envío seguro no está disponible temporalmente", "La verificación de seguridad caducó"],
-  ar: ["الإرسال الآمن غير متاح مؤقتًا", "انتهت صلاحية التحقق الأمني"],
-  fr: ["L’envoi sécurisé est temporairement indisponible", "La vérification de sécurité a expiré"],
-  pt: ["O envio seguro está temporariamente indisponível", "A verificação de segurança expirou"],
-  ru: ["Безопасная отправка временно недоступна", "Срок проверки безопасности истёк"],
-  de: ["Sicheres Senden ist vorübergehend nicht verfügbar", "Die Sicherheitsprüfung ist abgelaufen"],
-  it: ["L’invio sicuro è temporaneamente non disponibile", "La verifica di sicurezza è scaduta"],
-  tr: ["Güvenli gönderim geçici olarak kullanılamıyor", "Güvenlik kontrolünün süresi doldu"]
+  zh: ["暂时无法确认是否已收到询价", "安全验证已失效"], en: ["We couldn't confirm receipt", "The security check expired"],
+  es: ["No pudimos confirmar la recepción", "La verificación de seguridad caducó"],
+  ar: ["تعذّر تأكيد الاستلام", "انتهت صلاحية التحقق الأمني"],
+  fr: ["Nous n’avons pas pu confirmer la réception", "La vérification de sécurité a expiré"],
+  pt: ["Não foi possível confirmar o recebimento", "A verificação de segurança expirou"],
+  ru: ["Не удалось подтвердить получение", "Срок проверки безопасности истёк"],
+  de: ["Der Empfang konnte nicht bestätigt werden", "Die Sicherheitsprüfung ist abgelaufen"],
+  it: ["Non è stato possibile confermare la ricezione", "La verifica di sicurezza è scaduta"],
+  tr: ["Talebin alındığı doğrulanamadı", "Güvenlik kontrolünün süresi doldu"]
 };
 function fixture() {
   // 明确选择不跟踪；独立的同意管理测试负责横幅，此处只测验证重置与真实表单点击。
@@ -73,7 +73,7 @@ async function check(browser, width, lang, i) {
     p.setDefaultTimeout(9000);
     await p.goto(base + (lang === "zh" ? "" : "/" + lang) + "/inquiry/", { waitUntil: "domcontentloaded" });
     const form = p.locator(".js-inquiry-form"), button = form.locator(".js-inquiry-direct");
-    const retry = form.locator("button.inquiry-status-retry:not([data-copy-reference]):visible");
+    const retry = form.locator("button.inquiry-status-retry:not([data-copy-reference]):not([data-retry-submission]):visible");
     const alternate = form.locator("a.inquiry-status-whatsapp:visible");
     const product = form.locator("[name=product]"), contact = form.locator("[name=contact]");
     const status = form.locator(".inquiry-status");
@@ -109,13 +109,15 @@ async function check(browser, width, lang, i) {
       assert.equal(await button.isEnabled(), instant, name + " 提交按钮的可用状态与新验证结果不符");
       return { id, value };
     }
-    async function actions(value) {
+    async function actions(value, allowAlternate = true) {
       assert.equal(await retry.count(), 1, name + " 验证恢复按钮缺失或重复");
       assert.equal((await retry.innerText()).trim(), retryLabel);
-      assert.equal(await alternate.count(), 1);
-      assert.equal((await alternate.innerText()).trim(), waLabel);
-      const u = new URL(await alternate.getAttribute("href"), base);
-      assert.equal(u.hostname, "wa.me"); assert(u.searchParams.get("text").includes(value));
+      assert.equal(await alternate.count(), Number(allowAlternate));
+      if (allowAlternate) {
+        assert.equal((await alternate.innerText()).trim(), waLabel);
+        const u = new URL(await alternate.getAttribute("href"), base);
+        assert.equal(u.hostname, "wa.me"); assert(u.searchParams.get("text").includes(value));
+      }
       assert(await button.isDisabled()); assert.equal(await calls(), submitted);
     }
     async function rerender() {
@@ -147,7 +149,7 @@ async function check(browser, width, lang, i) {
     assert((await status.innerText()).includes(errorText)); await deadline();
     assert((await status.innerText()).includes(errorText), name + " 失败原因被覆盖");
     assert.equal(await product.inputValue(), failed.value);
-    await actions(failed.value);
+    await actions(failed.value, false);
     await issue();
     assert(await button.isEnabled(), name + " 迟到的有效 token 应恢复按钮");
     assert.equal(await retry.count(), 0); assert.equal(await alternate.count(), 0);

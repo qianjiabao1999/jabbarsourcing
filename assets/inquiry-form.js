@@ -18,6 +18,19 @@
   var DRAFT_KEY = "jabbarInquiryDraftV1";
   var RETRY_KEY = "jabbarInquiryRetryV1";
   var WAIT_STORAGE_ITEM = "jabbarInquiryWaitV1"; // 保留原名称，刷新后仍能恢复已有的等待记录。
+  // An explicit rejection and a lost receipt need different next steps.
+  var DELIVERY_COPY = {
+    zh:["这次询价没有发出，已保留填写内容。","暂时无法确认是否已收到询价。","重试这条询价","发送期间的修改已保留，请核对后再提交。","请勿改用其他渠道重复发送；可用原编号重试。","原编号的重试时间已过。请先向我们确认是否收到，再决定是否重发。"],
+    en:["This inquiry was not sent. Your details are still here.","We couldn't confirm receipt.","Retry this inquiry","Your changes made during sending are still here. Review them before submitting.","Don't send a duplicate through another channel; retry with the same reference.","The retry window has ended. Check with us before sending again."],
+    es:["No se envió esta consulta. Tus datos siguen aquí.","No pudimos confirmar la recepción.","Reintentar esta consulta","Se conservaron los cambios hechos durante el envío. Revísalos antes de enviar.","No la dupliques por otro canal; vuelve a intentarlo con la misma referencia.","El plazo de reintento ha terminado. Confirma con nosotros la recepción antes de reenviar."],
+    ar:["لم يُرسل هذا الاستفسار. ما زالت بياناتك في النموذج.","تعذّر تأكيد الاستلام.","إعادة محاولة هذا الاستفسار","حُفظت تعديلاتك أثناء الإرسال. راجعها قبل الإرسال مجددًا.","لا تكرّر الإرسال عبر قناة أخرى؛ أعد المحاولة بالرقم المرجعي نفسه.","انتهت مهلة إعادة المحاولة. تواصل معنا أولًا لتأكيد الاستلام قبل الإرسال مجددًا."],
+    fr:["Cette demande n’a pas été envoyée. Vos informations sont conservées.","Nous n’avons pas pu confirmer la réception.","Réessayer cet envoi","Vos modifications pendant l’envoi sont conservées. Vérifiez-les avant d’envoyer.","N’envoyez pas de doublon par un autre canal ; réessayez avec la même référence.","Le délai de réessai est écoulé. Vérifiez d’abord avec nous si la demande a été reçue."],
+    pt:["Esta consulta não foi enviada. Seus dados continuam aqui.","Não foi possível confirmar o recebimento.","Tentar esta consulta novamente","As alterações feitas durante o envio foram mantidas. Revise-as antes de enviar.","Não duplique o envio por outro canal; tente novamente com a mesma referência.","O prazo para tentar novamente terminou. Confirme conosco o recebimento antes de reenviar."],
+    ru:["Запрос не отправлен. Введённые данные сохранены.","Не удалось подтвердить получение.","Повторить этот запрос","Изменения, внесённые во время отправки, сохранены. Проверьте их перед отправкой.","Не дублируйте запрос по другим каналам: его можно повторить с тем же номером.","Время для повтора истекло. Уточните у нас, получен ли запрос, прежде чем отправлять его снова."],
+    de:["Diese Anfrage wurde nicht gesendet. Ihre Eingaben sind erhalten.","Der Empfang konnte nicht bestätigt werden.","Diese Anfrage erneut senden","Ihre Änderungen während des Sendens sind erhalten. Prüfen Sie sie vor dem Absenden.","Senden Sie die Anfrage nicht über einen anderen Kanal; versuchen Sie es mit derselben Referenz erneut.","Die Frist für einen erneuten Versuch ist abgelaufen. Klären Sie vor dem erneuten Senden mit uns, ob die Anfrage eingegangen ist."],
+    it:["Questa richiesta non è stata inviata. I tuoi dati sono ancora qui.","Non è stato possibile confermare la ricezione.","Riprova questa richiesta","Le modifiche fatte durante l’invio sono state conservate. Verificale prima di inviare.","Non duplicare l’invio su un altro canale; riprova con lo stesso riferimento.","Il tempo per riprovare è scaduto. Prima di inviare di nuovo, chiedici conferma della ricezione."],
+    tr:["Bu talep gönderilmedi. Girdiğiniz bilgiler korundu.","Talebin alındığı doğrulanamadı.","Bu talebi yeniden dene","Gönderim sırasında yaptığınız değişiklikler korundu. Göndermeden önce kontrol edin.","Başka bir kanaldan tekrar göndermeyin; aynı referansla yeniden deneyin.","Yeniden deneme süresi doldu. Tekrar göndermeden önce talebin ulaşıp ulaşmadığını bize sorun."]
+  };
   var WAIT_COPY = {
     zh:"请等待 {n} 秒", en:"Wait {n} s", es:"Espera {n} s", ar:"انتظر {n} ث",
     fr:"Patientez {n} s", pt:"Aguarde {n} s", ru:"Подождите {n} с", de:"Bitte {n} s warten",
@@ -73,7 +86,6 @@
       conflict: "内容已更改，请重新提交。",
       rateLimit: "提交过于频繁，请稍后重试。",
       retryAfterUnit: "秒",
-      genericError: "安全提交暂时不可用。请稍后重试，或通过页脚联系方式联系我们。"
     },
     en: {
       privacyError: "Please agree to the Privacy Policy before submitting directly.",
@@ -95,7 +107,6 @@
       conflict: "The content changed. Please submit again.",
       rateLimit: "Too many attempts. Please try again later.",
       retryAfterUnit: "sec",
-      genericError: "Secure submission is temporarily unavailable. Try again later or contact us through the page footer."
     },
     es: {
       privacyError: "Antes de enviarla directamente, acepta la Política de privacidad.",
@@ -117,7 +128,6 @@
       conflict: "El contenido ha cambiado. Vuelve a enviar la solicitud.",
       rateLimit: "Demasiados intentos. Inténtalo de nuevo más tarde.",
       retryAfterUnit: "s",
-      genericError: "El envío seguro no está disponible temporalmente. Inténtalo más tarde o contáctanos desde el pie de página."
     },
     ar: {
       privacyError: "يرجى الموافقة على سياسة الخصوصية قبل إرسال الطلب مباشرةً.",
@@ -139,7 +149,6 @@
       conflict: "تغيّر المحتوى. يرجى إرسال الطلب مجددًا.",
       rateLimit: "محاولات كثيرة جدًا. حاول مجددًا لاحقًا.",
       retryAfterUnit: "ث",
-      genericError: "الإرسال الآمن غير متاح مؤقتًا. حاول لاحقًا أو تواصل معنا عبر تذييل الصفحة."
     },
     fr: {
       privacyError: "Veuillez accepter la Politique de confidentialité avant l’envoi direct.",
@@ -161,7 +170,6 @@
       conflict: "Le contenu a changé. Veuillez renvoyer la demande.",
       rateLimit: "Trop de tentatives. Veuillez réessayer plus tard.",
       retryAfterUnit: "s",
-      genericError: "L’envoi sécurisé est temporairement indisponible. Réessayez plus tard ou contactez-nous via le pied de page."
     },
     pt: {
       privacyError: "Aceite a Política de Privacidade antes do envio direto.",
@@ -183,7 +191,6 @@
       conflict: "O conteúdo mudou. Envie a solicitação novamente.",
       rateLimit: "Muitas tentativas. Tente novamente mais tarde.",
       retryAfterUnit: "s",
-      genericError: "O envio seguro está temporariamente indisponível. Tente mais tarde ou fale conosco pelo rodapé da página."
     },
     ru: {
       privacyError: "Перед прямой отправкой согласитесь с Политикой конфиденциальности.",
@@ -205,7 +212,6 @@
       conflict: "Содержимое изменилось. Отправьте запрос еще раз.",
       rateLimit: "Слишком много попыток. Повторите попытку позже.",
       retryAfterUnit: "с",
-      genericError: "Безопасная отправка временно недоступна. Повторите попытку позже или свяжитесь с нами через контакты внизу страницы."
     },
     de: {
       privacyError: "Bitte stimmen Sie vor dem direkten Senden der Datenschutzerklärung zu.",
@@ -227,7 +233,6 @@
       conflict: "Der Inhalt hat sich geändert. Bitte senden Sie die Anfrage erneut.",
       rateLimit: "Zu viele Versuche. Bitte versuchen Sie es später erneut.",
       retryAfterUnit: "Sek.",
-      genericError: "Sicheres Senden ist vorübergehend nicht verfügbar. Versuchen Sie es später erneut oder kontaktieren Sie uns über die Fußzeile."
     },
     it: {
       privacyError: "Prima dell’invio diretto, accetta l’Informativa sulla privacy.",
@@ -249,7 +254,6 @@
       conflict: "Il contenuto è cambiato. Invia di nuovo la richiesta.",
       rateLimit: "Troppi tentativi. Riprova più tardi.",
       retryAfterUnit: "s",
-      genericError: "L’invio sicuro è temporaneamente non disponibile. Riprova più tardi o contattaci dal piè di pagina."
     },
     tr: {
       privacyError: "Doğrudan göndermeden önce Gizlilik Politikası’nı kabul edin.",
@@ -271,7 +275,6 @@
       conflict: "İçerik değişti. Lütfen tekrar gönderin.",
       rateLimit: "Çok fazla deneme yapıldı. Lütfen daha sonra tekrar deneyin.",
       retryAfterUnit: "sn",
-      genericError: "Güvenli gönderim geçici olarak kullanılamıyor. Daha sonra tekrar deneyin veya sayfa alt bilgisinden bize ulaşın."
     }
   };
 
@@ -636,7 +639,8 @@
     var resettingCheck = false, resetProblem = "", resetNotice = null, retryInNotice = false;
     var rejectedCheck = false;
     var turnstileToken = "";
-    var retryRecord = null, retryContent = null, restoredRetryBaseline = null, retryTimer = null;
+    var retryRecord = null, retryContent = null, retryNotice = null, uncertainId = null, restoredRetryBaseline = null, retryTimer = null;
+    var deliveryCopy = DELIVERY_COPY[locale] || DELIVERY_COPY.en;
     var waitRecord = null, waitTimer = null, waitStorageFailed = false;
     var submitting = false;
     var formStarted = false;
@@ -1384,6 +1388,7 @@
       // 仅在该条反馈可见时于内存比较；不另存客户资料。安全验证有自己的重试状态。
       if (region === status) {
         revision = ++feedbackRevision;
+        if (options.delivery) status.dataset.delivery = options.delivery; else delete status.dataset.delivery;
         if (options.retryWait) status.dataset.retryWait = "true"; else delete status.dataset.retryWait;
         feedbackDraftKey = message && !options.securityRelated && (tone === "success" || tone === "error") ? contentKey() : null;
       }
@@ -1450,7 +1455,7 @@
         }
         status.appendChild(icon);
         status.appendChild(text);
-      } else if (options.whatsappFallback || options.retryVerification) {
+      } else if (options.whatsappFallback || options.retryVerification || options.retrySubmission) {
         var messageText = document.createElement("span");
         messageText.className = "inquiry-status-message";
         messageText.textContent = message;
@@ -1458,6 +1463,18 @@
 
         var actions = document.createElement("span");
         actions.className = "inquiry-status-actions";
+        if (options.retrySubmission) {
+          var resend = document.createElement("button");
+          resend.type = "button";
+          resend.className = "inquiry-status-retry";
+          resend.setAttribute("data-retry-submission", "");
+          resend.textContent = deliveryCopy[2];
+          resend.disabled = true;
+          resend.addEventListener("click", function () {
+            if (!directButton.disabled && validRetry(retryRecord) && retryRecord.id === options.retrySubmission && feedbackDraftKey === contentKey()) form.requestSubmit(directButton);
+          });
+          actions.appendChild(resend);
+        }
         if (options.retryVerification) {
           var retryButton = document.createElement("button");
           retryButton.type = "button";
@@ -1563,8 +1580,8 @@
       var restored = waitRecord;
       if (restored && restored.scope === "request" && retryRecord && retryRecord.hash) {
         var record = retryRecord;
-        retryHash(record.id, contentKey()).then(function (hash) {
-          if (restored === waitRecord && record.hash !== hash) { storeWait(null); refreshDirectButton(); }
+        matchRetryNotice(record, contentKey()).then(function (notice) {
+          if (restored === waitRecord && !notice) { storeWait(null); refreshDirectButton(); }
         }).catch(function () { /* 验证条件不齐时，遵守原有的短期等待。 */ });
       }
       refreshDirectButton();
@@ -1590,6 +1607,8 @@
       var remaining = remainingWait();
       var state = submitting ? "sending" : turnstileToken ? "ready" : verificationFailed ? "failed" : "waiting";
       directButton.disabled = submitting || !turnstileToken || remaining > 0;
+      var resend = status && status.querySelector("[data-retry-submission]");
+      if (resend) resend.disabled = directButton.disabled || !validRetry(retryRecord) || retryContent !== contentKey();
       directButton.dataset.verificationState = state;
       directButton.setAttribute("aria-busy", submitting ? "true" : "false");
       var label = state === "sending" ? messages.sendingLabel : remaining ?
@@ -1662,6 +1681,12 @@
       retryTimer = window.setTimeout(function () {
         if (retryRecord !== record) return;
         retryRecord = retryContent = restoredRetryBaseline = null;
+        if (status && status.querySelector("[data-retry-submission]")) {
+          var unknown = status.dataset.delivery === "unknown";
+          setStatus(unknown ? deliveryCopy[1] + " " + deliveryCopy[5] : deliveryCopy[0], "error",
+            { delivery:unknown ? "unknown" : "rejected", whatsappFallback:!unknown, skipScroll:true });
+        }
+        refreshDirectButton();
         try {
           var stored = JSON.parse(window.sessionStorage.getItem(RETRY_KEY));
           if (stored && stored.id === record.id) window.sessionStorage.removeItem(RETRY_KEY);
@@ -1679,6 +1704,7 @@
         var record = JSON.parse(raw);
         if (!validRetry(record) || !/^[a-f0-9]{64}$/.test(record.hash)) { forgetRetry(); return; }
         retryRecord = record;
+        uncertainId = record.id; // A restored attempt has no confirmed receipt.
         // 只用于忽略没有实际变化的 change 事件；恢复的编号仍必须由摘要校验才能发送。
         restoredRetryBaseline = contentKey();
         expireRetry(record);
@@ -1691,11 +1717,26 @@
       return Array.from(new Uint8Array(bytes), function (n) { return n.toString(16).padStart(2, "0"); }).join("");
     }
 
+    async function matchRetryNotice(record, key) {
+      if (record.hash === await retryHash(record.id, key)) return privacyVersion;
+      // On refresh across the release, replay the original payload, not a new inquiry.
+      if (privacyVersion === "2026-12-02") {
+        var prior = JSON.parse(key);
+        prior[FIELD_NAMES.length + 4] = "2026-07-22";
+        if (record.hash === await retryHash(record.id, JSON.stringify(prior))) return "2026-07-22";
+      }
+      return null;
+    }
+
     async function prepareRetry(payload, key) {
       var record = retryRecord;
-      if (validRetry(record) && retryContent === key) { payload.submissionId = record.id; return; }
+      if (validRetry(record) && retryContent === key) {
+        payload.submissionId = record.id; payload.privacyVersion = retryNotice || privacyVersion; return;
+      }
+      retryNotice = null;
       try {
-        if (!validRetry(record) || !record.hash || await retryHash(record.id, key) !== record.hash) {
+        if (validRetry(record) && record.hash) retryNotice = await matchRetryNotice(record, key);
+        if (!retryNotice) {
           var id = payload.submissionId;
           record = { id: id, hash: await retryHash(id, key), createdAt: Date.now() };
         }
@@ -1709,6 +1750,18 @@
       retryContent = key;
       expireRetry(record);
       payload.submissionId = record.id;
+      payload.privacyVersion = retryNotice || privacyVersion;
+    }
+
+    function showDeliveryFailure(refused, key, id) {
+      var knownNotSent = refused && uncertainId !== id;
+      if (!knownNotSent) uncertainId = id;
+      var unchanged = contentKey() === key && validRetry(retryRecord) && retryRecord.id === id;
+      var message = knownNotSent ? deliveryCopy[0] : deliveryCopy[1];
+      if (!unchanged) message += " " + deliveryCopy[3];
+      else if (!knownNotSent) message += " " + deliveryCopy[4];
+      setStatus(message, "error", { delivery:knownNotSent ? "rejected" : "unknown",
+        retrySubmission:unchanged && id, whatsappFallback:knownNotSent && unchanged, skipScroll:!unchanged });
     }
 
     function buildPayload() {
@@ -1961,7 +2014,7 @@
         payload = buildPayload();
         submittedContentKey = contentKey();
       } catch (error) {
-        setStatus(messages.genericError, "error");
+        setStatus(deliveryCopy[0], "error", { whatsappFallback:true });
         trackSubmitError("payload_build_failed", 0, "client");
         return;
       }
@@ -2011,6 +2064,10 @@
           setStatus(messages.conflict, "error");
           return;
         }
+        if (response.status === 422 && uncertainId === payload.submissionId) {
+          showDeliveryFailure(false, submittedContentKey, payload.submissionId);
+          return;
+        }
         if (response.status === 422) {
           rejectedCheck = !turnstileToken;
           verificationFailed = !turnstileToken;
@@ -2024,10 +2081,14 @@
           setStatus(messages.rateLimit + formatRetryAfter(limitedSeconds ? String(limitedSeconds) : "", messages.retryAfterUnit, locale), "error", { retryWait: !!limitedSeconds });
           return;
         }
-        setStatus(messages.genericError, "error");
+        var refused = body.ok === false && ((response.status === 503 && body.error === "turnstile_service_unavailable") ||
+          (response.status === 502 &&
+          ["turnstile_service_unavailable", "turnstile_service_invalid_response"].includes(body.error)) ||
+          ([400, 413, 415].includes(response.status) && typeof body.error === "string"));
+        showDeliveryFailure(refused, submittedContentKey, payload.submissionId);
       }).catch(function () {
         resetTurnstile();
-        setStatus(messages.genericError, "error");
+        showDeliveryFailure(false, submittedContentKey, payload.submissionId);
         trackSubmitError("network_or_timeout", 0, "network", submissionStartedAt);
       }).finally(function () {
         if (timeoutId !== null) window.clearTimeout(timeoutId);
@@ -2065,20 +2126,24 @@
         return;
       }
       var region = resetNoticeRegion();
-      if (region.dataset.notice !== resetProblem) {
+      var allowAlternate = status.dataset.delivery !== "unknown" && !status.querySelector(".inquiry-status-whatsapp");
+      if (region.dataset.notice !== resetProblem || region.dataset.alternate !== String(allowAlternate)) {
+        region.dataset.alternate = String(allowAlternate);
         region.dataset.notice = resetProblem;
-        setStatus(resetProblem, resetProblem === messages.turnstileUnavailable ? "error" : "pending", {
-          region:region, securityRelated:true, retryVerification:true, whatsappFallback:true
+        var verificationMessage = status.dataset.delivery === "unknown" ? messages.verifyError : resetProblem;
+        setStatus(verificationMessage, resetProblem === messages.turnstileUnavailable ? "error" : "pending", {
+          region:region, securityRelated:true, retryVerification:true, whatsappFallback:allowAlternate
         });
       } else refreshVerificationFallback();
     }
 
     function showVerificationStatus(message, tone, showActions) {
+      if (showActions && status.dataset.delivery === "unknown") message = messages.verifyError;
       setStatus(message, tone, {
-        region: retryInNotice ? resetNoticeRegion() : status,
+        region: retryInNotice || status.dataset.delivery ? resetNoticeRegion() : status,
         securityRelated: true,
         skipScroll: true,
-        whatsappFallback: showActions,
+        whatsappFallback: showActions && !status.dataset.delivery,
         retryVerification: showActions
       });
     }

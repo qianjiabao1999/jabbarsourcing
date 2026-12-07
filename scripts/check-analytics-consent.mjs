@@ -18,7 +18,7 @@ const expectedPages = [
   "en/consolidation-shipping.html",
   ...locales.filter(Boolean).map((locale) => `${locale}/website-privacy-policy.html`)
 ];
-const CONSENT_VERSION = "consent-20260722a";
+const CONSENT_VERSION = "consent-20261207a";
 const consentReference = `<script src="/assets/analytics-consent.js?v=${CONSENT_VERSION}" defer></script>`;
 const failures = [];
 

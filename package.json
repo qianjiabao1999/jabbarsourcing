@@ -33,6 +33,8 @@
     "qa:estimate-language": "node scripts/qa-estimate-language.mjs",
     "qa:inquiry-draft": "node scripts/qa-inquiry-draft.mjs",
     "qa:post-launch-home": "node scripts/qa-post-launch-home.mjs",
+    "qa:gallery-loading": "node scripts/qa-gallery-loading.mjs",
+    "qa:order-source-integrity": "node scripts/qa-order-source-integrity.mjs",
     "qa:mobile-quote-path": "node scripts/qa-mobile-quote-path.mjs",
     "qa:quote-return": "node scripts/qa-quote-return.mjs",
     "qa:phone-landscape": "node scripts/qa-phone-landscape.mjs",

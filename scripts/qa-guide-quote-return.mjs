@@ -32,6 +32,23 @@ async function check(browser, width, locale, i) {
     assert.deepEqual(required,["contact","product"]);
     const path="/en/"+guides[i%3]+".html";
     await p.goto(base+path, {waitUntil:"load"});
+    const select=p.locator(".site-footer-language-select"), home=p.locator(".guide-language-home"), stay=p.locator(".guide-language-stay");
+    assert(await p.locator("#guide-language-note").isVisible());
+    assert.equal(await select.getAttribute("aria-describedby"),"guide-language-note");
+    await select.selectOption(locale);
+    assert.equal(new URL(p.url()).pathname,path,"选择目的语言本身不能离开未翻译的文章");
+    assert.equal(await home.getAttribute("href"),root);
+    assert.equal(await home.getAttribute("lang"),locale==="zh"?"zh-CN":locale);
+    assert.equal(await home.getAttribute("dir"),locale==="ar"?"rtl":"ltr");
+    if(locale!=="en"){
+      await stay.click();
+      assert.equal(await select.inputValue(),"en");
+      assert.equal(new URL(p.url()).pathname,path);
+      assert(await select.evaluate(el=>el===document.activeElement));
+      await select.selectOption(locale);
+    }
+    await Promise.all([p.waitForURL(base+root),home.click()]);
+    await p.goto(base+path,{waitUntil:"load"});
     const cta=p.locator('article a[href="/en/inquiry/"]').last();
     await cta.scrollIntoViewIfNeeded();
     // 自动滚入视口和实际激活链接可能隔着图片排版变化；以买家真正离开时的屏幕为基准。

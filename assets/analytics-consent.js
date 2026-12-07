@@ -403,9 +403,13 @@
   function setPanelOpen(isOpen, shouldFocus) {
     if (!panel) return;
     panel.hidden = !isOpen;
+    var card = panel.firstElementChild;
+    if (isOpen) card.scrollTop = 0;
     if (isOpen && shouldFocus) {
       lastFocusedElement = document.activeElement;
-      focusWithoutScroll(primaryAction && !primaryAction.disabled ? primaryAction : rejectAction);
+      // 放大文字时先让买家读到标题；Tab 仍按原次序进入可用的操作按钮。
+      focusWithoutScroll(card.scrollHeight > card.clientHeight + 1 ? card.firstElementChild :
+        (primaryAction && !primaryAction.disabled ? primaryAction : rejectAction));
     } else if (!isOpen && lastFocusedElement && typeof lastFocusedElement.focus === "function") {
       focusWithoutScroll(lastFocusedElement);
       lastFocusedElement = null;
@@ -564,7 +568,7 @@
     style.textContent = [
       "#jabbar-analytics-consent{position:fixed;z-index:2147483000;left:50%;bottom:max(14px,env(safe-area-inset-bottom));width:min(760px,calc(100% - 28px));transform:translateX(-50%);font-family:Arial,Helvetica,sans-serif;color:#17243a}",
       "#jabbar-analytics-consent[hidden]{display:none!important}",
-      ".jabbar-consent-card{border:1px solid rgba(15,118,110,.2);border-radius:20px;background:rgba(255,255,255,.98);box-shadow:0 6px 18px rgba(20,51,86,.08);padding:18px 20px;backdrop-filter:blur(16px)}",
+      ".jabbar-consent-card{box-sizing:border-box;max-height:calc(100vh - 28px);max-height:calc(100dvh - max(14px,env(safe-area-inset-top)) - max(14px,env(safe-area-inset-bottom)));overflow-y:auto;overscroll-behavior:contain;overflow-wrap:anywhere;border:1px solid rgba(15,118,110,.2);border-radius:20px;background:rgba(255,255,255,.98);box-shadow:0 6px 18px rgba(20,51,86,.08);padding:18px 20px;backdrop-filter:blur(16px)}",
       ".jabbar-consent-title{margin:0 0 6px;font-size:18px;line-height:1.35;font-weight:750;color:#12334d}",
       ".jabbar-consent-body{margin:0;font-size:14px;line-height:1.6;color:#43546a}",
       ".jabbar-consent-actions{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin-top:15px}",
@@ -595,7 +599,7 @@
     var card = document.createElement("div");
     card.className = "jabbar-consent-card";
     panel.appendChild(card);
-    addTextElement(card, "h2", "jabbar-consent-title", copy.title);
+    addTextElement(card, "h2", "jabbar-consent-title", copy.title).tabIndex = -1;
     bodyText = addTextElement(card, "p", "jabbar-consent-body", copy.body);
 
     var actions = document.createElement("div");

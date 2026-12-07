@@ -715,7 +715,8 @@ assert(retryErrors.length === beforeRetryErrors + 1, "502 failure must emit inqu
 assert(retryErrors.at(-1)?.error_code === "email_delivery_failed" && retryErrors.at(-1)?.status === 502, "502 error analytics must retain a controlled response code and status");
 assert(retryErrors.at(-1)?.stage === "response", "502 error analytics must use the response funnel stage");
 assert(Number.isInteger(retryErrors.at(-1)?.duration_ms) && retryErrors.at(-1).duration_ms >= 0 && retryErrors.at(-1).duration_ms <= 60000, "502 error duration_ms must remain within 0..60000");
-assert(await page.locator(".inquiry-status").evaluate((status) => status.childElementCount === 0), "Non-success feedback must remain plain text");
+assert(await page.locator('.inquiry-status[data-delivery="unknown"] [data-retry-submission]').isVisible(), "An unconfirmed delivery must offer a same-reference retry");
+assert(await page.locator(".inquiry-status .inquiry-status-reference, .inquiry-status .inquiry-status-whatsapp").count() === 0, "Do not claim success or encourage a duplicate on a different channel");
 assert(await page.locator(".inquiry-status").evaluate((status) => document.activeElement === status), "Error feedback must receive focus without extra scrolling");
 await page.waitForFunction(() => window.__turnstileResetCount > 0
   && window.__turnstileIssueCount > 1

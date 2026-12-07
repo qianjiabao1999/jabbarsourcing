@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "order-20261202c";
+  var VERSION = "order-20261207a";
   var MAX_FILE_BYTES = 50 * 1024 * 1024;
   // Main-thread parsing is an emergency compatibility path. Keep its memory
   // ceiling well below the Worker limit so older mobile browsers stay usable.
@@ -34,7 +34,7 @@
     unsupported: "Please choose an Excel or CSV file.",
     parseError: "This workbook could not be read. Check that it is not password protected or damaged.",
     mappingTitle: "Check detected columns and defaults",
-    mappingHelp: "Columns are detected automatically. Reassign only a misidentified column. Source units are converted to kg, m³ and cm; order values are reported in CNY.",
+    mappingHelp: "Check the detected columns. Each dimension uses its stated unit; amounts are grouped by currency without conversion.",
     sheet: "Worksheet",
     headerRow: "Header row",
     confirmUnits: "Confirm units",
@@ -111,7 +111,7 @@
       privacy: "文件只在当前浏览器本地处理，不会上传到 Jabbar Sourcing 或任何第三方。", dropLead: "拖入 Excel 表格，或点击选择文件", dropHint: ".xlsx、.xls、.xlsm 或 .csv，最大 50 MB",
       selectedFile: "已选择文件", parsing: "正在本地读取表格…", loadingLib: "正在加载本地 Excel 解析组件…", ready: "分析完成。导出前请检查识别的列。",
       fileTooLarge: "文件超过 50 MB，暂时无法处理。", unsupported: "请选择 Excel 或 CSV 文件。", parseError: "无法读取此表格，请确认文件未加密、未损坏。",
-      mappingTitle: "检查列识别与默认设置", mappingHelp: "每一列都可以重新指定。系统固定采用 kg、m³/CBM、cm 和 CNY/RMB；通用重量或体积标题会结合合计行自动复核。",
+      mappingTitle: "检查列识别与默认设置", mappingHelp: "请核对识别的列。长、宽、高按各列标注的单位计算；金额按币种分别汇总，不换汇。",
       sheet: "工作表", headerRow: "表头所在行", confirmUnits: "确认单位", weightUnit: "重量单位", volumeUnit: "体积单位", dimensionUnit: "尺寸单位", currency: "币种", autoPending: "自动识别 / 待确认", apply: "确认映射并重新计算", ignore: "忽略此列",
       resultTitle: "订单自动统计结果", productRows: "商品行数", uniqueProducts: "商品种类", quantity: "总数量", cartons: "总箱数", volume: "总体积", weight: "总重量", amount: "订单金额", missing: "表格未提供", unitPending: "单位待确认", currencyPending: "币种待确认",
       warningsTitle: "请确认以下信息", detailsTitle: "全部商品明细", sourceRow: "行号", product: "商品", sku: "货号", exportPng: "导出完整结果图片",
@@ -144,7 +144,7 @@
       unsupported: "Selecciona un archivo Excel o CSV.",
       parseError: "No se pudo leer este archivo. Comprueba que no esté protegido con contraseña ni dañado.",
       mappingTitle: "Revisar columnas y valores predeterminados",
-      mappingHelp: "Las columnas se detectan automáticamente. Reasigna solo las que estén mal identificadas. Las unidades de origen se convierten a kg, m³ y cm; los importes se muestran en CNY.",
+      mappingHelp: "Comprueba las columnas detectadas. Cada dimensión usa su unidad indicada y los importes se agrupan por moneda sin conversión.",
       sheet: "Hoja de cálculo",
       headerRow: "Fila de encabezados",
       confirmUnits: "Confirmar unidades",
@@ -227,7 +227,7 @@
       unsupported: "يرجى اختيار ملف Excel أو CSV.",
       parseError: "تعذرت قراءة هذا الملف. تحقق من أنه غير محمي بكلمة مرور وغير تالف.",
       mappingTitle: "مراجعة الأعمدة والإعدادات الافتراضية",
-      mappingHelp: "يتم اكتشاف الأعمدة تلقائيًا. أعد تعيين العمود فقط إذا تم التعرف عليه بصورة خاطئة. تُحوّل الوحدات إلى kg وm³ وcm وتُعرض القيم بعملة CNY.",
+      mappingHelp: "راجع الأعمدة المكتشفة. يُحسب كل بُعد بوحدته المحددة وتُجمع المبالغ حسب العملة من دون تحويل.",
       sheet: "ورقة العمل",
       headerRow: "صف العناوين",
       confirmUnits: "تأكيد الوحدات",
@@ -310,7 +310,7 @@
       unsupported: "Choisissez un fichier Excel ou CSV.",
       parseError: "Ce fichier ne peut pas être lu. Vérifiez qu’il n’est ni protégé par mot de passe ni endommagé.",
       mappingTitle: "Vérifier les colonnes et les valeurs par défaut",
-      mappingHelp: "Les colonnes sont détectées automatiquement. Ne réaffectez qu’une colonne mal identifiée. Les unités source sont converties en kg, m³ et cm ; les montants sont affichés en CNY.",
+      mappingHelp: "Vérifiez les colonnes détectées. Chaque dimension utilise son unité indiquée. Les montants sont regroupés par devise, sans conversion.",
       sheet: "Feuille de calcul",
       headerRow: "Ligne d’en-tête",
       confirmUnits: "Confirmer les unités",
@@ -393,7 +393,7 @@
       unsupported: "Escolha um arquivo Excel ou CSV.",
       parseError: "Não foi possível ler este arquivo. Verifique se ele não está protegido por senha nem danificado.",
       mappingTitle: "Revisar colunas e valores padrão",
-      mappingHelp: "As colunas são detectadas automaticamente. Reatribua apenas uma coluna identificada incorretamente. As unidades de origem são convertidas para kg, m³ e cm; os valores são exibidos em CNY.",
+      mappingHelp: "Verifique as colunas identificadas. Cada dimensão usa a unidade indicada e os valores são agrupados por moeda, sem conversão.",
       sheet: "Planilha",
       headerRow: "Linha do cabeçalho",
       confirmUnits: "Confirmar unidades",
@@ -476,7 +476,7 @@
       unsupported: "Выберите файл Excel или CSV.",
       parseError: "Не удалось прочитать файл. Убедитесь, что он не защищен паролем и не поврежден.",
       mappingTitle: "Проверить столбцы и настройки по умолчанию",
-      mappingHelp: "Столбцы распознаются автоматически. Переназначайте только ошибочно определённые столбцы. Исходные единицы переводятся в кг, м³ и см; суммы отображаются в CNY.",
+      mappingHelp: "Проверьте распознанные столбцы. Для каждого размера используется указанная единица; суммы группируются по валюте без пересчёта.",
       sheet: "Лист",
       headerRow: "Строка заголовков",
       confirmUnits: "Подтвердить единицы",
@@ -559,7 +559,7 @@
       unsupported: "Wählen Sie eine Excel- oder CSV-Datei aus.",
       parseError: "Diese Datei konnte nicht gelesen werden. Prüfen Sie, ob sie passwortgeschützt oder beschädigt ist.",
       mappingTitle: "Spalten und Standardwerte prüfen",
-      mappingHelp: "Spalten werden automatisch erkannt. Ordnen Sie nur falsch erkannte Spalten neu zu. Ausgangseinheiten werden in kg, m³ und cm umgerechnet; Beträge werden in CNY angezeigt.",
+      mappingHelp: "Prüfen Sie die erkannten Spalten. Jedes Maß verwendet seine angegebene Einheit; Beträge werden ohne Umrechnung nach Währung gruppiert.",
       sheet: "Arbeitsblatt",
       headerRow: "Kopfzeile",
       confirmUnits: "Einheiten bestätigen",
@@ -642,7 +642,7 @@
       unsupported: "Scegli un file Excel o CSV.",
       parseError: "Impossibile leggere questo file. Verifica che non sia protetto da password o danneggiato.",
       mappingTitle: "Controlla colonne e valori predefiniti",
-      mappingHelp: "Le colonne vengono rilevate automaticamente. Riassegna solo quelle identificate in modo errato. Le unità di origine vengono convertite in kg, m³ e cm; gli importi sono mostrati in CNY.",
+      mappingHelp: "Verifica le colonne rilevate. Ogni dimensione usa l’unità indicata; gli importi sono raggruppati per valuta senza conversione.",
       sheet: "Foglio di lavoro",
       headerRow: "Riga di intestazione",
       confirmUnits: "Conferma le unità",
@@ -725,7 +725,7 @@
       unsupported: "Bir Excel veya CSV dosyası seçin.",
       parseError: "Bu dosya okunamadı. Parola korumalı veya bozuk olmadığını kontrol edin.",
       mappingTitle: "Sütunları ve varsayılanları kontrol et",
-      mappingHelp: "Sütunlar otomatik olarak algılanır. Yalnızca yanlış tanımlanan sütunları yeniden atayın. Kaynak birimler kg, m³ ve cm'ye dönüştürülür; tutarlar CNY olarak gösterilir.",
+      mappingHelp: "Algılanan sütunları kontrol edin. Her boyut belirtilen birimle hesaplanır; tutarlar dönüştürülmeden para birimine göre gruplanır.",
       sheet: "Çalışma sayfası",
       headerRow: "Başlık satırı",
       confirmUnits: "Birimleri onayla",
@@ -902,6 +902,24 @@
     tr: { numeric_format_pending: "Bazı metin sayılarında ondalık veya binlik ayırıcı belirsiz. Dışa aktarmadan önce değerleri doğrulayın.", summary_rows_pending: "Bazı etiketsiz ara toplam satırları güvenli biçimde uzlaştırılamadı. Dışa aktarmadan önce eşlemeyi onaylayın veya dosyayı sadeleştirin.", amount_value_pending: "{n} fiyat veya tutar değerinde para birimi var ancak okunabilir sayı yok. Dışa aktarmadan önce düzeltin." }
   };
   Object.keys(ANALYZER_WARNING_COPY).forEach(function (code) { Object.assign(LOCALES[code].warnings, ANALYZER_WARNING_COPY[code]); });
+
+  var sourceWarnings = {
+    zh: ["数量无法读取，合计不完整。请修正表格后重新导入：", "币种无法识别，不合并金额。请核对表格中的货币代码：", "尺寸单位不明确。请分别标明长、宽、高的单位，再重新导入："],
+    en: ["Unreadable quantity; no order total is available. Correct the workbook and import again:", "Unrecognized currency; amounts are not combined. Check the currency code in the workbook:", "Dimension units are unclear. Label each length, width and height column and import again:"],
+    es: ["No se puede leer la cantidad ni calcular el total. Corrige el archivo y vuelve a importarlo:", "Moneda no reconocida; no se combinan los importes. Revisa el código de moneda:", "Las unidades no están claras. Indica la unidad de largo, ancho y alto y vuelve a importar:"],
+    ar: ["تعذرت قراءة الكمية ولا يتوفر إجمالي الطلب. صحح الملف ثم استورده مجددًا:", "العملة غير معروفة؛ لم تُجمع المبالغ. تحقق من رمز العملة في الملف:", "وحدات الأبعاد غير واضحة. حدد وحدة كل من الطول والعرض والارتفاع ثم أعد الاستيراد:"],
+    fr: ["Quantité illisible : le total est indisponible. Corrigez le fichier et importez-le à nouveau :", "Devise inconnue : les montants ne sont pas additionnés. Vérifiez le code de la devise :", "Unités de dimensions ambiguës. Indiquez l’unité de chaque colonne (longueur, largeur, hauteur) et réimportez le fichier :"],
+    pt: ["Não foi possível ler a quantidade nem calcular o total. Corrija o arquivo e importe novamente:", "Moeda não reconhecida; os valores não são somados. Confira o código da moeda:", "Unidades de dimensão indefinidas. Indique a unidade de comprimento, largura e altura e importe novamente:"],
+    ru: ["Количество не распознано; общий итог не рассчитан. Исправьте файл и загрузите его снова:", "Валюта не распознана; суммы не складываются. Проверьте код валюты в файле:", "Единицы размеров неясны. Укажите единицы длины, ширины и высоты и загрузите файл снова:"],
+    de: ["Menge unlesbar; die Gesamtmenge ist nicht verfügbar. Datei korrigieren und erneut importieren:", "Währung nicht erkannt; die Beträge werden nicht addiert. Währungscode prüfen:", "Maßeinheiten unklar. Einheit für Länge, Breite und Höhe angeben und erneut importieren:"],
+    it: ["Quantità illeggibile: totale non disponibile. Correggi il file e importalo di nuovo:", "Valuta sconosciuta: gli importi non vengono sommati. Controlla il codice valuta:", "Unità di misura non chiare. Specifica le unità di lunghezza, larghezza e altezza e importa di nuovo:"],
+    tr: ["Miktar okunamadı; toplam hesaplanmadı. Dosyayı düzeltip yeniden içe aktarın:", "Para birimi tanınmadı; tutarlar toplanmadı. Dosyadaki para birimi kodunu kontrol edin:", "Boyut birimleri belirsiz. Uzunluk, genişlik ve yükseklik birimlerini belirtip yeniden içe aktarın:"]
+  };
+  Object.keys(sourceWarnings).forEach(function (lang) {
+    ["source_quantity_pending","source_currency_pending","source_dimension_pending"].forEach(function (code, i) {
+      LOCALES[lang].warnings[code] = sourceWarnings[lang][i];
+    });
+  });
 
   var ORDER_INQUIRY_LABELS = {
     zh: "携带此结果获取报价",
@@ -1202,13 +1220,14 @@
     });
     this.exportButton.addEventListener("click", function () { self.exportReport(); });
     this.inquiryLink.addEventListener("click", function (event) {
-      if (!self.payload) { event.preventDefault(); return; }
+      if (self.busy || !self.payload || self.sourceBlocked) { event.preventDefault(); return; }
       if (!window.jabbarQuoteHandoff?.(event)) return;
       self.storeInquiryResult();
     });
   };
 
   Analyzer.prototype.setStatus = function (text, error) {
+    if (text === this.copy.ready && this.deliveryBlocked) text = this.deliveryBlocked;
     this.status.textContent = text || "";
     this.status.classList.toggle("is-error", Boolean(error));
     this.status.dataset.state = error ? "error" : (text ? "success" : "");
@@ -1867,6 +1886,14 @@
       : (needsConfirmation || !payload.result.metrics.productRows ? (this.copy.confirmBeforeExport || this.copy.mappingHelp) : "");
     this.mappingDetails.open = !this.isBatchMode && Boolean(this.deliveryBlocked);
     this.exportButton.disabled = Boolean(this.deliveryBlocked);
+    this.sourceBlocked = warningCodes.some(function (code) { return /^source_(quantity|dimension|currency)_pending$/.test(code); });
+    if (this.sourceBlocked) {
+      this.inquiryLink.removeAttribute("href");
+      this.inquiryLink.setAttribute("aria-disabled", "true");
+    } else {
+      this.inquiryLink.href = this.lang === "zh" ? "/inquiry/" : "/" + this.lang + "/inquiry/";
+      this.inquiryLink.removeAttribute("aria-disabled");
+    }
     this.renderResult(payload);
     this.renderFileList();
     if (this.isBatchMode && needsConfirmation && !negativeValues && !incomplete) this.showBatchMapping();
@@ -1928,9 +1955,13 @@
     });
     this.setFixedSetting(this.weightUnitSelect, payload.overrides.weightUnit || "kg", { kg: "kg", g: "g", lb: "lb", t: "t" }, "kg");
     this.setFixedSetting(this.volumeUnitSelect, payload.overrides.volumeUnit || "m3", { m3: "m³ / CBM", cm3: "cm³", l: "L", ft3: "ft³" }, "m³ / CBM");
-    this.setFixedSetting(this.dimensionUnitSelect, payload.overrides.dimensionUnit || "cm", { mm: "mm", cm: "cm", in: "in", m: "m" }, "cm");
+    var axisLabels = payload.result.axisLabels || [];
+    var dimensionLabel = axisLabels.some(Boolean) ? axisLabels.map(function (unit) { return unit && unit !== "UNKNOWN" ? unit : "—"; }).join(" × ") : null;
+    this.setFixedSetting(this.dimensionUnitSelect, payload.overrides.dimensionUnit || "cm", {}, dimensionLabel);
     var detectedCurrency = payload.overrides.currency || "CNY";
-    this.setFixedSetting(this.currencySelect, detectedCurrency, { CNY: "CNY / RMB" }, detectedCurrency === "CNY" ? "CNY / RMB" : detectedCurrency);
+    var currencies = payload.result.metrics.amounts.map(function (group) { return group.currency; }).filter(Boolean);
+    this.setFixedSetting(this.currencySelect, detectedCurrency, { CNY: "CNY / RMB" }, payload.result.pending.currency ? this.copy.currencyPending
+      : currencies.length && (currencies.length !== 1 || currencies[0] !== "CNY") ? currencies.join(" / ") : null);
   };
 
   Analyzer.prototype.formatNumber = function (value, digits) {
@@ -2068,7 +2099,11 @@
       warningCodes.forEach(function (code) {
         var message = (this.copy.warnings && this.copy.warnings[code]) || EN.warnings[code] || code;
         var count = result.warningCounts && result.warningCounts[code];
-        this.warningList.appendChild(element("li", "", replaceVars(message, { n: count == null ? "" : count })));
+        var cells = (payload.files || [payload]).map(function (file) {
+          var refs = file.result.issueCells && file.result.issueCells[code];
+          return refs && refs.length ? (payload.isBatch ? file.fileName + ": " : "") + refs.join(", ") : "";
+        }).filter(Boolean);
+        this.warningList.appendChild(element("li", "", replaceVars(message, { n: count == null ? "" : count }) + (cells.length ? " " + cells.join("; ") : "")));
       }, this);
     }
     var estimate = this.containerEstimate(policy.buffer, result.pending.volumeUnit);
@@ -2114,6 +2149,7 @@
   };
 
   Analyzer.prototype.storeInquiryResult = function () {
+    if (this.sourceBlocked || this.busy) return false;
     var metrics = this.payload && this.payload.result && this.payload.result.metrics;
     if (!metrics) return false;
     var policy = this.volumeState(metrics);

@@ -6,7 +6,7 @@
 (function (scope) {
   "use strict";
 
-  var VERSION = "order-20261202c";
+  var VERSION = "order-20261207a";
   var MAX_ROWS = 10000;
   var MAX_COLUMNS = 100;
   var XLSX_URL = "/assets/vendor/xlsx.full.min.js?v=0.20.3";
@@ -121,14 +121,19 @@
     return value == null || String(value).trim() === "";
   }
 
-  function numericDetails(value) {
+  function nativeDigits(text) {
+    return text.replace(/[٠-٩]/g, function (digit) { return String(digit.charCodeAt(0) - 0x660); })
+      .replace(/[۰-۹]/g, function (digit) { return String(digit.charCodeAt(0) - 0x6f0); });
+  }
+
+  function numericDetails(value, strictQuantity) {
     if (typeof value === "number") return { value: Number.isFinite(value) ? value : null, ambiguous: false };
     if (value == null) return { value: null, ambiguous: false };
     var original = String(value).trim();
     if (!original || /^[-—–/]$/.test(original)) return { value: null, ambiguous: false };
 
     var parenthesizedNegative = /^\(.*\)$/.test(original);
-    var compact = original
+    var compact = nativeDigits(original)
       .replace(/[，]/g, ",")
       .replace(/[。]/g, ".")
       .replace(/[−—–]/g, "-")
@@ -136,8 +141,16 @@
       .replace(/[\s\u00a0\u202f]/g, "");
     // Extract the numeric token instead of retaining arbitrary E/e letters.
     // This keeps scientific notation (1E+3) while EUR 30 no longer becomes E30.
-    var match = compact.match(/[+-]?(?:\d[\d.,]*|[.,]\d+)(?:[eE][+-]?\d+)?/);
+    var match = compact.match(/[+-]?(?:\d[\d.,٫٬]*|[.,٫]\d+)(?:[eE][+-]?\d+)?/);
     if (!match) return { value: null, ambiguous: false };
+    // 可接受“12 pcs”，但区间与多个数字不是一个可合计的数量。
+    if (strictQuantity && (match.index !== 0 || /[\d+\-*/]/.test(compact.slice(match[0].length)))) return { value: null, ambiguous: false };
+    if (/[٫٬]/.test(match[0])) {
+      // 阿语小数点和分组符的含义明确，不能把 ١٫٢٣٤ 当成 1234。
+      if (!/^[+-]?(?:(?:\d{1,3}(?:٬\d{3})+|\d+)(?:٫\d+)?|٫\d+)(?:[eE][+-]?\d+)?$/.test(match[0])) return { value: null, ambiguous: true };
+      var localized = Number(match[0].replace(/٬/g, "").replace("٫", "."));
+      return { value: Number.isFinite(localized) ? (parenthesizedNegative ? -Math.abs(localized) : localized) : null, ambiguous: false };
+    }
     var token = match[0].replace(/[.,]+$/, "");
     if (!token) return { value: null, ambiguous: false };
 
@@ -208,8 +221,18 @@
     return String(value).trim();
   }
 
-  function detectCurrency(value) {
+  // 明确的货币代码与没有提供币种是两种情况。UNKNOWN 只用于无法识别的明示币种。
+  var recognisedCodes = new Set("CNY USD EUR GBP RUB TRY AED SAR JPY CAD AUD NGN CHF INR BRL ZAR KES GHS TZS UGX MXN NZD HKD SGD TWD KRW SEK NOK DKK PLN CZK HUF IDR MYR PHP THB VND XAF XOF".split(" "));
+  if (typeof Intl !== "undefined" && typeof Intl.supportedValuesOf === "function") {
+    Intl.supportedValuesOf("currency").forEach(function (code) { recognisedCodes.add(code); });
+  }
+  function detectCurrency(value, role) {
     var text = String(value == null ? "" : value).toUpperCase();
+    if (!text.trim()) return null;
+    var codes = text.match(/[A-Z]+/g) || [];
+    var recognised = codes.filter(function (code) { return recognisedCodes.has(code); });
+    if (recognised.length) return recognised.every(function (code) { return code === recognised[0]; }) ? recognised[0] : "UNKNOWN";
+    if (/₦/.test(text)) return "NGN";
     // Match named foreign currencies before the generic Chinese 元 suffix.
     if (/\bUSD\b|US\$|美元|美金/.test(text)) return "USD";
     if (/\bEUR\b|€|欧元|歐元/.test(text)) return "EUR";
@@ -221,8 +244,13 @@
     if (/\bJPY\b|円|日元|日圆|日圓/.test(text)) return "JPY";
     if (/\bCAD\b|加元/.test(text)) return "CAD";
     if (/\bAUD\b|澳元/.test(text)) return "AUD";
-    if (/\b(CNY|RMB)\b|人民币|人民幣|[¥￥]|元/.test(text)) return "CNY";
+    if (/\b(CNY|RMB)\b|人民币|人民幣|[¥￥]|(?:^|[^\p{L}])元(?:$|[^\p{L}])/u.test(text)) return "CNY";
+    // 未知货币代码不可因为同一单元格带有 $ 而变成 USD。
+    if (role === "field" && /^[A-Z]{3}$/.test(text.trim())) return "UNKNOWN";
+    if (role === "header" && /[(（\[]\s*[A-Z]{3,8}\s*[)）\]]|\b(?:AMOUNT|PRICE|VALUE)\s+[A-Z]{3,8}$|[\p{L}]元/u.test(text)) return "UNKNOWN";
+    if (role === "value" && /\p{L}/u.test(nativeDigits(text).replace(/(\d)[Ee][+-]?\d+/g,"$1"))) return "UNKNOWN";
     if (/\$/.test(text)) return "USD";
+    if (role === "field" || /\p{Sc}/u.test(text)) return "UNKNOWN";
     return null;
   }
 
@@ -245,12 +273,33 @@
   }
 
   function detectDimensionUnit(value) {
-    var text = normalize(value);
-    if (/\b(mm|millimeter|millimetre)\b|毫米/.test(text)) return "mm";
-    if (/\b(cm|centimeter|centimetre)\b|厘米/.test(text)) return "cm";
+    var text = normalize(value).replace(/[0-9٠-٩۰-۹](?=[a-z])/g, " ");
+    if (/(?:千米|公里|分米|微米|纳米|英尺|英里)/.test(text)) return "UNKNOWN";
+    if (/\b(mm|millimeters?|millimetres?)\b|毫米/.test(text)) return "mm";
+    if (/\b(cm|centimeters?|centimetres?)\b|厘米/.test(text)) return "cm";
+    if (/\b(m|meters?|metres?)\b|米/.test(text)) return "m";
     if (/\b(in|inch|inches)\b|英寸/.test(text)) return "in";
-    if (/\b(m|meter|metre)\b|米/.test(text)) return "m";
     return null;
+  }
+
+  var AXES = ["length", "width", "height"];
+  function headerDimension(value) {
+    var unit = detectDimensionUnit(value);
+    if (unit) return unit;
+    // 带有未识别的单位注释不是“未提供单位”；禁止悄悄退回厘米。
+    return /[(（\[]\s*[^)）\]]+\s*[)）\]]|\b(?:ft|feet|foot|yd|yards?|km|dm)\b/i.test(value || "") ? "UNKNOWN" : null;
+  }
+  function axisUnits(row, mapping, labels, fallback) {
+    var rowText = textValue(valueAt(row, mapping, "dimensionUnit"));
+    var rowUnit = rowText ? detectDimensionUnit(rowText) || "UNKNOWN" : null;
+    var specified = AXES.map(function (axis, i) {
+      var raw = textValue(valueAt(row, mapping, axis));
+      var cell = detectDimensionUnit(raw);
+      if (!cell && /[^\d\s.,٫٬，。()＋+−—–/-]/.test(nativeDigits(raw).replace(/[eE][+-]?\d+/g, ""))) cell = "UNKNOWN";
+      return cell || labels[i] || rowUnit;
+    });
+    // 各列对自己的单位负责；只有三列均未标注才使用默认设置。
+    return specified.some(Boolean) ? specified : [fallback, fallback, fallback];
   }
 
   function weightMultiplier(unit) {
@@ -665,11 +714,12 @@
     var overrides = {};
     var weightUnit = detectWeightUnit(headerFor(table, mapping, "totalWeight") || headerFor(table, mapping, "unitWeight"));
     var volumeUnit = detectVolumeUnit(headerFor(table, mapping, "totalVolume") || headerFor(table, mapping, "unitVolume"));
-    var dimensionUnit = detectDimensionUnit([headerFor(table, mapping, "length"), headerFor(table, mapping, "width"), headerFor(table, mapping, "height")].join(" "));
+    var axisLabels = AXES.map(function (axis) { return headerDimension(headerFor(table, mapping, axis)); });
+    var dimensionUnit = axisLabels[0] && axisLabels.every(function (u) { return u === axisLabels[0]; }) ? axisLabels[0] : null;
     // CNY is the no-input default shown by the UI. An explicit currency in a
     // price/amount header is still detected automatically, without exposing a
     // customer-facing currency selector.
-    var currency = detectCurrency(headerFor(table, mapping, "amount")) || detectCurrency(headerFor(table, mapping, "unitPrice")) || "CNY";
+    var currency = detectCurrency(headerFor(table, mapping, "amount"), "header") || detectCurrency(headerFor(table, mapping, "unitPrice"), "header") || "CNY";
     overrides.weightUnit = weightUnit || "kg";
     overrides.volumeUnit = volumeUnit || "m3";
     overrides.dimensionUnit = dimensionUnit || "cm";
@@ -704,8 +754,9 @@
     overrides = overrides || {};
     var headerWeightUnit = detectWeightUnit(headerFor(table, mapping, "totalWeight") || headerFor(table, mapping, "unitWeight"));
     var headerVolumeUnit = detectVolumeUnit(headerFor(table, mapping, "totalVolume") || headerFor(table, mapping, "unitVolume"));
-    var headerDimensionUnit = detectDimensionUnit([headerFor(table, mapping, "length"), headerFor(table, mapping, "width"), headerFor(table, mapping, "height")].join(" "));
-    var headerCurrency = detectCurrency(headerFor(table, mapping, "amount") || headerFor(table, mapping, "unitPrice"));
+    var axisLabels = AXES.map(function (axis) { return headerDimension(headerFor(table, mapping, axis)); });
+    var amountCurrency = detectCurrency(headerFor(table, mapping, "amount"), "header");
+    var priceCurrency = detectCurrency(headerFor(table, mapping, "unitPrice"), "header");
     var overrideWeight = overrides.weightUnit && overrides.weightUnit !== "auto" ? overrides.weightUnit : null;
     var overrideVolume = overrides.volumeUnit && overrides.volumeUnit !== "auto" ? overrides.volumeUnit : null;
     var overrideCurrency = overrides.currency && overrides.currency !== "auto" ? overrides.currency : null;
@@ -734,6 +785,7 @@
     var subtotalMismatchCount = 0;
     var ambiguousNumericValues = 0;
     var unparsedAmountValues = 0;
+    var issues = { quantity: [], currency: [], dimension: [] };
     var items = [];
     var summaryAnalysis = analyzeSummaryRows(table, mapping);
     var reconciledSummaryRows = summaryAnalysis.reconciled;
@@ -752,7 +804,7 @@
       var rawUnitPrice = valueAt(row, mapping, "unitPrice");
       var rawAmount = valueAt(row, mapping, "amount");
       var numericFields = {
-        quantity: numericDetails(valueAt(row, mapping, "qty")),
+        quantity: numericDetails(valueAt(row, mapping, "qty"), true),
         cartons: numericDetails(valueAt(row, mapping, "cartons")),
         unitWeight: numericDetails(valueAt(row, mapping, "unitWeight")),
         directWeight: numericDetails(valueAt(row, mapping, "totalWeight")),
@@ -784,11 +836,10 @@
         return;
       }
 
-      var explicitRowCurrency = detectCurrency(valueAt(row, mapping, "currency"))
-        || detectCurrency(rawAmount)
-        || detectCurrency(rawUnitPrice)
-        || headerCurrency
-        || overrideCurrency;
+      var currencyEvidence = [detectCurrency(valueAt(row, mapping, "currency"), "field"),
+        detectCurrency(rawAmount, "value"),detectCurrency(rawUnitPrice, "value"),amountCurrency,priceCurrency].filter(Boolean);
+      var explicitRowCurrency = currencyEvidence.some(function (unit) { return unit !== currencyEvidence[0]; })
+        ? "UNKNOWN" : currencyEvidence[0] || overrideCurrency;
       if ([quantity, cartons, unitWeight, directWeight, unitVolume, directVolume, unitPrice, directAmount, length, width, height].some(function (value) {
         return value != null && value < 0;
       })) {
@@ -799,11 +850,14 @@
         if (!isBlank(rawAmount) && directAmount == null) unparsedAmountValues += 1;
         if (!isBlank(rawUnitPrice) && unitPrice == null) unparsedAmountValues += 1;
       }
+      if (mapping.qty != null && quantity == null && !isBlank(valueAt(row, mapping, "qty"))) {
+        issues.quantity.push(columnName(mapping.qty) + sourceRow);
+        pending.quantityValue = true;
+      }
 
       var rowWeightUnit = detectWeightUnit(valueAt(row, mapping, "weightUnit")) || detectWeightUnit(valueAt(row, mapping, "unitWeight")) || detectWeightUnit(valueAt(row, mapping, "totalWeight")) || headerWeightUnit || overrideWeight;
       var rowVolumeUnit = detectVolumeUnit(valueAt(row, mapping, "volumeUnit")) || detectVolumeUnit(valueAt(row, mapping, "unitVolume")) || detectVolumeUnit(valueAt(row, mapping, "totalVolume")) || headerVolumeUnit || overrideVolume;
       var rowCurrency = explicitRowCurrency || "CNY";
-      var rowDimensionUnit = detectDimensionUnit(valueAt(row, mapping, "dimensionUnit")) || detectDimensionUnit([valueAt(row, mapping, "length"), valueAt(row, mapping, "width"), valueAt(row, mapping, "height")].join(" ")) || headerDimensionUnit || overrideDimension;
       var computedWeight = null;
       var computedVolume = null;
       var computedAmount = null;
@@ -821,10 +875,16 @@
         assumptions.unitVolumeTimesQuantity = true;
       } else {
         if (length != null && width != null && height != null && (cartons != null || quantity != null)) {
-          var multiplier = dimensionMultiplier(rowDimensionUnit || "cm");
-          computedVolume = length * width * height * Math.pow(multiplier, 3) * (cartons != null ? cartons : quantity);
-          assumptions.dimensionsTimesCount = true;
-          if (!rowDimensionUnit) pending.dimensionUnit = true;
+          var units = axisUnits(row, mapping, axisLabels, overrideDimension || "cm");
+          if (units.every(function (unit) { return unit && unit !== "UNKNOWN"; })) {
+            computedVolume = (length * dimensionMultiplier(units[0])) * (width * dimensionMultiplier(units[1])) * (height * dimensionMultiplier(units[2])) * (cartons != null ? cartons : quantity);
+            assumptions.dimensionsTimesCount = true;
+          } else {
+            pending.dimensionUnit = true;
+            units.forEach(function (unit, i) {
+              if (!unit || unit === "UNKNOWN") issues.dimension.push(columnName(mapping[AXES[i]]) + sourceRow);
+            });
+          }
         }
       }
       if ((directVolume != null || unitVolume != null) && !rowVolumeUnit) pending.volumeUnit = true;
@@ -839,7 +899,10 @@
         computedAmount = unitPrice * quantity;
         assumptions.unitPriceTimesQuantity = true;
       }
-      if (computedAmount != null && !rowCurrency) pending.currency = true;
+      if (computedAmount != null && rowCurrency === "UNKNOWN") {
+        pending.currency = true;
+        issues.currency.push(columnName(mapping.currency != null ? mapping.currency : mapping.amount != null ? mapping.amount : mapping.unitPrice) + sourceRow);
+      }
 
       if (quantity != null) { totals.quantity += quantity; present.quantity = true; }
       if (cartons != null) { totals.cartons += cartons; present.cartons = true; }
@@ -848,7 +911,7 @@
       if (Number.isFinite(computedVolume) && computedVolume >= 0) {
         totals.volume += computedVolume; present.volume = true; volumeRows++;
       }
-      if (computedAmount != null) {
+      if (computedAmount != null && rowCurrency !== "UNKNOWN") {
         var currencyKey = rowCurrency || "UNKNOWN";
         totals.amounts[currencyKey] = (totals.amounts[currencyKey] || 0) + computedAmount;
         present.amount = true;
@@ -869,7 +932,7 @@
         volumeUnit: rowVolumeUnit || null,
         unitPrice: unitPrice,
         amount: computedAmount,
-        currency: rowCurrency || null
+        currency: rowCurrency === "UNKNOWN" ? null : rowCurrency
       });
     });
 
@@ -879,12 +942,13 @@
     var warnings = [];
     if (pending.weightUnit) warnings.push("weight_unit_pending");
     if (pending.volumeUnit) warnings.push("volume_unit_pending");
-    if (pending.currency) warnings.push("currency_pending");
+    if (pending.currency) warnings.push("source_currency_pending");
+    if (pending.quantityValue) warnings.push("source_quantity_pending");
     if (unparsedAmountValues) {
       pending.amountValue = true;
       warnings.push("amount_value_pending");
     }
-    if (pending.dimensionUnit) warnings.push("dimension_unit_pending");
+    if (pending.dimensionUnit) warnings.push("source_dimension_pending");
     if (ambiguousNumericValues) {
       pending.numericFormat = true;
       warnings.push("numeric_format_pending");
@@ -906,15 +970,17 @@
       metrics: {
         productRows: items.length,
         uniqueProducts: Object.keys(unique).length || null,
-        quantity: present.quantity ? totals.quantity : null,
+        quantity: present.quantity && !pending.quantityValue ? totals.quantity : null,
         cartons: present.cartons ? totals.cartons : null,
         volume: present.volume && volumeRows === items.length ? totals.volume : null,
         knownVolume: present.volume ? totals.volume : null,
         volumeRows: volumeRows,
         weight: present.weight ? totals.weight : null,
-        amounts: present.amount ? amountGroups : []
+        amounts: present.amount && !pending.currency ? amountGroups : []
       },
       pending: pending,
+      issueCells: { source_currency_pending: issues.currency.slice(0, 8), source_quantity_pending: issues.quantity.slice(0, 8), source_dimension_pending: issues.dimension.slice(0, 8) },
+      axisLabels: axisLabels,
       assumptions: assumptions,
       warnings: warnings,
       skippedSummaryRows: skippedSummaryRows,

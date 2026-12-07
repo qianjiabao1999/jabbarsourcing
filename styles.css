@@ -629,6 +629,7 @@ body.home-page #team.team {
   inset: 0;
   z-index: 1400;
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   padding: 24px;
   opacity: 0;
@@ -639,6 +640,7 @@ body.home-page #team.team {
   opacity: 1;
   pointer-events: auto;
 }
+html:has(.contact-modal.is-open) { overflow: hidden; }
 .contact-modal-backdrop {
   position: absolute;
   inset: 0;
@@ -651,6 +653,11 @@ body.home-page #team.team {
   z-index: 1;
   display: flex;
   width: min(100%, 360px);
+  max-height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
   flex-direction: column;
   align-items: center;
   gap: 10px;
@@ -674,6 +681,7 @@ body.home-page #team.team {
 .contact-modal.is-open .contact-modal-card {
   transform: translateY(0) scale(1);
 }
+.contact-modal-card > * { flex-shrink: 0; }
 .contact-modal-close {
   position: absolute;
   top: 12px;
@@ -12468,6 +12476,18 @@ main > #team.team {
   outline: 3px solid #fbbf24;
   outline-offset: 3px;
 }
+.site-footer-guide-languages { flex-direction: column; text-align: center; }
+.guide-language-note { margin: 0; max-width: 48ch; color: #e5eef8; }
+.guide-language-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
+.guide-language-actions > * {
+  display: inline-flex; align-items: center; justify-content: center; max-width: 100%;
+  min-height: 48px; padding: 8px 16px; border: 1px solid currentColor; border-radius: 18px;
+  background: transparent; color: #fff; font: inherit; font-weight: 700; overflow-wrap: anywhere;
+}
+.guide-language-actions > [hidden] { display: none; }
+.guide-language-actions :focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+.site-footer-guide-languages .site-footer-language { flex-wrap: wrap; justify-content: center; border-radius: 18px; }
+.site-footer-guide-languages .site-footer-language-label { white-space: normal; }
 
 @media (max-width: 560px) {
   .calculator-prefill-notice {

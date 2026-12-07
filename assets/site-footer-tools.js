@@ -91,7 +91,9 @@
     var tools = element("div", "site-footer-tools");
     var languageControl = element("label", "site-footer-language");
     var select = element("select", "site-footer-language-select");
-    select.setAttribute("aria-label", copy[0]);
+    var guide = !!footerInner.closest("[data-english-only-guide]");
+    var label = guide ? "Homepage language" : copy[0];
+    select.setAttribute("aria-label", label);
     languages.forEach(function (item) {
       var option = element("option", "", item[1]);
       option.value = item[0];
@@ -100,14 +102,19 @@
       option.selected = item[0] === lang;
       select.appendChild(option);
     });
-    var context = footerSection(select);
-    select.addEventListener("change", function () {
-      var destination = routeForLocale(select.value);
-      if (destination !== window.location.pathname) window.location.assign(destination + context());
-    });
-    languageControl.appendChild(element("span", "site-footer-language-label", copy[0]));
+    languageControl.appendChild(element("span", "site-footer-language-label", label));
     languageControl.appendChild(select);
     tools.appendChild(languageControl);
+    if (guide) {
+      if (!window.jabbarGuideLanguages) return;
+      window.jabbarGuideLanguages(tools, select, element, routeForLocale);
+    } else {
+      var context = footerSection(select);
+      select.addEventListener("change", function () {
+        var destination = routeForLocale(select.value);
+        if (destination !== window.location.pathname) window.location.assign(destination + context());
+      });
+    }
     var contacts = footerInner.querySelector(".bottom-contact-block");
     if (contacts) footerInner.insertBefore(tools, contacts);
     else footerInner.appendChild(tools);

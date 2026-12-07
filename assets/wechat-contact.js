@@ -90,6 +90,7 @@
     opener = trigger;
     modal.hidden = false;
     modal.classList.add("is-open");
+    card.scrollTop = 0;
     closeButton.focus({ preventScroll: true });
     backgroundInert();
   }

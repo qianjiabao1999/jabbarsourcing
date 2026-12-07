@@ -267,6 +267,54 @@
   }
 
   initShipmentTicker();
+  function initGalleryPhotos() {
+    document.querySelectorAll(".sourcing-gallery .gallery-track").forEach(function (track) {
+      var rail = track.closest(".gallery-rail");
+      var originals = track.querySelectorAll(".gallery-frame:not([data-gallery-clone])");
+      if (!originals.length) return;
+      // 画框占位，邻图按需加载。
+      var frames = Array.prototype.slice.call(track.children);
+      var mounted = new Set();
+      function mountPhoto(index) {
+        if (mounted.has(index)) return;
+        mounted.add(index);
+        for (var i = index; i < frames.length; i += originals.length) {
+          var frame = frames[i], template = frame.querySelector("template[data-gallery-photo]");
+          if (!template) continue;
+          var picture = template.content.firstElementChild;
+          if (frame.dataset.galleryClone === "true") {
+            var img = picture.querySelector("img");
+            img.alt = "";
+            img.loading = "lazy";
+            img.setAttribute("fetchpriority", "low");
+          }
+          template.replaceWith(picture);
+        }
+        document.documentElement.classList.add("gallery-ready");
+      }
+      if (rail && "IntersectionObserver" in window) {
+        var nearby = new IntersectionObserver(function (entries) {
+          if (!entries.some(function (entry) { return entry.isIntersecting; })) return;
+          nearby.disconnect();
+          var visible = new IntersectionObserver(function (items) {
+            items.forEach(function (item) {
+              if (!item.isIntersecting) return;
+              mountPhoto(frames.indexOf(item.target) % originals.length);
+              visible.unobserve(item.target);
+            });
+            if (mounted.size === originals.length) visible.disconnect();
+          }, {root: rail, rootMargin: "0px 55%"});
+          frames.forEach(function (frame) { visible.observe(frame); });
+        }, {rootMargin: "220px 0px"});
+        nearby.observe(rail);
+      } else {
+        originals.forEach(function (_, index) { mountPhoto(index); });
+      }
+      track.dataset.galleryPhotosManaged = "1";
+    });
+  }
+
+  initGalleryPhotos();
   initReviewQuoteCta();
   initFaqQuoteCta();
 })();

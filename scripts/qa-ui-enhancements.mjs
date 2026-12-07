@@ -6,8 +6,8 @@ import { chromium, webkit } from "playwright";
 
 const BASE_URL = process.env.BASE_URL || "http://127.0.0.1:4173";
 const OUTPUT_DIR = process.env.QA_UI_OUTPUT_DIR || "/tmp/jabbar-ui-enhancements-qa";
-const CSS_VERSION = "apple-208";
-const UI_VERSION = "ui-20261202a";
+const CSS_VERSION = "apple-209";
+const UI_VERSION = "ui-20261207a";
 const HOME_PAGES = [
   { locale: "zh", path: "/" }, { locale: "en", path: "/en/" }, { locale: "es", path: "/es/" },
   { locale: "ar", path: "/ar/", rtl: true }, { locale: "fr", path: "/fr/" }, { locale: "pt", path: "/pt/" },
@@ -946,8 +946,33 @@ async function assertSocialPlatformFilters(page, scope) {
     assert.equal(await group.locator(".team-card[hidden]").count(), 0, `${scope}: ${platform} did not reveal every account`);
     assert.equal(await cards.nth(4).evaluate((card) => document.activeElement === card), true, `${scope}: ${platform} focus did not reach the first revealed account`);
     await assertVisibleCardAlignment(`${platform} expanded view`);
-    await filters.nth((groupIndex + 1) % groupCount).click();
-    await platformFilter.click();
+    // 手机 WebKit 展开时会平滑滚向新账号。先停止这次滚动并等位置稳定，再真实轻触。
+    const touchWebKit = page.context().browser().browserType().name() === "webkit" &&
+      page.viewportSize().width <= 767 && await page.evaluate(() => navigator.maxTouchPoints > 0);
+    for (const target of [filters.nth((groupIndex + 1) % groupCount), platformFilter]) {
+      if (touchWebKit) {
+        await target.evaluate(el=>el.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"}));
+        // 原生操作的命中检测允许使用可见部分，不要求控件的几何中心永远可点。
+        await target.tap({trial:true});
+        await target.evaluate(el=>new Promise((resolve,reject)=>{
+          const start=performance.now(); let previous, since=start;
+          function sample(now) {
+            const rect=el.getBoundingClientRect(), pos=[scrollY,rect.top,rect.left];
+            if(!previous || pos.some((v,i)=>Math.abs(v-previous[i])>0.25)) since=now;
+            previous=pos;
+            if(now-since>=140) resolve();
+            else if(now-start>5000) reject(new Error("手机筛选按钮尚未停稳"));
+            else requestAnimationFrame(sample);
+          }
+          requestAnimationFrame(sample);
+        }));
+        await target.tap();
+      } else {
+        await target.click();
+      }
+      assert.equal(await target.getAttribute("aria-pressed"),"true",scope+": 筛选点击必须命中目标平台");
+      assert.deepEqual(await renderedPlatforms(),[await target.getAttribute("data-social-filter")],scope+": 重新选择的平台必须可见");
+    }
     assert.equal(await toggle.getAttribute("aria-expanded"), "true", `${scope}: ${platform} expansion was not preserved across filters`);
     assert.equal(await group.locator(".team-card[hidden]").count(), 0, `${scope}: ${platform} restored only part of the expanded list`);
     await toggle.click();

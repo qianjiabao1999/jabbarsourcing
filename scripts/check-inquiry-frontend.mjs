@@ -8,10 +8,10 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const ENDPOINT = "https://inquiry-api.jabbarsourcing.com/inquiry";
 const SITEKEY = "0x4AAAAAADz9u67h7xPWOdMV";
 const TURNSTILE_ACTION = "turnstile-spin-v1";
-const PRIVACY_VERSION = "2026-07-22";
-const CSS_VERSION = "apple-208";
-const CONSENT_VERSION = "consent-20260722a";
-const JS_VERSION = "inquiry-20261202f";
+const PRIVACY_VERSION = "2026-12-02";
+const CSS_VERSION = "apple-209";
+const CONSENT_VERSION = "consent-20261207a";
+const JS_VERSION = "inquiry-20261207a";
 
 const PAGES = [
   { file: "inquiry/index.html", locale: "zh", source: "/inquiry/" },
@@ -593,6 +593,13 @@ if (!/\.inquiry-turnstile:empty\s*\{\s*min-height:\s*65px\s*!important;/.test(st
 for (const page of PAGES) {
   const html = await readFile(resolve(ROOT, page.file), "utf8");
   checkPage(page, html);
+  const policy = page.file.replace("inquiry/index.html", "website-privacy-policy.html");
+  const notice = await readFile(resolve(ROOT, policy), "utf8");
+  if (!notice.includes('<time datetime="' + PRIVACY_VERSION + '">')) fail(policy, "公开告知日期与询价提交版本不一致");
+}
+for (const cfg of ["wrangler.jsonc", "wrangler.test.jsonc"]) {
+  const source = await readFile(resolve(ROOT, "cloudflare/inquiry-api", cfg), "utf8");
+  if (!source.includes('"PRIVACY_VERSION": "' + PRIVACY_VERSION + '"')) fail(cfg, "后台与十语表单告知版本不一致");
 }
 
 const websitePrivacy = await readFile(resolve(ROOT, "website-privacy-policy.html"), "utf8");
