@@ -949,7 +949,7 @@ async function assertSocialPlatformFilters(page, scope) {
     // 手机 WebKit 展开时会平滑滚向新账号。先停止这次滚动并等位置稳定，再真实轻触。
     const touchWebKit = page.context().browser().browserType().name() === "webkit" &&
       page.viewportSize().width <= 767 && await page.evaluate(() => navigator.maxTouchPoints > 0);
-    for (const target of [filters.nth((groupIndex + 1) % groupCount), platformFilter]) {
+    const activate = async target => {
       if (touchWebKit) {
         await target.evaluate(el=>el.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"}));
         // 原生操作的命中检测允许使用可见部分，不要求控件的几何中心永远可点。
@@ -961,7 +961,7 @@ async function assertSocialPlatformFilters(page, scope) {
             if(!previous || pos.some((v,i)=>Math.abs(v-previous[i])>0.25)) since=now;
             previous=pos;
             if(now-since>=140) resolve();
-            else if(now-start>5000) reject(new Error("手机筛选按钮尚未停稳"));
+            else if(now-start>5000) reject(new Error("手机社媒按钮尚未停稳"));
             else requestAnimationFrame(sample);
           }
           requestAnimationFrame(sample);
@@ -970,12 +970,15 @@ async function assertSocialPlatformFilters(page, scope) {
       } else {
         await target.click();
       }
+    };
+    for (const target of [filters.nth((groupIndex + 1) % groupCount), platformFilter]) {
+      await activate(target);
       assert.equal(await target.getAttribute("aria-pressed"),"true",scope+": 筛选点击必须命中目标平台");
       assert.deepEqual(await renderedPlatforms(),[await target.getAttribute("data-social-filter")],scope+": 重新选择的平台必须可见");
     }
     assert.equal(await toggle.getAttribute("aria-expanded"), "true", `${scope}: ${platform} expansion was not preserved across filters`);
     assert.equal(await group.locator(".team-card[hidden]").count(), 0, `${scope}: ${platform} restored only part of the expanded list`);
-    await toggle.click();
+    await activate(toggle);
     assert.equal(await toggle.getAttribute("aria-expanded"), "false", `${scope}: ${platform} collapse failed`);
     assert.equal(await group.locator(".team-card:not([hidden])").count(), 4, `${scope}: ${platform} collapse did not restore four accounts`);
     assert.equal(await toggle.evaluate((button) => document.activeElement === button), true, `${scope}: ${platform} collapse lost keyboard focus`);
@@ -2472,62 +2475,75 @@ await footerToolsChecks(chromiumBrowser);
 await chromiumBrowser.close();
 
 const webkitBrowser = await webkit.launch({ headless: true });
-await narrowTextChecks(webkitBrowser);
-const webkitContext = await webkitBrowser.newContext({ viewport: { width: 390, height: 844 }, screen: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-await blockAnalytics(webkitContext);
-const webkitPage = await webkitContext.newPage();
-const webkitErrors = collectErrors(webkitPage);
-for (const item of HOME_PAGES.filter(({ locale }) => ["zh", "en", "ar"].includes(locale))) {
-  await webkitPage.goto(`${BASE_URL}${item.path}`, { waitUntil: "domcontentloaded" });
-  await waitForHomeVisualSignature(webkitPage);
-  await assertFooterLanguageTouchTarget(webkitPage, `WebKit ${item.locale}`);
-  const state = await pageState(webkitPage);
-  assertShared(state, `WebKit ${item.locale}`);
-  assertHeaderNavigation(state, `WebKit ${item.locale}`);
-  assertNoFloatingControls(state, `WebKit ${item.locale}`);
-  assertMobileMenuTrimmed(state, `WebKit ${item.locale}`);
-  assertPageTelegram(state, `WebKit ${item.locale}`);
-  assertHomeVisualSignature(state, `WebKit ${item.locale}`, item.locale);
-  assertHeroCta(state, `WebKit ${item.locale}`);
-  await assertCompanyProofLayout(webkitPage, `WebKit ${item.locale}`, true);
-  await assertTestimonialCardLayout(webkitPage, `WebKit ${item.locale}`, item.locale);
-  await assertJointBrandParity(webkitPage, `WebKit ${item.locale}`);
-  await assertFooterJoin(webkitPage, `WebKit ${item.locale}`);
-  await assertMobileGalleryScroll(webkitPage, `WebKit ${item.locale}`);
-  assert.equal(state.counts.faqTags, 9, `WebKit ${item.locale}: FAQ tags`);
-  await assertFaqDefaultClosed(webkitPage, `WebKit ${item.locale}`);
-  assert.equal(state.counts.socialFilters, 4, `WebKit ${item.locale}: social platform filters`);
-  await assertSocialPlatformFilters(webkitPage, `WebKit ${item.locale}`);
-  assert.equal(state.counts.countries, 0, `WebKit ${item.locale}: removed country strip returned`);
-  if (item.locale === "zh") {
-    await webkitPage.evaluate(() => document.querySelector('a[href="#social-accounts"]')?.click());
-    await webkitPage.waitForFunction(() => location.hash === "#social-accounts");
-    const targetVisible = await webkitPage.locator("#social-accounts").evaluate((element) => {
-      const box = element.getBoundingClientRect();
-      const style = getComputedStyle(element);
-      return style.display !== "none" && style.visibility !== "hidden" && Number.parseFloat(style.opacity) >= 0.99 && box.width > 0 && box.height > 0;
+async function mobileWebkitCase(scope, check) {
+  const context = await webkitBrowser.newContext({viewport:{width:390,height:844},screen:{width:390,height:844},isMobile:true,hasTouch:true});
+  try {
+    await blockAnalytics(context);
+    const page = await context.newPage();
+    const errors = collectErrors(page);
+    page.on("crash", () => console.error("WebKit renderer crashed in %s",scope));
+    console.log("WebKit 390x844 start: %s",scope);
+    await check(page);
+    assert.equal(errors.length,0, `${scope} WebKit console errors: ${errors.join(" | ")}`);
+  } catch(error) {
+    throw new Error(scope+" (WebKit 390x844)",{cause:error});
+  } finally { await context.close(); }
+}
+try {
+  await narrowTextChecks(webkitBrowser);
+  for (const item of HOME_PAGES.filter(({ locale }) => ["zh", "en", "ar"].includes(locale))) {
+    await mobileWebkitCase(item.locale+" home",async webkitPage=>{
+      await webkitPage.goto(`${BASE_URL}${item.path}`, { waitUntil: "domcontentloaded" });
+      await waitForHomeVisualSignature(webkitPage);
+      await assertFooterLanguageTouchTarget(webkitPage, `WebKit ${item.locale}`);
+      const state = await pageState(webkitPage);
+      assertShared(state, `WebKit ${item.locale}`);
+      assertHeaderNavigation(state, `WebKit ${item.locale}`);
+      assertNoFloatingControls(state, `WebKit ${item.locale}`);
+      assertMobileMenuTrimmed(state, `WebKit ${item.locale}`);
+      assertPageTelegram(state, `WebKit ${item.locale}`);
+      assertHomeVisualSignature(state, `WebKit ${item.locale}`, item.locale);
+      assertHeroCta(state, `WebKit ${item.locale}`);
+      await assertCompanyProofLayout(webkitPage, `WebKit ${item.locale}`, true);
+      await assertTestimonialCardLayout(webkitPage, `WebKit ${item.locale}`, item.locale);
+      await assertJointBrandParity(webkitPage, `WebKit ${item.locale}`);
+      await assertFooterJoin(webkitPage, `WebKit ${item.locale}`);
+      await assertMobileGalleryScroll(webkitPage, `WebKit ${item.locale}`);
+      assert.equal(state.counts.faqTags, 9, `WebKit ${item.locale}: FAQ tags`);
+      await assertFaqDefaultClosed(webkitPage, `WebKit ${item.locale}`);
+      assert.equal(state.counts.socialFilters, 4, `WebKit ${item.locale}: social platform filters`);
+      await assertSocialPlatformFilters(webkitPage, `WebKit ${item.locale}`);
+      assert.equal(state.counts.countries, 0, `WebKit ${item.locale}: removed country strip returned`);
+      if (item.locale === "zh") {
+        await webkitPage.evaluate(() => document.querySelector('a[href="#social-accounts"]')?.click());
+        await webkitPage.waitForFunction(() => location.hash === "#social-accounts");
+        const targetVisible = await webkitPage.locator("#social-accounts").evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          const style = getComputedStyle(element);
+          return style.display !== "none" && style.visibility !== "hidden" && Number.parseFloat(style.opacity) >= 0.99 && box.width > 0 && box.height > 0;
+        });
+        assert.equal(targetVisible, true, "WebKit social hash target became blank or hidden");
+      }
     });
-    assert.equal(targetVisible, true, "WebKit social hash target became blank or hidden");
   }
-}
-await webkitPage.goto(`${BASE_URL}/calculator/`, { waitUntil: "domcontentloaded" });
-for (const [field, value] of [["length", "30"], ["width", "40"], ["height", "40"], ["qty", "1350"]]) {
-  await webkitPage.locator(`#${field}`).fill(value);
-}
-await webkitPage.locator("#cbm-calculator button[type=submit]").click();
-await webkitPage.waitForFunction(() => document.querySelectorAll("[data-container] .num-mono").length > 0
-  && document.querySelectorAll("[data-summary] .num-mono").length > 0);
-const webkitCalculatorState = await pageState(webkitPage);
-assertShared(webkitCalculatorState, "WebKit zh calculator 390x844");
-assertHeaderNavigation(webkitCalculatorState, "WebKit zh calculator 390x844");
-assertNoFloatingControls(webkitCalculatorState, "WebKit zh calculator 390x844");
-assertMobileMenuTrimmed(webkitCalculatorState, "WebKit zh calculator 390x844");
-assertCalculatorVisualSignature(webkitCalculatorState, "WebKit zh calculator 390x844", "zh", "ready");
-assert((await webkitPage.locator("[data-container] .num-mono").count()) >= 1, "WebKit calculator container number is not wrapped");
-assert((await webkitPage.locator("[data-summary] .num-mono").count()) >= 2, "WebKit calculator summary numbers are not wrapped");
-await webkitPage.screenshot({ path: `${OUTPUT_DIR}/calculator-blueprint-webkit-390x844.png`, fullPage: true });
-assert.equal(webkitErrors.length, 0, `WebKit console errors: ${webkitErrors.join(" | ")}`);
-await webkitContext.close();
-await webkitBrowser.close();
+  await mobileWebkitCase("zh calculator",async webkitPage=>{
+    await webkitPage.goto(`${BASE_URL}/calculator/`, { waitUntil: "domcontentloaded" });
+    for (const [field, value] of [["length", "30"], ["width", "40"], ["height", "40"], ["qty", "1350"]]) {
+      await webkitPage.locator(`#${field}`).fill(value);
+    }
+    await webkitPage.locator("#cbm-calculator button[type=submit]").click();
+    await webkitPage.waitForFunction(() => document.querySelectorAll("[data-container] .num-mono").length > 0
+      && document.querySelectorAll("[data-summary] .num-mono").length > 0);
+    const webkitCalculatorState = await pageState(webkitPage);
+    assertShared(webkitCalculatorState, "WebKit zh calculator 390x844");
+    assertHeaderNavigation(webkitCalculatorState, "WebKit zh calculator 390x844");
+    assertNoFloatingControls(webkitCalculatorState, "WebKit zh calculator 390x844");
+    assertMobileMenuTrimmed(webkitCalculatorState, "WebKit zh calculator 390x844");
+    assertCalculatorVisualSignature(webkitCalculatorState, "WebKit zh calculator 390x844", "zh", "ready");
+    assert((await webkitPage.locator("[data-container] .num-mono").count()) >= 1, "WebKit calculator container number is not wrapped");
+    assert((await webkitPage.locator("[data-summary] .num-mono").count()) >= 2, "WebKit calculator summary numbers are not wrapped");
+    await webkitPage.screenshot({ path: `${OUTPUT_DIR}/calculator-blueprint-webkit-390x844.png`, fullPage: true });
+  });
+} finally { await webkitBrowser.close(); }
 
 console.log(`UI enhancement browser QA passed: ${HOME_PAGES.length} homepages, ${CALCULATOR_PAGES.length} calculators, ${INQUIRY_PAGES.length} inquiry pages, Chromium/WebKit, RTL, reduced motion, no-JS and screenshots at ${OUTPUT_DIR}.`);

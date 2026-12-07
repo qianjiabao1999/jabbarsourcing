@@ -16,6 +16,26 @@ async function readAt(p, id) {
     return id === "faq" || el.open && !el.hidden && document.querySelector('[aria-controls="' + id + '"]')?.getAttribute("aria-expanded") === "true";
   },id);
 }
+async function readReviewsAtRest(p) {
+  // 旋转后的多次重排可能经过评价；阅读判定为 reviews 不等于标题已经在导航下停稳。
+  await p.locator("#reviews").evaluate(section => section.scrollIntoView({behavior:"instant"}));
+  await p.locator("#reviews").evaluate(section => new Promise((resolve,reject) => {
+    const header = document.querySelector("header.site-nav"), start = performance.now();
+    let settled, y, gap;
+    function sample(now) {
+      const position = scrollY, offset = section.getBoundingClientRect().top - header.getBoundingClientRect().bottom;
+      const aligned = offset >= 10 && offset <= 19 && window.jabbarHomeReading() === "reviews";
+      if (!aligned) settled = undefined;
+      else if (settled === undefined || Math.abs(position-y) > 0.5 || Math.abs(offset-gap) > 0.5) {
+        settled = now; y = position; gap = offset;
+      }
+      if (settled !== undefined && now-settled >= 140) return resolve();
+      if (now-start >= 5000) return reject(new Error("评价未停稳在导航下方："+JSON.stringify({position,offset,reading:window.jabbarHomeReading()})));
+      requestAnimationFrame(sample);
+    }
+    requestAnimationFrame(sample);
+  }));
+}
 async function test(b, l) {
   const next = languages[(languages.indexOf(l) + 1) % languages.length];
   const c = await b.newContext({viewport:portrait,isMobile:true,hasTouch:true,reducedMotion:"reduce",serviceWorkers:"block"});
@@ -45,12 +65,10 @@ async function test(b, l) {
     // 主动关闭后不应因旧地址中的主题被重新展开；主动滚到评价则按评价返回。
     await p.locator("#"+target+" summary").tap();
     assert.equal(await p.locator("#"+target).evaluate(el=>el.open),false);
-    await p.locator("#reviews").evaluate(el=>el.scrollIntoView({behavior:"instant"}));
-    await p.waitForFunction(()=>window.jabbarHomeReading()==="reviews");
+    await readReviewsAtRest(p);
     await p.setViewportSize(portrait); await p.evaluate(()=>document.fonts.ready);
     assert.equal(await p.locator("#"+target).evaluate(el=>el.open),false);
-    await p.locator("#reviews").evaluate(el=>el.scrollIntoView({behavior:"instant"}));
-    await p.waitForFunction(()=>window.jabbarHomeReading()==="reviews");
+    await readReviewsAtRest(p);
     await quote.tap(); await p.waitForURL(base+root(next)+"inquiry/"); assert.equal(await back.getAttribute("href"),"../#reviews");
 
     // WebKit 深层遍历会丢 history.state；同一地址里两次选择不能以 URL 当成同一记录。
