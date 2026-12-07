@@ -557,13 +557,13 @@ describe("inquiry Worker security regressions", () => {
     );
   });
 
-  it("maps a non-2xx Turnstile response to a retryable service error", async () => {
-    const context = createEnv({ turnstileStatus: 503 });
+  it.each([[503, 503], [500, 502]])("maps verifier HTTP %i to a pre-dispatch HTTP %i refusal", async (upstream, expected) => {
+    const context = createEnv({ turnstileStatus: upstream });
     const response = await handleRequest(inquiryRequest(validPayload()), context.env);
 
-    expect(response.status).toBe(502);
+    expect(response.status).toBe(expected);
     await expect(response.json()).resolves.toMatchObject({
-      error: "turnstile_service_unavailable",
+      ok: false, error: "turnstile_service_unavailable",
     });
     expect(context.trace).toEqual(["edge", "turnstile"]);
     expect(context.email.attempts).toBe(0);

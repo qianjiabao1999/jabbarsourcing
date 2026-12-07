@@ -633,7 +633,8 @@ async function verifyTurnstile(payload: InquiryPayload, remoteIp: string, env: E
   }
 
   if (!response.ok) {
-    throw new HttpError(502, "turnstile_service_unavailable");
+    // Explicit verifier unavailability occurs before claiming or dispatching email.
+    throw new HttpError(response.status === 503 ? 503 : 502, "turnstile_service_unavailable");
   }
 
   let rawResult: unknown;
