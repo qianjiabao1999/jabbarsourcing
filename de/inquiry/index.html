@@ -48,13 +48,14 @@
     <link rel="shortcut icon" href="../../favicon.ico?v=jabbar-6" />
     <link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png?v=jabbar-6" sizes="180x180" />
     <link rel="manifest" href="../../site.webmanifest?v=jabbar-6" />
-    <link rel="stylesheet" href="../../styles.min.css?v=apple-209" />
+    <link rel="stylesheet" href="../../styles.min.css?v=apple-211" />
     <script src="/assets/analytics-consent.js?v=consent-20261207a" defer></script>
     <script src="/assets/quote-return.js?v=return-20261201c" defer></script>
     <script src="/assets/guide-quote-return.js?v=guide-return-20261202a" defer></script>
-    <script src="/assets/order-volume.js?v=volume-20261202c" defer></script>
+    <script src="/assets/order-subtotals.js?v=subtotals-20261212b" defer></script>
+    <script src="/assets/order-volume.js?v=volume-20261212b" defer></script>
     <script src="/assets/estimate-report.js?v=report-20261202c" data-volume-scope="Schätzung nur nach Volumen. Zuladung und tatsächliche Verstaubarkeit sind gesondert zu prüfen." defer></script>
-    <script src="/assets/inquiry-form.js?v=inquiry-20261207a" defer></script>
+    <script src="/assets/inquiry-form.js?v=inquiry-20261212b" defer></script>
     <script type="application/ld+json">
       {
             "@context": "https://schema.org",
@@ -174,8 +175,10 @@
           <section class="inquiry-section" aria-labelledby="inquiry-title">
             <div class="inquiry-panel">
               <div class="inquiry-copy">
+                <div class="inquiry-copy-intro">
                 <h2 id="inquiry-title">Sagen Sie uns, was Sie kaufen möchten</h2>
                 <p>Produkte und Kontaktdaten genügen; alles Weitere ist optional.</p>
+                </div>
                 <ul class="inquiry-trust-points"><li>Erste Antwort binnen 24 Std.; Angebot in 24–48 Std.</li><li>Testbestellungen ab 1.000 USD</li><li>Detailliertes Angebot; keine separate Käuferprovision</li></ul>
               </div>
               <form class="inquiry-form js-inquiry-form" data-inquiry-endpoint="https://inquiry-api.jabbarsourcing.com/inquiry" data-inquiry-locale="de" data-inquiry-source="/de/inquiry/" data-privacy-version="2026-12-02">
@@ -189,7 +192,7 @@
                 </label>
                 <label class="field field-wide">
                   <span>Kontaktdaten</span>
-                  <input name="contact" type="text" maxlength="200" placeholder="WhatsApp · E-Mail · WeChat" autocomplete="on"  required/>
+                  <input name="contact" type="text" data-text-limit="200" placeholder="WhatsApp · E-Mail · WeChat" autocomplete="on"  required/>
                 </label>
                 <label class="field field-wide">
                   <span id="inquiry-reference-label">Produkt-Referenzlink (Alibaba / Amazon / TikTok)</span>
@@ -220,17 +223,17 @@
                     </label>
                     <label class="field">
                       <span id="inquiry-budget-label">Budgetrahmen</span>
-                      <input name="budget" type="text" maxlength="120" placeholder="USD 5.000" aria-labelledby="inquiry-budget-label" aria-describedby="inquiry-budget-hint" autocomplete="off" />
+                      <input name="budget" type="text" data-text-limit="120" placeholder="USD 5.000" aria-labelledby="inquiry-budget-label" aria-describedby="inquiry-budget-hint" autocomplete="off" />
                       <small class="inquiry-field-hint" id="inquiry-budget-hint">z. B. USD 5.000 oder Zielstückpreis</small>
                     </label>
                     <label class="field">
                       <span id="inquiry-market-label">Zielmarkt</span>
-                      <input name="market" type="text" maxlength="120" placeholder="Frankreich" aria-labelledby="inquiry-market-label" aria-describedby="inquiry-market-hint" autocomplete="off" />
+                      <input name="market" type="text" data-text-limit="120" placeholder="Frankreich" aria-labelledby="inquiry-market-label" aria-describedby="inquiry-market-hint" autocomplete="off" />
                       <small class="inquiry-field-hint" id="inquiry-market-hint">z. B. USA, Frankreich, Saudi-Arabien, Russland…</small>
                     </label>
                     <label class="field">
                       <span>Name / Firma</span>
-                      <input name="company" type="text" maxlength="160" placeholder="Ihr Name oder Firmenname" autocomplete="organization" />
+                      <input name="company" type="text" data-text-limit="160" placeholder="Ihr Name oder Firmenname" autocomplete="organization" />
                     </label>
                     <label class="field field-wide">
                       <span>Notizen</span>
@@ -242,6 +245,7 @@
                   <p class="inquiry-privacy-notice">
                     <span>Mit dem Senden bestätigen Sie die <a href="/de/website-privacy-policy.html#website-inquiries" target="_blank" rel="noopener">Datenschutzerklärung <small class="inquiry-privacy-window">(öffnet sich in einem neuen Fenster)</small></a> und stimmen zu, dass diese Angaben nur zur Bearbeitung und Beantwortung Ihrer Anfrage verwendet werden.</span>
                   </p>
+                  <p class="inquiry-load-help">Das Formular lädt nicht? Kopieren Sie Ihre Angaben vor dem Neuladen oder kontaktieren Sie uns über <a href="https://wa.me/8618658925544" target="_blank" rel="noopener noreferrer" dir="ltr">WhatsApp</a></p>
                   <div class="inquiry-turnstile js-inquiry-turnstile" data-appearance="interaction-only" data-sitekey="0x4AAAAAADz9u67h7xPWOdMV" data-action="turnstile-spin-v1" data-language="de"></div>
                   <button type="submit" class="inquiry-button inquiry-button-primary js-inquiry-direct" disabled data-verification-state="waiting" data-unverified-label="Nicht verifiziert" data-ready-label="Anfrage senden" aria-busy="false">Wird geprüft…</button>
                   <p class="inquiry-status" role="status" aria-live="polite" aria-atomic="true" tabindex="-1"></p>

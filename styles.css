@@ -3240,6 +3240,12 @@ html.gallery-ready .gallery-track {
   margin-top: 0;
 }
 
+.support-content .support-grid a {
+  color: var(--brand-teal);
+  text-decoration: underline;
+  text-underline-offset: .18em;
+}
+
 @media (max-width: 620px) {
   .team-heading {
     margin: 12px auto 30px;
@@ -4747,6 +4753,29 @@ html.gallery-ready .gallery-track {
   resize: vertical;
 }
 
+.calculator-manual-fields {
+  display: contents;
+}
+/* 计算未就绪时不展示空结果。备用提示收起不会把输入区往上推。 */
+.calculator-panel:has(.calculator-manual-fields[disabled]) + .calculator-results.is-empty {
+  display: none;
+}
+@media (scripting: none) {
+  .calculator-order-upload:empty,
+  .calculator-manual-fields[disabled] { display: none; }
+}
+.calculator-load-help {
+  order: 1;
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--ink-muted-strong);
+}
+.calculator-load-help a {
+  color: var(--brand-teal);
+  font-weight: 700;
+  text-underline-offset: .18em;
+}
 .calculator-actions {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -10068,7 +10097,7 @@ html[lang="ar"] .section-code {
   background-color: #0f6ba8;
   background-image: linear-gradient(135deg, #0f6ba8, #0f766e);
   box-shadow: 0 12px 28px rgba(15, 107, 168, 0.2);
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 920;
   line-height: 1.3;
   text-align: center;
@@ -11978,6 +12007,13 @@ main > #team.team {
   mask-image: none !important;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .sourcing-gallery .gallery-rail {
+    overflow-x: auto !important;
+    scroll-behavior: auto;
+  }
+}
+
 .sourcing-gallery .gallery-track {
   padding: 6px clamp(10px, 1.2vw, 18px) 12px !important;
 }
@@ -13171,6 +13207,23 @@ main > #team.team {
   color: #475569;
   white-space: nowrap;
 }
+.inquiry-load-help {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--ink-muted-strong);
+  overflow-wrap: anywhere;
+}
+.inquiry-load-help a {
+  display: inline-block;
+  padding-block: 12px;
+  font-weight: 700;
+  color: var(--brand-teal);
+  text-underline-offset: 3px;
+}
+.inquiry-direct-panel .inquiry-load-help:not([hidden]) ~ :is(.js-inquiry-turnstile, .js-inquiry-direct) {
+  display: none;
+}
 .calculator-volume-scope {
   display: block;
   margin-block-start: .45rem;
@@ -13580,7 +13633,7 @@ main > #team .section-heading h2 {
   .inquiry-page-compact .inquiry-copy h2 {
     font-size: clamp(29px,8.72vw,34px) !important;
   }
-  .inquiry-page-compact .inquiry-copy > p {
+  .inquiry-page-compact .inquiry-copy-intro > p {
     font-size: 15.8px !important;
   }
   .inquiry-page-compact .inquiry-form :is(input,textarea,select) {
@@ -13645,6 +13698,15 @@ main > #team .section-heading h2 {
     font-size:14px; font-weight:650; white-space:nowrap;
   }
   .phone-desk-strip .phone-chapters a:active { background:#deecee; border-radius:22px; }
+  .phone-desk-strip .phone-chapters:focus-within {
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .phone-desk-strip .phone-chapters a:focus-visible {
+    outline: 2px solid var(--brand-teal);
+    outline-offset: -3px;
+    border-radius: 22px;
+  }
   .phone-desk-strip .phone-chapters a[aria-current="location"] {
     color: var(--brand-teal);
     text-decoration: underline;
@@ -13731,10 +13793,24 @@ main > #team .section-heading h2 {
   .inquiry-page-compact .inquiry-panel {
     gap: 12px !important;
   }
+  /* 光晕固定在首屏，不跟随补充信息区的高度变化。 */
+  .inquiry-page-compact .inquiry-page::after {
+    top: 180px;
+  }
   .inquiry-page-compact .inquiry-copy h2 {
     margin-block: 0 6px !important;
   }
-  .inquiry-page-compact .inquiry-panel > .inquiry-trust-points {
+  /* 从第一次绘制就将服务说明放在表单下方，避免脚本接管时移动输入框。 */
+  .inquiry-page-compact .inquiry-copy { display: contents; }
+  .inquiry-page-compact .inquiry-copy-intro {
+    position: relative;
+    z-index: 1;
+    width: min(100%, 700px);
+    text-align: center;
+  }
+  .inquiry-page-compact .inquiry-copy > .inquiry-trust-points {
+    order: 1;
+    z-index: 1;
     margin-block: 0;
     padding-block-start: 12px;
     border-block-start: 1px solid var(--line);

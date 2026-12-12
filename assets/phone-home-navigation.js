@@ -3,14 +3,13 @@
   const header = document.querySelector(".home-page header.site-nav");
   const rail = header && header.querySelector(".phone-chapters");
   if (!rail) return;
-  const links = Array.from(rail.querySelectorAll("a[href^='#']"));
+  const links = [...rail.querySelectorAll("a[href^='#']")];
   const chapters = links.map(link => [link, document.getElementById(link.hash.slice(1))])
     .filter(([, section]) => section);
   if (!chapters.length) return;
   const media = matchMedia("(max-width: 767px), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse)");
   let frame = 0, observer, current = null;
   const reading = [...document.querySelectorAll("#services,#how-it-works,#reviews,#faq,#social-accounts,.site-footer")].reverse();
-  // 滚动中的目的地。
   let seeking, side;
   const distance = () => seeking.getBoundingClientRect().top - parseFloat(getComputedStyle(seeking).scrollMarginTop);
   function aim(hash) {
@@ -49,6 +48,13 @@
     return section ? section.id || "contact" : location.hash === "#team" ? "team" : "";
   };
 
+  function reveal(link) {
+    const item = link.getBoundingClientRect(), edge = rail.getBoundingClientRect();
+    if (item.left < edge.left) rail.scrollLeft += item.left - edge.left;
+    else if (item.right > edge.right) rail.scrollLeft += item.right - edge.right;
+  }
+  rail.addEventListener("focusin", e => reveal(e.target));
+
   function setCurrent(link) {
     if (link === current) return;
     if (current) current.removeAttribute("aria-current");
@@ -56,9 +62,7 @@
     if (!link) return;
     link.setAttribute("aria-current", "location");
     if (rail.contains(document.activeElement) && document.activeElement !== link) return;
-    const item = link.getBoundingClientRect(), edge = rail.getBoundingClientRect();
-    if (item.left < edge.left - 1) rail.scrollLeft += item.left - edge.left;
-    else if (item.right > edge.right + 1) rail.scrollLeft += item.right - edge.right;
+    reveal(link);
   }
 
   function update() {

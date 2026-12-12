@@ -1569,6 +1569,10 @@ try {
   await waitForAnalyzer(bridgePage);
   await uploadWorkbook(bridgePage, { name: FIXTURE_NAME, mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: fixture });
   const bridgeLink = bridgePage.locator("[data-order-inquiry]");
+  assert.equal(await bridgeLink.getAttribute("href"), null, "未确认通用重量、体积的口径前不可携带估算");
+  assert(await bridgePage.locator("[data-order-plain]").isVisible(), "保留不附估算的普通询价");
+  await confirmUnits(bridgePage);
+  assert(!await bridgePage.locator("[data-order-plain]").isVisible());
   assert.equal(await bridgeLink.isVisible(), true, "Excel inquiry CTA is not visible with a valid result");
   assert.equal(await manualQuoteLink.isVisible(), false, "manual inquiry CTA is visible beside Excel analysis");
   await bridgePage.locator('[data-calculator-mode="quick"]').click();
@@ -1682,6 +1686,8 @@ try {
   await rtlPage.goto(`${BASE_URL}/ar/calculator/`, { waitUntil: "domcontentloaded" });
   await waitForAnalyzer(rtlPage);
   await uploadWorkbook(rtlPage, { name: FIXTURE_NAME, mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: fixture });
+  assert.equal(await rtlPage.locator("[data-order-inquiry]").getAttribute("href"),null,"阿语未确认的估算不可带出");
+  await confirmUnits(rtlPage);
   assert.equal((await rtlPage.locator("[data-order-inquiry]").textContent())?.trim(), "اطلب عرض سعر بهذه النتيجة", "Arabic Excel inquiry CTA label");
   assert.equal(await rtlPage.locator("[data-order-inquiry]").getAttribute("href"), "/ar/inquiry/", "Arabic Excel inquiry CTA path");
   const rtlProductOption = await rtlPage.locator('[data-order-column] option[value="product"]').first().textContent();

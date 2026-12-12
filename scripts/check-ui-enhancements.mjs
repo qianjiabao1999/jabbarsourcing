@@ -7,10 +7,10 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const CSS_VERSION = "apple-209";
+const CSS_VERSION = "apple-211";
 const UI_VERSION = "ui-20261207a";
-const ORDER_VERSION = "order-20261207a";
-const CONTAINER_VERSION = "container-20261202c";
+const ORDER_VERSION = "order-20261212b";
+const CONTAINER_VERSION = "container-20261212b";
 const LOCALES = ["zh", "en", "es", "ar", "fr", "pt", "ru", "de", "it", "tr"];
 const SOCIAL_ACCOUNT_NAV_LABELS = {
   zh: "社媒账号",
@@ -733,6 +733,9 @@ for (const token of [
   assert(javascript.includes(token), `site-enhancements.js: missing ${token}`);
 }
 assert(!javascript.includes("Jabbar199901"), "site-enhancements.js: old Telegram username remains");
+const publicFacts = await readFile(resolve(ROOT, "llms.txt"), "utf8");
+assert(publicFacts.includes("@Jabbar_in_Yiwu") && publicFacts.includes("https://t.me/Jabbar_in_Yiwu") && !publicFacts.includes("Jabbar199901"),
+  "公开资料和十语页脚的 Telegram 联系方式必须一致");
 for (const removedToken of ["contact-speed-dial", "initContactSpeedDial", "ui-section-reveal"]) {
   assert(!javascript.includes(removedToken), `site-enhancements.js: removed floating/reveal token remains (${removedToken})`);
 }

@@ -6,8 +6,8 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const ORDER_VERSION = "order-20261207a";
-const CONTAINER_VERSION = "container-20261202c";
+const ORDER_VERSION = "order-20261212b";
+const CONTAINER_VERSION = "container-20261212b";
 const LOCALES = ["zh", "en", "es", "ar", "fr", "pt", "ru", "de", "it", "tr"];
 const localePath = (locale, suffix = "") => locale === "zh" ? `${suffix}index.html` : `${locale}/${suffix}index.html`;
 const load = (file) => readFile(resolve(ROOT, file), "utf8");
@@ -81,6 +81,19 @@ for (const width of [480, 720, 1080]) {
 for (const locale of LOCALES) {
   const file = localePath(locale, "calculator/");
   const html = await load(file);
+  for (const path of [file, localePath(locale, "inquiry/")]) {
+    const source = path === file ? html : await load(path);
+    const subtotal = '/assets/order-subtotals.js?v=subtotals-20261212b';
+    const volume = '/assets/order-volume.js?v=volume-20261212b';
+    const consumer = path === file ? '/assets/calculator-order-loader.js?' : '/assets/inquiry-form.js?';
+    assert.equal(source.split(subtotal).length, 2, path + "：小计脚本版本及数量");
+    assert(source.indexOf(subtotal)<source.indexOf(volume) && source.indexOf(volume)<source.indexOf(consumer),
+      path + "：小计、体积和使用方脚本加载顺序错误");
+  }
+  assert.match(html, /<fieldset class="calculator-manual-fields" disabled>/, file + "：加载前禁用计算器输入");
+  assert(html.indexOf("form.addEventListener('submit'") >= 0 &&
+    html.indexOf("form.addEventListener('submit'") < html.indexOf("form.querySelector('.calculator-manual-fields').disabled = false"),
+    file + "：拦截默认提交之后才能接受客户输入");
   assert.match(html, new RegExp(`calculator-order-loader\\.js\\?v=${ORDER_VERSION}`), `${file}: lazy order loader missing`);
   assert.match(html, new RegExp(`container-visual\\.js\\?v=${CONTAINER_VERSION}`), `${file}: calculator-only 3D container visual missing`);
   assert.doesNotMatch(html, /<script[^>]+src="\/assets\/calculator-order-analyzer\.js/i, `${file}: order analyzer must not load directly`);

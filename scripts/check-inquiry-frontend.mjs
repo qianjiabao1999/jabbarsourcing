@@ -9,9 +9,9 @@ const ENDPOINT = "https://inquiry-api.jabbarsourcing.com/inquiry";
 const SITEKEY = "0x4AAAAAADz9u67h7xPWOdMV";
 const TURNSTILE_ACTION = "turnstile-spin-v1";
 const PRIVACY_VERSION = "2026-12-02";
-const CSS_VERSION = "apple-209";
+const CSS_VERSION = "apple-211";
 const CONSENT_VERSION = "consent-20261207a";
-const JS_VERSION = "inquiry-20261207a";
+const JS_VERSION = "inquiry-20261212b";
 
 const PAGES = [
   { file: "inquiry/index.html", locale: "zh", source: "/inquiry/" },
@@ -398,7 +398,7 @@ function checkPage(page, html) {
       checkSingleTag(scope, labels, `${fieldName} explicit label`);
     }
 
-    const editableLimit = ["product","note","quantity"].includes(fieldName);
+    const editableLimit = ["product","contact","quantity","budget","market","company","note"].includes(fieldName);
     const limitAttribute = fieldName === "referenceUrl" ? "data-url-limit" : editableLimit ? "data-text-limit" : "maxlength";
     if (limitAttribute !== "maxlength" && control.attributes.has("maxlength")) {
       fail(scope, fieldName + " 不得通过 maxlength 静默截去采购要求");
@@ -474,6 +474,10 @@ function checkPage(page, html) {
 
   const buttons = findTags(formBody, "button");
   const directButtons = buttons.filter((button) => hasClass(button, "js-inquiry-direct"));
+  const staticHelp = formBody.match(/<p class="inquiry-load-help">([\s\S]*?)<\/p>/);
+  if (!staticHelp || !staticHelp[1].includes('href="https://wa.me/8618658925544"') || !staticHelp[1].includes('rel="noopener noreferrer"')) {
+    fail(scope, "询价脚本不可用时须保留本站 WhatsApp 入口，不能预填客户资料");
+  }
   const directButton = checkSingleTag(scope, directButtons, "direct-submit button");
   if (directButton) {
     if (directButton.attributes.get("type") !== "submit") {

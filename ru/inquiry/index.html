@@ -48,13 +48,14 @@
     <link rel="shortcut icon" href="../../favicon.ico?v=jabbar-6" />
     <link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png?v=jabbar-6" sizes="180x180" />
     <link rel="manifest" href="../../site.webmanifest?v=jabbar-6" />
-    <link rel="stylesheet" href="../../styles.min.css?v=apple-209" />
+    <link rel="stylesheet" href="../../styles.min.css?v=apple-211" />
     <script src="/assets/analytics-consent.js?v=consent-20261207a" defer></script>
     <script src="/assets/quote-return.js?v=return-20261201c" defer></script>
     <script src="/assets/guide-quote-return.js?v=guide-return-20261202a" defer></script>
-    <script src="/assets/order-volume.js?v=volume-20261202c" defer></script>
+    <script src="/assets/order-subtotals.js?v=subtotals-20261212b" defer></script>
+    <script src="/assets/order-volume.js?v=volume-20261212b" defer></script>
     <script src="/assets/estimate-report.js?v=report-20261202c" data-volume-scope="Оценка только по объёму. Допустимую массу и возможность загрузки нужно проверить отдельно." defer></script>
-    <script src="/assets/inquiry-form.js?v=inquiry-20261207a" defer></script>
+    <script src="/assets/inquiry-form.js?v=inquiry-20261212b" defer></script>
     <script type="application/ld+json">
       {
             "@context": "https://schema.org",
@@ -174,8 +175,10 @@
           <section class="inquiry-section" aria-labelledby="inquiry-title">
             <div class="inquiry-panel">
               <div class="inquiry-copy">
+                <div class="inquiry-copy-intro">
                 <h2 id="inquiry-title">Расскажите, что хотите купить</h2>
                 <p>Укажите товары и контакты; остальные сведения необязательны.</p>
+                </div>
                 <ul class="inquiry-trust-points"><li>Первый ответ — в течение 24 ч; предложение — за 24–48 ч</li><li>Пробный заказ от 1 000 USD</li><li>Подробная смета; без отдельной комиссии с покупателя</li></ul>
               </div>
               <form class="inquiry-form js-inquiry-form" data-inquiry-endpoint="https://inquiry-api.jabbarsourcing.com/inquiry" data-inquiry-locale="ru" data-inquiry-source="/ru/inquiry/" data-privacy-version="2026-12-02">
@@ -189,7 +192,7 @@
                 </label>
                 <label class="field field-wide">
                   <span>Контакт</span>
-                  <input name="contact" type="text" maxlength="200" required pattern=".*\S.*" placeholder="WhatsApp · почта · WeChat" autocomplete="on" />
+                  <input name="contact" type="text" data-text-limit="200" required pattern=".*\S.*" placeholder="WhatsApp · почта · WeChat" autocomplete="on" />
                 </label>
                 <label class="field field-wide">
                   <span id="inquiry-reference-label">Ссылка на товар (Alibaba / Amazon / TikTok)</span>
@@ -220,17 +223,17 @@
                     </label>
                     <label class="field">
                       <span id="inquiry-budget-label">Бюджет</span>
-                      <input name="budget" type="text" maxlength="120" placeholder="USD 5 000" aria-labelledby="inquiry-budget-label" aria-describedby="inquiry-budget-hint" autocomplete="off" />
+                      <input name="budget" type="text" data-text-limit="120" placeholder="USD 5 000" aria-labelledby="inquiry-budget-label" aria-describedby="inquiry-budget-hint" autocomplete="off" />
                       <small class="inquiry-field-hint" id="inquiry-budget-hint">Например: USD 5,000 или целевая цена</small>
                     </label>
                     <label class="field">
                       <span id="inquiry-market-label">Страна/рынок</span>
-                      <input name="market" type="text" maxlength="120" placeholder="Франция" aria-labelledby="inquiry-market-label" aria-describedby="inquiry-market-hint" autocomplete="off" />
+                      <input name="market" type="text" data-text-limit="120" placeholder="Франция" aria-labelledby="inquiry-market-label" aria-describedby="inquiry-market-hint" autocomplete="off" />
                       <small class="inquiry-field-hint" id="inquiry-market-hint">Например: США, Франция, Саудовская Аравия, Россия…</small>
                     </label>
                     <label class="field">
                       <span>Имя / компания</span>
-                      <input name="company" type="text" maxlength="160" placeholder="Ваше имя или название компании" autocomplete="organization" />
+                      <input name="company" type="text" data-text-limit="160" placeholder="Ваше имя или название компании" autocomplete="organization" />
                     </label>
                     <label class="field field-wide">
                       <span>Комментарий</span>
@@ -242,6 +245,7 @@
                   <p class="inquiry-privacy-notice">
                     <span>Отправляя форму, вы подтверждаете ознакомление с <a href="/ru/website-privacy-policy.html#website-inquiries" target="_blank" rel="noopener">Политикой конфиденциальности <small class="inquiry-privacy-window">(откроется в новом окне)</small></a> и соглашаетесь на использование данных только для обработки запроса и ответа.</span>
                   </p>
+                  <p class="inquiry-load-help">Форма не загружается? Скопируйте данные перед обновлением страницы или напишите нам в <a href="https://wa.me/8618658925544" target="_blank" rel="noopener noreferrer" dir="ltr">WhatsApp</a></p>
                   <div class="inquiry-turnstile js-inquiry-turnstile" data-appearance="interaction-only" data-sitekey="0x4AAAAAADz9u67h7xPWOdMV" data-action="turnstile-spin-v1" data-language="ru"></div>
                   <button type="submit" class="inquiry-button inquiry-button-primary js-inquiry-direct" disabled data-verification-state="waiting" data-unverified-label="Проверка не пройдена" data-ready-label="Отправить запрос" aria-busy="false">Идёт проверка…</button>
                   <p class="inquiry-status" role="status" aria-live="polite" aria-atomic="true" tabindex="-1"></p>

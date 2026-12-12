@@ -1,6 +1,5 @@
 (function () {
   "use strict";
-  // Excel 只接收已经展示的汇总值；不带入工作表、明细行或文件内容。
   const orderLabels = {
     en: ["Order analysis","File","Product rows","Unique products","Total quantity","Total cartons","Total volume","Total weight","Order value","Container estimate","Not provided","currency pending","LCL / trial shipment","40HQ","About {n} × 40HQ"],
     zh: ["订单自动统计结果","文件","商品行数","商品种类","总数量","总箱数","总体积","总重量","订单金额","集装箱装载估算","表格未提供","币种待确认","适合拼箱或小批量试单","40英尺高柜","约需 {n} 个40英尺高柜"],
@@ -14,7 +13,6 @@
     tr: ["Sipariş analizi","Dosya","Ürün satırları","Farklı ürünler","Toplam miktar","Toplam koli","Toplam hacim","Toplam ağırlık","Sipariş tutarı","Konteyner tahmini","Belirtilmemiş","para birimi onayı bekliyor","LCL / deneme sevkiyatı","40HQ","Yaklaşık {n} × 40HQ"],
   };
 
-  // 订单分析与询价使用相同口径；“小计”永远不冒充整单总体积。
   const phrases = {
     zh: ["已知体积小计","有体积的商品行","资料不足，无法估柜","含 5% 预留","旧报告，体积完整性未核实"],
     en: ["Known volume subtotal","Rows with volume","Insufficient data for a container estimate","With 5% buffer","Legacy report: volume coverage unverified"],
@@ -27,7 +25,6 @@
     it: ["Subtotale del volume noto","Righe con volume","Dati insufficienti per stimare i container","Con il 5% di margine","Rapporto precedente: completezza del volume non verificata"],
     tr: ["Bilinen hacim ara toplamı","Hacmi bilinen satırlar","Konteyner tahmini için veri yetersiz","%5 pay ile","Eski rapor: hacim verilerinin tamlığı doğrulanmadı"]
   };
-  // 保留零、满柜和真实中间状态的区别，特别是最后一个柜子的微小余量。
   function percentText(value) {
     if (!(value > 0)) return "0%";
     if (value >= 100) return "100%";
@@ -59,8 +56,11 @@
     const values = d.values.map((n,i)=>num(n,[0,0,2,2,3,2][i]) + (n === null ? "" : i === 4 ? " m³" : i === 5 ? " kg" : ""));
     const amount = d.amounts.map(a=>(a.currency ? a.currency+" " : "") + num(a.value,2) + (a.currency ? "" : " · "+t[11])).join(" / ");
     const container = !state.complete ? state.unavailable : state.buffer <= 8 ? t[12] : state.count === 1 ? t[13] : t[14].replace("{n}",state.count.toLocaleString(locale));
-    const lines = [t[0],...[d.file || t[10],...values,amount || t[10],container + (scope || "")].map((v,i)=>
-      (i === 5 && !state.complete ? state.known : t[i+1])+": "+v)];
+    if (d.coverage && !window.JabbarOrderSubtotals) return "";
+    const lines = [t[0],...[d.file || t[10],...values,amount || t[10],container + (scope || "")].map((v,i)=>{
+      const title=i === 5 && !state.complete ? state.known : t[i+1];
+      return (d.coverage ? window.JabbarOrderSubtotals.label(locale,i+1,d.values[0],d.coverage,title) : title)+": "+v;
+    })];
     lines.push(state.coverage);
     if (state.complete) lines.push(state.bufferLabel + ": " + num(state.buffer,3) + " m³");
     if (state.count > 0 && state.buffer > 8) {

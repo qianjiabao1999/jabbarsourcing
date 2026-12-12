@@ -48,13 +48,14 @@
     <link rel="shortcut icon" href="../../favicon.ico?v=jabbar-6" />
     <link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png?v=jabbar-6" sizes="180x180" />
     <link rel="manifest" href="../../site.webmanifest?v=jabbar-6" />
-    <link rel="stylesheet" href="../../styles.min.css?v=apple-209" />
+    <link rel="stylesheet" href="../../styles.min.css?v=apple-211" />
     <script src="/assets/analytics-consent.js?v=consent-20261207a" defer></script>
     <script src="/assets/quote-return.js?v=return-20261201c" defer></script>
     <script src="/assets/guide-quote-return.js?v=guide-return-20261202a" defer></script>
-    <script src="/assets/order-volume.js?v=volume-20261202c" defer></script>
+    <script src="/assets/order-subtotals.js?v=subtotals-20261212b" defer></script>
+    <script src="/assets/order-volume.js?v=volume-20261212b" defer></script>
     <script src="/assets/estimate-report.js?v=report-20261202c" data-volume-scope="Yalnızca hacim esas alınır. Ağırlık sınırı ve yükün gerçekten sığıp sığmadığı ayrıca doğrulanmalıdır." defer></script>
-    <script src="/assets/inquiry-form.js?v=inquiry-20261207a" defer></script>
+    <script src="/assets/inquiry-form.js?v=inquiry-20261212b" defer></script>
     <script type="application/ld+json">
       {
             "@context": "https://schema.org",
@@ -174,8 +175,10 @@
           <section class="inquiry-section" aria-labelledby="inquiry-title">
             <div class="inquiry-panel">
               <div class="inquiry-copy">
+                <div class="inquiry-copy-intro">
                 <h2 id="inquiry-title">Ne satın almak istediğinizi yazın</h2>
                 <p>Ürünleri ve iletişim bilgilerini yazın; diğer bilgiler isteğe bağlıdır.</p>
+                </div>
                 <ul class="inquiry-trust-points"><li>24 saat içinde ilk yanıt; 24–48 saatte tam teklif</li><li>1.000 USD’den itibaren deneme siparişi</li><li>Kalem kalem teklif; alıcıdan ayrıca komisyon alınmaz</li></ul>
               </div>
               <form class="inquiry-form js-inquiry-form" data-inquiry-endpoint="https://inquiry-api.jabbarsourcing.com/inquiry" data-inquiry-locale="tr" data-inquiry-source="/tr/inquiry/" data-privacy-version="2026-12-02">
@@ -189,7 +192,7 @@
                 </label>
                 <label class="field field-wide">
                   <span>İletişim bilgileri</span>
-                  <input name="contact" type="text" maxlength="200" placeholder="E-posta/WhatsApp/WeChat" autocomplete="on"  required/>
+                  <input name="contact" type="text" data-text-limit="200" placeholder="E-posta/WhatsApp/WeChat" autocomplete="on"  required/>
                 </label>
                 <label class="field field-wide">
                   <span id="inquiry-reference-label">Ürün referans bağlantısı (Alibaba / Amazon / TikTok)</span>
@@ -220,17 +223,17 @@
                     </label>
                     <label class="field">
                       <span id="inquiry-budget-label">Bütçe aralığı</span>
-                      <input name="budget" type="text" maxlength="120" placeholder="USD 5.000" aria-labelledby="inquiry-budget-label" aria-describedby="inquiry-budget-hint" autocomplete="off" />
+                      <input name="budget" type="text" data-text-limit="120" placeholder="USD 5.000" aria-labelledby="inquiry-budget-label" aria-describedby="inquiry-budget-hint" autocomplete="off" />
                       <small class="inquiry-field-hint" id="inquiry-budget-hint">örn. USD 5.000 veya hedef birim fiyat</small>
                     </label>
                     <label class="field">
                       <span id="inquiry-market-label">Hedef pazar</span>
-                      <input name="market" type="text" maxlength="120" placeholder="Fransa" aria-labelledby="inquiry-market-label" aria-describedby="inquiry-market-hint" autocomplete="off" />
+                      <input name="market" type="text" data-text-limit="120" placeholder="Fransa" aria-labelledby="inquiry-market-label" aria-describedby="inquiry-market-hint" autocomplete="off" />
                       <small class="inquiry-field-hint" id="inquiry-market-hint">örn. ABD, Fransa, Suudi Arabistan, Rusya…</small>
                     </label>
                     <label class="field">
                       <span>Ad / şirket</span>
-                      <input name="company" type="text" maxlength="160" placeholder="Adınız veya şirket adınız" autocomplete="organization" />
+                      <input name="company" type="text" data-text-limit="160" placeholder="Adınız veya şirket adınız" autocomplete="organization" />
                     </label>
                     <label class="field field-wide">
                       <span>Notlar</span>
@@ -242,6 +245,7 @@
                   <p class="inquiry-privacy-notice">
                     <span>Göndererek <a href="/tr/website-privacy-policy.html#website-inquiries" target="_blank" rel="noopener">Gizlilik Politikası <small class="inquiry-privacy-window">(yeni pencerede açılır)</small></a>’nı kabul eder ve bu bilgilerin yalnızca talebinizi işlemek ve yanıtlamak için kullanılmasını onaylarsınız.</span>
                   </p>
+                  <p class="inquiry-load-help">Form yüklenmiyor mu? Sayfayı yenilemeden önce bilgilerinizi kopyalayın veya bize buradan ulaşın: <a href="https://wa.me/8618658925544" target="_blank" rel="noopener noreferrer" dir="ltr">WhatsApp</a></p>
                   <div class="inquiry-turnstile js-inquiry-turnstile" data-appearance="interaction-only" data-sitekey="0x4AAAAAADz9u67h7xPWOdMV" data-action="turnstile-spin-v1" data-language="tr"></div>
                   <button type="submit" class="inquiry-button inquiry-button-primary js-inquiry-direct" disabled data-verification-state="waiting" data-unverified-label="Doğrulanmadı" data-ready-label="Talebi gönder" aria-busy="false">Doğrulanıyor…</button>
                   <p class="inquiry-status" role="status" aria-live="polite" aria-atomic="true" tabindex="-1"></p>

@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "order-20261207a";
+  var VERSION = "order-20261212b";
   var MAX_FILE_BYTES = 50 * 1024 * 1024;
   // Main-thread parsing is an emergency compatibility path. Keep its memory
   // ceiling well below the Worker limit so older mobile browsers stay usable.
@@ -15,7 +15,7 @@
   var WORKER_URL = "/assets/calculator-order-worker.js?v=" + VERSION;
   var CORE_URL = "/assets/calculator-order-worker.js?v=" + VERSION;
   var XLSX_URL = "/assets/vendor/xlsx.full.min.js?v=0.20.3";
-  var FIELD_KEYS = ["product", "sku", "qty", "cartons", "unitWeight", "totalWeight", "unitVolume", "totalVolume", "unitPrice", "amount", "length", "width", "height", "currency", "weightUnit", "volumeUnit", "dimensionUnit"];
+  var FIELD_KEYS = ["product", "sku", "qty", "cartons", "piecesPerCarton", "unitWeight", "cartonWeight", "totalWeight", "unitVolume", "cartonVolume", "totalVolume", "unitPrice", "cartonPrice", "amount", "length", "width", "height", "currency", "weightUnit", "volumeUnit", "dimensionUnit"];
   var scriptPromises = {};
 
   var EN = {
@@ -921,6 +921,47 @@
     });
   });
 
+  var packingCopy = {
+    zh: ["每箱件数", "每箱单价", "请核对箱数、每箱件数、总数量和计价方式：", "请核对重量和体积，每格填写一个数值并标明单位："],
+    en: ["Pieces per carton", "Price per carton", "Check the carton count, pieces per carton, total quantity and pricing basis:", "Check weight and volume. Use one value per cell and specify the unit:"],
+    es: ["Unidades por caja", "Precio por caja", "Revisa las cajas, las unidades por caja, el total y la base del precio:", "Revisa el peso y el volumen. Indica un solo valor por celda y su unidad:"],
+    ar: ["عدد القطع في الكرتون", "سعر الكرتون", "تحقق من عدد الكراتين والقطع في كل كرتون والكمية الإجمالية وأساس التسعير:", "تحقق من الوزن والحجم. أدخل قيمة واحدة لكل خلية وحدد الوحدة:"],
+    fr: ["Pièces par carton", "Prix par carton", "Vérifiez le nombre de cartons, les pièces par carton, le total et la base du prix :", "Vérifiez le poids et le volume. Indiquez une valeur par cellule et son unité :"],
+    pt: ["Unidades por caixa", "Preço por caixa", "Confira as caixas, as unidades por caixa, a quantidade total e a base do preço:", "Confira o peso e o volume. Use um valor por célula e indique a unidade:"],
+    ru: ["Штук в коробке", "Цена за коробку", "Проверьте число коробок, штук в коробке, общее количество и единицу цены:", "Проверьте вес и объём. Укажите одно значение в ячейке и единицу измерения:"],
+    de: ["Stück pro Karton", "Preis pro Karton", "Bitte Kartonanzahl, Stück pro Karton, Gesamtmenge und Preisbasis prüfen:", "Gewicht und Volumen prüfen. Pro Zelle nur einen Wert mit Einheit angeben:"],
+    it: ["Pezzi per cartone", "Prezzo per cartone", "Verifica cartoni, pezzi per cartone, quantità totale e base del prezzo:", "Controlla peso e volume. Indica un solo valore per cella e specifica l’unità:"],
+    tr: ["Koli içi adet", "Koli fiyatı", "Koli sayısını, koli içi adedi, toplam miktarı ve fiyat birimini kontrol edin:", "Ağırlığı ve hacmi kontrol edin. Her hücreye tek bir değer girin ve birimi belirtin:"]
+  };
+  var cartonCopy = {
+    zh: ["每箱重量","每箱体积","价格含区间或多个数值，请改为一个明确金额：","小计与单价计算不符。请核对折扣或在上方将不采用的价格列设为“忽略”："],
+    en: ["Weight per carton","Volume per carton","Enter a single price instead of a range or several amounts:","Line total and price disagree. Check discounts or set the unused price column to Ignore:"],
+    es: ["Peso por caja","Volumen por caja","Indica un solo precio, no un intervalo ni varios importes:","El importe no coincide. Revisa los descuentos o elige Ignorar en la columna que no corresponda:"],
+    ar: ["وزن الكرتون","حجم الكرتون","أدخل سعرًا واحدًا بدل نطاق أو عدة مبالغ:","الإجمالي لا يطابق السعر. راجع الخصومات أو اختر تجاهل لعمود السعر غير المستخدم:"],
+    fr: ["Poids par carton","Volume par carton","Indiquez un seul prix, pas une fourchette ni plusieurs montants :","Le montant ne correspond pas au prix. Vérifiez les remises ou ignorez la colonne de prix inutilisée :"],
+    pt: ["Peso por caixa","Volume por caixa","Informe um preço, sem intervalos ou valores múltiplos:","O subtotal não confere. Revise os descontos ou ignore a coluna de preço que não deve ser usada:"],
+    ru: ["Вес коробки","Объём коробки","Укажите одну цену вместо диапазона или нескольких сумм:","Сумма не совпадает с расчётом. Проверьте скидки или исключите ненужный столбец цены:"],
+    de: ["Gewicht pro Karton","Volumen pro Karton","Statt einer Spanne oder mehrerer Beträge einen Preis eingeben:","Die Summe stimmt nicht mit dem Preis überein. Rabatte prüfen oder nicht benötigte Preisspalte ignorieren:"],
+    it: ["Peso per cartone","Volume per cartone","Indica un solo prezzo, non un intervallo o più importi:","Il subtotale non corrisponde al prezzo. Controlla gli sconti o ignora la colonna di prezzo non usata:"],
+    tr: ["Koli ağırlığı","Koli hacmi","Aralık veya birden fazla tutar yerine tek bir fiyat girin:","Ara toplam fiyatla uyuşmuyor. İndirimleri kontrol edin veya kullanılmayan fiyat sütununu yok sayın:"]
+  };
+  Object.keys(packingCopy).forEach(function (lang) {
+    var t = LOCALES[lang], labels = packingCopy[lang];
+    var carton = cartonCopy[lang];
+    t.fields.cartonWeight = carton[0];
+    t.fields.cartonVolume = carton[1];
+    t.warnings.carton_weight_multiplied = t.weight + " = " + t.cartons + " × " + carton[0];
+    t.warnings.carton_volume_multiplied = t.volume + " = " + t.cartons + " × " + carton[1];
+    t.warnings.source_price_pending = carton[2];
+    t.warnings.source_conflict_pending = carton[3];
+    t.fields.piecesPerCarton = labels[0];
+    t.fields.cartonPrice = labels[1];
+    t.warnings.source_packing_pending = labels[2];
+    t.warnings.source_measure_pending = labels[3];
+    t.warnings.pieces_times_cartons = t.quantity + " = " + t.cartons + " × " + labels[0];
+    t.warnings.carton_price_multiplied = t.amount + " = " + t.cartons + " × " + labels[1];
+  });
+
   var ORDER_INQUIRY_LABELS = {
     zh: "携带此结果获取报价",
     en: "Get a quote with this result",
@@ -1163,6 +1204,13 @@
     this.inquiryLink.href = this.lang === "zh" ? "/inquiry/" : "/" + this.lang + "/inquiry/";
     this.inquiryLink.setAttribute("data-order-inquiry", "");
     actions.appendChild(this.inquiryLink);
+    // 未确认时只留普通询价，不把临时数字写进买家的草稿。
+    this.plainLink = document.querySelector("[data-quote-plain]").cloneNode(true);
+    this.plainLink.removeAttribute("data-quote-plain");
+    this.plainLink.setAttribute("data-order-plain", "");
+    this.plainLink.className = "calculator-inquiry-cta";
+    this.plainLink.hidden = true;
+    actions.appendChild(this.plainLink);
     this.results.appendChild(actions);
     this.tableWrap = element("div", "order-analyzer__table-wrap");
     this.results.appendChild(this.tableWrap);
@@ -1213,14 +1261,19 @@
     this.sheetSelect.addEventListener("change", function () { self.selectSheet(self.sheetSelect.value); });
     this.applyButton.addEventListener("click", function () { self.applyMapping(); });
     this.mappingGrid.addEventListener("change", function (event) {
-      if (!event.target.matches("select[data-order-column]") || !event.target.value) return;
-      self.mappingGrid.querySelectorAll("select[data-order-column]").forEach(function (select) {
+      if (!event.target.matches("select[data-order-column]")) return;
+      if (event.target.value) self.mappingGrid.querySelectorAll("select[data-order-column]").forEach(function (select) {
         if (select !== event.target && select.value === event.target.value) select.value = "";
       });
+      // 选择“忽略”也是修改；重新计算前，旧结果不能再带入或导出。
+      if (!self.payload || self.deliveryBlocked) return;
+      self.deliveryBlocked = self.copy.confirmBeforeExport || self.copy.mappingHelp;
+      self.updateDeliveryActions();
+      self.setStatus(self.deliveryBlocked, false);
     });
     this.exportButton.addEventListener("click", function () { self.exportReport(); });
     this.inquiryLink.addEventListener("click", function (event) {
-      if (self.busy || !self.payload || self.sourceBlocked) { event.preventDefault(); return; }
+      if (self.busy || !self.payload || self.deliveryBlocked) { event.preventDefault(); return; }
       if (!window.jabbarQuoteHandoff?.(event)) return;
       self.storeInquiryResult();
     });
@@ -1242,6 +1295,7 @@
       button.disabled = Boolean(busy);
     });
     this.applyButton.disabled = Boolean(busy);
+    this.mappingGrid.querySelectorAll("select[data-order-column]").forEach(function (select) { select.disabled = Boolean(busy); });
     if (busy) {
       this.exportButton.disabled = true;
     } else if (this.payload) {
@@ -1523,7 +1577,7 @@
     var metrics = { productRows: 0, uniqueProducts: null, quantity: null, cartons: null, volume: null, weight: null, amounts: [] };
     metrics.knownVolume = null;
     metrics.volumeRows = 0;
-    var complete = { quantity: true, cartons: true, volume: true, weight: true, amounts: true };
+    var completeVolume = true;
     var skippedSummaryRows = 0;
     var negativeValuesSkipped = 0;
     var subtotalMismatchCount = 0;
@@ -1531,16 +1585,21 @@
       var result = payload.result || {};
       var sourceMetrics = result.metrics || {};
       metrics.productRows += Number(sourceMetrics.productRows) || 0;
+      ["quantity","carton","weight","amount"].forEach(function (field) {
+        var key = field + "Rows";
+        var included = field === "amount" ? (sourceMetrics.amounts || []).length :
+          sourceMetrics[field === "carton" ? "cartons" : field] != null;
+        metrics[key] = (metrics[key] || 0) + (included ? sourceMetrics[key] || 0 : 0);
+      });
       metrics.volumeRows += sourceMetrics.volumeRows;
       if (sourceMetrics.knownVolume != null) metrics.knownVolume = (metrics.knownVolume || 0) + sourceMetrics.knownVolume;
       ["quantity", "cartons", "volume", "weight"].forEach(function (key) {
         if (sourceMetrics[key] == null || !Number.isFinite(Number(sourceMetrics[key]))) {
-          complete[key] = false;
+          if (key === "volume") completeVolume = false;
           return;
         }
         metrics[key] = (metrics[key] == null ? 0 : metrics[key]) + Number(sourceMetrics[key]);
       });
-      if (!Array.isArray(sourceMetrics.amounts) || !sourceMetrics.amounts.length) complete.amounts = false;
       (sourceMetrics.amounts || []).forEach(function (group) {
         var key = group.currency || "UNKNOWN";
         amountTotals[key] = (amountTotals[key] || 0) + Number(group.value || 0);
@@ -1557,13 +1616,11 @@
       negativeValuesSkipped += Number(result.negativeValuesSkipped) || 0;
       subtotalMismatchCount += Number(result.subtotalMismatchCount) || 0;
     });
-    ["quantity", "cartons", "volume", "weight"].forEach(function (key) {
-      if (!complete[key]) metrics[key] = null;
-    });
+    if (!completeVolume) metrics.volume = null;
     metrics.uniqueProducts = Object.keys(uniqueProducts).length || null;
-    metrics.amounts = complete.amounts ? Object.keys(amountTotals).sort().map(function (currency) {
+    metrics.amounts = Object.keys(amountTotals).sort().map(function (currency) {
       return { currency: currency === "UNKNOWN" ? null : currency, value: amountTotals[currency] };
-    }) : [];
+    });
     return {
       version: VERSION,
       isBatch: true,
@@ -1885,18 +1942,23 @@
       ? (this.copy.incompleteBlocked || this.copy.mappingHelp)
       : (needsConfirmation || !payload.result.metrics.productRows ? (this.copy.confirmBeforeExport || this.copy.mappingHelp) : "");
     this.mappingDetails.open = !this.isBatchMode && Boolean(this.deliveryBlocked);
-    this.exportButton.disabled = Boolean(this.deliveryBlocked);
-    this.sourceBlocked = warningCodes.some(function (code) { return /^source_(quantity|dimension|currency)_pending$/.test(code); });
-    if (this.sourceBlocked) {
+    this.updateDeliveryActions();
+    this.renderResult(payload);
+    this.renderFileList();
+    if (this.isBatchMode && needsConfirmation && !negativeValues && !incomplete) this.showBatchMapping();
+  };
+
+  Analyzer.prototype.updateDeliveryActions = function () {
+    this.exportButton.disabled = Boolean(this.deliveryBlocked || this.busy);
+    this.inquiryLink.hidden = Boolean(this.deliveryBlocked);
+    this.plainLink.hidden = !this.deliveryBlocked;
+    if (this.deliveryBlocked) {
       this.inquiryLink.removeAttribute("href");
       this.inquiryLink.setAttribute("aria-disabled", "true");
     } else {
       this.inquiryLink.href = this.lang === "zh" ? "/inquiry/" : "/" + this.lang + "/inquiry/";
       this.inquiryLink.removeAttribute("aria-disabled");
     }
-    this.renderResult(payload);
-    this.renderFileList();
-    if (this.isBatchMode && needsConfirmation && !negativeValues && !incomplete) this.showBatchMapping();
   };
 
   Analyzer.prototype.payloadNeedsConfirmation = function (payload) {
@@ -2079,18 +2141,23 @@
     this.containerVisual.replaceChildren(header, grid, footer);
   };
 
+  Analyzer.prototype.totalLabel = function (metrics, index, title) {
+    var helper = window.JabbarOrderSubtotals;
+    return helper ? helper.label(this.locale, index, metrics.productRows, helper.partial(metrics), title) : title;
+  };
+
   Analyzer.prototype.renderResult = function (payload) {
     var result = payload.result;
     var metrics = result.metrics;
     this.metrics.innerHTML = "";
     this.metric(this.copy.productRows, this.formatNumber(metrics.productRows, 0));
     this.metric(this.copy.uniqueProducts, this.formatNumber(metrics.uniqueProducts, 0));
-    this.metric(this.copy.quantity, this.formatNumber(metrics.quantity, 2));
-    this.metric(this.copy.cartons, this.formatNumber(metrics.cartons, 2));
+    this.metric(this.totalLabel(metrics, 4, this.copy.quantity), this.formatNumber(metrics.quantity, 2));
+    this.metric(this.totalLabel(metrics, 5, this.copy.cartons), this.formatNumber(metrics.cartons, 2));
     var policy = this.volumeState(metrics);
     this.metric(policy.complete ? this.copy.volume : policy.known, this.volumeDisplay(metrics) + (result.pending.volumeUnit ? " · " + this.copy.unitPending : ""));
-    this.metric(this.copy.weight, metrics.weight == null ? this.copy.missing : this.formatNumber(metrics.weight, 2) + " kg" + (result.pending.weightUnit ? " · " + this.copy.unitPending : ""));
-    this.metric(this.copy.amount, this.amountText(metrics.amounts), Boolean(metrics.amounts && metrics.amounts.length));
+    this.metric(this.totalLabel(metrics, 7, this.copy.weight), metrics.weight == null ? this.copy.missing : this.formatNumber(metrics.weight, 2) + " kg" + (result.pending.weightUnit ? " · " + this.copy.unitPending : ""));
+    this.metric(this.totalLabel(metrics, 8, this.copy.amount), this.amountText(metrics.amounts), Boolean(metrics.amounts && metrics.amounts.length));
     this.warningList.innerHTML = "";
     var warningCodes = result.warnings || [];
     if (!warningCodes.length) this.warningList.hidden = true;
@@ -2138,6 +2205,7 @@
   Analyzer.prototype.inquiryReport = function () {
     var metrics = this.payload.result.metrics;
     return { kind: "order", file: this.inquiryFileText(), count: this.volumeState(metrics).count, coveredRows: metrics.volumeRows,
+      coverage: window.JabbarOrderSubtotals.partial(metrics),
       values: [metrics.productRows, metrics.uniqueProducts, metrics.quantity, metrics.cartons, metrics.knownVolume, metrics.weight],
       amounts: metrics.amounts.map(function (a) { return { currency: a.currency || "", value: a.value }; }) };
   };
@@ -2149,7 +2217,7 @@
   };
 
   Analyzer.prototype.storeInquiryResult = function () {
-    if (this.sourceBlocked || this.busy) return false;
+    if (this.deliveryBlocked || this.busy) return false;
     var metrics = this.payload && this.payload.result && this.payload.result.metrics;
     if (!metrics) return false;
     var policy = this.volumeState(metrics);
@@ -2174,7 +2242,12 @@
     table.appendChild(caption);
     var thead = element("thead", "");
     var head = element("tr", "");
-    [t.sourceRow, t.product, t.sku, t.quantity, t.cartons, t.volume, t.weight, t.fields.unitPrice, t.amount].forEach(function (label) { head.appendChild(element("th", "", label)); });
+    var hasPacking = items.some(function (item) { return item.piecesPerCarton != null; });
+    var hasCartonPrice = items.some(function (item) { return item.cartonPrice != null; });
+    var columns = [t.sourceRow, t.product, t.sku, t.quantity, t.cartons, t.volume, t.weight, t.fields.unitPrice, t.amount];
+    if (hasCartonPrice) columns.splice(8, 0, t.fields.cartonPrice);
+    if (hasPacking) columns.splice(5, 0, t.fields.piecesPerCarton);
+    columns.forEach(function (label) { head.appendChild(element("th", "", label)); });
     thead.appendChild(head);
     table.appendChild(thead);
     var tbody = element("tbody", "");
@@ -2191,9 +2264,12 @@
         item.unitPrice == null ? "—" : (item.currency ? item.currency + " " : "") + this.formatNumber(item.unitPrice, 2) + (!item.currency ? " ?" : ""),
         item.amount == null ? "—" : (item.currency ? item.currency + " " : "") + this.formatNumber(item.amount, 2) + (!item.currency ? " ?" : "")
       ];
+      if (hasCartonPrice) values.splice(8, 0, item.cartonPrice == null ? "—" :
+        (item.currency ? item.currency + " " : "") + this.formatNumber(item.cartonPrice, 2) + (!item.currency ? " ?" : ""));
+      if (hasPacking) values.splice(5, 0, item.piecesPerCarton == null ? "—" : this.formatNumber(item.piecesPerCarton, 0));
       values.forEach(function (value, index) {
         var cell = element("td", "");
-        if ((index === 7 || index === 8) && value !== "—") cell.appendChild(isolatedText(value));
+        if (index >= (hasPacking ? 8 : 7) && value !== "—") cell.appendChild(isolatedText(value));
         else cell.textContent = value;
         row.appendChild(cell);
       });
@@ -2276,12 +2352,12 @@
     ctx.fillText(String(index + 1).padStart(2, "0") + "  " + this.fitCanvasText(ctx, payload.fileName, width - 150), textX, y + 48);
     ctx.fillStyle = "#475569";
     ctx.font = '750 25px -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",sans-serif';
-    var firstLine = this.copy.productRows + " " + this.formatNumber(metrics.productRows, 0) + "  ·  " + this.copy.uniqueProducts + " " + this.formatNumber(metrics.uniqueProducts, 0) + "  ·  " + this.copy.quantity + " " + this.formatNumber(metrics.quantity, 2);
+    var firstLine = this.copy.productRows + " " + this.formatNumber(metrics.productRows, 0) + "  ·  " + this.copy.uniqueProducts + " " + this.formatNumber(metrics.uniqueProducts, 0) + "  ·  " + this.totalLabel(metrics, 4, this.copy.quantity) + " " + this.formatNumber(metrics.quantity, 2);
     ctx.fillText(this.fitCanvasText(ctx, firstLine, width - 68), textX, y + 96);
     ctx.fillStyle = "#0f172a";
     ctx.font = '800 26px ui-monospace,"SF Mono","Cascadia Mono",Consolas,monospace';
-    var secondLine = this.copy.weight + " " + (metrics.weight == null ? this.copy.missing : this.formatNumber(metrics.weight, 2) + " kg") + "  ·  " + (this.volumeState(metrics).complete ? this.copy.volume : this.volumeState(metrics).known) + " " + this.volumeDisplay(metrics) + "  ·  " + this.copy.amount + " " + this.amountText(metrics.amounts);
-    ctx.fillText(this.fitCanvasText(ctx, secondLine, width - 68), textX, y + 140);
+    var secondLine = this.totalLabel(metrics, 7, this.copy.weight) + " " + (metrics.weight == null ? this.copy.missing : this.formatNumber(metrics.weight, 2) + " kg") + "  ·  " + (this.volumeState(metrics).complete ? this.copy.volume : this.volumeState(metrics).known) + " " + this.volumeDisplay(metrics) + "  ·  " + this.totalLabel(metrics, 8, this.copy.amount) + " " + this.amountText(metrics.amounts);
+    ctx.fillText(secondLine, textX, y + 140, width - 68);
   };
 
   Analyzer.prototype.drawUhdReport = function () {
@@ -2319,11 +2395,11 @@
     var metricValues = [
       [this.copy.productRows, this.formatNumber(metrics.productRows, 0)],
       [this.copy.uniqueProducts, this.formatNumber(metrics.uniqueProducts, 0)],
-      [this.copy.quantity, this.formatNumber(metrics.quantity, 2)],
-      [this.copy.cartons, this.formatNumber(metrics.cartons, 2)],
+      [this.totalLabel(metrics, 4, this.copy.quantity), this.formatNumber(metrics.quantity, 2)],
+      [this.totalLabel(metrics, 5, this.copy.cartons), this.formatNumber(metrics.cartons, 2)],
       [policy.complete ? this.copy.volume : policy.known, this.volumeDisplay(metrics)],
-      [this.copy.weight, metrics.weight == null ? this.copy.missing : this.formatNumber(metrics.weight, 2) + " kg"],
-      [this.copy.amount, this.amountText(metrics.amounts)]
+      [this.totalLabel(metrics, 7, this.copy.weight), metrics.weight == null ? this.copy.missing : this.formatNumber(metrics.weight, 2) + " kg"],
+      [this.totalLabel(metrics, 8, this.copy.amount), this.amountText(metrics.amounts)]
     ];
     var metricGap = 26;
     var metricWidth = (width - margin * 2 - metricGap * 3) / 4;

@@ -2,7 +2,7 @@
   var root = document.querySelector("[data-order-analyzer]");
   if (!root || root.getAttribute("data-order-loader-bound") === "true") return;
 
-  var VERSION = "order-20261207a";
+  var VERSION = "order-20261212b";
   var SCRIPT_URL = "/assets/calculator-order-analyzer.js?v=" + VERSION;
   var language = (document.documentElement.lang || "en").slice(0, 2).toLowerCase();
   var labels = {
@@ -116,6 +116,8 @@
 
   function showLoadError() {
     var moveFocus = document.activeElement === root;
+    // 失败后只允许显式重试，避免指针移入时按钮先于点击被替换。
+    removeIntentListeners();
     loading = false;
     loaded = false;
     root.setAttribute("aria-busy", "false");
@@ -166,6 +168,18 @@
       loadButton.textContent = copy.loading;
     }
     function startRuntime() {
+      if (!window.JabbarOrderSubtotals) {
+        var coverage = document.createElement("script");
+        failedScript = coverage;
+        coverage.src = "/assets/order-subtotals.js?v=subtotals-20261212b";
+        coverage.onload = function () {
+          if (window.JabbarOrderSubtotals) startRuntime();
+          else showLoadError();
+        };
+        coverage.onerror = showLoadError;
+        document.head.appendChild(coverage);
+        return;
+      }
       var script = document.createElement("script");
       failedScript = script;
       script.src = SCRIPT_URL;
@@ -183,7 +197,7 @@
     }
     var dependency = document.createElement("script");
     failedScript = dependency;
-    dependency.src = "/assets/order-volume.js?v=volume-20261202c";
+    dependency.src = "/assets/order-volume.js?v=volume-20261212b";
     dependency.onload = function () {
       if (window.JabbarOrderVolume && window.JabbarOrderVolume.percentText) startRuntime();
       else showLoadError();

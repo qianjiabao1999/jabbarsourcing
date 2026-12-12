@@ -116,6 +116,11 @@ jobs:
         timeout-minutes: 8
         run: npm run qa:gallery-loading
 
+      - name: qa:buyer-access
+        if: matrix.group == 'home'
+        timeout-minutes: 8
+        run: npm run qa:buyer-access
+
       - name: qa:mobile-quote-path
         if: matrix.group == 'home'
         timeout-minutes: 8
@@ -456,6 +461,7 @@ jobs:
           test -s _site/assets/guide-quote-return.js
           test -s _site/assets/guide-language.js
           test -s _site/assets/order-volume.js
+          test -s _site/assets/order-subtotals.js
           test -s _site/assets/calculator-language.js
           test -s _site/assets/estimate-report.js
           test -s _site/assets/calculator-quote-choice.js

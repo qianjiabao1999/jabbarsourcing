@@ -501,9 +501,6 @@
     linkDetails.appendChild(linkSummary);
     var attachment = form.querySelector(".inquiry-attachment-note");
     var compactItems = [form.querySelector(".inquiry-guide-tip")].filter(Boolean);
-    var panel = form.closest(".inquiry-panel");
-    var intro = panel && panel.querySelector(".inquiry-copy");
-    var proof = intro && intro.querySelector(".inquiry-trust-points");
     var isCompact = false;
     function refreshLabels() {
       // 折叠标题只反映是否已填；不把网址、公司名或备注原文放到公开可见的摘要里。
@@ -547,7 +544,6 @@
       });
       summaryLabel.textContent = isCompact ? (summaryLabel.getAttribute("data-narrow-label") || desktopLabel) : desktopLabel;
       refreshLabels();
-      if (proof) (isCompact ? panel : intro).appendChild(proof);
       // 跨断点移动的是原字段，不拷贝值，不换控件；保留正在编辑的焦点。
       if ((movingFocus || editingReference) && document.activeElement !== active) active.focus({ preventScroll: true });
     }
@@ -566,7 +562,8 @@
 
     var locale = form.getAttribute("data-inquiry-locale") || "en";
     var messages = MESSAGES[locale] || MESSAGES.en;
-    var textLimits = { product: 300, note: 1500, quantity: 120 };
+    var textLimits = { product: 300, contact: 200, quantity: 120, budget: 120, market: 120, company: 160, note: 1500 };
+    var limitedFields = Object.keys(textLimits).map(function (name) { return form.elements[name]; });
     var textCounters = {};
     var ownTextErrors = {};
     var textCopy = ({
@@ -1189,10 +1186,7 @@
         saveDraft();
       }
       validateReference(Boolean(referenceField.value));
-      checkRequired(form.elements.product, false);
-      checkRequired(form.elements.contact, false);
-      checkRequired(form.elements.note, false);
-      checkRequired(form.elements.quantity, false);
+      validateTextFields();
       updateDraftControls();
       refreshVerificationFallback();
     }
@@ -1263,10 +1257,7 @@
         var linkDetails = form.querySelector(".inquiry-reference-details");
         if (linkDetails) linkDetails.open = false;
         form.removeAttribute("data-calculator-prefill");
-        checkRequired(form.elements.product, false, true);
-        checkRequired(form.elements.contact, false, true);
-        checkRequired(form.elements.note, false, true);
-        checkRequired(form.elements.quantity, false, true);
+        validateTextFields(true);
         validateReference();
         forgetRetry();
         var draftRemoved = removeDraft();
@@ -1353,7 +1344,7 @@
     }
 
     function configureWhatsApp(link) {
-      var over = [form.elements.product, form.elements.quantity, form.elements.note].find(function (field) {
+      var over = limitedFields.find(function (field) {
         return field.value.length > textLimits[field.name];
       });
       if (over) {
@@ -1790,10 +1781,7 @@
       var hasNewEdits = Boolean(submittedContentKey && contentKey() !== submittedContentKey);
       if (!hasNewEdits) {
         form.reset();
-        checkRequired(form.elements.product, false, true);
-        checkRequired(form.elements.contact, false, true);
-        checkRequired(form.elements.note, false, true);
-        checkRequired(form.elements.quantity, false, true);
+        validateTextFields(true);
         var linkDetails = form.querySelector(".inquiry-reference-details");
         if (linkDetails) linkDetails.open = false;
         validateReference();
@@ -1821,8 +1809,12 @@
         duration_ms: boundedDuration(startedAt)
       });
     }
+    function validateTextFields(reset) {
+      limitedFields.forEach(function (field) { checkRequired(field, false, reset); });
+    }
+
     function checkRequired(field, announce, reset) {
-      if (field !== form.elements.contact && !Object.prototype.hasOwnProperty.call(textLimits, field.name)) return;
+      if (!Object.prototype.hasOwnProperty.call(textLimits, field.name)) return;
       var id = "inquiry-" + field.name + "-error";
       var feedback = document.getElementById(id);
       if (!feedback) {
@@ -1843,6 +1835,9 @@
       var over = limit && field.value.length > limit;
       if (limit) {
         var count = localCount(field.value.length, locale) + " / " + localCount(limit, locale);
+        if (["contact","budget","market","company"].indexOf(field.name) !== -1) {
+          textCounters[field.name].hidden = field.value.length < limit * 0.8;
+        }
         if (textCounters[field.name].textContent !== count) textCounters[field.name].textContent = count;
         if (over) error = textCopy[0];
       }
@@ -1987,10 +1982,7 @@
         decisionPanel.querySelector("button").focus();
         return;
       }
-      checkRequired(form.elements.product, false);
-      checkRequired(form.elements.contact, false);
-      checkRequired(form.elements.note, false);
-      checkRequired(form.elements.quantity, false);
+      validateTextFields();
       if (estimateTooLong()) {
         estimateWarning.focus();
         return;
@@ -2255,6 +2247,9 @@
     }
 
     startTurnstile();
+    // 只有提交拦截和验证恢复都已就位，才收起不依赖脚本的联系入口。
+    var loadHelp = form.querySelector(".inquiry-load-help");
+    if (loadHelp) loadHelp.hidden = true;
   }
 
   function initialize() {

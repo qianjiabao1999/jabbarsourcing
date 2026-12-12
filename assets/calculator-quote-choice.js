@@ -5,14 +5,13 @@
   if (!box) return;
   let opener, background = [];
   const attach = box.querySelector("[data-quote-attach]");
-  const plain = box.querySelector("[data-quote-plain]");
   const ordinary = (e,a) => !e.defaultPrevented && e.button === 0 && !e.ctrlKey && !e.metaKey &&
     !e.shiftKey && !e.altKey && (!a.target || a.target === "_self") && !a.hasAttribute("download");
   function current() {
     const quick = document.querySelector('.calculator-results:not([hidden])[data-result-state="ready"] .calculator-inquiry-cta:not([hidden])');
     if (quick) return quick;
     const order = document.querySelector('#calculator-mode-excel:not([hidden]) [data-order-analyzer]:not([aria-busy="true"]) [data-order-results]:not([hidden])');
-    return order?.querySelector("[data-order-export]:enabled") && order.querySelector("[data-order-inquiry]");
+    return order?.querySelector("[data-order-export]:enabled") && order.querySelector("[data-order-inquiry][href]:not([hidden])");
   }
   function close() {
     if (!box.hasAttribute("open")) return;
@@ -55,8 +54,9 @@
     // 复用结果区的链接，仍由原交接逻辑检查来源、写入和撤销。
     if (result) result.click();
   });
-  plain.addEventListener("click", e => {
-    if (!ordinary(e,plain)) return;
+  document.addEventListener("click", e => {
+    const link=e.target.closest?.("[data-quote-plain],[data-order-plain]");
+    if (!link || !ordinary(e,link)) return;
     close();
     // 明确拒绝尚未确认的替换；占位交接仅在这次同标签页导航有效。
     try {

@@ -48,13 +48,14 @@
     <link rel="shortcut icon" href="../favicon.ico?v=jabbar-6" />
     <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png?v=jabbar-6" sizes="180x180" />
     <link rel="manifest" href="../site.webmanifest?v=jabbar-6" />
-    <link rel="stylesheet" href="../styles.min.css?v=apple-209" />
+    <link rel="stylesheet" href="../styles.min.css?v=apple-211" />
     <script src="/assets/analytics-consent.js?v=consent-20261207a" defer></script>
     <script src="/assets/quote-return.js?v=return-20261201c" defer></script>
     <script src="/assets/guide-quote-return.js?v=guide-return-20261202a" defer></script>
-    <script src="/assets/order-volume.js?v=volume-20261202c" defer></script>
+    <script src="/assets/order-subtotals.js?v=subtotals-20261212b" defer></script>
+    <script src="/assets/order-volume.js?v=volume-20261212b" defer></script>
     <script src="/assets/estimate-report.js?v=report-20261202c" data-volume-scope="仅按体积估算；承重及实际装载需另行确认。" defer></script>
-    <script src="/assets/inquiry-form.js?v=inquiry-20261207a" defer></script>
+    <script src="/assets/inquiry-form.js?v=inquiry-20261212b" defer></script>
     <script type="application/ld+json">
       {
             "@context": "https://schema.org",
@@ -174,8 +175,10 @@
           <section class="inquiry-section" aria-labelledby="inquiry-title">
             <div class="inquiry-panel">
               <div class="inquiry-copy">
+                <div class="inquiry-copy-intro">
                 <h2 id="inquiry-title">告诉我们你想采购什么</h2>
                 <p>填写产品和联系方式即可，其他信息可选。</p>
+                </div>
                 <ul class="inquiry-trust-points"><li>24 小时内首次回复，24–48 小时完整报价</li><li>试单 USD 1,000 起</li><li>明细报价，不单独向买家收取佣金</li></ul>
               </div>
               <form class="inquiry-form js-inquiry-form" data-inquiry-endpoint="https://inquiry-api.jabbarsourcing.com/inquiry" data-inquiry-locale="zh" data-inquiry-source="/inquiry/" data-privacy-version="2026-12-02">
@@ -189,7 +192,7 @@
                 </label>
                 <label class="field field-wide">
                   <span>联系方式</span>
-                  <input name="contact" type="text" maxlength="200" required pattern=".*\S.*" placeholder="WhatsApp · 邮箱 · 微信号" autocomplete="on" />
+                  <input name="contact" type="text" data-text-limit="200" required pattern=".*\S.*" placeholder="WhatsApp · 邮箱 · 微信号" autocomplete="on" />
                 </label>
                 <label class="field field-wide">
                   <span id="inquiry-reference-label">产品参考链接（Alibaba / Amazon / TikTok）</span>
@@ -220,17 +223,17 @@
                     </label>
                     <label class="field">
                       <span id="inquiry-budget-label">预算范围</span>
-                      <input name="budget" type="text" maxlength="120" placeholder="USD 5,000" aria-labelledby="inquiry-budget-label" aria-describedby="inquiry-budget-hint" autocomplete="off" />
+                      <input name="budget" type="text" data-text-limit="120" placeholder="USD 5,000" aria-labelledby="inquiry-budget-label" aria-describedby="inquiry-budget-hint" autocomplete="off" />
                       <small class="inquiry-field-hint" id="inquiry-budget-hint">例如：USD 5,000 或目标单价</small>
                     </label>
                     <label class="field">
                       <span id="inquiry-market-label">销售国家/地区</span>
-                      <input name="market" type="text" maxlength="120" placeholder="法国" aria-labelledby="inquiry-market-label" aria-describedby="inquiry-market-hint" autocomplete="off" />
+                      <input name="market" type="text" data-text-limit="120" placeholder="法国" aria-labelledby="inquiry-market-label" aria-describedby="inquiry-market-hint" autocomplete="off" />
                       <small class="inquiry-field-hint" id="inquiry-market-hint">例如：美国、法国、沙特、俄罗斯…</small>
                     </label>
                     <label class="field">
                       <span>姓名/公司</span>
-                      <input name="company" type="text" maxlength="160" placeholder="你的姓名或公司名称" autocomplete="organization" />
+                      <input name="company" type="text" data-text-limit="160" placeholder="你的姓名或公司名称" autocomplete="organization" />
                     </label>
                     <label class="field field-wide">
                       <span>补充说明</span>
@@ -242,6 +245,7 @@
                   <p class="inquiry-privacy-notice">
                     <span>提交即表示你已阅读《<a href="/website-privacy-policy.html#website-inquiries" target="_blank" rel="noopener">隐私政策 <small class="inquiry-privacy-window">(新窗口打开)</small></a>》，并同意我们仅使用这些信息处理和回复本次询盘。</span>
                   </p>
+                  <p class="inquiry-load-help">表单没有加载？请先复制已填内容，再刷新页面，或通过以下方式联系： <a href="https://wa.me/8618658925544" target="_blank" rel="noopener noreferrer" dir="ltr">WhatsApp</a></p>
                   <div class="inquiry-turnstile js-inquiry-turnstile" data-appearance="interaction-only" data-sitekey="0x4AAAAAADz9u67h7xPWOdMV" data-action="turnstile-spin-v1" data-language="zh-cn"></div>
                   <button type="submit" class="inquiry-button inquiry-button-primary js-inquiry-direct" disabled data-verification-state="waiting" data-unverified-label="尚未通过验证" data-ready-label="提交询盘" aria-busy="false">正在验证…</button>
                   <p class="inquiry-status" role="status" aria-live="polite" aria-atomic="true" tabindex="-1"></p>

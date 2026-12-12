@@ -15,6 +15,7 @@ const BUDGETS = {
   "assets/guide-quote-return.js": 2304,
   "assets/guide-language.js": 1536,
   "assets/order-volume.js": 4 * 1024,
+  "assets/order-subtotals.js": 2 * 1024,
   "assets/estimate-report.js": 5 * 1024,
   "assets/calculator-language.js": 2 * 1024,
   "assets/container-visual.js": 4 * 1024,

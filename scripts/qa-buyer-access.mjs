@@ -1,0 +1,137 @@
+import assert from "node:assert/strict";
+import {chromium, webkit} from "playwright";
+
+const base = new URL(process.env.BASE_URL || "http://127.0.0.1:4173").origin;
+assert(["127.0.0.1","localhost","[::1]"].includes(new URL(base).hostname));
+const langs = ["zh","en","es","ar","fr","pt","ru","de","it","tr"];
+const home = lang=>base+(lang==="zh"?"/":"/"+lang+"/");
+const settle = p=>p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+async function check(b,lang,mode,baseline) {
+  const noJS=mode.startsWith("nojs"), desktop=mode==="nojs", writes=[], errors=[];
+  const ctx=await b.newContext({viewport:desktop?{width:1280,height:800}:{width:320,height:568},
+    isMobile:!desktop,hasTouch:!desktop,javaScriptEnabled:!noJS,reducedMotion:"reduce",serviceWorkers:"block"});
+  let blocked=0, failCoverage=mode==="failure", placement;
+  try {
+    await ctx.route("**/*",route=>{
+      const request=route.request(),url=new URL(request.url());
+      if (!["GET","HEAD"].includes(request.method())) {writes.push(request.method());return route.abort();}
+      if (url.searchParams.has("product") || url.searchParams.has("note")) {writes.push("url");return route.abort();}
+      if (failCoverage && url.pathname==="/assets/order-subtotals.js")return route.abort();
+      if(mode==="failure" && url.pathname==="/assets/inquiry-form.js"){blocked++;return route.abort();}
+      return url.origin===base?route.continue():route.abort();
+    });
+    const p=await ctx.newPage();
+    p.setDefaultTimeout(8000);p.on("pageerror",e=>errors.push(e.message));
+    if(mode==="normal"){
+      await p.goto(home(lang),{waitUntil:"load"});
+      assert(!await p.locator(".shipment-ticker").isVisible());
+      const links=p.locator(".phone-chapters a");
+      assert.equal(await links.count(),5);
+      // WebKit 在部分系统默认跳过链接，Chromium 必须真实按键前进与后退。
+      const keyboard=b.browserType()===chromium;
+      for(const [step,i] of [0,1,2,3,4,3,2,1,0].entries()){
+        if(step===0 || !keyboard)await links.nth(i).focus();
+        else await p.keyboard.press(step>4?"Shift+Tab":"Tab");
+        await settle(p);
+        const ok=await links.nth(i).evaluate(a=>{
+          const r=a.getBoundingClientRect(),bounds=a.parentElement.getBoundingClientRect();
+          return document.activeElement===a && getComputedStyle(a.parentElement).maskImage==="none" &&
+            a.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)) &&
+            (r.width>bounds.width || r.left>=bounds.left-1 && r.right<=bounds.right+1);
+        });
+        assert(ok,lang+"：手机导航的第 "+(i+1)+" 个焦点必须在可见区域");
+      }
+      await p.setViewportSize({width:844,height:390});
+      await settle(p);
+      const rails=p.locator(".sourcing-gallery .gallery-rail");
+      assert.equal(await rails.count(),2);
+      for(const rail of await rails.all()){
+        await rail.scrollIntoViewIfNeeded();
+        await rail.focus();
+        assert(await rail.evaluate(el=>el.scrollWidth>el.clientWidth &&
+          ["auto","scroll"].includes(getComputedStyle(el).overflowX) &&
+          getComputedStyle(el.firstElementChild).animationName==="none"),lang+"：减少动态效果时仍能手动滚动图库");
+        if(keyboard) {
+          await p.keyboard.press("ArrowRight");
+          await p.waitForFunction(()=>document.activeElement.scrollLeft>0);
+        }
+        await rail.evaluate(el=>{el.scrollLeft=el.scrollWidth;});
+        await rail.locator("figure:visible").last().locator("img").last().waitFor({state:"visible"});
+        await p.waitForFunction(()=>{
+          const el=document.activeElement,box=el.getBoundingClientRect();
+          return el.scrollLeft+el.clientWidth>=el.scrollWidth-2 && [...el.querySelectorAll("img")].some(img=>{
+            const r=img.getBoundingClientRect();
+            return img.naturalWidth>0 && r.right>box.right-48 && r.left<box.right;
+          });
+        });
+      }
+      await p.setViewportSize({width:320,height:568});
+    }
+    await p.goto(home(lang)+"inquiry/",{waitUntil:"load"});
+    const help=p.locator(".inquiry-load-help"),submit=p.locator(".js-inquiry-direct");
+    if(mode==="normal"){
+      assert(await help.isHidden() && await submit.isVisible(),lang+"：脚本加载后还原正常提交区");
+    }else{
+      if(mode==="failure")assert(blocked>0);
+      const wa=help.locator("a");
+      assert(await wa.isVisible() && await submit.isDisabled() && !await submit.isVisible(),lang+"：不展示不可提交的等待按钮");
+      assert.equal(await wa.getAttribute("href"),"https://wa.me/8618658925544");
+      assert.equal(await wa.getAttribute("target"),"_blank");
+      assert((await wa.getAttribute("rel")).includes("noopener"));
+      assert((await help.innerText()).trim().length>20);
+      assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    }
+    if(!desktop){
+      placement=await p.evaluate(async()=>{
+        await document.fonts.ready;
+        const top=sel=>document.querySelector(sel).getBoundingClientRect().top;
+        return [top("[name=product]"),top("[name=contact]"),top(".inquiry-trust-points")];
+      });
+      assert(placement[0]<placement[1] && placement[1]<placement[2],lang+"：服务说明应排在必填项之后");
+      if(mode!=="normal")assert(placement.slice(0,2).every((y,i)=>Math.abs(baseline[i]-y)<=2),lang+"：脚本加载前后表单不可跳动");
+    }
+    const calculator=home(lang)+"calculator/";
+    await p.goto(calculator,{waitUntil:"load"});
+    const manual=p.locator("#cbm-calculator"),calculate=manual.locator('button[type="submit"]');
+    const calcHelp=manual.locator(".calculator-load-help");
+    if(noJS){
+      assert(await calcHelp.isVisible() && await calculate.isDisabled());
+      assert(await p.locator(".calculator-results").isHidden());
+      assert.equal(await calcHelp.locator("a").evaluate(a=>a.href),home(lang)+"inquiry/");
+      assert(await manual.locator("input,textarea,select").evaluateAll(fields=>fields.every(f=>f.matches(":disabled"))));
+      await manual.evaluate(form=>{
+        form.querySelector("#product").value="Sample";
+        form.querySelector("#note").value="Local test";
+        form.querySelector("button[type=submit]").click();
+      });
+      await p.keyboard.press("Enter");
+      assert.equal(p.url(),calculator);
+    }else{
+      assert(await calcHelp.isHidden() && await calculate.isEnabled());
+      if(mode==="failure"){
+        await p.locator('[data-calculator-mode="excel"]').click();
+        const loader=p.locator("[data-order-load]");
+        if(await loader.count())await loader.click();
+        await p.locator('[data-order-analyzer] [role="alert"]').waitFor();
+        failCoverage=false;
+        const retry=p.locator('[data-order-analyzer] .order-analyzer__apply:not([data-order-apply])');
+        await retry.hover();
+        await settle(p);
+        await retry.click();
+        await p.locator("[data-order-file]").waitFor({state:"attached"});
+      }
+    }
+    assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);
+    return placement;
+  }finally{await ctx.close();}
+}
+for(const engine of [chromium,webkit]){
+  const b=await engine.launch();
+  try {
+    for(const lang of langs){
+      const placement=await check(b,lang,"normal");
+      for(const mode of ["failure","nojs","nojs-phone"])await check(b,lang,mode,placement);
+      console.log("%s %s：手机焦点、横屏图库和询价加载异常通过",engine.name(),lang);
+    }
+  }finally{await b.close();}
+}

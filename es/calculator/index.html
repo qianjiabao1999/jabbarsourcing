@@ -48,7 +48,7 @@
     <link rel="shortcut icon" href="../../favicon.ico?v=jabbar-6" />
     <link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png?v=jabbar-6" sizes="180x180" />
     <link rel="manifest" href="../../site.webmanifest?v=jabbar-6" />
-    <link rel="stylesheet" href="../../styles.min.css?v=apple-209" />
+    <link rel="stylesheet" href="../../styles.min.css?v=apple-211" />
     <script src="/assets/analytics-consent.js?v=consent-20261207a" defer></script>
     <script src="/assets/quote-return.js?v=return-20261201c" defer></script>
     <script type="application/ld+json" data-schema="organization">
@@ -173,6 +173,8 @@
             <section class="calculator-order-upload" data-order-analyzer></section>
             <p class="calculator-manual-label">Estimación manual rápida</p>
             <form class="calculator-form" id="cbm-calculator" novalidate>
+              <p class="calculator-load-help calculator-field-wide">La calculadora no está lista. Actualiza la página o <a href="../inquiry/">pide un presupuesto gratis</a></p>
+              <fieldset class="calculator-manual-fields" disabled>
               <div class="calculator-field calculator-field-wide">
                 <label for="product">Producto (opcional)</label>
                 <input id="product" name="product" type="text" placeholder="Ej.: utensilios de cocina, juguetes, organizadores" autocomplete="off" />
@@ -193,7 +195,7 @@
                 <textarea id="note" name="note" placeholder="País destino, consolidación, fecha requerida"></textarea>
               </div>
               <div class="calculator-actions">
-                <button class="calculator-button" type="submit">Calcular</button>
+                <button class="calculator-button" type="submit" disabled>Calcular</button>
                 <button class="calculator-secondary-button" type="button" data-copy-result disabled>Copiar resultado</button>
               </div>
               <p class="calculator-copy-status" data-copy-status role="status" aria-live="polite" aria-atomic="true"></p>
@@ -202,6 +204,7 @@
                 <p id="calculator-copy-help" class="calculator-summary">El texto está seleccionado. Usa la opción Copiar de tu dispositivo o mantén pulsado el texto para copiarlo.</p>
                 <textarea id="calculator-copy-text" data-copy-text readonly rows="10" dir="ltr" aria-describedby="calculator-copy-help"></textarea>
               </div>
+              </fieldset>
             </form>
           </section>
           <aside class="calculator-results is-empty" data-result-state="empty" aria-live="polite" aria-busy="false">
@@ -526,15 +529,19 @@
             failed();
           }
         });
+        form.querySelector('.calculator-manual-fields').disabled = false;
         calculate(false);
+        form.querySelector('button[type="submit"]').disabled = false;
+        form.querySelector('.calculator-load-help').hidden = true;
       })();
     </script>
-  <script src="/assets/order-volume.js?v=volume-20261202c" defer></script>
+  <script src="/assets/order-subtotals.js?v=subtotals-20261212b" defer></script>
+  <script src="/assets/order-volume.js?v=volume-20261212b" defer></script>
   <script src="/assets/site-enhancements.js?v=ui-20261207a" defer></script>
-  <script src="/assets/container-visual.js?v=container-20261202c" defer></script>
-  <script src="/assets/calculator-order-loader.js?v=order-20261207a" defer></script>
+  <script src="/assets/container-visual.js?v=container-20261212b" defer></script>
+  <script src="/assets/calculator-order-loader.js?v=order-20261212b" defer></script>
   <script src="/assets/calculator-language.js?v=calc-lang-20261129b" defer></script>
   <script src="/assets/calculator-controls.js?v=calc-20261129a" defer></script>
-  <script src="/assets/calculator-quote-choice.js?v=choice-20261201b" defer></script>
+  <script src="/assets/calculator-quote-choice.js?v=choice-20261212b" defer></script>
   </body>
 </html>

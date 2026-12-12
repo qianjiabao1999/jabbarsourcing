@@ -10,10 +10,12 @@ export async function checkInquiryLimits(page, base, path, scope) {
   const productDescription=(await product.getAttribute("aria-describedby")||"").split(/\s+/);
   assert(productDescription.includes("inquiry-product-files") && productDescription.includes("inquiry-product-counter"),scope+": 保留附件说明和独立计数描述");
   await contact.fill("qa@example.invalid");
-  for (const [field,limit,tail] of [[product,300,"-SKU-BLUE"],[note,1500,"-PACK-LAST"]]) {
+  const longEmail="a".repeat(60)+"@"+"b".repeat(50)+"."+"c".repeat(50)+"."+"d".repeat(45)+".invalid";
+  assert.equal(longEmail.length,216);
+  for (const [field,limit,tail] of [[product,300,"-SKU-BLUE"],[contact,200,""],[note,1500,"-PACK-LAST"]]) {
     const name=await field.getAttribute("name"), error=page.locator("#inquiry-"+name+"-error");
     if(name==="note" && !await more.evaluate(d=>d.open))await more.locator("summary").click();
-    const entered="a".repeat(limit)+tail;
+    const entered=name==="contact"?longEmail:"a".repeat(limit)+tail;
     await field.fill("");await field.focus();await page.keyboard.insertText(entered);
     assert.equal(await field.inputValue(),entered,scope+": 粘贴必须保留末尾");
     assert(await field.evaluate(e=>!e.validity.valid));
@@ -37,8 +39,20 @@ export async function checkInquiryLimits(page, base, path, scope) {
     const counter=await page.locator("#"+await field.getAttribute("id")+"-counter").innerText();
     assert(!text.includes(counter),scope+": 控件字数不能混进买家的消息");
     if(!path.startsWith("/en/"))assert(!text.startsWith("Hello,") && !text.includes("\nInquiry page:"),scope+": 备用草稿须本地化");
-    await field.fill("QA");await keep();await page.reload({waitUntil:"domcontentloaded"});
+    await field.fill(name==="contact"?"qa@example.invalid":"QA");await keep();await page.reload({waitUntil:"domcontentloaded"});
   }
+  if(!await more.evaluate(d=>d.open))await more.locator("summary").click();
+  for (const [name,limit] of [["market",120],["budget",120],["company",160]]) {
+    const field=page.locator('[name="'+name+'"]');
+    const error=page.locator("#inquiry-"+name+"-error");
+    const text="a".repeat(limit)+"-END";
+    await field.focus();await page.keyboard.insertText(text);
+    assert.equal(await field.inputValue(),text,scope+": "+name+" 保留超出部分");
+    assert(await error.isVisible());
+    await field.fill("QA");
+    assert(!await error.isVisible() && await field.evaluate(e=>e.validity.valid));
+  }
+  await more.locator("summary").click();
   await ref.locator("summary").click();
   await page.locator('[name=referenceUrl]').fill("https://example.invalid/p?sku=blue");
   await ref.locator("summary").click();await keep();await page.reload({waitUntil:"domcontentloaded"});

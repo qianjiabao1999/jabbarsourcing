@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import vm from "node:vm";
 const env={window:{}};
-for (const file of ["order-volume","estimate-report"]) vm.runInNewContext(readFileSync(new URL("../assets/"+file+".js",import.meta.url),"utf8"),env);
+for (const file of ["order-subtotals","order-volume","estimate-report"]) vm.runInNewContext(readFileSync(new URL("../assets/"+file+".js",import.meta.url),"utf8"),env);
 const {format,legacy}=env.window.jabbarEstimateReport;
 const langs=["zh","en","es","ar","fr","pt","ru","de","it","tr"];
 const product="Notes: 买家原文",note="备注: 保留\nNotes: stay exactly as typed";
@@ -21,6 +21,16 @@ for (let i=0;i<langs.length;i++){
     if(data===excel) assert(migrated.includes(excel.file)); else {assert(migrated.includes(product));assert(migrated.endsWith(note));}
   }
   const policy = env.window.JabbarOrderVolume.assess(l, 1, 1, 65);
+  const part={...excel,values:[2,2,15,1,null,10],amounts:[{currency:"USD",value:20}],coveredRows:0,coverage:{weightRows:1,amountRows:1,cartonRows:1}};
+  for (const target of [l,other]){
+    const partialText=format(target,part,product).split("\n"), all=env.window.JabbarOrderVolume.templates[target];
+    const fraction=(1).toLocaleString(target)+"/"+(2).toLocaleString(target);
+    for(const j of [5,7,8]){
+      assert(!partialText[j].startsWith(all[j]+": "),target+"：不可把已知小计说成总计");
+      assert(partialText[j].includes(fraction),target+"：缺少小计覆盖行数");
+    }
+    assert(partialText[4].startsWith(all[4]+": "));
+  }
   const exact = format(l,{...excel, coveredRows:1, values:[1,1,65,65,65,null]},product);
   assert(exact.includes(policy.bufferLabel) && exact.includes((68.25).toLocaleString(l)) && exact.includes(policy.coverage));
   assert(exact.includes("40HQ #2: <1%"), l + "：第二柜 0.25 m³ 不得标为 0%");
