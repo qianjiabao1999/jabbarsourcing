@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright";
 import { checkInquiryLimits } from "./qa-inquiry-limits.mjs";
+import { activateStableTarget } from "./qa-stable-target.mjs";
 
 const BASE_URL = process.env.BASE_URL || "http://127.0.0.1:4173";
 const LOCAL_ORIGIN = new URL(BASE_URL).origin;
@@ -146,7 +147,14 @@ for (const [engineName, engine] of [["Chromium", chromium], ["WebKit", webkit]])
           assert.equal(await reference.getAttribute("aria-invalid"), "true");
           assert.equal(await reference.getAttribute("aria-describedby"), "inquiry-reference-error");
           assert.equal(await page.locator("#inquiry-reference-error").textContent(), await reference.getAttribute("title"));
-          await linkDetails.locator("summary").click();
+          // Tab 让下个控件平滑入屏。等真实单次点击命中、原生折叠完成后再核对提示。
+          assert(await linkDetails.evaluate(el => el.open), scope + ": 收起前链接区域必须已打开");
+          const summaryError = linkDetails.locator(".inquiry-reference-summary-error");
+          assert.equal(await summaryError.textContent(), await reference.getAttribute("title"), scope + ": 收起前应已同步错误");
+          await activateStableTarget(linkDetails.locator("summary"),scope+" / 收起无效产品链接");
+          await page.locator("details.inquiry-reference-details:not([open])").waitFor({state:"attached",timeout:4000});
+          await summaryError.waitFor({state:"visible",timeout:4000});
+          assert.equal(await summaryError.textContent(), await reference.getAttribute("title"), scope + ": 收起后错误内容不变");
           assert(await linkDetails.locator(".inquiry-reference-summary-error").isVisible(), scope + ": 折叠时仍须提示链接有误");
           assert.equal(await reference.isVisible(), false, `${scope}: closed optional URL should be hidden`);
           await submit.click();

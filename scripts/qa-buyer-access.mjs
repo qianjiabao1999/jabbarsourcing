@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {chromium, webkit} from "playwright";
+import {waitForStableTarget} from "./qa-stable-target.mjs";
 
 const base = new URL(process.env.BASE_URL || "http://127.0.0.1:4173").origin;
 assert(["127.0.0.1","localhost","[::1]"].includes(new URL(base).hostname));
@@ -45,17 +46,26 @@ async function check(b,lang,mode,baseline) {
       await settle(p);
       const rails=p.locator(".sourcing-gallery .gallery-rail");
       assert.equal(await rails.count(),2);
-      for(const rail of await rails.all()){
+      for(const [index,rail] of (await rails.all()).entries()){
+        const scope=b.browserType().name()+" "+lang+" 图库 "+(index+1);
         await rail.scrollIntoViewIfNeeded();
         await rail.focus();
+        await waitForStableTarget(rail,scope+"：横屏与聚焦");
+        assert(await rail.evaluate(el=>document.activeElement===el),scope+"：图库未获得焦点");
         assert(await rail.evaluate(el=>el.scrollWidth>el.clientWidth &&
           ["auto","scroll"].includes(getComputedStyle(el).overflowX) &&
           getComputedStyle(el.firstElementChild).animationName==="none"),lang+"：减少动态效果时仍能手动滚动图库");
         if(keyboard) {
           await p.keyboard.press("ArrowRight");
           await p.waitForFunction(()=>document.activeElement.scrollLeft>0);
+          // 首次位移只代表开始滚动。等键盘步进结束，再单独验证最末一张。
+          await waitForStableTarget(rail,scope+"：方向键");
+          assert(await rail.evaluate(el=>el.scrollLeft>0),scope+"：方向键滚动回退");
         }
-        await rail.evaluate(el=>{el.scrollLeft=el.scrollWidth;});
+        await rail.evaluate(el=>el.scrollTo({left:el.scrollWidth,behavior:"instant"}));
+        await waitForStableTarget(rail,scope+"：末图");
+        const bounds=await rail.evaluate(el=>({left:el.scrollLeft, max:el.scrollWidth-el.clientWidth}));
+        assert(bounds.left>=bounds.max-2,scope+"：未滚动到末尾 "+JSON.stringify(bounds));
         await rail.locator("figure:visible").last().locator("img").last().waitFor({state:"visible"});
         await p.waitForFunction(()=>{
           const el=document.activeElement,box=el.getBoundingClientRect();

@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium, webkit } from "playwright";
+import { activateStableTarget } from "./qa-stable-target.mjs";
 
 const BASE_URL = process.env.BASE_URL || "http://127.0.0.1:4173";
 const OUTPUT_DIR = process.env.QA_UI_OUTPUT_DIR || "/tmp/jabbar-ui-enhancements-qa";
@@ -951,22 +952,8 @@ async function assertSocialPlatformFilters(page, scope) {
       page.viewportSize().width <= 767 && await page.evaluate(() => navigator.maxTouchPoints > 0);
     const activate = async target => {
       if (touchWebKit) {
-        await target.evaluate(el=>el.scrollIntoView({block:"center",inline:"nearest",behavior:"instant"}));
-        // 原生操作的命中检测允许使用可见部分，不要求控件的几何中心永远可点。
-        await target.tap({trial:true});
-        await target.evaluate(el=>new Promise((resolve,reject)=>{
-          const start=performance.now(); let previous, since=start;
-          function sample(now) {
-            const rect=el.getBoundingClientRect(), pos=[scrollY,rect.top,rect.left];
-            if(!previous || pos.some((v,i)=>Math.abs(v-previous[i])>0.25)) since=now;
-            previous=pos;
-            if(now-since>=140) resolve();
-            else if(now-start>5000) reject(new Error("手机社媒按钮尚未停稳"));
-            else requestAnimationFrame(sample);
-          }
-          requestAnimationFrame(sample);
-        }));
-        await target.tap();
+        const label=await target.getAttribute("data-social-filter") || "收起";
+        await activateStableTarget(target,scope+" / "+platform+" → "+label,true);
       } else {
         await target.click();
       }
