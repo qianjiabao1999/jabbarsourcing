@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { chromium, webkit } from "playwright";
+import { activateStableTarget } from "./qa-stable-target.mjs";
 
 const BASE_URL = (process.env.BASE_URL || "http://127.0.0.1:4173").replace(/\/$/, "");
 const OUTPUT_DIR = process.env.QA_CALCULATOR_FEEDBACK_OUTPUT_DIR || "/tmp/jabbar-calculator-feedback-qa";
@@ -184,8 +185,14 @@ async function check(browser, lang, width) {
     assert.equal(await page.locator("#qty").inputValue(), "1000", `${scope}: quantity lost after mode switch`);
     assert.equal(await page.locator("#product").inputValue(), "Kitchen storage QA", `${scope}: product lost after mode switch`);
     assert.equal(await page.locator("[data-order-load]").isVisible(), false, `${scope}: Excel prompt is visible in quick mode`);
-    await page.evaluate(() => { window.__copyMode = "success"; });
-    await button.click();
+    // 切回手算后，等键盘焦点和布局停稳，再核实一次真实点击与本次剪贴板写入。
+    const copiesBeforeReturn = await page.evaluate(() => {
+      window.__copyMode = "success";
+      return window.__copied.length;
+    });
+    assert.equal(await status.textContent(), "", `${scope}: 返回手算后不应残留复制提示`);
+    await activateStableTarget(button, `${scope} / 返回手算后复制`);
+    assert.equal(await page.evaluate(() => window.__copied.length), copiesBeforeReturn + 1, `${scope}: 一次点击必须恰好写入剪贴板一次`);
     await page.waitForFunction((value) => document.querySelector("[data-copy-status]").textContent === value, t.copied);
     assert.equal(await page.evaluate(() => window.__copied.at(-1)), result.message, `${scope}: switched-back manual copy did not match retained result`);
     await quote.click();
