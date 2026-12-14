@@ -495,5 +495,28 @@ for (const failureCase of [
   await context.close();
 }
 
+// 从站内链接进入服务或客户评价，提示开关均不能改变正在阅读的段落位置。
+for (const [width, height, path, target] of [[390,844,"/ar/","#reviews"],[1366,768,"/","#services"]]) {
+  const { context, analyticsRequests } = await createMobileContext();
+  const page = await context.newPage();
+  await page.setViewportSize({ width, height });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await gotoAndWait(page, path + target);
+  await page.evaluate(() => document.fonts.ready);
+  const top = () => page.locator(target).evaluate(el => el.getBoundingClientRect().top);
+  // 先固定阅读点，再单独触发提示；不叠加鼠标的默认滚动距离。
+  await page.locator(target).evaluate(el => window.scrollBy({top:el.getBoundingClientRect().top - 150,behavior:"instant"}));
+  const before = await top();
+  assert(!(await page.locator("#jabbar-analytics-consent").isVisible()));
+  await page.evaluate(() => window.dispatchEvent(new WheelEvent("wheel", { deltaY: 1 })));
+  await waitForAutomaticPanel(page, target);
+  assert(Math.abs(await top() - before) <= 2, target + "：提示展开时不得推走阅读位置");
+  await page.keyboard.press("Escape");
+  assert(!(await page.locator("#jabbar-analytics-consent").isVisible()));
+  assert(Math.abs(await top() - before) <= 2, target + "：提示收起时不得推走阅读位置");
+  assert.equal(analyticsRequests.length, 0);
+  await context.close();
+}
+
 await browser.close();
 console.log("Analytics consent browser QA passed: strict/quiet-denied geography, header and navigator GPC, non-200/malformed/late fail-closed endpoints, desktop click, MicroMessenger tap, pending-event replay/clear, 30-day later expiry, JSON migration, Consent Mode order, localized privacy control, blocked analytics, and localStorage failure.");

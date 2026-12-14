@@ -48,8 +48,8 @@
     <link rel="shortcut icon" href="../../favicon.ico?v=jabbar-6" />
     <link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png?v=jabbar-6" sizes="180x180" />
     <link rel="manifest" href="../../site.webmanifest?v=jabbar-6" />
-    <link rel="stylesheet" href="../../styles.min.css?v=apple-212" />
-    <script src="/assets/analytics-consent.js?v=consent-20261207a" defer></script>
+    <link rel="stylesheet" href="../../styles.min.css?v=apple-213" />
+    <script src="/assets/analytics-consent.js?v=consent-20261215a" defer></script>
     <script src="/assets/quote-return.js?v=return-20261201c" defer></script>
     <script type="application/ld+json" data-schema="organization">
 {
@@ -184,11 +184,11 @@
                   <label for="unit">وحدة القياس</label>
                   <select id="unit" disabled name="unit"><option value="cm">cm</option><option value="in">inch</option></select>
                 </div>
-                <div class="calculator-field"><label for="length">الطول (<bdi data-dimension-unit dir="ltr">cm</bdi>)</label><input id="length" name="length" type="number" min="0" step="any" inputmode="decimal" required /></div>
-                <div class="calculator-field"><label for="width">العرض (<bdi data-dimension-unit dir="ltr">cm</bdi>)</label><input id="width" name="width" type="number" min="0" step="any" inputmode="decimal" required /></div>
-                <div class="calculator-field"><label for="height">الارتفاع (<bdi data-dimension-unit dir="ltr">cm</bdi>)</label><input id="height" name="height" type="number" min="0" step="any" inputmode="decimal" required /></div>
-                <div class="calculator-field"><label for="qty">عدد الكراتين</label><input id="qty" name="qty" type="number" min="1" step="1" inputmode="numeric" required value="1" /></div>
-                <div class="calculator-field"><label for="weight">وزن الكرتون كجم (اختياري)</label><input id="weight" name="weight" type="number" min="0" step="0.01" inputmode="decimal" /></div>
+                <div class="calculator-field"><label for="length">الطول (<bdi data-dimension-unit dir="ltr">cm</bdi>)</label><input id="length" name="length" type="text" dir="ltr" autocomplete="off" inputmode="decimal" required /></div>
+                <div class="calculator-field"><label for="width">العرض (<bdi data-dimension-unit dir="ltr">cm</bdi>)</label><input id="width" name="width" type="text" dir="ltr" autocomplete="off" inputmode="decimal" required /></div>
+                <div class="calculator-field"><label for="height">الارتفاع (<bdi data-dimension-unit dir="ltr">cm</bdi>)</label><input id="height" name="height" type="text" dir="ltr" autocomplete="off" inputmode="decimal" required /></div>
+                <div class="calculator-field"><label for="qty">عدد الكراتين</label><input id="qty" name="qty" type="text" dir="ltr" autocomplete="off" inputmode="numeric" required value="1" /></div>
+                <div class="calculator-field"><label for="weight">وزن الكرتون كجم (اختياري)</label><input id="weight" name="weight" type="text" dir="ltr" autocomplete="off" inputmode="decimal" /></div>
               </div>
               <div class="calculator-field calculator-field-wide">
                 <label for="note">ملاحظات (اختياري)</label>
@@ -271,9 +271,15 @@
         var validationText = {"positive":"أدخل رقمًا صالحًا أكبر من 0.","cartons":"أدخل عددًا صحيحًا للكراتين أكبر من 0.","weight":"أدخل وزنًا صالحًا يساوي 0 أو أكثر، أو اترك الحقل فارغًا.","summary":"تحقق من الحقول المحددة وصححها.","range":"القيم خارج نطاق الحساب. تحقق من أبعاد الكرتون وعدد الكراتين والوزن."};
         var validationStarted = false;
         var numericFields = ['length','width','height','qty','weight'];
+        // 共享脚本不可用时只接受明确的十进制输入，不猜测千位分隔符。
+        form.cbmText = function (field) {
+          if (field.hasAttribute('data-reenter-number')) return null;
+          return field.value === '' || /^-?(?:\d+\.?\d*|\.\d+)$/.test(field.value) ? field.value : null;
+        };
         function fieldError(name) {
           var field = fields[name];
-          var value = Number(field.value);
+          var parsed = form.cbmText(field);
+          var value = parsed === null ? NaN : Number(parsed);
           var badNumber = field.validity.badInput || field.hasAttribute('data-reenter-number') || !Number.isFinite(value);
           if (name === 'weight') {
             return badNumber || (field.value !== '' && value < 0) ? validationText.weight : '';
@@ -316,6 +322,7 @@
           var firstInvalid = null;
           numericFields.forEach(function (name) {
             var message = fieldError(name);
+            fields[name].setCustomValidity(message);
             if (message && !firstInvalid) firstInvalid = fields[name];
             if (validationStarted) showFieldError(name, message);
           });
@@ -369,7 +376,7 @@
         }
         var fmt = function (num) { return num > 0 && num < 0.001 ? smallNumber(num, 6) : num.toLocaleString(locale, { maximumFractionDigits: 3, minimumFractionDigits: 3 }); };
         var pct = function (num) { return window.JabbarOrderVolume && window.JabbarOrderVolume.percentText ? window.JabbarOrderVolume.percentText(num) : (num > 99 && num < 100 ? '>99%' : Math.round(num) + '%'); };
-        var val = function (name) { return Number(fields[name].value || 0); };
+        var val = function (name) { return Number(form.cbmText(fields[name]) || 0); };
         function setTextWithMonoNumbers(element, value) {
           if (!element) return;
           var text = String(value == null ? '' : value);
@@ -539,9 +546,10 @@
   <script src="/assets/order-volume.js?v=volume-20261212b" defer></script>
   <script src="/assets/site-enhancements.js?v=ui-20261214a" defer></script>
   <script src="/assets/container-visual.js?v=container-20261214a" defer></script>
-  <script src="/assets/calculator-order-loader.js?v=order-20261214a" defer></script>
-  <script src="/assets/calculator-language.js?v=calc-lang-20261214a" defer></script>
-  <script src="/assets/calculator-controls.js?v=calc-20261129a" defer></script>
+  <script src="/assets/calculator-order-loader.js?v=order-20261215a" defer></script>
+  <script src="/assets/calculator-numbers.js?v=numbers-20261215a" defer></script>
+  <script src="/assets/calculator-language.js?v=calc-lang-20261215a" defer></script>
+  <script src="/assets/calculator-controls.js?v=calc-20261215a" defer></script>
   <script src="/assets/calculator-quote-choice.js?v=choice-20261214a" defer></script>
   </body>
 </html>

@@ -10,6 +10,9 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const BUDGETS = {
   "assets/site-enhancements.js": 15 * 1024,
   "assets/phone-home-navigation.js": 2 * 1024,
+  "assets/phone-chapter-controls.js": 2 * 1024,
+  "assets/calculator-numbers.js": 2 * 1024,
+  "assets/calculator-purchase-template.js": 4 * 1024,
   "assets/faq-continuity.js": 2 * 1024,
   "assets/quote-return.js": 3 * 1024,
   "assets/guide-quote-return.js": 2304,

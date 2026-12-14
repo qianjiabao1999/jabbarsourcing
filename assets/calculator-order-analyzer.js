@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "order-20261214a";
+  var VERSION = "order-20261215a";
   var MAX_FILE_BYTES = 50 * 1024 * 1024;
   // Main-thread parsing is an emergency compatibility path. Keep its memory
   // ceiling well below the Worker limit so older mobile browsers stay usable.
@@ -15,7 +15,7 @@
   var WORKER_URL = "/assets/calculator-order-worker.js?v=" + VERSION;
   var CORE_URL = "/assets/calculator-order-worker.js?v=" + VERSION;
   var XLSX_URL = "/assets/vendor/xlsx.full.min.js?v=0.20.3";
-  var FIELD_KEYS = ["product", "sku", "qty", "cartons", "piecesPerCarton", "unitWeight", "cartonWeight", "totalWeight", "unitVolume", "cartonVolume", "totalVolume", "unitPrice", "cartonPrice", "amount", "length", "width", "height", "currency", "weightUnit", "volumeUnit", "dimensionUnit"];
+  var FIELD_KEYS = ["product", "sku", "qty", "cartons", "piecesPerCarton", "piecesPerPack", "unitWeight", "cartonWeight", "totalWeight", "unitVolume", "cartonVolume", "totalVolume", "unitPrice", "cartonPrice", "amount", "length", "width", "height", "currency", "weightUnit", "volumeUnit", "dimensionUnit"];
   var scriptPromises = {};
 
   var EN = {
@@ -980,11 +980,26 @@
     t.warnings.carton_volume_multiplied = t.volume + " = " + t.cartons + " × " + carton[1];
     t.warnings.source_price_pending = carton[2];
     t.warnings.source_conflict_pending = carton[3];
+    var units = {
+      zh:["每包件数","已把打数或包数换算为总件数。"],
+      en:["Pieces per pack","Dozens or packs have been converted to pieces."],
+      es:["Piezas por paquete","Las docenas o los paquetes se han convertido en piezas."],
+      ar:["عدد القطع في العبوة","حُوّلت الدزينات أو العبوات إلى عدد القطع."],
+      fr:["Pièces par paquet","Les douzaines ou paquets ont été convertis en pièces."],
+      pt:["Unidades por pacote","As dúzias ou os pacotes foram convertidos em unidades."],
+      ru:["Штук в упаковке","Дюжины или упаковки пересчитаны в штуки."],
+      de:["Stück pro Packung","Dutzend oder Packungen wurden in Stück umgerechnet."],
+      it:["Pezzi per confezione","Dozzine o confezioni convertite in pezzi."],
+      tr:["Paket içi adet","Düzine veya paketler adede çevrildi."]
+    }[lang];
+    t.fields.piecesPerPack = units[0];
+    t.warnings.pack_quantity_converted = units[1];
     t.fields.piecesPerCarton = labels[0];
     t.fields.cartonPrice = labels[1];
     t.warnings.source_packing_pending = labels[2];
     t.warnings.source_measure_pending = labels[3];
     t.warnings.pieces_times_cartons = t.quantity + " = " + t.cartons + " × " + labels[0];
+    t.warnings.cartons_from_pieces = t.cartons + " = " + t.quantity + " ÷ " + labels[0];
     t.warnings.carton_price_multiplied = t.amount + " = " + t.cartons + " × " + labels[1];
   });
 
@@ -1135,6 +1150,54 @@
     this.bind();
   }
 
+  var TEMPLATE_LABELS = {
+    zh: ["外箱尺寸","单件尺寸","下载 Excel 模板","模板生成失败，请重试。"],
+    en: ["Carton dimensions","Item dimensions","Download Excel template","Could not create the template. Try again."],
+    es: ["Medidas de la caja","Medidas por pieza","Descargar plantilla Excel","No se pudo crear la plantilla. Vuelve a intentarlo."],
+    ar: ["أبعاد الكرتون","أبعاد القطعة","تنزيل نموذج Excel","تعذّر إنشاء النموذج. أعد المحاولة."],
+    fr: ["Dimensions du carton","Dimensions par pièce","Télécharger le modèle Excel","Impossible de créer le modèle. Réessayez."],
+    pt: ["Dimensões da caixa","Dimensões da peça","Baixar modelo do Excel","Não foi possível criar o modelo. Tente novamente."],
+    ru: ["Размеры коробки","Размеры изделия","Скачать шаблон Excel","Не удалось создать шаблон. Повторите попытку."],
+    de: ["Kartonmaße","Artikelmaße","Excel-Vorlage herunterladen","Vorlage konnte nicht erstellt werden. Bitte erneut versuchen."],
+    it: ["Dimensioni del cartone","Dimensioni del pezzo","Scarica modello Excel","Impossibile creare il modello. Riprova."],
+    tr: ["Koli ölçüleri","Ürün ölçüleri","Excel şablonunu indir","Şablon oluşturulamadı. Tekrar deneyin."]
+  };
+
+  Analyzer.prototype.buildTemplate = function () {
+    var t = TEMPLATE_LABELS[this.lang] || TEMPLATE_LABELS.en;
+    var box = element("div", "order-analyzer__template");
+    var type = element("select", "");
+    type.setAttribute("aria-label", t[0] + " / " + t[1]);
+    type.appendChild(option("carton", t[0]));
+    type.appendChild(option("item", t[1]));
+    var button = element("button", "", t[2]);
+    button.type = "button";
+    var error = element("span", "");
+    error.setAttribute("role", "status");
+    var analyzer = this;
+    button.addEventListener("click", async function () {
+      if (button.disabled) return;
+      button.disabled = type.disabled = true;
+      error.textContent = "";
+      try {
+        await Promise.all([
+          loadScript(XLSX_URL, "jabbar-order-xlsx"),
+          loadScript("/assets/calculator-purchase-template.js?v=" + VERSION, "jabbar-order-template")
+        ]);
+        var data = window.createPurchaseTemplate(window.XLSX, analyzer.lang, type.value === "carton", t[type.selectedIndex]);
+        analyzer.downloadFiles([new File([data], "Jabbar-" + type.value + "-" + analyzer.lang + ".xlsx", {
+          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        })]);
+      } catch (_) {
+        error.textContent = t[3];
+      } finally {
+        button.disabled = type.disabled = false;
+      }
+    });
+    box.append(type, button, error);
+    this.root.appendChild(box);
+  };
+
   Analyzer.prototype.build = function () {
     var t = this.copy;
     this.root.classList.add("order-analyzer");
@@ -1170,6 +1233,7 @@
     this.clearButton.setAttribute("data-order-clear", "");
     upload.appendChild(this.clearButton);
     this.root.appendChild(upload);
+    this.buildTemplate();
     this.status = element("p", "order-analyzer__status", "");
     this.status.setAttribute("data-order-status", "");
     this.status.setAttribute("aria-live", "polite");

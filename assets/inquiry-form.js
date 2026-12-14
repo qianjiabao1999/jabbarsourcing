@@ -528,13 +528,13 @@
       if (isCompact && movingFocus) details.open = true;
       var editingReference = active === reference || (attachment && attachment.contains(active));
       if (isCompact) {
-        form.insertBefore(linkDetails, referenceLabel);
+        referenceLabel.parentNode.insertBefore(linkDetails, referenceLabel);
         linkDetails.appendChild(referenceLabel);
         if (attachment) linkDetails.appendChild(attachment);
         summaryError.textContent = reference.hasAttribute("aria-invalid") ? reference.validationMessage : "";
         if (editingReference || (reference.value && !reference.validity.valid)) linkDetails.open = true;
       } else {
-        form.insertBefore(referenceLabel, linkDetails);
+        linkDetails.parentNode.insertBefore(referenceLabel, linkDetails);
         if (attachment) info.appendChild(attachment);
         linkDetails.remove();
         if (active === linkSummary) { active = reference; editingReference = true; }
@@ -572,18 +572,223 @@
 
   // 仅拦截明显无法回复的内容；同时支持电话、微信号及多种联系方式并列。
   function usableContact(value) {
-    var text = value.trim();
-    if (!/[\p{L}\p{N}]/u.test(text)) return false;
-    if (/^[\p{Nd}\s+().-]+$/u.test(text)) return text.replace(/\P{Nd}/gu, "").length >= 5;
+    var text = value.trim()
+      .replace(/(?:^|[\s,，;；/])(?:whats\s*app|we\s*chat|telegram|e[- ]?mail|phone|tel(?:ephone)?|mobile|微信(?:号)?|邮箱|邮件|电话|手机|联系方式|correo(?: electrónico)?|teléfono|téléphone|téléphone portable|courriel|telefone|telefon|телефон|почта|بريد إلكتروني|واتساب|هاتف|e-posta|telefono)(?=$|[\s:：+（(])\s*[:：]?/giu, " ")
+      .trim();
+    if (!/[\p{L}\p{N}]/u.test(text) || /^(?:n[./]?a|none|null|无|暂无)$/i.test(text)) return false;
+    if (/^[\p{Nd}\s+()（）.,，;；:/–-]+$/u.test(text)) return text.replace(/\P{Nd}/gu, "").length >= 5;
     if (!text.includes("@")) return true;
-    return text.split(/[\s,，;；<>]+/).every(function (part) {
-      if (!part.includes("@") || /^@[\p{L}\p{N}_-]+$/u.test(part)) return true;
+    return text.split(/[\s,，;；<>()（）]+/).some(function (part) {
+      if (!part.includes("@")) return false;
+      if (/^@[\p{L}\p{N}_-]+$/u.test(part)) return true;
       var parts = part.split("@");
       return parts.length === 2 && !!parts[0] && !!parts[1] && /^[^.@]+(?:\.[^.@]+)*$/.test(parts[0]) &&
         parts[1].includes(".") && parts[1].split(".").every(function (label) {
           return /^[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}-]*[\p{L}\p{N}])?$/u.test(label);
         });
     });
+  }
+
+  // 询价主项沿用原字段；新增的行只在用户按需展开时创建。
+  var ITEM_LABELS = {
+    zh:["添加商品","商品","产品链接","数量及单位","删除","请填写商品名称或链接。","一次最多 10 个商品。","可粘贴多条产品链接，每行一条。","用 WhatsApp 补发照片"],
+    en:["Add item","Item","Product link","Quantity & unit","Remove","Enter a product name or link.","Up to 10 items per inquiry.","Paste multiple product links, one per line.","Send photos via WhatsApp"],
+    es:["Añadir otro","Producto","Enlace","Cantidad y unidad","Eliminar","Indica un producto o un enlace.","Máximo 10 productos por consulta.","Pega varios enlaces, uno por línea.","Enviar fotos por WhatsApp"],
+    ar:["أضف منتجًا","المنتج","رابط المنتج","الكمية والوحدة","حذف","أدخل اسم المنتج أو رابطه.","حتى ١٠ منتجات في الطلب.","الصق عدة روابط، رابطًا واحدًا في كل سطر.","إرسال صور عبر واتساب"],
+    fr:["Ajouter","Article","Lien du produit","Quantité et unité","Retirer","Indiquez le produit ou son lien.","10 articles maximum par demande.","Collez plusieurs liens, un par ligne.","Envoyer des photos sur WhatsApp"],
+    pt:["Adicionar","Produto","Link do produto","Quantidade e unidade","Remover","Informe o nome ou o link do produto.","Até 10 produtos por consulta.","Cole vários links, um por linha.","Enviar fotos pelo WhatsApp"],
+    ru:["Добавить","Товар","Ссылка","Количество и единица","Удалить","Укажите товар или ссылку.","Не более 10 товаров в запросе.","Вставьте ссылки, по одной в каждой строке.","Отправить фото в WhatsApp"],
+    de:["Hinzufügen","Artikel","Produktlink","Menge und Einheit","Entfernen","Produkt oder Link angeben.","Maximal 10 Artikel pro Anfrage.","Mehrere Links einfügen, einen pro Zeile.","Fotos per WhatsApp senden"],
+    it:["Aggiungi","Articolo","Link prodotto","Quantità e unità","Rimuovi","Indica il prodotto o il link.","Massimo 10 articoli per richiesta.","Incolla più link, uno per riga.","Invia foto su WhatsApp"],
+    tr:["Ürün ekle","Ürün","Ürün bağlantısı","Miktar ve birim","Kaldır","Ürün adı veya bağlantısı girin.","Her talepte en fazla 10 ürün.","Her satıra bir ürün bağlantısı yapıştırın.","WhatsApp üzerinden fotoğraf gönder"]
+  };
+
+  function productList(form, locale, urlError, completeUrl, tooLong, changed) {
+    var t = ITEM_LABELS[locale] || ITEM_LABELS.en;
+    var url = form.elements.referenceUrl;
+    var qty = form.elements.quantity;
+    var firstQty = qty.closest("label");
+    var qtyLabel = firstQty.querySelector("span").firstChild;
+    var initialTitle = qtyLabel.nodeValue;
+    var qtyHint = firstQty.querySelector("#inquiry-quantity-hint");
+    var originalHint = qtyHint && qtyHint.textContent;
+    var marker = document.createComment("quantity");
+    firstQty.before(marker);
+    var sequence = 0, rows = [];
+    function el(tag, cls, label) {
+      var node = document.createElement(tag);
+      if (cls) node.className = cls;
+      if (label) node.textContent = label;
+      if (tag === "button") node.type = "button";
+      return node;
+    }
+    var tools = el("div","field-wide inquiry-product-tools");
+    var entry = url.closest(".inquiry-reference-details") || url.closest("label");
+    entry.before(tools);
+    var add = el("button","inquiry-product-add",t[0]);
+    var list = el("div","field-wide inquiry-products");
+    list.id = "inquiry-products";
+    list.hidden = true;
+    add.setAttribute("aria-controls", list.id);
+    var note = el("small","field-wide inquiry-list-note");
+    note.setAttribute("role", "status");
+    tools.append(entry, add);
+    tools.after(note, list);
+
+    function values() {
+      return rows.map(function (row) {
+        return { product:row.product.value, referenceUrl:row.referenceUrl.value, quantity:row.quantity.value };
+      });
+    }
+    function payload() {
+      return values().map(function (v) {
+        return { product:v.product.trim(), referenceUrl:completeUrl(v.referenceUrl.trim()), quantity:v.quantity.trim() };
+      }).filter(function (v) { return v.product || v.referenceUrl || v.quantity; });
+    }
+    function labelFor(index) { return t[1] + " " + localCount(index + 2, locale); }
+    function sync() {
+      list.hidden = !rows.length;
+      add.disabled = rows.length >= 9;
+      note.textContent = add.disabled ? t[6] : "";
+      // 添加入口随商品队列下移，连续添加时不用反复滚回首行。
+      if (rows.length) list.appendChild(add);
+      else if (add.parentNode !== tools) tools.appendChild(add);
+      if (qtyHint) qtyHint.textContent = rows.length ? "" : originalHint;
+      if (rows.length && firstQty.parentNode !== list) {
+        list.prepend(firstQty);
+        qtyLabel.nodeValue = t[1] + " " + localCount(1, locale) + " · " + t[3];
+      } else if (!rows.length && firstQty.parentNode === list) {
+        marker.after(firstQty);
+        qtyLabel.nodeValue = initialTitle;
+      }
+      rows.forEach(function (row,i) {
+        row.legend.textContent = labelFor(i);
+        row.remove.setAttribute("aria-label", t[4] + " · " + labelFor(i));
+      });
+    }
+    function validate(row, announce) {
+      var hasItem = row.product.value.trim() || row.referenceUrl.value.trim();
+      var hasQty = row.quantity.value.trim();
+      var error = row.product.value.length > 300 ? tooLong :
+        !hasItem && hasQty ? t[5] : "";
+      function mark(field, message) {
+        field.setCustomValidity(message);
+        if (!message) field.removeAttribute("aria-invalid");
+        else if (announce) field.setAttribute("aria-invalid", "true");
+      }
+      var problem = urlError(completeUrl(row.referenceUrl.value.trim()));
+      var limit = row.quantity.value.length > 120 ? tooLong : "";
+      mark(row.product, error);
+      mark(row.referenceUrl, problem);
+      mark(row.quantity, limit);
+      if (announce || row.feedback.textContent) row.feedback.textContent = error || problem || limit;
+    }
+    function addRow(value) {
+      if (rows.length >= 9) return;
+      var fieldset = el("div", "inquiry-product-row");
+      fieldset.setAttribute("role","group");
+      var row = {
+        box:fieldset, legend:el("strong","inquiry-item-label"), remove:el("button","inquiry-item-remove", t[4]),
+        feedback:el("small","inquiry-list-error")
+      };
+      row.feedback.id = "product-row-error-" + (++sequence);
+      row.legend.id = "product-row-" + sequence;
+      fieldset.setAttribute("aria-labelledby", row.legend.id);
+      row.feedback.setAttribute("aria-live", "polite");
+      fieldset.append(row.legend, row.remove);
+      ["product", "referenceUrl", "quantity"].forEach(function (key,i) {
+        var caption = el("label", "field item-" + key);
+        var input = row[key] = el("input");
+        input.type = "text";
+        input.id = row.legend.id + "-" + key;
+        input.dataset.itemField = key;
+        input.setAttribute("autocomplete","off");
+        input.setAttribute("aria-describedby", row.feedback.id);
+        input.value = value && typeof value[key] === "string" ? value[key] : "";
+        input.dir = key === "referenceUrl" ? "ltr" : "auto";
+        if (key === "referenceUrl") {
+          input.inputMode = "url";
+          input.placeholder = "https://…";
+        }
+        if (key === "quantity") input.placeholder = qty.placeholder;
+        caption.append(el("span","",t[i+1]),input);
+        fieldset.appendChild(caption);
+        input.addEventListener("input",function () {
+          validate(row, false);
+          changed();
+        });
+        input.addEventListener("blur",function () {
+          if (key === "referenceUrl") {
+            var completed = completeUrl(input.value.trim());
+            if (completed !== input.value && !urlError(completed)) {
+              input.value = completed;
+              changed();
+            }
+          }
+          validate(row, true);
+        });
+        input.addEventListener("invalid",function () { validate(row,true); });
+      });
+      row.remove.addEventListener("click",function () {
+        var i = rows.indexOf(row);
+        rows.splice(i,1);
+        fieldset.remove();
+        sync();
+        changed();
+        (rows[i] ? rows[i].product : add).focus();
+      });
+      fieldset.appendChild(row.feedback);
+      rows.push(row);
+      list.appendChild(fieldset);
+      validate(row, !!value);
+      return row;
+    }
+    add.addEventListener("click",function () {
+      var row = addRow();
+      if (!row) return;
+      sync();
+      changed();
+      row.product.focus();
+      row.box.scrollIntoView({block:"nearest"});
+    });
+    function restore(data) {
+      rows.forEach(function (r) { r.box.remove(); });
+      rows = [];
+      if (Array.isArray(data)) data.slice(0, 9).forEach(addRow);
+      sync();
+    }
+    // 只在用户主动粘贴独立网址时拆行；链接查询参数内部的 URL 不拆分。
+    form.addEventListener("paste",function (e) {
+      var input = e.target;
+      if (input !== url && input.dataset.itemField !== "referenceUrl") return;
+      if (!e.clipboardData) return;
+      var parts = e.clipboardData.getData("text/plain").trim()
+        .split(/(?:[\s,，;；、]+)(?=https?:\/\/|www\.)/i);
+      if (parts.length < 2) return;
+      var links = parts.map(completeUrl);
+      if (links.some(function (link) { return !/^https?:\/\//i.test(link); })) return;
+      e.preventDefault();
+      // 不覆盖没选中的原链接，不默默截断超出上限的商品。
+      var keep = input.value.trim() && (input.selectionStart !== 0 || input.selectionEnd !== input.value.length);
+      if (rows.length + links.length - (keep ? 0 : 1) > 9) {
+        note.textContent = t[6];
+        return;
+      }
+      if (!keep) input.value = links.shift();
+      links.forEach(function (link) { addRow({referenceUrl:link}); });
+      sync();
+      input.dispatchEvent(new Event("input",{bubbles:true}));
+      note.textContent = t[1] + " × " + localCount(rows.length + 1, locale);
+    });
+    var hint = el("small","inquiry-paste-hint",t[7]);
+    hint.id = "inquiry-paste-hint";
+    url.before(hint);
+    url.setAttribute("aria-describedby", [url.getAttribute("aria-describedby"), hint.id].filter(Boolean).join(" "));
+    return {
+      values:values, payload:payload, restore:restore,
+      invalid:function () { return list.querySelector("[data-item-field]:invalid"); },
+      validate:function () { rows.forEach(function (r) { validate(r,true); }); }
+    };
   }
 
   function initializeForm(form) {
@@ -730,6 +935,13 @@
     var verificationFailed = false;
     var interactiveCheck = false;
     var refreshDisclosureLabels = arrangeNarrowInquiry(form, additionalDetails, locale);
+    var items = productList(form, locale, referenceError, completedReference, textCopy[0], function () {
+      saveDraft();
+      markFormStart();
+      forgetEditedRetry();
+      updateStatusForDraftEdit();
+      refreshDisclosureLabels();
+    });
     keepNarrowFocusVisible(form);
 
     function analyticsParams(extra) {
@@ -858,6 +1070,8 @@
         var field = form.elements[name];
         values[name] = draftFieldValue(field);
       });
+      var extra = items.values();
+      if (extra.length) values.additionalProducts = extra;
       return values;
     }
 
@@ -1004,7 +1218,10 @@
     }
 
     function hasDraftContent(values) {
-      return FIELD_NAMES.some(function (name) { return Boolean(String(values[name] || "").trim()); });
+      return FIELD_NAMES.some(function (name) { return Boolean(String(values[name] || "").trim()); }) ||
+        Boolean(values.additionalProducts && values.additionalProducts.some(function (item) {
+          return item && (item.product || item.quantity || item.referenceUrl);
+        }));
     }
 
     function referenceOpen() {
@@ -1089,6 +1306,7 @@
           if (field && field.tagName === "SELECT" && !Array.prototype.some.call(field.options, function (option) { return option.getAttribute("data-draft-value") === value; })) value = "";
           fields[name] = value;
         });
+        if (Array.isArray(record.fields.additionalProducts)) fields.additionalProducts = record.fields.additionalProducts.slice(0, 9);
         var savedEstimate = typeof record.estimate === "string" ? record.estimate : "";
         var pending = record.pendingEstimate;
         pending = pending && typeof pending.text === "string" && pending.text && typeof pending.product === "string" && pending.product
@@ -1171,6 +1389,7 @@
             }
           }
         });
+        if (newerDraft || !items.values().length) items.restore(record.fields.additionalProducts);
         if (additionalDetails) additionalDetails.open = record.detailsOpen;
         showEstimate(record.estimate, record.estimateProduct, record.estimateReport);
         if (record.pending) holdEstimate(record.pending);
@@ -1191,6 +1410,7 @@
             if (form.elements[name]) form.elements[name].value = "";
           });
           if (additionalDetails) additionalDetails.open = false;
+          items.restore([]);
           var clearedReference = form.querySelector(".inquiry-reference-details");
           if (clearedReference) clearedReference.open = false;
           clearEstimate();
@@ -1281,6 +1501,7 @@
         rejectedCheck = false;
         closeClearPrompt(false);
         clearEstimate();
+        items.restore([]);
         FIELD_NAMES.forEach(function (name) {
           if (form.elements[name]) form.elements[name].value = "";
         });
@@ -1354,6 +1575,12 @@
         var text = title && title.firstChild && title.firstChild.nodeType === 3 && title.firstChild.textContent.trim();
         if (value) lines.push((text || labels[name]) + ": " + value);
       });
+      var names = ITEM_LABELS[locale] || ITEM_LABELS.en;
+      items.payload().forEach(function (line, index) {
+        var title = names[1] + " " + localCount(index + 2, locale);
+        lines.push(title + ": " + [line.product, line.quantity].filter(Boolean).join(" · "));
+        if (line.referenceUrl && !referenceError(line.referenceUrl)) lines.push(line.referenceUrl);
+      });
       if (estimateText) lines.push(estimateCopy[0] + ":\n" + estimateText);
       lines.push(textCopy[3] + ": " + window.location.origin + window.location.pathname);
       return "https://wa.me/8618658925544?text=" + encodeURIComponent(lines.join("\n"));
@@ -1375,7 +1602,7 @@
     }
 
     function configureWhatsApp(link) {
-      var over = limitedFields.find(function (field) {
+      var over = items.invalid() || limitedFields.find(function (field) {
         return field.value.length > textLimits[field.name];
       });
       if (over) {
@@ -1472,7 +1699,14 @@
               feedback.textContent = labels[2];
             }
           });
-          actions.append(copy, feedback);
+          // 只有服务器确认的编号能进入补图链接，不携带客户资料、网址或估算。
+          var photos = document.createElement("a");
+          photos.className = "inquiry-receipt-photos";
+          photos.textContent = (ITEM_LABELS[locale] || ITEM_LABELS.en)[8];
+          photos.href = "https://wa.me/8618658925544?text=" + encodeURIComponent(options.reference);
+          photos.target = "_blank";
+          photos.rel = "noopener noreferrer";
+          actions.append(copy, photos, feedback);
           text.appendChild(actions);
         }
         status.appendChild(icon);
@@ -1527,7 +1761,8 @@
             if (over) {
               event.preventDefault();
               revealFieldDetails(over);
-              checkRequired(over, true);
+              if (over.dataset.itemField) items.validate();
+              else checkRequired(over, true);
               over.focus();
             } else if (pendingEstimate) {
               event.preventDefault();
@@ -1670,6 +1905,7 @@
     }
 
     function contentKey() {
+      var extras = items.payload();
       return JSON.stringify(FIELD_NAMES.map(readValue).concat([
         estimateText,
         pendingEstimate,
@@ -1677,7 +1913,7 @@
         sourcePath,
         privacyVersion,
         JSON.stringify(attribution)
-      ]));
+      ], extras.length ? [extras] : []));
     }
 
     function forgetRetry(onlyId) {
@@ -1789,7 +2025,9 @@
     }
 
     function buildPayload() {
+      var extras = items.payload();
       return {
+        ...(extras.length ? { additionalProducts: extras } : {}),
         product: readValue("product"),
         referenceUrl: readValue("referenceUrl"),
         category: readValue("category"),
@@ -1814,6 +2052,7 @@
       var hasNewEdits = Boolean(submittedContentKey && contentKey() !== submittedContentKey);
       if (!hasNewEdits) {
         form.reset();
+        items.restore([]);
         validateTextFields(true);
         var linkDetails = form.querySelector(".inquiry-reference-details");
         if (linkDetails) linkDetails.open = false;
@@ -1906,6 +2145,7 @@
     function referenceError(value) {
       if (!value || !referenceField) return "";
       var invalid = referenceField.title;
+      if (/(?:[\s,，;；、]|%20)(?:https?:\/\/|www\.)|^https?:\/\/[^?#]*[a-z\d._~-]https?:\/\//i.test(value)) return invalid;
       var candidate = completedReference(value);
       if (candidate.length > referenceLimit) return referenceErrors[1] || invalid;
       if (!/^https?:\/\//i.test(candidate)) return invalid;
@@ -2024,6 +2264,7 @@
         return;
       }
       validateReference(true);
+      items.validate();
       if (typeof form.reportValidity === "function" && !form.reportValidity()) {
         trackNativeValidationError();
         return;
@@ -2059,7 +2300,7 @@
         return fetch(endpoint, {
           method: "POST",
           credentials: "omit",
-          headers: { "Content-Type": payload.estimate ? "application/json; profile=estimate-v1" : "application/json" },
+          headers: { "Content-Type": payload.additionalProducts ? "application/json; profile=items-v1" : payload.estimate ? "application/json; profile=estimate-v1" : "application/json" },
           body: JSON.stringify(payload),
           signal: controller ? controller.signal : undefined
         });

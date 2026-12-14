@@ -145,7 +145,8 @@ for (const [engineName, engine] of [["Chromium", chromium], ["WebKit", webkit]])
           await reference.fill("ftp://example.invalid/not-accepted");
           await reference.press("Tab");
           assert.equal(await reference.getAttribute("aria-invalid"), "true");
-          assert.equal(await reference.getAttribute("aria-describedby"), "inquiry-reference-error");
+          assert.equal(await reference.getAttribute("aria-describedby"), "inquiry-reference-error inquiry-paste-hint");
+          assert(await page.locator("#inquiry-paste-hint").isVisible(), scope + ": 多链接粘贴说明须与原错误提示同时关联");
           assert.equal(await page.locator("#inquiry-reference-error").textContent(), await reference.getAttribute("title"));
           // Tab 让下个控件平滑入屏。等真实单次点击命中、原生折叠完成后再核对提示。
           assert(await linkDetails.evaluate(el => el.open), scope + ": 收起前链接区域必须已打开");

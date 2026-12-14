@@ -170,9 +170,10 @@ for (const engine of [chromium, webkit]) {
         assert(metrics.y + metrics.height <= quote.y + 1 && quote.y + quote.height <= visual.y + 1, scope + ": 总体积和询价应在图示之前");
         await screenshot("result-390");
         await page.setViewportSize({width:1440,height:900});
-        await summary.waitFor({state:"detached"});
-        assert.equal(await results.locator(".calculator-result-grid [data-total-cbm],.calculator-result-grid [data-buffer-cbm]").count(), 2);
-        assert((await results.locator(".cbm-visual").boundingBox()).y < (await link.boundingBox()).y);
+        await summary.waitFor({state:"visible"});
+        assert.equal(await results.locator("[data-total-cbm],[data-buffer-cbm]").count(), 2);
+        const [desktop,cta,illustration] = await Promise.all([summary,link,results.locator(".cbm-visual")].map(el=>el.boundingBox()));
+        assert(desktop.y+desktop.height <= cta.y+1 && cta.y+cta.height <= illustration.y+1 && cta.y+cta.height < 900, scope + "：电脑上首屏先显示总体积、预留和报价，再显示装柜图");
         await page.setViewportSize({width:390,height:844});
         await summary.waitFor();
         await link.click();

@@ -103,7 +103,8 @@ export async function checkCalculatorLanguage(context, base) {
     await page.locator(".calculator-optional-summary").click();
     await page.locator("#weight").fill("");
     await page.locator("#weight").press("-");
-    assert(await page.locator("#weight").evaluate(f=>f.validity.badInput),"该浏览器必须真实产生未完成的数字");
+    assert(await page.locator("#weight").evaluate(f=>f.type==="number" ? f.validity.badInput :
+      f.value==="-" && f.form.cbmText(f)===null && f.validity.customError && !f.validity.valid),"该浏览器必须真实产生未完成的数字");
     await change("tr",false);
     assert.equal(await results.getAttribute("data-result-state"),"invalid");
     await page.reload();

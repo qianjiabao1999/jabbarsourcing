@@ -6,7 +6,7 @@
 (function (scope) {
   "use strict";
 
-  var VERSION = "order-20261214a";
+  var VERSION = "order-20261215a";
   var MAX_ROWS = 10000;
   var MAX_COLUMNS = 100;
   var XLSX_URL = "/assets/vendor/xlsx.full.min.js?v=0.20.3";
@@ -30,6 +30,7 @@
       "volume per cartone", "koli hacmi", "koli başına hacim"
     ] },
     // 装箱规格、计价单位和整行件数是不同字段，不能只按 quantity / price 匹配。
+    { key: "piecesPerPack", words: ["每包件数", "每包数量", "件/包", "pieces per pack", "units per pack", "pcs per pack", "pieces/pack", "pcs/pack", "piezas por paquete", "pièces par paquet", "unidades por pacote", "stück pro packung", "pezzi per confezione", "paket içi adet", "шт/упаковка", "عدد القطع في العبوة"] },
     { key: "piecesPerCarton", words: [
       "每箱件数", "每箱数量", "每箱件數", "每箱數量", "每箱装量", "装箱量", "件/箱", "个/箱",
       "quantity per carton", "quantity per box", "qty per carton", "qty per box", "qty/ctn", "qty/carton", "qty/box",
@@ -132,7 +133,13 @@
     if (!text) return null;
     var axis = shortAxis(value);
     if (axis) return { key: axis, score: 950 };
-    if (/^(?:ctns?|no\.? of cartons|箱數)$/.test(text)) return { key: "cartons", score: 3000 };
+    if (/^(?:ctns?|no\.? of cartons|箱數|(?:qty|quantity) (?:ctns?|cartons?|boxes))$/.test(text)) return { key: "cartons", score: 3000 };
+    if (dimensionBasis(value)) {
+      var dimension = FIELD_DEFINITIONS.find(function (def) {
+        return AXES.indexOf(def.key) !== -1 && def.words.some(function (word) { return text.indexOf(normalize(word)) !== -1; });
+      });
+      if (dimension && !/重量|价格|单价|weight|price|volume/i.test(text)) return { key: dimension.key, score: 2500 };
+    }
     // Image columns are display-only data. Resolve them before generic product
     // words so Product Image / 商品图片 never becomes the product-name column.
     if (IMAGE_HEADER_WORDS.some(function (word) { return text.indexOf(normalize(word)) !== -1; })) return { key: "image", score: 2500 };
@@ -310,6 +317,15 @@
     if (!text.trim()) return null;
     var codes = text.match(/[A-Z]+/g) || [];
     var recognised = codes.filter(function (code) { return recognisedCodes.has(code); });
+    // 更具体的复合符号优先于裸美元符号。代码与显式符号冲突时不推断。
+    var dollars = { R:"BRL", BR:"BRL", C:"CAD", CA:"CAD", A:"AUD", AU:"AUD", HK:"HKD", S:"SGD", SG:"SGD", NZ:"NZD", US:"USD", MX:"MXN", NT:"TWD" };
+    var namedDollar = /(?:^|[^A-Z])([A-Z]{1,4})\s*\$/.exec(text);
+    if (namedDollar && namedDollar[1] !== "USD") {
+      var code = dollars[namedDollar[1]] || (recognisedCodes.has(namedDollar[1]) ? namedDollar[1] : null);
+      if (!code) return "UNKNOWN";
+      recognised.push(code);
+    }
+    if (text.includes("€")) recognised.push("EUR");
     if (recognised.length) return recognised.every(function (code) { return code === recognised[0]; }) ? recognised[0] : "UNKNOWN";
     if (/₦/.test(text)) return "NGN";
     // Match named foreign currencies before the generic Chinese 元 suffix.
@@ -360,6 +376,35 @@
     if (/\b(m|meters?|metres?)\b|米/.test(text)) return "m";
     if (/\b(in|inch|inches)\b|英寸/.test(text)) return "in";
     return null;
+  }
+
+  // 仅凭“数量”一列不能把外箱长宽高当成单件；单件尺寸同理。
+  function dimensionBasis(label) {
+    var s = normalize(label);
+    if (/箱|纸箱|كرتون|короб|(?:^| )(?:ctns?|cartons?|box(?:es)?|cajas?|caixas?|kartons?|cartone|koli)\b/u.test(s)) return "cartons";
+    if (/单件|單件|每件|商品|产品|產品|单品|قطعة|штук|(?:^| )(?:units?|items?|pieces?|pcs?|products?|piezas?|unidades?|pezzo|stuck|adet)\b/u.test(s)) return "quantity";
+    return "";
+  }
+
+  function quantityKind(value) {
+    var text = normalize(value);
+    if (/(?:^|\s)(?:dozens?|doz|dz|douzaines?|dutzend|docenas?|duzias?|dozzin[ae]|duzine)(?:$|\s)|打|دستة|дюжин/u.test(text)) return "dozen";
+    if (/(?:^|\s)(?:packs?|packets?|packages?|pkgs?|paquetes?|paquets?|pacotes?|packung(?:en)?|confezioni|paket)(?:$|\s)|包|упаков|عبوة/u.test(text)) return "pack";
+    if (/(?:^|\s)(?:kgs?|kilograms?|g|lb[s]?|pairs?|sets?|bags?|rolls?|m|meters?|litres?|liters?|ctns?|cartons?|box(?:es)?)(?:$|\s)|公斤|千克|克|双|套|捆|箱|кг|كغ/u.test(text)) return "other";
+    if (/(?:^|\s)(?:pcs?\.?|pieces?|units?|items?|piezas?|unidades?|stuck|pezzi|adet)(?:$|\s)|件|个|只|шт|قطعة/u.test(text)) return "piece";
+    return "";
+  }
+
+  function pieceCount(raw, kind, count, packSize) {
+    if (count == null) return null;
+    // 明示在单元格里的单位比列默认更具体（例：数量列中写 "20 dozen"）。
+    var suffix = typeof raw === "string" ? nativeDigits(raw).replace(/^[+\-\s\d.,٫٬，。]+(?:e[+-]?\d+)?/i,"").trim() : "";
+    var unit = suffix ? quantityKind(suffix) || "other" : kind;
+    if (unit === "other" || suffix && kind && kind !== "piece" && kind !== unit) return null;
+    if (!unit || unit === "piece") return count;
+    var factor = unit === "dozen" ? 12 : packSize;
+    if (!Number.isSafeInteger(factor) || factor <= 0 || !Number.isSafeInteger(count * factor)) return null;
+    return count * factor;
   }
 
   var AXES = ["length", "width", "height"];
@@ -501,6 +546,17 @@
     return sheet && sheet[XLSX.utils.encode_cell({ r: rowIndex, c: columnIndex })];
   }
 
+  // 数字本身负责计算，Excel 格式只提供币种证据；绝不重解析四舍五入后的显示数值。
+  function numericCurrency(cell) {
+    if (!cell || cell.t !== "n" || typeof cell.w !== "string") return null;
+    var label = cell.w.replace(/[\s\u00a0]+/g, " ").trim();
+    if (!/\p{Sc}|(?:^|[^A-Za-z])[A-Z]{3}(?:$|[^A-Za-z])|美元|人民币|欧元/u.test(label)) return null;
+    return detectCurrency(label, "value");
+  }
+  function formatEvidence(rowEntry, mapping, key) {
+    return rowEntry.currencies && rowEntry.currencies[mapping[key]];
+  }
+
   function buildTable(sheet, XLSX) {
     if (!sheet || !sheet["!ref"]) return { headerRow: 0, headers: [], rows: [], truncatedRows: false, truncatedColumns: false };
     var decoded = XLSX.utils.decode_range(sheet["!ref"]);
@@ -540,15 +596,18 @@
     var rows = matrix.slice(headerRow + 1, headerRow + 1 + MAX_ROWS).map(function (row, rowOffset) {
       var cells = (row || []).slice(0, lastColumn + 1);
       var sheetRowIndex = range.s.r + headerRow + rowOffset + 1;
-      var formulaColumns = {};
+      var formulaColumns = {}, currencies = {};
       for (var formulaColumn = 0; formulaColumn <= lastColumn; formulaColumn += 1) {
         var formulaCell = worksheetCell(sheet, XLSX, sheetRowIndex, range.s.c + formulaColumn);
+        var currency = numericCurrency(formulaCell);
+        if (currency) currencies[formulaColumn] = currency;
         if (formulaCell && typeof formulaCell.f === "string" && formulaCell.f.trim()) formulaColumns[formulaColumn] = formulaCell.f;
       }
       Object.keys(ignoredImageColumns).forEach(function (index) { cells[Number(index)] = null; });
       return {
         sourceRow: range.s.r + headerRow + rowOffset + 2,
         cells: cells,
+        currencies: currencies,
         formulaColumns: formulaColumns
       };
     }).filter(function (entry) {
@@ -894,7 +953,11 @@
     var priceHeader = headerFor(table, mapping, "unitPrice");
     var headerBasis = priceBasis(priceHeader);
     var genericPrice = headerBasis === 1 && !priceMarker.test(priceHeader) && !/(?:件|只|个|pcs?|piece|公斤|千克)/i.test(priceHeader);
-    var needsDimensionBasis = AXES.some(function (axis) { return shortAxis(headerFor(table, mapping, axis)); });
+    var quantityUnit = quantityKind(headerFor(table, mapping, "qty"));
+    var sizes = AXES.map(function (axis) { return headerFor(table, mapping, axis); });
+    var sizeBasis = sizes.map(dimensionBasis).filter(Boolean);
+    var mixedSizes = sizeBasis.some(function (kind) { return kind !== sizeBasis[0]; });
+    var needsDimensionBasis = mixedSizes || (!sizeBasis.length && sizes.some(shortAxis));
     var chosenBasis = overrides.dimensionBasis;
     // 只有完全没有币种信息的旧表才沿用既有人民币默认值。
     var hasCurrencySource = mapping.currency != null || amountCurrency || priceCurrency || cartonCurrency ||
@@ -903,7 +966,7 @@
           var value = valueAt(rowCells(entry), mapping, key);
           var inline = key === "unitPrice" && inlinePrice(value);
           if (inline) value = inline.amount;
-          return typeof value === "string" && detectCurrency(value, "value");
+          return formatEvidence(entry, mapping, key) || typeof value === "string" && detectCurrency(value, "value");
         });
       });
     var overrideWeight = overrides.weightUnit && overrides.weightUnit !== "auto" ? overrides.weightUnit : null;
@@ -966,6 +1029,7 @@
         quantity: numericDetails(valueAt(row, mapping, "qty"), true),
         cartons: numericDetails(valueAt(row, mapping, "cartons"), true),
         piecesPerCarton: numericDetails(rawPacking, true),
+        piecesPerPack: numericDetails(valueAt(row, mapping, "piecesPerPack"), true),
         cartonPrice: moneyDetails(rawCartonPrice),
         cartonWeight: measureDetails(valueAt(row, mapping, "cartonWeight")),
         cartonVolume: measureDetails(valueAt(row, mapping, "cartonVolume")),
@@ -982,7 +1046,8 @@
       Object.keys(numericFields).forEach(function (key) {
         if (numericFields[key].ambiguous) ambiguousNumericValues += 1;
       });
-      var quantity = numericFields.quantity.value;
+      var rawQty = valueAt(row, mapping, "qty");
+      var quantity = pieceCount(rawQty, quantityUnit, numericFields.quantity.value, numericFields.piecesPerPack.value);
       var cartons = numericFields.cartons.value;
       var piecesPerCarton = numericFields.piecesPerCarton.value;
       var cartonPrice = numericFields.cartonPrice.value;
@@ -998,12 +1063,13 @@
       var width = numericFields.width.value;
       var height = numericFields.height.value;
 
-      if (isMarkedSummaryRow(row, mapping) || reconciledSummaryRows[rowOffset] || (!product && !sku && quantity == null && cartons == null)) {
+      if (isMarkedSummaryRow(row, mapping) || reconciledSummaryRows[rowOffset] || (!product && !sku && isBlank(rawQty) && cartons == null)) {
         skippedSummaryRows += 1;
         return;
       }
 
       var currencyEvidence = [detectCurrency(valueAt(row, mapping, "currency"), "field"),
+        formatEvidence(rowEntry, mapping, "amount"), formatEvidence(rowEntry, mapping, "unitPrice"), formatEvidence(rowEntry, mapping, "cartonPrice"),
         detectCurrency(rawAmount, "value"), detectCurrency(rawUnitPrice, "value"), detectCurrency(rawCartonPrice, "value"),
         !isBlank(rawAmount) && amountCurrency, !isBlank(rawUnitPrice) && priceCurrency,
         !isBlank(rawCartonPrice) && cartonCurrency].filter(Boolean);
@@ -1038,9 +1104,17 @@
         issues.packing.push(columnName(mapping[field]) + sourceRow);
       }
       var validCartonCount = Number.isSafeInteger(cartons) && cartons > 0;
-      var unreadableCartons = !isBlank(valueAt(row, mapping, "cartons")) && cartons == null;
+      var unreadableCartons = !isBlank(valueAt(row, mapping, "cartons")) && !Number.isSafeInteger(cartons);
+      if (unreadableCartons) cartons = null;
       if (unreadableCartons) flagPacking("cartons");
+      if (quantity != null && quantity !== numericFields.quantity.value) assumptions.packQuantity = true;
       if (!isBlank(rawPacking)) {
+        // 只有缺省箱数且可整除时才反算。显式零箱、散件或无效原值都不能替买家改写。
+        if (isBlank(valueAt(row, mapping, "cartons")) && Number.isSafeInteger(quantity) && quantity > 0 &&
+            Number.isSafeInteger(piecesPerCarton) && piecesPerCarton > 0 && quantity % piecesPerCarton === 0) {
+          cartons = quantity / piecesPerCarton;
+          validCartonCount = assumptions.cartonsFromPieces = true;
+        }
         if (!Number.isSafeInteger(piecesPerCarton) || piecesPerCarton <= 0 || !validCartonCount ||
             !Number.isSafeInteger(piecesPerCarton * cartons) || (quantity != null && quantity !== piecesPerCarton * cartons)) {
           invalidQuantity = true;
@@ -1105,28 +1179,45 @@
       } else if (unitVolume != null && quantity != null && !invalidQuantity) {
         computedVolume = unitVolume * quantity * volumeMultiplier(rowVolumeUnit || "m3");
         assumptions.unitVolumeTimesQuantity = true;
-      } else {
-        if (!invalidAxis && length != null && width != null && height != null && !unreadableCartons) {
-          var units = axisUnits(row, mapping, axisLabels, overrideDimension || "cm");
-          var count = cartons != null ? cartons : invalidQuantity ? null : quantity;
-          if (needsDimensionBasis) {
-            count = chosenBasis === "cartons" && validCartonCount ? cartons :
-              chosenBasis === "quantity" && !invalidQuantity && quantity > 0 ? quantity : null;
-            if (count == null) {
-              pending.dimensionBasis = true;
-              AXES.forEach(function (axis) { issues.dimensionBasis.push(columnName(mapping[axis]) + sourceRow); });
-            }
-          }
-          if (units.every(function (unit) { return unit && unit !== "UNKNOWN"; })) {
-            if (count != null) {
-              computedVolume = (length * dimensionMultiplier(units[0])) * (width * dimensionMultiplier(units[1])) * (height * dimensionMultiplier(units[2])) * count;
-              assumptions.dimensionsTimesCount = true;
-            }
-          } else {
-            pending.dimensionUnit = true;
-            units.forEach(function (unit, i) {
-              if (!unit || unit === "UNKNOWN") issues.dimension.push(columnName(mapping[AXES[i]]) + sourceRow);
+      }
+      // 有合计列也要计算尺寸证据；仅在没有显式口径的旧表里回退到箱数优先。
+      if (!invalidAxis && length != null && width != null && height != null && !unreadableCartons &&
+          !(cartons === 0 && !isBlank(rawPacking))) {
+        var units = axisUnits(row, mapping, axisLabels, overrideDimension || "cm");
+        var basis = needsDimensionBasis ? chosenBasis : sizeBasis[0];
+        var count = basis === "quantity" ? (invalidQuantity ? null : quantity) :
+          basis === "cartons" || cartons != null ? cartons : invalidQuantity ? null : quantity;
+        if (needsDimensionBasis && (!basis || !count)) {
+          pending.dimensionBasis = true;
+          AXES.forEach(function (axis) { issues.dimensionBasis.push(columnName(mapping[axis]) + sourceRow); });
+          count = null;
+        } else if (basis && count == null && directVolume == null) {
+          // 已给出整行体积时，缺少箱数不会推翻独立的件数和行合计。绝不用件数代替箱数。
+          flagPacking(mapping[basis === "quantity" ? "qty" : "cartons"] != null
+            ? (basis === "quantity" ? "qty" : "cartons") : "length");
+        }
+        if (!units.every(function (unit) { return unit && unit !== "UNKNOWN"; })) {
+          pending.dimensionUnit = true;
+          units.forEach(function (unit, i) {
+            if (!unit || unit === "UNKNOWN") issues.dimension.push(columnName(mapping[AXES[i]]) + sourceRow);
+          });
+        } else if (count != null) {
+          var expectedVolume = (length * dimensionMultiplier(units[0])) * (width * dimensionMultiplier(units[1])) *
+            (height * dimensionMultiplier(units[2])) * count;
+          if (computedVolume != null && !nearlyEqual(expectedVolume, computedVolume)) {
+            var addresses = AXES.map(function (axis) { return columnName(mapping[axis]) + sourceRow; });
+            var target = columnName(mapping[volumeField]) + sourceRow;
+            issues.total.push(target, ...addresses);
+            pending.total = pending.volumeConflict = true;
+            if (comparisons.length < 4) comparisons.push({
+              first: addresses.join(" × "), count: count, expected: expectedVolume, second: target,
+              secondCount: volumeField === "cartonVolume" ? cartons : volumeField === "unitVolume" ? quantity : null,
+              total: computedVolume, unit: "m³"
             });
+            computedVolume = null;
+          } else if (computedVolume == null && directVolume == null && cartonVolume == null && unitVolume == null) {
+            computedVolume = expectedVolume;
+            assumptions.dimensionsTimesCount = true;
           }
         }
       }
@@ -1282,7 +1373,9 @@
     if (assumptions.unitWeightTimesQuantity) warnings.push("unit_weight_multiplied");
     if (assumptions.unitVolumeTimesQuantity) warnings.push("unit_volume_multiplied");
     if (assumptions.unitPriceTimesQuantity) warnings.push("unit_price_multiplied");
+    if (assumptions.packQuantity) warnings.push("pack_quantity_converted");
     if (assumptions.piecesTimesCartons) warnings.push("pieces_times_cartons");
+    if (assumptions.cartonsFromPieces) warnings.push("cartons_from_pieces");
     if (assumptions.cartonPriceTimesCartons) warnings.push("carton_price_multiplied");
     if (assumptions.cartonWeightTimesCartons) warnings.push("carton_weight_multiplied");
     if (assumptions.cartonVolumeTimesCartons) warnings.push("carton_volume_multiplied");

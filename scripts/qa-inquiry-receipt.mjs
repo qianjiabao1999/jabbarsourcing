@@ -112,11 +112,16 @@ async function verify(browser, lang, width) {
       const client = await page.evaluate(() => window.receiptTestCalls.at(-1));
       const label = form.locator(".inquiry-status-reference");
       const copy = form.locator("[data-copy-reference]");
+      const photos = form.locator(".inquiry-receipt-photos");
       if (flags.missing) {
+        assert.equal(await photos.count(), 0, "未取得服务器编号时不能显示补图入口");
         assert.equal(await label.count(), 0, "未收到编号时不能编造一个");
         assert.equal(await copy.count(), 0);
       } else {
         assert.notEqual(client, id);
+        assert.equal(await photos.getAttribute("href"), "https://wa.me/8618658925544?text=" + id, "补图链接只能预填回执编号");
+        assert.equal(await photos.getAttribute("target"), "_blank");
+        assert.match(await photos.getAttribute("rel"), /noreferrer/);
         const number = label.locator("bdi");
         assert.equal(await number.textContent(), id);
         assert.equal(await number.getAttribute("dir"), "ltr");

@@ -45,8 +45,8 @@
           f.value = originals[i];
           originals[i] = null;
         } else if (f.value) {
-          originals[i] = f.value;
-          f.value = Number((applied === "cm" ? f.valueAsNumber / 2.54 : f.valueAsNumber * 2.54).toPrecision(12));
+          originals[i] = form.cbmText(f);
+          f.value = Number((applied === "cm" ? originals[i] / 2.54 : originals[i] * 2.54).toPrecision(12));
         }
       });
     } else if (mode === "keep") originals.fill(null);
@@ -73,9 +73,9 @@
   });
   function canConvert() {
     return dims.every(function (f) {
-      if (f.validity.badInput) return false;
+      if (form.cbmText(f) === null) return false;
       if (!f.value) return true;
-      var n = f.valueAsNumber;
+      var n = Number(form.cbmText(f));
       var converted = applied === "cm" ? n / 2.54 : n * 2.54;
       return Number.isFinite(converted) && (!n || converted !== 0);
     });
@@ -122,7 +122,7 @@
     window.removeEventListener("beforeunload", saveEntry);
     if (restoring) return;
     var values = numeric.map(function (f) {
-      return f.validity.badInput || f.hasAttribute("data-reenter-number") ? null : f.value;
+      return form.cbmNotation?.(f.value) ? f.value : form.cbmText(f);
     });
     try {
       var draft = { unit: applied, values: values };
@@ -137,7 +137,9 @@
   function readEntry() {
     var d = history.state && history.state[key];
     if (!d || (d.unit !== "cm" && d.unit !== "in") || !Array.isArray(d.values) || d.values.length !== numeric.length) return null;
-    return d.values.every(function (v) { return v === null || typeof v === "string" && (v === "" || Number.isFinite(Number(v))); }) ? d : null;
+    return d.values.every(function (v) {
+      return v === null || typeof v === "string" && (v === "" || Number.isFinite(Number(v)) || form.cbmNotation?.(v));
+    }) ? d : null;
   }
   function applyEntry(d) {
     pending = "";
@@ -204,26 +206,10 @@
     if (!visual || !grid || !link) return;
     var total = grid.querySelector("[data-total-cbm]").closest(".calculator-result-card");
     var buffered = grid.querySelector("[data-buffer-cbm]").closest(".calculator-result-card");
-    var originalNext = buffered.nextElementSibling;
     var primary = document.createElement("div");
     primary.className = "calculator-primary-metrics";
-    var narrow = window.matchMedia("(max-width: 767px)");
-    function arrange() {
-      var focused = document.activeElement === link;
-      if (narrow.matches && !primary.isConnected) {
-        primary.append(total, buffered);
-        visual.before(primary, link);
-      } else if (!narrow.matches && primary.isConnected) {
-        grid.insertBefore(total, originalNext);
-        grid.insertBefore(buffered, originalNext);
-        primary.remove();
-        results.appendChild(link);
-      }
-      if (focused && document.activeElement !== link) link.focus({ preventScroll: true });
-    }
-    arrange();
-    if (narrow.addEventListener) narrow.addEventListener("change", arrange);
-    else narrow.addListener(arrange);
+    primary.append(total, buffered);
+    visual.before(primary, link);
   }
   if (document.readyState === "loading" || !document.querySelector(".calculator-results .calculator-inquiry-cta"))
     document.addEventListener("DOMContentLoaded", initResultLayout, { once: true });

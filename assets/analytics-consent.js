@@ -35,7 +35,7 @@
   var messages = {
     "zh": {
       title: "分析与隐私",
-      body: "只有在您同意后，我们才会加载 Google Analytics 和 Microsoft Clarity，用于了解网站使用情况并改进体验。拒绝不会影响网站功能。",
+      body: "仅经您同意，才会加载 Google Analytics 和 Microsoft Clarity 分析使用情况、改进网站。拒绝不影响使用。",
       gpcBody: "您的浏览器已发送 Global Privacy Control (GPC) 信号。我们已关闭 Google Analytics 和 Microsoft Clarity；只要该信号保持开启，“同意分析”就不可用。",
       accept: "同意分析",
       reject: "拒绝",
@@ -45,7 +45,7 @@
     },
     "en": {
       title: "Analytics and privacy",
-      body: "We load Google Analytics and Microsoft Clarity only after you agree. They help us understand website use and improve the experience. Declining will not affect site features.",
+      body: "Only with your consent, Google Analytics and Microsoft Clarity help us improve this site. All features work if you decline.",
       gpcBody: "Your browser sent a Global Privacy Control (GPC) signal. Google Analytics and Microsoft Clarity are disabled, and analytics cannot be enabled while that signal remains active.",
       accept: "Allow analytics",
       reject: "Decline",
@@ -55,7 +55,7 @@
     },
     "es": {
       title: "Análisis y privacidad",
-      body: "Solo cargamos Google Analytics y Microsoft Clarity después de que usted lo acepte. Nos ayudan a comprender el uso del sitio y mejorar la experiencia. Rechazarlos no afecta las funciones del sitio.",
+      body: "Solo con tu permiso usamos Google Analytics y Microsoft Clarity para mejorar el sitio. Si rechazas, todo seguirá funcionando.",
       gpcBody: "Su navegador ha enviado una señal Global Privacy Control (GPC). Google Analytics y Microsoft Clarity están desactivados y no pueden habilitarse mientras la señal permanezca activa.",
       accept: "Permitir análisis",
       reject: "Rechazar",
@@ -65,7 +65,7 @@
     },
     "ar": {
       title: "التحليلات والخصوصية",
-      body: "لن نحمّل Google Analytics وMicrosoft Clarity إلا بعد موافقتك. يساعداننا على فهم استخدام الموقع وتحسين التجربة، ولن يؤثر الرفض في وظائف الموقع.",
+      body: "نستخدم Google Analytics وMicrosoft Clarity لتحسين الموقع بموافقتك فقط. الرفض لا يؤثر في أي ميزة.",
       gpcBody: "أرسل متصفحك إشارة Global Privacy Control (GPC). تم تعطيل Google Analytics وMicrosoft Clarity، ولا يمكن تفعيل التحليلات ما دامت الإشارة نشطة.",
       accept: "السماح بالتحليلات",
       reject: "رفض",
@@ -75,7 +75,7 @@
     },
     "fr": {
       title: "Analyse et confidentialité",
-      body: "Nous chargeons Google Analytics et Microsoft Clarity uniquement après votre accord. Ils nous aident à comprendre l’utilisation du site et à améliorer l’expérience. Refuser n’affecte pas les fonctions du site.",
+      body: "Avec votre accord uniquement, Google Analytics et Microsoft Clarity nous aident à améliorer le site. Un refus ne change rien à ses fonctionnalités.",
       gpcBody: "Votre navigateur a envoyé un signal Global Privacy Control (GPC). Google Analytics et Microsoft Clarity sont désactivés et ne peuvent pas être activés tant que ce signal reste actif.",
       accept: "Autoriser l’analyse",
       reject: "Refuser",
@@ -85,7 +85,7 @@
     },
     "pt": {
       title: "Análise e privacidade",
-      body: "Só carregamos o Google Analytics e o Microsoft Clarity depois da sua autorização. Eles ajudam-nos a compreender a utilização do site e a melhorar a experiência. Recusar não afeta as funções do site.",
+      body: "Só com sua autorização usamos Google Analytics e Microsoft Clarity para melhorar o site. Recusar não afeta as funções.",
       gpcBody: "O seu navegador enviou um sinal Global Privacy Control (GPC). O Google Analytics e o Microsoft Clarity estão desativados e não podem ser ativados enquanto o sinal permanecer ativo.",
       accept: "Permitir análise",
       reject: "Recusar",
@@ -95,7 +95,7 @@
     },
     "ru": {
       title: "Аналитика и конфиденциальность",
-      body: "Мы загружаем Google Analytics и Microsoft Clarity только после вашего согласия. Они помогают понять, как используется сайт, и улучшить его. Отказ не влияет на функции сайта.",
+      body: "Только с вашего согласия мы используем Google Analytics и Microsoft Clarity для улучшения сайта. При отказе все функции доступны.",
       gpcBody: "Браузер передал сигнал Global Privacy Control (GPC). Google Analytics и Microsoft Clarity отключены и не могут быть включены, пока этот сигнал активен.",
       accept: "Разрешить аналитику",
       reject: "Отклонить",
@@ -105,7 +105,7 @@
     },
     "de": {
       title: "Analyse und Datenschutz",
-      body: "Wir laden Google Analytics und Microsoft Clarity erst nach Ihrer Zustimmung. Damit verstehen wir die Nutzung der Website und verbessern das Erlebnis. Eine Ablehnung beeinträchtigt keine Funktionen.",
+      body: "Nur mit Ihrer Zustimmung nutzen wir Google Analytics und Microsoft Clarity zur Verbesserung der Website. Bei Ablehnung bleiben alle Funktionen verfügbar.",
       gpcBody: "Ihr Browser hat ein Global-Privacy-Control-Signal (GPC) gesendet. Google Analytics und Microsoft Clarity sind deaktiviert und können nicht aktiviert werden, solange dieses Signal aktiv bleibt.",
       accept: "Analyse erlauben",
       reject: "Ablehnen",
@@ -115,7 +115,7 @@
     },
     "it": {
       title: "Analisi e privacy",
-      body: "Carichiamo Google Analytics e Microsoft Clarity solo dopo il tuo consenso. Ci aiutano a capire l’uso del sito e a migliorare l’esperienza. Il rifiuto non influisce sulle funzioni del sito.",
+      body: "Usiamo Google Analytics e Microsoft Clarity per migliorare il sito solo con il tuo consenso. Se rifiuti, tutte le funzioni restano disponibili.",
       gpcBody: "Il browser ha inviato un segnale Global Privacy Control (GPC). Google Analytics e Microsoft Clarity sono disattivati e non possono essere attivati finché il segnale resta attivo.",
       accept: "Consenti analisi",
       reject: "Rifiuta",
@@ -125,7 +125,7 @@
     },
     "tr": {
       title: "Analiz ve gizlilik",
-      body: "Google Analytics ve Microsoft Clarity yalnızca onayınızdan sonra yüklenir. Site kullanımını anlamamıza ve deneyimi geliştirmemize yardımcı olurlar. Reddetmeniz site işlevlerini etkilemez.",
+      body: "Siteyi geliştirmek için Google Analytics ve Microsoft Clarity’yi yalnızca onayınızla kullanırız. Reddederseniz tüm işlevler çalışır.",
       gpcBody: "Tarayıcınız Global Privacy Control (GPC) sinyali gönderdi. Google Analytics ve Microsoft Clarity devre dışıdır ve bu sinyal etkin kaldığı sürece açılamaz.",
       accept: "Analize izin ver",
       reject: "Reddet",
@@ -402,17 +402,37 @@
 
   function setPanelOpen(isOpen, shouldFocus) {
     if (!panel) return;
+    var inline = panel.classList.contains("jabbar-consent-inline");
+    var fromPanel = inline && !panel.hidden && panel.contains(document.activeElement);
+    // 直接打开 #services 等锚点时，延迟提示可能在视野上方展开。保留读者正在看的内容位置。
+    var next = inline && !shouldFocus && !fromPanel && !lastFocusedElement && window.scrollY > 0 && panel.nextElementSibling;
+    while (next && !next.getClientRects().length) next = next.nextElementSibling;
+    var before = next && next.getBoundingClientRect().top;
     panel.hidden = !isOpen;
+    if (next && before < window.innerHeight / 2) {
+      var offset = next.getBoundingClientRect().top - before;
+      if (Math.abs(offset) > 1) window.scrollBy({ top:offset, behavior:"instant" });
+    }
     var card = panel.firstElementChild;
     if (isOpen) card.scrollTop = 0;
     if (isOpen && shouldFocus) {
       lastFocusedElement = document.activeElement;
+      if (inline) panel.scrollIntoView({block:"center", behavior:"instant"});
       // 放大文字时先让买家读到标题；Tab 仍按原次序进入可用的操作按钮。
       focusWithoutScroll(card.scrollHeight > card.clientHeight + 1 ? card.firstElementChild :
         (primaryAction && !primaryAction.disabled ? primaryAction : rejectAction));
     } else if (!isOpen && lastFocusedElement && typeof lastFocusedElement.focus === "function") {
       focusWithoutScroll(lastFocusedElement);
+      if (inline && lastFocusedElement !== document.body) lastFocusedElement.scrollIntoView({block:"nearest", behavior:"instant"});
       lastFocusedElement = null;
+    } else if (!isOpen && fromPanel) {
+      // 关闭首访提示后，报价按钮若恰好落在吸顶导航后，只滚动被遮住的距离。
+      var nav = document.querySelector(".site-nav");
+      var quote = document.querySelector(".home-hero-compact .inquiry-entry-button");
+      if (!nav || !quote) return;
+      var edge = nav.getBoundingClientRect().bottom + 12;
+      var rect = quote.getBoundingClientRect();
+      if (rect.top < edge && rect.bottom > 0) window.scrollBy({top: rect.top - edge, behavior:"instant"});
     }
   }
 
@@ -579,6 +599,13 @@
       ".jabbar-consent-privacy{display:inline-flex;align-items:center;color:#116d77}",
       ".jabbar-consent-actions button:focus-visible,.jabbar-consent-actions a:focus-visible{outline:3px solid #f59e0b;outline-offset:2px}",
       "@media(max-width:560px){.jabbar-consent-card{padding:16px;border-radius:18px}.jabbar-consent-title{font-size:17px}.jabbar-consent-body{font-size:13px}.jabbar-consent-actions{display:grid;grid-template-columns:1fr 1fr}.jabbar-consent-actions button{width:100%}.jabbar-consent-privacy{grid-column:1/-1;justify-content:center}.jabbar-consent-later{grid-column:1/-1}}",
+      "#jabbar-analytics-consent.jabbar-consent-inline{position:relative;inset:auto;width:min(100%,760px);max-width:100%;transform:none;margin:16px auto;z-index:auto;grid-column:1/-1;text-align:start;scroll-margin-block:130px 20px}",
+      ".jabbar-consent-inline .jabbar-consent-card{background:#f6fafb;box-shadow:none;max-height:none;overflow:visible;padding:14px 16px;border-radius:16px}",
+      ".jabbar-consent-inline .jabbar-consent-title{margin:0 0 4px;font-size:16px;line-height:1.4;color:#12334d}",
+      ".jabbar-consent-inline .jabbar-consent-body{font-size:14px;line-height:1.45;margin:0}",
+      ".jabbar-consent-inline .jabbar-consent-actions{margin-top:9px;gap:6px}",
+      ".jabbar-consent-inline .jabbar-consent-actions>*{min-height:44px;align-items:center;justify-content:center;box-sizing:border-box;min-width:0;overflow-wrap:anywhere;white-space:normal}",
+      "@media(max-width:560px){.jabbar-consent-inline .jabbar-consent-actions{grid-template-columns:repeat(2,minmax(0,1fr))}.jabbar-consent-inline .jabbar-consent-card{padding:12px}.jabbar-consent-inline .jabbar-consent-actions>*{grid-column:auto;padding:6px;font-size:14px}}",
       "@media(prefers-reduced-motion:reduce){#jabbar-analytics-consent{scroll-behavior:auto}}"
     ].join("");
     document.head.appendChild(style);
@@ -614,7 +641,17 @@
       ? "/website-privacy-policy.html"
       : "/" + languageKey() + "/website-privacy-policy.html";
 
-    document.body.appendChild(panel);
+    // 买家页面的自动提示在主任务后正常占位，不覆盖报价、提交或计算按钮。
+    // 隐私页主动打开的设置面板保留原有焦点返回和大字号滚动。
+    var anchor = document.querySelector(".home-hero-compact, .inquiry-panel, .calculator-shell");
+    if (anchor) {
+      panel.className = "jabbar-consent-inline";
+      panel.setAttribute("role", "region");
+      panel.removeAttribute("aria-modal");
+      anchor.after(panel);
+    } else {
+      document.body.appendChild(panel);
+    }
     updatePanelForGlobalPrivacyControl();
 
     document.addEventListener("click", function (event) {

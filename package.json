@@ -18,6 +18,7 @@
     "qa:ui": "node scripts/qa-ui-enhancements.mjs",
     "qa:inquiry": "node scripts/qa-inquiry-form.mjs",
     "qa:inquiry-receipt": "node scripts/qa-inquiry-receipt.mjs",
+    "qa:purchase-paths": "node scripts/qa-purchase-paths.mjs",
     "qa:inquiry-feedback": "node scripts/qa-inquiry-feedback.mjs",
     "qa:inquiry-reset-recovery": "node scripts/qa-inquiry-reset-recovery.mjs",
     "qa:inquiry-cooldown": "node scripts/qa-inquiry-cooldown.mjs",

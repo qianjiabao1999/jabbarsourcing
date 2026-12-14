@@ -54,7 +54,7 @@
       var originals = form.cbmOriginals || [];
       var packet = { sender: sender, from: here, to: next, at: Date.now(), unit: form.elements.unit.value,
         excel: !!document.querySelector("#calculator-mode-excel:not([hidden])"),
-        values: fields.map(function (f) { return f.validity.badInput || f.hasAttribute("data-reenter-number") ? null : compact(f.value); }), originals: originals.map(compact),
+        values: fields.map(function (f) { return form.cbmNotation?.(f.value) ? f.value : compact(form.cbmText(f)); }), originals: originals.map(compact),
         pending: form.matches("[data-unit-pending]"),
         errors: !!form.querySelector('[aria-invalid="true"]') };
       sessionStorage.setItem(key, JSON.stringify(packet));
@@ -77,7 +77,7 @@
         source.origin !== location.origin || source.pathname.replace(/\/index\.html$/, "/") !== data.from ||
         !Number.isFinite(data.at) || data.at > Date.now() || Date.now() - data.at > 120000 ||
         (data.unit !== "cm" && data.unit !== "in") ||
-        !Array.isArray(data.values) || data.values.length !== 5 || !data.values.every(function (v) { return v === null || numberText(v); }) ||
+        !Array.isArray(data.values) || data.values.length !== 5 || !data.values.every(function (v) { return v === null || numberText(v) || form.cbmNotation?.(v); }) ||
         !Array.isArray(data.originals) || data.originals.length !== 3 ||
         !data.originals.every(function (v) { return v === null || numberText(v); })) return;
     if (data.excel === true) form.restoreExcel?.();

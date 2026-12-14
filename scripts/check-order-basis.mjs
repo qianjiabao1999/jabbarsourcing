@@ -81,4 +81,56 @@ assert(dims.pending.dimensionBasis);
 assert.equal(dims.metrics.volume,null);
 assert.equal(dims.remap({}, { dimensionBasis:"cartons" }).metrics.volume,0.72);
 assert.equal(dims.remap({}, { dimensionBasis:"quantity" }).metrics.volume,1.44);
+// 明确单件尺寸不得乘箱数，明确箱规不得回退到商品数量。
+for (const prefix of ["Unit ","Item ","Product ","Per piece ","单件","商品"]) {
+  const names = (prefix.endsWith(" ") ? ["Length","Width","Height"] : ["长度","宽度","高度"]).map(s=>prefix+s+" (cm)");
+  const item=parse(["Product","Quantity (pcs)","Cartons",...names],["Cup",200,10,20,10,5]);
+  assert(Math.abs(item.metrics.volume-0.2)<1e-10,prefix);
+}
+const sizes=["Carton Length (cm)","Carton Width (cm)","Carton Height (cm)"];
+const missingBox=parse(["Product","Quantity",...sizes],["Cup",200,60,40,30]);
+assert(missingBox.pending.packing && missingBox.metrics.volume===null);
+const filled=parse(["Product","Quantity","PCS/CTN",...sizes],["Cup",200,20,60,40,30]);
+assert.equal(filled.metrics.cartons,10);
+assert.equal(filled.metrics.volume,0.72);
+assert(filled.warnings.includes("cartons_from_pieces"));
+for(const supplied of [null,0,2.5,"n/a"]){
+  const r=parse(["Product","Qty","Cartons","PCS/CTN",...sizes],["Cup",supplied===null?201:200,supplied,20,60,40,30]);
+  assert(r.pending.packing && r.metrics.volume===null);
+}
+const independent=parse(["Product","Quantity","Total volume (m³)",...sizes],["Cup",200,0.72,60,40,30]);
+assert.equal(independent.metrics.quantity,200);
+assert.equal(independent.metrics.volume,0.72);
+assert.equal(independent.metrics.cartons,null);
+for(const [key,v] of [["Total volume (m3)",72],["Volume per carton (m3)",0.72],["Unit volume (m3)",0.1]]) {
+  const bad=parse(["Product","Quantity","Cartons",...sizes,key],["Cup",200,10,60,40,30,v]);
+  assert(bad.pending.volumeConflict && bad.metrics.volume===null && bad.comparisons.length===1,key);
+  assert.equal(bad.comparisons[0].expected,0.72);
+  assert.equal(bad.remap({totalVolume:null,cartonVolume:null,unitVolume:null}).metrics.volume,0.72);
+}
+const partialBox=parse(["Product","Cartons",...sizes],["Cup",2.5,60,40,30]);
+assert(partialBox.pending.packing && partialBox.metrics.volume===null);
+for(const [label,value,perPack,expected] of [["Quantity (dozens)",10,null,120],["Quantity (pcs)","20 dozen",null,240],["Quantity (packs)",10,12,120],["数量（打）",10,null,120],["数量（包）",10,12,120]]){
+  const r=parse(["Product",label,"Pieces per pack","Unit price (USD/pc)"],["Cup",value,perPack,2]);
+  priced(r,expected*2);
+  assert.equal(r.metrics.quantity,expected);
+}
+for(const [label,value] of [["Quantity (kg)",50],["Quantity (packs)",4],["Quantity","10 kg"],["Quantity (sets)",2]]) {
+  const r=parse(["Product",label,"Unit price (USD/pc)"],["Cup",value,2]);
+  assert(r.pending.quantityValue && r.metrics.amounts.length===0,label);
+}
+for(const [sym,code] of [["R$","BRL"],["C$","CAD"],["A$","AUD"],["HK$","HKD"],["US$","USD"]]){
+  const r=parse(["Product","Qty","Unit price ("+sym+")"],["Cup",20,4]);
+  assert.equal(r.metrics.amounts[0]?.currency,code,sym);
+  assert.equal(r.metrics.amounts[0]?.value,80);
+}
+for(const cur of [""," (USD)"]){
+  const wb=XLSX.utils.book_new();
+  const s=XLSX.utils.aoa_to_sheet([["Product","Quantity","Unit price"+cur],["Cup",20,5]]);
+  s.C2.z='"€" #,##0.00';
+  XLSX.utils.book_append_sheet(wb,s,"商品");
+  const { result:r }=self.JabbarOrderWorkerCore.createSession().parse(XLSX.write(wb,{type:"array"}),XLSX,"test.xlsx");
+  if(cur) assert(r.pending.currency && !r.metrics.amounts.length);
+  else assert(r.metrics.amounts[0]?.currency==="EUR" && r.metrics.amounts[0].value===100);
+}
 console.log("计价基数、重量计价、箱规区间、合计冲突、缺失币种和尺寸含义核对通过。");
