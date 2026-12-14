@@ -39,6 +39,11 @@ for (const raw of ["USD 3 per kg","3 USD/kg","3美元/公斤","USD 3每千克"])
 }
 priced(parse([...weight.slice(0,3),"每千克单价 (USD)"],["Rope",10,54,3]),162);
 priced(parse(["Product","Qty","Unit Price (USD)"],["Cup",200,"5/100 pcs"]),10);
+// 英文商品表也常用 item 指按件报价；不能把每百件误当成单件或接受未知单位。
+priced(parse(["Product","Quantity (pcs)","Price per item (USD)"],["Cup",10,5],["Tray",4,4]),66);
+priced(parse(["Product","Quantity (items)","Price per 100 items (USD)"],["Cup",200,5]),10);
+const unknownBasis = parse(["Product","Quantity (pcs)","Price per item pack (USD)"],["Cup",10,5]);
+assert(unknownBasis.pending.priceBasis && !unknownBasis.metrics.amounts.length);
 for (const [header, raw] of [["Price (USD 100 kg)",3],["Price (USD/pc)","3/kg"],
   ["USD/kg","3/pc"],["Price (USD)","2/3"],["USD/100 pcs","5/10 pcs"]]) {
   const pending = parse([...weight.slice(0,3),header],["Rope",10,54,raw]);

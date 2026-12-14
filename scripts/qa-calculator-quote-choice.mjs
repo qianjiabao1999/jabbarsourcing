@@ -4,6 +4,28 @@ import { chromium, webkit } from "playwright";
 const base = new URL(process.env.BASE_URL || "http://127.0.0.1:4173").origin;
 const locales = ["zh","en","es","ar","fr","pt","ru","de","it","tr"];
 const path = lang => lang==="zh"?"/":"/"+lang+"/";
+// 体积工具和首页使用不同的导航；两种阅读方向与菜单展开时都要能点到右侧报价。
+async function checkQuotePosition(page, link, scope) {
+  const actual = await link.evaluate(async a => {
+    await document.fonts.ready;
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const rect = a.getBoundingClientRect(), range = document.createRange();
+    range.selectNodeContents(a);
+    const text = range.getBoundingClientRect();
+    const x = (rect.left + rect.right) / 2, y = (rect.top + rect.bottom) / 2;
+    const controls = [...a.parentElement.querySelectorAll(":scope > a,:scope > details > summary")]
+      .map(el => el.getBoundingClientRect()).filter(r => r.width && r.height);
+    return {
+      inset: innerWidth - rect.right, height: rect.height, hit: a.contains(document.elementFromPoint(x,y)),
+      offset: Math.abs(x - (text.left + text.right) / 2),
+      overlap: controls.some((r,i) => controls.slice(i+1).some(b =>
+        Math.min(b.right,r.right) - Math.max(b.left,r.left) > 1 &&
+        Math.min(b.bottom,r.bottom) - Math.max(b.top,r.top) > 1))
+    };
+  });
+  assert(actual.inset >= -1 && actual.inset <= 32 && actual.height >= 48 &&
+    actual.offset <= 1 && actual.hit && !actual.overlap, scope + "：报价靠右居中、无遮挡 " + JSON.stringify(actual));
+}
 const file = {name:"QA-cups.csv",mimeType:"text/csv",buffer:Buffer.from("商品名称,数量,总体积(m³),总重(kg),金额(USD)\r\nQA Cup,10,0.5,12,9\r\n")};
 for(const engine of [chromium,webkit]){
   const browser = await engine.launch();
@@ -21,6 +43,21 @@ for(const engine of [chromium,webkit]){
       const nav=p.locator("header.site-nav .site-nav-quote:visible"), box=p.locator(".calculator-quote-choice");
       const open=async()=>{await nav.focus();await nav.press("Enter");await box.waitFor();await p.waitForFunction(()=>!!document.querySelector("[data-quote-attach]:focus"));};
       await go();
+      const originalSize = p.viewportSize();
+      for (const viewport of [originalSize,{width:768,height:360}]) {
+        await p.setViewportSize(viewport);
+        const scope = engine.name() + "/" + lang + "/" + viewport.width;
+        await checkQuotePosition(p,nav,scope);
+        for (const selector of [".site-nav-language",".site-nav-mobile-menu"]) {
+          const summary = p.locator(selector + " summary");
+          await summary.tap();
+          await p.locator(selector + "[open] nav").waitFor();
+          await checkQuotePosition(p,nav,scope + selector);
+          await summary.tap();
+          await p.locator(selector + " nav").waitFor({state:"hidden"});
+        }
+      }
+      await p.setViewportSize(originalSize);
       await nav.click();await p.waitForURL(inquiry);assert.equal(await p.locator(".inquiry-estimate").count(),0);
       await p.locator("[data-direct-inquiry-ready]").waitFor();
       await p.locator('[name=contact]').fill("buyer@example.invalid");

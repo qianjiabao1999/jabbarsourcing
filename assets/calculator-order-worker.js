@@ -6,7 +6,7 @@
 (function (scope) {
   "use strict";
 
-  var VERSION = "order-20261215b";
+  var VERSION = "order-20261215c";
   var MAX_ROWS = 10000;
   var MAX_COLUMNS = 100;
   var XLSX_URL = "/assets/vendor/xlsx.full.min.js?v=0.20.3";
@@ -940,7 +940,7 @@
     }
     var basis = parts[0][1].trim().replace(/^(百|千)(?=[件只个])/, function (n) { return n === "百" ? "100" : "1000"; });
     if (/^(?:kgs?|kilograms?|公斤|千克|кг|كغ|كجم|كيلوغرام)(?:\s*(?:单价|价格))?\s*(?:[(（]|$)/u.test(basis)) return "kg";
-    var pack = /^(\d+)?\s*(?:pcs?\.?|pieces?|units?|unidad(?:es)?|unidades?|piezas?|pièces?|unités?|stück|штук|шт\.?|единицу|pezz[oi]|adet|件|个|只|قطع|قطعة)(?:\s*[(（]|$)/u.exec(basis.replace(/(件|只|个)(单价|价格|价)/g, "$1"));
+    var pack = /^(\d+)?\s*(?:pcs?\.?|pieces?|units?|items?|unidad(?:es)?|unidades?|piezas?|pièces?|unités?|stück|штук|шт\.?|единицу|pezz[oi]|adet|件|个|只|قطع|قطعة)(?:\s*[(（]|$)/u.exec(basis.replace(/(件|只|个)(单价|价格|价)/g, "$1"));
     if (!pack) return null;
     var count = Number(pack[1] || 1);
     return count > 0 && Number.isSafeInteger(count) ? count : null;

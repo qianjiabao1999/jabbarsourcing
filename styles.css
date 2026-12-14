@@ -14125,6 +14125,60 @@ main > #team .section-heading h2 {
     text-align: center;
   }
 }
+/* 报价始终在手机体积工具的物理右侧。只调整触屏短横屏和窄屏，不改桌面导航。 */
+@media (max-width: 767px) {
+  .calculator-view header.site-nav { justify-content: flex-end !important; }
+  .calculator-view header.site-nav > .site-nav-quote-action {
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    min-width: 0;
+    max-width: 100%;
+  }
+  html[dir=rtl] .calculator-view header.site-nav {
+    display: grid !important;
+    grid-template-columns: minmax(0,1fr) auto auto !important;
+  }
+  html[dir=rtl] .calculator-view header.site-nav::before { display: none; }
+  html[dir=rtl] .calculator-view header.site-nav > .site-nav-quote-action { grid-area: 2/1; justify-self: start; }
+  html[dir=rtl] .calculator-view header.site-nav > .site-nav-social-pill { grid-area: 2/2; }
+  html[dir=rtl] .calculator-view header.site-nav > .site-nav-tool-pill { grid-area: 2/3; }
+}
+@media (min-width: 768px) and (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+  .calculator-view header.site-nav { grid-template-columns: minmax(0,1fr) repeat(5,auto) !important; }
+  .calculator-view header.site-nav > .site-nav-quote-action {
+    grid-area: 1/6;
+    min-height: 48px !important;
+    font-size: 16px !important;
+    text-align: center;
+  }
+  html[dir=rtl] .calculator-view header.site-nav { grid-template-columns: auto minmax(0,1fr) repeat(4,auto) !important; }
+  html[dir=rtl] .calculator-view header.site-nav > .site-nav-quote-action { grid-area: 1/1; }
+  .calculator-view header.site-nav .site-nav-social-pill > span {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    overflow: hidden !important;
+    clip-path: inset(50%);
+    white-space: nowrap !important;
+  }
+  .calculator-view header.site-nav .site-nav-social-pill::after { content: attr(data-compact-label); }
+}
+@media (max-width: 767px), (min-width: 768px) and (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+  .calculator-view header.site-nav > :is(.site-nav-mobile-menu,.site-nav-language) {
+    position: static !important; transform: none !important;
+    -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  }
+  .calculator-view header.site-nav :is(.site-nav-mobile-panel,.language-options) {
+    position: absolute !important; top: calc(100% + 5px) !important;
+    max-height: calc(100vh - 100% - 12px) !important;
+    max-height: calc(100dvh - 100% - 12px) !important;
+    overflow-y: auto !important; overscroll-behavior-y: contain;
+    box-sizing: border-box;
+  }
+  .calculator-view header.site-nav .site-nav-mobile-panel {
+    inset-inline-end: 8px !important;
+  }
+}
 #quote-contents {
   display: flex;
   flex-wrap: wrap;
