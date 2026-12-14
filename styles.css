@@ -9087,6 +9087,14 @@ html[lang="ar"] .section-code {
   padding: 12px 32px 12px 14px;
 }
 
+.order-analyzer__warnings { overflow-wrap: anywhere; }
+.order-analyzer__comparison {
+  margin-block: 4px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  text-wrap: balance;
+}
+
 .order-analyzer__container {
   padding: 12px;
   border: 1px solid rgba(15, 107, 168, 0.13);
@@ -13264,6 +13272,7 @@ body.calc-quote-choice-open { overflow: hidden; }
 }
 .calculator-quote-options [data-quote-cancel] { background: transparent; box-shadow: none; border-color: transparent; }
 .calculator-quote-options :focus-visible { outline: 2px solid var(--brand-teal); outline-offset: 2px; }
+.order-analyzer select,
 .inquiry-form select,
 .site-footer-language-select {
   -webkit-appearance: none;
@@ -13275,6 +13284,7 @@ body.calc-quote-choice-open { overflow: hidden; }
   background-position: right 16px center !important;
   background-size: 14px 10px !important;
 }
+html[dir="rtl"] .order-analyzer select,
 html[dir="rtl"] .inquiry-form select,
 html[dir="rtl"] .site-footer-language-select {
   background-position: left 16px center !important;
@@ -13626,15 +13636,16 @@ main > #team .section-heading h2 {
     width: calc(100% - 32px) !important;
   }
   .inquiry-page-compact .inquiry-panel {
-    padding: 18px 16px !important;
-    gap: 18px !important;
+    padding: 12px 14px !important;
+    gap: 10px !important;
     border-radius: 32px !important;
   }
   .inquiry-page-compact .inquiry-copy h2 {
-    font-size: clamp(29px,8.72vw,34px) !important;
+    font-size: 25px !important;
+    letter-spacing: -.025em !important;
   }
   .inquiry-page-compact .inquiry-copy-intro > p {
-    font-size: 15.8px !important;
+    font-size: 16px !important;
   }
   .inquiry-page-compact .inquiry-form :is(input,textarea,select) {
     min-width: 0;
@@ -13644,11 +13655,12 @@ main > #team .section-heading h2 {
     border-radius: 19px !important;
   }
   .inquiry-page-compact .inquiry-direct-panel {
-    padding: 14px !important;
+    padding: 10px 12px !important;
+    gap: 8px !important;
     border-radius: 22px !important;
   }
   .inquiry-page-compact .inquiry-direct-panel .inquiry-button-primary {
-    min-height: 56px !important;
+    min-height: 52px !important;
     font-size: 18px !important;
   }
 }
@@ -13676,15 +13688,19 @@ main > #team .section-heading h2 {
   html[dir="rtl"] .phone-desk-strip > * { direction: rtl; }
   .phone-desk-strip .phone-chapters {
     display: flex; min-width: 0; align-items: center; overflow-x: auto;
+    grid-area: 1 / 1;
+    overscroll-behavior-x: contain;
     scrollbar-width: none;
     border-radius: 22px;
   }
   .phone-desk-strip .phone-chapters::-webkit-scrollbar { display:none; }
+  /* 只在手指横滑时停靠，自动定位与键盘聚焦不吸附到相邻项。 */
+  .phone-desk-strip .phone-chapters[data-swipe] { scroll-snap-type: inline proximity; }
   .phone-chapters[data-more-left] { --chapter-left: transparent; }
   .phone-chapters[data-more-right] { --chapter-right: transparent; }
   .phone-chapters[data-more-left], .phone-chapters[data-more-right] {
-    -webkit-mask-image: linear-gradient(90deg,var(--chapter-left,#000),#000 12px,#000 calc(100% - 12px),var(--chapter-right,#000));
-    mask-image: linear-gradient(90deg,var(--chapter-left,#000),#000 12px,#000 calc(100% - 12px),var(--chapter-right,#000));
+    -webkit-mask-image: linear-gradient(90deg,var(--chapter-left,#000) 14px,#000 24px,#000 calc(100% - 24px),var(--chapter-right,#000) calc(100% - 14px));
+    mask-image: linear-gradient(90deg,var(--chapter-left,#000) 14px,#000 24px,#000 calc(100% - 24px),var(--chapter-right,#000) calc(100% - 14px));
   }
   body.home-page :is(#services,#how-it-works,#reviews,#social-accounts,#contact) {
     scroll-margin-top: var(--phone-home-anchor,137px);
@@ -13694,11 +13710,13 @@ main > #team .section-heading h2 {
     min-height:44px; box-sizing:border-box; line-height:1.15; text-decoration:none;
   }
   .phone-desk-strip .phone-chapters a {
+    scroll-snap-align: start;
     flex:1 0 auto; min-width:44px; padding-inline:7px; color:#24384b;
     font-size:14px; font-weight:650; white-space:nowrap;
   }
   .phone-desk-strip .phone-chapters a:active { background:#deecee; border-radius:22px; }
   .phone-desk-strip .phone-chapters:focus-within {
+    scroll-snap-type: none;
     -webkit-mask-image: none;
     mask-image: none;
   }
@@ -13712,6 +13730,25 @@ main > #team .section-heading h2 {
     text-decoration: underline;
     text-decoration-thickness: 2px;
     text-underline-offset: 5px;
+  }
+  /* 两侧只在仍有内容时显示滑动提示；键盘聚焦时让出完整文字。 */
+  .phone-desk-strip:has(.phone-chapters[data-more-left]:not(:focus-within))::before,
+  .phone-desk-strip:has(.phone-chapters[data-more-right]:not(:focus-within))::after {
+    content: "";
+    grid-area: 1 / 1;
+    justify-self: start;
+    z-index: 1;
+    margin-inline: 3px;
+    width: 7px;
+    height: 7px;
+    border-block-start: 2px solid var(--brand-teal);
+    border-inline-start: 2px solid var(--brand-teal);
+    transform: rotate(-45deg);
+    pointer-events: none;
+  }
+  .phone-desk-strip:has(.phone-chapters[data-more-right]:not(:focus-within))::after {
+    justify-self: end;
+    transform: rotate(135deg);
   }
   .phone-desk-strip .phone-quote {
     position:relative; min-height:48px; max-width:42vw;
@@ -13790,9 +13827,11 @@ main > #team .section-heading h2 {
 }
 /* 窄屏先填产品和联系方式，补充材料仍在同一个原生折叠区。 */
 @media (max-width: 767px) {
-  .inquiry-page-compact .inquiry-panel {
-    gap: 12px !important;
-  }
+  body.inquiry-page-compact .inquiry-page { padding-top: 8px !important; }
+  body.inquiry-page-compact .inquiry-page > .container-wide { padding-top: 0 !important; }
+  body.inquiry-page-compact .inquiry-form { gap: 9px !important; }
+  .inquiry-page-compact .inquiry-form > #inquiry-product-files { text-align: start; }
+  .inquiry-copy > :is(.inquiry-attachment-note,.inquiry-guide-tip) { order: 1; }
   /* 光晕固定在首屏，不跟随补充信息区的高度变化。 */
   .inquiry-page-compact .inquiry-page::after {
     top: 180px;
@@ -13940,4 +13979,128 @@ main > #team .section-heading h2 {
   box-shadow: none;
   opacity: 1;
   cursor: not-allowed;
+}
+
+/* 附件说明和指南与服务说明同列，两个必填项之间不再插入说明文字。 */
+.inquiry-page-compact .inquiry-copy > :is(.inquiry-attachment-note,.inquiry-guide-tip) {
+  margin-block-start: 14px;
+  color: var(--ink-muted-strong);
+  background: none;
+  -webkit-text-fill-color: currentColor;
+  font-weight: 500;
+}
+@media (min-width: 768px) {
+  /* 电脑端已显示带链接的完整说明；保留产品输入框的无障碍描述。 */
+  .inquiry-form > #inquiry-product-files {
+    position: absolute;
+    width: 1px; height: 1px; overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  .inquiry-page-compact .inquiry-copy { display: contents; }
+  .inquiry-page-compact .inquiry-copy > :not(.inquiry-copy-intro) {
+    order: 1;
+    position: relative;
+    margin: 0;
+  }
+  .inquiry-page-compact .inquiry-copy h2 { font-size: 31px; line-height: 1.14; margin-bottom: 8px; }
+  .inquiry-page-compact .inquiry-copy-intro p { font-size: 16px; margin-block: 0; }
+  body.inquiry-page-compact .inquiry-panel { gap: 16px; padding: 20px 24px; }
+  body.inquiry-page-compact .inquiry-form { gap: 10px; }
+}
+@media (min-width: 1024px) {
+  body.inquiry-page-compact .inquiry-panel {
+    grid-template-columns: minmax(0, .86fr) minmax(0, 1.64fr);
+    gap: 38px;
+    align-items: start;
+    width: min(100%, 1140px);
+    max-width: 1140px;
+    padding: 26px 32px;
+  }
+  .inquiry-panel .inquiry-copy { text-align: start; min-width: 0; padding-block-start: 2px; }
+  .inquiry-panel .inquiry-copy h2 {
+    font-size: 38px;
+    line-height: 1.1;
+    text-align: start;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+  }
+  .inquiry-panel .inquiry-copy p {
+    margin: 14px 0;
+    font-size: 16px;
+    line-height: 1.5;
+    text-align: start;
+    text-wrap: wrap;
+  }
+  .inquiry-panel .inquiry-trust-points { margin: 18px 0 22px; gap: 8px; }
+  .inquiry-panel .inquiry-trust-points li { font-size: 16px; line-height: 1.4; }
+  .inquiry-panel form.inquiry-form { width: 100%; min-width: 0; margin: 0; row-gap: 11px; }
+}
+@media (min-width: 768px) {
+  .inquiry-panel .inquiry-additional-summary { padding: 12px 16px; }
+  .inquiry-panel .inquiry-additional-summary small { display: inline; margin-inline-start: .5em; }
+  .inquiry-panel .inquiry-direct-panel { padding: 12px 14px; gap: 9px; }
+  .inquiry-panel .inquiry-direct-panel .inquiry-button-primary { min-height: 50px; }
+}
+@media (min-width: 1024px) and (max-width: 1079px) {
+  body.inquiry-page-compact .inquiry-panel { padding: 16px 24px; gap: 30px; }
+  .inquiry-panel .inquiry-copy h2 { font-size: 32px; }
+  .inquiry-panel form.inquiry-form { row-gap: 8px; }
+}
+@media (min-width: 1024px) {
+  body .calculator-page { padding-top: 18px; }
+  body .calculator-hero { margin-bottom: 18px; gap: 8px; }
+  .calculator-hero .calculator-kicker { display: none; }
+  body .calculator-hero h1 { font-size: 42px; line-height: 1.1; }
+  body .calculator-hero p { font-size: 17px; max-width: 960px; line-height: 1.48; }
+  body .calculator-panel { padding: 22px; }
+}
+#calculator-tool { scroll-margin-top: 145px; }
+@media (max-width: 400px) {
+  .calculator-view header.site-nav .site-nav-social-pill::before,
+  .calculator-view header.site-nav .site-nav-tool-pill::before { display: none !important; }
+  .calculator-view header.site-nav .site-nav-brand {
+    display: inline-flex !important;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .calculator-view header.site-nav .site-nav-brand > span { display: none !important; }
+}
+@media (max-width: 340px) {
+  .calculator-view header.site-nav .site-nav-social-pill,
+  .calculator-view header.site-nav .site-nav-tool-pill {
+    min-width: 44px;
+    padding-inline: 4px !important;
+  }
+  .calculator-view header.site-nav > .site-nav-tool-pill[aria-current="page"] + .site-nav-quote-action {
+    padding-inline: 5px !important;
+  }
+}
+@media (max-width: 767px) {
+  header.site-nav > .site-nav-tool-pill[aria-current="page"] + .site-nav-quote-action {
+    min-height: 48px !important;
+    font-size: 16px !important;
+    padding-inline: clamp(8px, 3vw, 16px) !important;
+    text-align: center;
+  }
+}
+#quote-contents {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 14px;
+  margin: 0 0 1rem;
+  color: var(--brand-teal);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+#quote-contents span:first-child {
+  flex-basis: 100%;
+  color: var(--ink-muted-strong);
+}
+@media (max-width: 767px) {
+  .order-analyzer select {
+    font-size: 16px;
+    max-width: 100%;
+  }
 }

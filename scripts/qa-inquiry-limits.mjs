@@ -9,6 +9,16 @@ export async function checkInquiryLimits(page, base, path, scope) {
   const keep=()=>page.evaluate(()=>sessionStorage.setItem("qaKeepDraftOnce","yes"));
   const productDescription=(await product.getAttribute("aria-describedby")||"").split(/\s+/);
   assert(productDescription.includes("inquiry-product-files") && productDescription.includes("inquiry-product-counter"),scope+": 保留附件说明和独立计数描述");
+  for (const v of ["contact@", "buyer@@example.invalid", "---", "123"]) {
+    await contact.fill(v);
+    await contact.blur();
+    assert(await contact.evaluate(e => !e.validity.valid && e.getAttribute("aria-invalid")==="true"));
+    assert(await page.locator("#inquiry-contact-error").isVisible(), scope + "：错误联系方式应有就地提示");
+  }
+  for (const v of ["wx_demo-88", "+44 7700 900123", "收件人@例子.公司", "buyer@example.invalid; 微信：buyer_zh"]) {
+    await contact.fill(v);
+    assert(await contact.evaluate(e => e.validity.valid && !e.hasAttribute("aria-invalid")), scope + "：纠正后应能继续填写");
+  }
   await contact.fill("qa@example.invalid");
   const longEmail="a".repeat(60)+"@"+"b".repeat(50)+"."+"c".repeat(50)+"."+"d".repeat(45)+".invalid";
   assert.equal(longEmail.length,216);

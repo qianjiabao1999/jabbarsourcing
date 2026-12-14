@@ -194,10 +194,51 @@ async function verify(browser, width, lang) {
     const warning=p.locator(".order-analyzer__warnings");
     const link=p.locator("[data-order-inquiry]");
     const plain=p.locator("[data-order-plain]");
+    const topQuote = p.locator("header.site-nav .site-nav-quote:visible").first();
+    for (const [name, rows, amount] of [
+      ["per100", [["Product","Quantity (pcs)","Unit Price (USD/100 pcs)"],["Cup",200,5]], 10],
+      ["inlineKg", [["Product","Qty","Total Weight (kg)","Unit Price"],["Rope",10,54,"USD 3 per kg"]], 162],
+      ["byWeight", [["Product","Qty","Total Weight (kg)","Unit Price (USD/kg)"],["Rope",10,54,3]], 162]
+    ]) {
+      await upload(fixture(name+".xlsx", rows));
+      assert.equal(await p.evaluate(()=>window.JABBAR_ORDER_ANALYZER_QA.lastResult.result.metrics.amounts[0].value),amount);
+      const total = await p.evaluate(n=>"USD "+n.toLocaleString(document.documentElement.lang),amount);
+      assert(!(await warning.innerText()).match(/price_by_|undefined|\{n\}/));
+      await topQuote.click();
+      const preview = p.locator("#quote-contents");
+      await preview.waitFor();
+      assert((await preview.innerText()).includes(total), lang+" 确认框须显示正确金额");
+      await p.locator("[data-quote-attach]").click();
+      await p.waitForURL(url(lang,"inquiry"));
+      assert((await p.locator(".inquiry-estimate-text").textContent()).includes(total),lang+" 正确单价进入询价");
+      await p.evaluate(()=>sessionStorage.clear());
+      await openTool();
+    }
     for (const [name,rows,cell] of [["no-cartons",withoutCartons,"D2"],["unknown-unit",[["Product","Quantity","Total weight (oz)"],["Cup",10,2]],"C2"],
+      ["byWeightMissing",[["Product","Qty","Unit Price (USD/kg)"],["Rope",10,3]],"C2"],
+      ["conflictingBasis",[["Product","Qty","Unit Price (USD/pc)","Total Weight (kg)"],["Rope",10,"3/kg",54]],"C2"],
+      ["mixedCurrency",[["Product","Qty","Unit Price","Currency"],["Cup",10,2,"USD"],["Bowl",20,2,null]],"D3"],
+      ["dimensions",[["产品","箱数","长(cm)","宽(cm)","高(cm)"],["杯子",10,60,40,30]],"C2"],
+      ["sizeRange",[["Product","Cartons","Length (cm)","Width (cm)","Height (cm)"],["Cup",100,"40–60",50,40]],"C2"],
+      ["badTotals",[["产品","箱数","每箱重量(kg)","总重量(kg)","每箱体积(m³)","总体积(m³)"],["碗",10,12,1200,.05,50]],"D2"],
       ["range",range,"C2"],["mismatch",conflict,"D2"],["negative",negative,"B3"]]) {
       await upload(fixture(name+".xlsx",rows));
       assert((await warning.innerText()).includes(cell),lang+" "+name+" "+cell);
+      if (["badTotals","sizeRange","dimensions","byWeightMissing"].includes(name)) {
+        const values = await p.locator(".order-analyzer__metric strong").allInnerTexts();
+        const indices = name === "badTotals" ? [4,5] : name === "byWeightMissing" ? [6] : [4];
+        const review = await p.locator("[data-order-analyzer]").evaluate(el => el.__jabbarOrderAnalyzer.copy.needsReview);
+        for (const i of indices) assert(values[i] && values[i] === review, lang+" "+name+" 须标记待确认");
+      }
+      if (name === "badTotals" || name === "mixedCurrency") {
+        const lines = await warning.locator(".order-analyzer__comparison").allInnerTexts();
+        const [n, a, b, v, w, money] = await p.evaluate(() => [10, 120, 1200, .5, 50, 40].map(x=>x.toLocaleString(document.documentElement.lang)));
+        if (name === "badTotals") {
+          assert.deepEqual(lines, ["C2 × "+n+" = "+a+" kg ≠ D2 = "+b+" kg", "E2 × "+n+" = "+v+" m³ ≠ F2 = "+w+" m³"]);
+        } else {
+          assert(lines.length === 1 && lines[0].includes(money) && !lines[0].includes("CNY"));
+        }
+      }
       assert(await p.locator("[data-order-export]").isDisabled());
       assert.equal(await link.getAttribute("href"),null);
       assert.equal(await link.getAttribute("aria-disabled"),"true");
@@ -205,6 +246,13 @@ async function verify(browser, width, lang) {
       assert(!/source_\w+_pending|undefined/.test(await warning.innerText()));
       await link.evaluate(el=>el.click());
       assert.equal(await p.evaluate(()=>sessionStorage.getItem("jabbarCalcResult")),null);
+      if(name==="dimensions"){
+        await p.locator("[data-order-basis]").selectOption("cartons");
+        await p.locator("[data-order-apply]").click();
+        await p.waitForFunction(()=>!document.querySelector("[data-order-export]").disabled);
+        assert.equal(await p.evaluate(()=>window.JABBAR_ORDER_ANALYZER_QA.lastResult.result.metrics.volume),.72);
+        assert(await link.isVisible());
+      }
       if(name==="mismatch"){
         // 折扣时明确保留供应商小计，忽略与其不一致的单价；改变列后重新核算。
         await p.locator('[data-order-column][data-column-index="2"]').selectOption("");

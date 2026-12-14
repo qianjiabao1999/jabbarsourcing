@@ -6,7 +6,7 @@
 (function (scope) {
   "use strict";
 
-  var VERSION = "order-20261212b";
+  var VERSION = "order-20261214a";
   var MAX_ROWS = 10000;
   var MAX_COLUMNS = 100;
   var XLSX_URL = "/assets/vendor/xlsx.full.min.js?v=0.20.3";
@@ -121,9 +121,17 @@
     return name;
   }
 
+  // 单字表头只允许紧随单位，不能把“长度说明”“最高价”等列当成外箱尺寸。
+  function shortAxis(label) {
+    var m = /^([长宽高])\s*(?:[(（\[]?\s*(?:[a-z]+|毫米|厘米|米|英寸)\s*[)）\]]?)?$/i.exec(String(label).trim());
+    return m && ({ "长":"length", "宽":"width", "高":"height" })[m[1]];
+  }
+
   function matchHeaderDetail(value) {
     var text = normalize(value);
     if (!text) return null;
+    var axis = shortAxis(value);
+    if (axis) return { key: axis, score: 950 };
     if (/^(?:ctns?|no\.? of cartons|箱數)$/.test(text)) return { key: "cartons", score: 3000 };
     // Image columns are display-only data. Resolve them before generic product
     // words so Product Image / 商品图片 never becomes the product-name column.
@@ -141,6 +149,11 @@
       if (/\bprice\b|单价|單價/i.test(value) || currency && currency !== "UNKNOWN")
         return { key: "cartonPrice", score: 2500 };
     }
+    // 无 "Price" 的纯币种表头也要检查分母；不认识的计价单位进入待确认。
+    var currencyRatio = /^(?:[a-z]{3}|[$€£¥￥]|美元|人民币)\s*[\/／]/i.test(String(value).trim()) &&
+      recognisedCodes.has(detectCurrency(value, "header"));
+    if (currencyRatio || /(?:USD|EUR|CNY|RMB|美元|人民币|[$€£¥￥])\s*[\/／]\s*\d+|(?:\d{1,9}|百|千)\s*[件只个]\s*(?:单价|价格)|每(?:公斤|千克)价格|سعر\s+لكل|başına\s+fiyat/iu.test(value))
+      return { key: "unitPrice", score: 2400 };
     var best = null;
     FIELD_DEFINITIONS.forEach(function (definition) {
       definition.words.forEach(function (word) {
@@ -835,6 +848,39 @@
     }
   }
 
+  // 分母必须来自计价列，不能用商品件数代替公斤数或整批数量。
+  function priceBasis(header) {
+    var label = nativeDigits(String(header || "")).toLowerCase().trim().replace(/／/g, "/")
+      .replace(/^(\d+\s*[件只个])(?=单价|价格)/, "每$1")
+      .replace(/^(\d+\s+adet)\s+başına\s+fiyat/, "per $1");
+    var marker = /(?:\/|(?:^|\s)(?:per|por|par|pro|je|за|لكل)\s+|每)\s*([^\]）),;]+)/gu;
+    var parts = Array.from(label.matchAll(marker));
+    if (parts.length > 1) return null;
+    if (!parts.length) {
+      if (!/\d/.test(label) && /(?:\bkg\b|公斤|千克)/u.test(label)) return "kg";
+      if (/\d|\/|每|(?:\blbs?|\bkg[s]?|\bgrams?|\btons?|\bpairs?|\bpacks?|\blitres?)\b/u.test(label)) return null;
+      return 1;
+    }
+    var basis = parts[0][1].trim().replace(/^(百|千)(?=[件只个])/, function (n) { return n === "百" ? "100" : "1000"; });
+    if (/^(?:kgs?|kilograms?|公斤|千克|кг|كغ|كجم|كيلوغرام)(?:\s*(?:单价|价格))?\s*(?:[(（]|$)/u.test(basis)) return "kg";
+    var pack = /^(\d+)?\s*(?:pcs?\.?|pieces?|units?|unidad(?:es)?|unidades?|piezas?|pièces?|unités?|stück|штук|шт\.?|единицу|pezz[oi]|adet|件|个|只|قطع|قطعة)(?:\s*[(（]|$)/u.exec(basis.replace(/(件|只|个)(单价|价格|价)/g, "$1"));
+    if (!pack) return null;
+    var count = Number(pack[1] || 1);
+    return count > 0 && Number.isSafeInteger(count) ? count : null;
+  }
+
+  // 单元格可能是“USD 3/kg”或“5 per 100 pcs”。只拆出明确分母，不能把 2/3 当成单价 2。
+  var priceMarker = /[/／]|(?:^|\s)(?:per|por|par|pro|je|за|لكل)\s+|每/iu;
+  function inlinePrice(value) {
+    if (typeof value !== "string") return null;
+    var label = nativeDigits(value);
+    var marker = priceMarker.exec(label);
+    if (!marker || !/\d/.test(label.slice(0, marker.index))) return null;
+    var suffix = label.slice(marker.index);
+    if (!/\p{L}/u.test(suffix.slice(marker[0].length))) return null;
+    return { amount: label.slice(0, marker.index).trim(), basis: priceBasis("price " + suffix.trim()) };
+  }
+
   function aggregate(table, mapping, overrides) {
     overrides = overrides || {};
     var measureHeaders = {};
@@ -845,9 +891,23 @@
     var amountCurrency = detectCurrency(headerFor(table, mapping, "amount"), "header");
     var priceCurrency = detectCurrency(headerFor(table, mapping, "unitPrice"), "header");
     var cartonCurrency = detectCurrency(headerFor(table, mapping, "cartonPrice"), "header");
+    var priceHeader = headerFor(table, mapping, "unitPrice");
+    var headerBasis = priceBasis(priceHeader);
+    var genericPrice = headerBasis === 1 && !priceMarker.test(priceHeader) && !/(?:件|只|个|pcs?|piece|公斤|千克)/i.test(priceHeader);
+    var needsDimensionBasis = AXES.some(function (axis) { return shortAxis(headerFor(table, mapping, axis)); });
+    var chosenBasis = overrides.dimensionBasis;
+    // 只有完全没有币种信息的旧表才沿用既有人民币默认值。
+    var hasCurrencySource = mapping.currency != null || amountCurrency || priceCurrency || cartonCurrency ||
+      table.rows.some(function (entry) {
+        return ["unitPrice","cartonPrice","amount"].some(function (key) {
+          var value = valueAt(rowCells(entry), mapping, key);
+          var inline = key === "unitPrice" && inlinePrice(value);
+          if (inline) value = inline.amount;
+          return typeof value === "string" && detectCurrency(value, "value");
+        });
+      });
     var overrideWeight = overrides.weightUnit && overrides.weightUnit !== "auto" ? overrides.weightUnit : null;
     var overrideVolume = overrides.volumeUnit && overrides.volumeUnit !== "auto" ? overrides.volumeUnit : null;
-    var overrideCurrency = overrides.currency && overrides.currency !== "auto" ? overrides.currency : null;
     var overrideDimension = overrides.dimensionUnit && overrides.dimensionUnit !== "auto" ? overrides.dimensionUnit : null;
     var mappingConfirmed = overrides.mappingConfirmed === true;
     var weightMeaningAmbiguous = mapping.unitWeight != null && !hasExplicitUnitMeaning(headerFor(table, mapping, "unitWeight"), "weight");
@@ -874,7 +934,9 @@
     var subtotalMismatchCount = 0;
     var ambiguousNumericValues = 0;
     var unparsedAmountValues = 0;
-    var issues = { quantity: [], currency: [], dimension: [], packing: [], measure: [], price: [], conflict: [], negative: [] };
+    var issues = { quantity: [], currency: [], dimension: [], packing: [], measure: [], price: [], conflict: [], negative: [],
+      dimensionValue: [], dimensionBasis: [], priceBasis: [], total: [] };
+    var comparisons = [];
     var items = [];
     var summaryAnalysis = analyzeSummaryRows(table, mapping);
     var reconciledSummaryRows = summaryAnalysis.reconciled;
@@ -891,6 +953,12 @@
       var product = textValue(valueAt(row, mapping, "product"));
       var sku = textValue(valueAt(row, mapping, "sku"));
       var rawUnitPrice = valueAt(row, mapping, "unitPrice");
+      var priceUnit = headerBasis;
+      var inline = inlinePrice(rawUnitPrice);
+      if (inline) {
+        rawUnitPrice = inline.amount;
+        priceUnit = genericPrice || headerBasis === inline.basis ? inline.basis : null;
+      }
       var rawCartonPrice = valueAt(row, mapping, "cartonPrice");
       var rawPacking = valueAt(row, mapping, "piecesPerCarton");
       var rawAmount = valueAt(row, mapping, "amount");
@@ -907,9 +975,9 @@
         directVolume: measureDetails(valueAt(row, mapping, "totalVolume")),
         unitPrice: moneyDetails(rawUnitPrice),
         directAmount: moneyDetails(rawAmount),
-        length: numericDetails(valueAt(row, mapping, "length")),
-        width: numericDetails(valueAt(row, mapping, "width")),
-        height: numericDetails(valueAt(row, mapping, "height"))
+        length: measureDetails(valueAt(row, mapping, "length")),
+        width: measureDetails(valueAt(row, mapping, "width")),
+        height: measureDetails(valueAt(row, mapping, "height"))
       };
       Object.keys(numericFields).forEach(function (key) {
         if (numericFields[key].ambiguous) ambiguousNumericValues += 1;
@@ -940,7 +1008,7 @@
         !isBlank(rawAmount) && amountCurrency, !isBlank(rawUnitPrice) && priceCurrency,
         !isBlank(rawCartonPrice) && cartonCurrency].filter(Boolean);
       var explicitRowCurrency = currencyEvidence.some(function (unit) { return unit !== currencyEvidence[0]; })
-        ? "UNKNOWN" : currencyEvidence[0] || overrideCurrency;
+        ? "UNKNOWN" : currencyEvidence[0] || (hasCurrencySource ? "UNKNOWN" : "CNY");
       if (Object.keys(numericFields).some(function (key) {
         if (!(numericFields[key].value < 0)) return false;
         var field = ({ quantity:"qty", directAmount:"amount", directWeight:"totalWeight", directVolume:"totalVolume" })[key] || key;
@@ -995,7 +1063,7 @@
       });
       var rowWeightUnit = measureUnit(row, mapping, weightField, measureHeaders, "weight", overrideWeight);
       var rowVolumeUnit = measureUnit(row, mapping, volumeField, measureHeaders, "volume", overrideVolume);
-      var rowCurrency = explicitRowCurrency || "CNY";
+      var rowCurrency = explicitRowCurrency;
       var computedWeight = null;
       var computedVolume = null;
       var computedAmount = null;
@@ -1017,6 +1085,14 @@
       }
       if ((directWeight != null || cartonWeight != null || unitWeight != null) && !rowWeightUnit) pending.weightUnit = true;
 
+      var invalidAxis = false;
+      AXES.forEach(function (axis) {
+        var field = numericFields[axis];
+        if (field.multiple || field.ambiguous || (field.value == null && !isBlank(valueAt(row, mapping, axis)))) {
+          invalidAxis = pending.dimensionValue = true;
+          issues.dimensionValue.push(columnName(mapping[axis]) + sourceRow);
+        }
+      });
       if ((directVolume != null || cartonVolume != null || unitVolume != null) && rowVolumeUnit === "UNKNOWN") {
         pending.measure = true;
         issues.measure.push(columnName(mapping[volumeField]) + sourceRow);
@@ -1030,11 +1106,22 @@
         computedVolume = unitVolume * quantity * volumeMultiplier(rowVolumeUnit || "m3");
         assumptions.unitVolumeTimesQuantity = true;
       } else {
-        if (length != null && width != null && height != null && !unreadableCartons && (cartons != null || (quantity != null && !invalidQuantity))) {
+        if (!invalidAxis && length != null && width != null && height != null && !unreadableCartons) {
           var units = axisUnits(row, mapping, axisLabels, overrideDimension || "cm");
+          var count = cartons != null ? cartons : invalidQuantity ? null : quantity;
+          if (needsDimensionBasis) {
+            count = chosenBasis === "cartons" && validCartonCount ? cartons :
+              chosenBasis === "quantity" && !invalidQuantity && quantity > 0 ? quantity : null;
+            if (count == null) {
+              pending.dimensionBasis = true;
+              AXES.forEach(function (axis) { issues.dimensionBasis.push(columnName(mapping[axis]) + sourceRow); });
+            }
+          }
           if (units.every(function (unit) { return unit && unit !== "UNKNOWN"; })) {
-            computedVolume = (length * dimensionMultiplier(units[0])) * (width * dimensionMultiplier(units[1])) * (height * dimensionMultiplier(units[2])) * (cartons != null ? cartons : quantity);
-            assumptions.dimensionsTimesCount = true;
+            if (count != null) {
+              computedVolume = (length * dimensionMultiplier(units[0])) * (width * dimensionMultiplier(units[1])) * (height * dimensionMultiplier(units[2])) * count;
+              assumptions.dimensionsTimesCount = true;
+            }
           } else {
             pending.dimensionUnit = true;
             units.forEach(function (unit, i) {
@@ -1045,7 +1132,50 @@
       }
       if ((directVolume != null || cartonVolume != null || unitVolume != null) && !rowVolumeUnit) pending.volumeUnit = true;
 
-      var byPieces = unitPrice != null && quantity != null && !invalidQuantity ? unitPrice * quantity : null;
+      // 逐一换算并核对同一行的合计、箱规及明确的单件数据。不要默认合计列正确。
+      function conflicts(suffix, selected, total, scale) {
+        if (total == null) return false;
+        var mismatch = false;
+        ["carton", "unit"].forEach(function (prefix) {
+          var other = prefix + suffix;
+          if (other === selected) return;
+          var entry = numericFields[other].value;
+          var count = prefix === "carton" ? validCartonCount && cartons : !invalidQuantity && quantity;
+          if (entry == null || !count) return;
+          var kind = suffix.toLowerCase();
+          var unit = measureUnit(row, mapping, other, measureHeaders, kind, kind === "weight" ? overrideWeight : overrideVolume);
+          var expected = unit && unit !== "UNKNOWN" ? entry * count * scale(unit) : null;
+          if (!nearlyEqual(expected, total)) {
+            mismatch = pending.total = pending[kind + "Conflict"] = true;
+            var first = columnName(mapping[other]) + sourceRow;
+            var second = columnName(mapping[selected]) + sourceRow;
+            issues.total.push(second, first);
+            var selectedUnit = kind === "weight" ? rowWeightUnit : rowVolumeUnit;
+            if (comparisons.length < 4 && selectedUnit && Number.isFinite(expected) && Number.isFinite(total)) {
+              comparisons.push({
+                first: first, count: count, expected: expected, second: second,
+                secondCount: selected === "carton" + suffix ? cartons : null,
+                total: total, unit: kind === "weight" ? "kg" : "m³"
+              });
+            }
+          }
+        });
+        return mismatch;
+      }
+      if (conflicts("Weight", weightField, computedWeight, weightMultiplier)) computedWeight = null;
+      if (conflicts("Volume", volumeField, computedVolume, volumeMultiplier)) computedVolume = null;
+
+      var byPieces = null;
+      if (unitPrice != null) {
+        if (priceUnit === "kg" && computedWeight != null && rowWeightUnit && rowWeightUnit !== "UNKNOWN") {
+          byPieces = unitPrice * computedWeight;
+        } else if (typeof priceUnit === "number" && quantity != null && !invalidQuantity) {
+          byPieces = unitPrice * quantity / priceUnit;
+        } else if (priceUnit !== 1) {
+          pending.priceBasis = true;
+          issues.priceBasis.push(columnName(mapping.unitPrice) + sourceRow);
+        }
+      }
       var byCartons = cartonPrice != null && validCartonCount ? cartonPrice * cartons : null;
       var expectedAmount = byCartons != null ? byCartons : byPieces;
       if (byPieces != null && byCartons != null && Math.abs(byPieces - byCartons) > Math.max(0.005, Math.abs(byPieces) * Number.EPSILON * 4)) {
@@ -1066,6 +1196,8 @@
       else if (expectedAmount != null) {
         computedAmount = expectedAmount;
         if (byCartons != null) assumptions.cartonPriceTimesCartons = true;
+        else if (priceUnit === "kg") assumptions.priceByWeight = true;
+        else if (priceUnit > 1) assumptions.priceByPack = priceUnit;
         else assumptions.unitPriceTimesQuantity = true;
       }
       if (computedAmount != null && rowCurrency === "UNKNOWN") {
@@ -1106,6 +1238,7 @@
         volume: computedVolume,
         volumeUnit: rowVolumeUnit || null,
         unitPrice: unitPrice,
+        priceBasis: priceUnit,
         amount: computedAmount,
         currency: rowCurrency === "UNKNOWN" ? null : rowCurrency
       });
@@ -1123,6 +1256,12 @@
     if (pending.measure) warnings.push("source_measure_pending");
     if (pending.priceRange) warnings.push("source_price_pending");
     if (pending.priceConflict) warnings.push("source_conflict_pending");
+    if (pending.priceBasis) warnings.push("source_basis_pending");
+    if (pending.dimensionValue) warnings.push("source_dimension_value_pending");
+    if (pending.dimensionBasis) warnings.push("source_dimension_basis_pending");
+    if (pending.total) warnings.push("source_total_pending");
+    if (assumptions.priceByWeight) warnings.push("price_by_weight");
+    if (assumptions.priceByPack) warnings.push("price_by_pack");
     if (unparsedAmountValues) {
       pending.amountValue = true;
       warnings.push("amount_value_pending");
@@ -1163,11 +1302,15 @@
         quantityRows: quantityRows,
         cartonRows: cartonRows,
         weight: present.weight && !invalidWeight ? totals.weight : null,
-        amounts: present.amount && !pending.currency && !pending.packing && !pending.quantityValue &&
+        amounts: present.amount && !pending.priceBasis && !pending.packing && !pending.quantityValue &&
           !pending.priceRange && !pending.priceConflict ? amountGroups : []
       },
       pending: pending,
+      needsDimensionBasis: needsDimensionBasis,
+      comparisons: comparisons,
       issueCells: {
+        source_basis_pending: issues.priceBasis.slice(0, 8), source_total_pending: issues.total.slice(0, 8),
+        source_dimension_value_pending: issues.dimensionValue.slice(0, 8), source_dimension_basis_pending: issues.dimensionBasis.slice(0, 8),
         source_currency_pending: issues.currency.slice(0, 8), source_quantity_pending: issues.quantity.slice(0, 8),
         source_dimension_pending: issues.dimension.slice(0, 8), source_packing_pending: issues.packing.slice(0, 8),
         source_measure_pending: issues.measure.slice(0, 8), source_price_pending: issues.price.slice(0, 8),

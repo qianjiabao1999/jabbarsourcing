@@ -48,14 +48,14 @@
     <link rel="shortcut icon" href="../../favicon.ico?v=jabbar-6" />
     <link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png?v=jabbar-6" sizes="180x180" />
     <link rel="manifest" href="../../site.webmanifest?v=jabbar-6" />
-    <link rel="stylesheet" href="../../styles.min.css?v=apple-211" />
+    <link rel="stylesheet" href="../../styles.min.css?v=apple-212" />
     <script src="/assets/analytics-consent.js?v=consent-20261207a" defer></script>
     <script src="/assets/quote-return.js?v=return-20261201c" defer></script>
     <script src="/assets/guide-quote-return.js?v=guide-return-20261202a" defer></script>
     <script src="/assets/order-subtotals.js?v=subtotals-20261212b" defer></script>
     <script src="/assets/order-volume.js?v=volume-20261212b" defer></script>
     <script src="/assets/estimate-report.js?v=report-20261202c" data-volume-scope="Оценка только по объёму. Допустимую массу и возможность загрузки нужно проверить отдельно." defer></script>
-    <script src="/assets/inquiry-form.js?v=inquiry-20261212b" defer></script>
+    <script src="/assets/inquiry-form.js?v=inquiry-20261214a" defer></script>
     <script type="application/ld+json">
       {
             "@context": "https://schema.org",
@@ -176,10 +176,11 @@
             <div class="inquiry-panel">
               <div class="inquiry-copy">
                 <div class="inquiry-copy-intro">
-                <h2 id="inquiry-title">Расскажите, что хотите купить</h2>
-                <p>Укажите товары и контакты; остальные сведения необязательны.</p>
+                <h2 id="inquiry-title">Что купить?</h2>
+                <p>Нужны только товар и контакт.</p>
                 </div>
                 <ul class="inquiry-trust-points"><li>Первый ответ — в течение 24 ч; предложение — за 24–48 ч</li><li>Пробный заказ от 1 000 USD</li><li>Подробная смета; без отдельной комиссии с покупателя</li></ul>
+                <p class="inquiry-attachment-note field-wide">Эта форма принимает только текст и ссылки. После отправки запроса пришлите фотографии или файл Excel через <a href="#contact">WhatsApp в разделе контактов</a> и укажите номер запроса.</p>
               </div>
               <form class="inquiry-form js-inquiry-form" data-inquiry-endpoint="https://inquiry-api.jabbarsourcing.com/inquiry" data-inquiry-locale="ru" data-inquiry-source="/ru/inquiry/" data-privacy-version="2026-12-02">
                 <div class="inquiry-draft-panel field-wide" hidden data-draft-delete-failed="Не удалось удалить сохранённый черновик. Закройте эту вкладку, чтобы отказаться от него." data-draft-restored="Черновик восстановлен в этой вкладке." data-draft-cleared="Черновик и форма очищены." data-draft-expired="Срок хранения черновика истёк." data-draft-unavailable="Сохранение черновика недоступно. Не закрывайте страницу до завершения.">
@@ -188,7 +189,6 @@
                 <label class="field field-wide">
                   <span id="inquiry-product-label">Нужные товары</span>
                   <input name="product" type="text" data-text-limit="300" aria-labelledby="inquiry-product-label" aria-describedby="inquiry-product-files" required pattern=".*\S.*" placeholder="Напр.: контейнеры" autocomplete="off" />
-                  <small id="inquiry-product-files" class="inquiry-field-hint">Опишите товар. После отправки заявки пришлите фото или файл Excel в WhatsApp и укажите номер заявки.</small>
                 </label>
                 <label class="field field-wide">
                   <span>Контакт</span>
@@ -199,7 +199,6 @@
                   <input name="referenceUrl" id="inquiry-reference-url" aria-labelledby="inquiry-reference-label" aria-describedby="inquiry-reference-error" type="url" inputmode="url" data-url-limit="500" data-fix-link-label="Исправить ссылку" pattern="https?://.*" autocomplete="url" placeholder="https://…" title="Вставьте полную ссылку на товар, например https://example.com/item." />
                   <small id="inquiry-reference-error" class="inquiry-reference-error" aria-live="polite"></small>
                 </label>
-                <p class="inquiry-attachment-note field-wide">Эта форма принимает только текст и ссылки. После отправки запроса пришлите фотографии или файл Excel через <a href="#contact">WhatsApp в разделе контактов</a> и укажите номер запроса.</p>
                 <details class="inquiry-additional-details field-wide">
                   <summary class="inquiry-additional-summary"><span data-link-edit-label="Изменить ссылку на товар" data-filled-count="Заполнено: {n}/6" data-link-label="Добавить ссылку на товар" data-narrow-label="Дополнительные сведения">Добавьте сведения для более точного предложения</span><small>Необязательно</small></summary>
                   <div class="inquiry-additional-fields">
@@ -259,6 +258,7 @@
                   </div>
                   <p class="inquiry-draft-feedback" role="status" aria-live="polite" hidden></p>
                 </div>
+                <small id="inquiry-product-files" class="inquiry-field-hint field-wide">Опишите товар. После отправки заявки пришлите фото или файл Excel в WhatsApp и укажите номер заявки.</small>
               </form>
             </div>
           </section>
@@ -338,6 +338,6 @@
       })();
     </script>
   <script src="/assets/wechat-contact.js?v=wechat-20261207a" defer></script>
-  <script src="/assets/site-enhancements.js?v=ui-20261207a" defer></script>
+  <script src="/assets/site-enhancements.js?v=ui-20261214a" defer></script>
   </body>
 </html>

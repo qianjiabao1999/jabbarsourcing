@@ -441,6 +441,7 @@ await retryTurnstilePage.evaluate(() => {
   window.__firstTurnstileOptions = window.__turnstileOptions;
   window.__firstTurnstileOptions["before-interactive-callback"]();
 });
+assert(await retrySubmit.innerText() === "Please complete the security check.", "需要客户操作时，按钮必须明确提示完成验证");
 assert((await retryStatus.textContent()).includes("Please complete the security check"), "Interactive verification must tell the user to complete the visible check");
 await retryTurnstilePage.evaluate(() => window.__firstTurnstileOptions["timeout-callback"]());
 assert(await retrySubmit.getAttribute("data-verification-state") === "failed" && await retrySubmit.innerText() === "Not verified", "验证失败按钮文案不能伪装成就绪");

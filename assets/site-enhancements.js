@@ -325,6 +325,10 @@
     quickButton.setAttribute("aria-selected", "true");
     quickButton.setAttribute("aria-controls", "calculator-mode-quick");
     quickButton.dataset.calculatorMode = "quick";
+    if (lang === "de") {
+      quickButton.setAttribute("aria-label", "Manuell · " + copy.quickMode);
+      quickButton.textContent = "Manuell";
+    }
 
     var excelButton = createElement("button", "calculator-mode-tab", copy.excelMode);
     excelButton.type = "button";
@@ -393,6 +397,7 @@
       });
     });
 
+    form.restoreExcel = function () { activate("excel", false, false); };
     activate("quick", false, false);
   }
 

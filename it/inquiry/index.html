@@ -48,14 +48,14 @@
     <link rel="shortcut icon" href="../../favicon.ico?v=jabbar-6" />
     <link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png?v=jabbar-6" sizes="180x180" />
     <link rel="manifest" href="../../site.webmanifest?v=jabbar-6" />
-    <link rel="stylesheet" href="../../styles.min.css?v=apple-211" />
+    <link rel="stylesheet" href="../../styles.min.css?v=apple-212" />
     <script src="/assets/analytics-consent.js?v=consent-20261207a" defer></script>
     <script src="/assets/quote-return.js?v=return-20261201c" defer></script>
     <script src="/assets/guide-quote-return.js?v=guide-return-20261202a" defer></script>
     <script src="/assets/order-subtotals.js?v=subtotals-20261212b" defer></script>
     <script src="/assets/order-volume.js?v=volume-20261212b" defer></script>
     <script src="/assets/estimate-report.js?v=report-20261202c" data-volume-scope="Stima basata solo sul volume. Verifica separatamente la portata e l’effettiva possibilità di carico." defer></script>
-    <script src="/assets/inquiry-form.js?v=inquiry-20261212b" defer></script>
+    <script src="/assets/inquiry-form.js?v=inquiry-20261214a" defer></script>
     <script type="application/ld+json">
       {
             "@context": "https://schema.org",
@@ -180,6 +180,7 @@
                 <p>Indica i prodotti e i tuoi recapiti; il resto è facoltativo.</p>
                 </div>
                 <ul class="inquiry-trust-points"><li>Prima risposta entro 24 ore; preventivo in 24–48 ore</li><li>Ordini di prova da 1.000 USD</li><li>Preventivo dettagliato; nessuna commissione separata all’acquirente</li></ul>
+                <p class="inquiry-attachment-note field-wide">Questo modulo accetta solo testo e link. Dopo l’invio, manda le foto o il file Excel tramite <a href="#contact">WhatsApp nella sezione contatti</a> e indica il riferimento della richiesta.</p>
               </div>
               <form class="inquiry-form js-inquiry-form" data-inquiry-endpoint="https://inquiry-api.jabbarsourcing.com/inquiry" data-inquiry-locale="it" data-inquiry-source="/it/inquiry/" data-privacy-version="2026-12-02">
                 <div class="inquiry-draft-panel field-wide" hidden data-draft-delete-failed="Impossibile eliminare la bozza salvata. Chiudi questa scheda per scartarla." data-draft-restored="La bozza è stata ripristinata in questa scheda." data-draft-cleared="La bozza e il modulo sono stati cancellati." data-draft-expired="La bozza salvata è scaduta." data-draft-unavailable="Salvataggio bozza non disponibile. Tieni aperta questa pagina fino al termine.">
@@ -188,7 +189,6 @@
                 <label class="field field-wide">
                   <span id="inquiry-product-label">Prodotti richiesti</span>
                   <input name="product" type="text" data-text-limit="300" aria-labelledby="inquiry-product-label" aria-describedby="inquiry-product-files" placeholder="Es. contenitori" autocomplete="off"  required/>
-                  <small id="inquiry-product-files" class="inquiry-field-hint">Descrivi il prodotto. Dopo l’invio, manda foto o un file Excel su WhatsApp indicando il numero della richiesta.</small>
                 </label>
                 <label class="field field-wide">
                   <span>Contatti</span>
@@ -199,7 +199,6 @@
                   <input name="referenceUrl" id="inquiry-reference-url" aria-labelledby="inquiry-reference-label" aria-describedby="inquiry-reference-error" type="url" inputmode="url" data-url-limit="500" data-fix-link-label="Correggi il link" pattern="https?://.*" autocomplete="url" placeholder="https://…" title="Incolla l’URL completo del prodotto, ad esempio https://example.com/item." />
                   <small id="inquiry-reference-error" class="inquiry-reference-error" aria-live="polite"></small>
                 </label>
-                <p class="inquiry-attachment-note field-wide">Questo modulo accetta solo testo e link. Dopo l’invio, manda le foto o il file Excel tramite <a href="#contact">WhatsApp nella sezione contatti</a> e indica il riferimento della richiesta.</p>
                 <details class="inquiry-additional-details field-wide">
                   <summary class="inquiry-additional-summary"><span data-link-edit-label="Modifica il link del prodotto" data-filled-count="Compilati: {n}/6" data-link-label="Aggiungi un link al prodotto" data-narrow-label="Altri dettagli">Aggiungi dettagli per un preventivo più preciso</span><small>Facoltativo</small></summary>
                   <div class="inquiry-additional-fields">
@@ -259,6 +258,7 @@
                   </div>
                   <p class="inquiry-draft-feedback" role="status" aria-live="polite" hidden></p>
                 </div>
+                <small id="inquiry-product-files" class="inquiry-field-hint field-wide">Descrivi il prodotto. Dopo l’invio, manda foto o un file Excel su WhatsApp indicando il numero della richiesta.</small>
               </form>
             </div>
           </section>
@@ -337,6 +337,6 @@
       })();
     </script>
   <script src="/assets/wechat-contact.js?v=wechat-20261207a" defer></script>
-  <script src="/assets/site-enhancements.js?v=ui-20261207a" defer></script>
+  <script src="/assets/site-enhancements.js?v=ui-20261214a" defer></script>
   </body>
 </html>

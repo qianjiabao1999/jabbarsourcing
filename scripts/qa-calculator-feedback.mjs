@@ -55,6 +55,8 @@ async function check(browser, lang, width) {
     assert(await page.title(), `${scope}: title missing`);
     assert(await page.locator("h1").textContent(), `${scope}: blank page`);
     await page.locator(".calculator-mode-tabs").waitFor();
+    const illustration = page.locator(".cbm-visual .container-load-card__cargo").first();
+    assert.equal(await illustration.getAttribute("loading"), "lazy", scope + "：空结果延迟加载货物图");
     const fallback = page.locator("[data-copy-fallback]");
     const copyText = page.locator("[data-copy-text]");
     const status = page.locator("[data-copy-status]");
@@ -76,6 +78,7 @@ async function check(browser, lang, width) {
     assert((await page.locator("[data-summary]").textContent()).includes(result.container), `${scope}: summary lost buffer basis`);
     assert.equal(await page.locator("[data-container]").locator("..").locator("span").first().textContent(), containerLabel, `${scope}: container card basis missing`);
     assert.equal(await page.locator(".cbm-visual-note").textContent(), feedback.actual, `${scope}: actual-volume label missing`);
+    assert.equal(await illustration.getAttribute("loading"), "eager", scope + "：计算后及时加载货物图");
     assert(Math.abs(Number(await page.locator("[data-container-load]").first().getAttribute("data-container-load")) - 48 / 68 * 100) < 1e-9, `${scope}: illustration no longer uses actual volume / 68`);
     const lines = stripBidi(result.message).split("\n");
     assert.equal(lines.length, 10, `${scope}: report fields missing`);

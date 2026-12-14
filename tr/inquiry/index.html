@@ -48,14 +48,14 @@
     <link rel="shortcut icon" href="../../favicon.ico?v=jabbar-6" />
     <link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png?v=jabbar-6" sizes="180x180" />
     <link rel="manifest" href="../../site.webmanifest?v=jabbar-6" />
-    <link rel="stylesheet" href="../../styles.min.css?v=apple-211" />
+    <link rel="stylesheet" href="../../styles.min.css?v=apple-212" />
     <script src="/assets/analytics-consent.js?v=consent-20261207a" defer></script>
     <script src="/assets/quote-return.js?v=return-20261201c" defer></script>
     <script src="/assets/guide-quote-return.js?v=guide-return-20261202a" defer></script>
     <script src="/assets/order-subtotals.js?v=subtotals-20261212b" defer></script>
     <script src="/assets/order-volume.js?v=volume-20261212b" defer></script>
     <script src="/assets/estimate-report.js?v=report-20261202c" data-volume-scope="Yalnızca hacim esas alınır. Ağırlık sınırı ve yükün gerçekten sığıp sığmadığı ayrıca doğrulanmalıdır." defer></script>
-    <script src="/assets/inquiry-form.js?v=inquiry-20261212b" defer></script>
+    <script src="/assets/inquiry-form.js?v=inquiry-20261214a" defer></script>
     <script type="application/ld+json">
       {
             "@context": "https://schema.org",
@@ -180,6 +180,7 @@
                 <p>Ürünleri ve iletişim bilgilerini yazın; diğer bilgiler isteğe bağlıdır.</p>
                 </div>
                 <ul class="inquiry-trust-points"><li>24 saat içinde ilk yanıt; 24–48 saatte tam teklif</li><li>1.000 USD’den itibaren deneme siparişi</li><li>Kalem kalem teklif; alıcıdan ayrıca komisyon alınmaz</li></ul>
+                <p class="inquiry-attachment-note field-wide">Bu form yalnızca metin ve bağlantı kabul eder. Formu gönderdikten sonra fotoğrafları veya Excel listesini <a href="#contact">iletişim bölümündeki WhatsApp</a> üzerinden gönderin ve talep referansınızı belirtin.</p>
               </div>
               <form class="inquiry-form js-inquiry-form" data-inquiry-endpoint="https://inquiry-api.jabbarsourcing.com/inquiry" data-inquiry-locale="tr" data-inquiry-source="/tr/inquiry/" data-privacy-version="2026-12-02">
                 <div class="inquiry-draft-panel field-wide" hidden data-draft-delete-failed="Kaydedilen taslak silinemedi. Taslağı kaldırmak için bu sekmeyi kapatın." data-draft-restored="Taslağınız bu sekmede geri yüklendi." data-draft-cleared="Taslak ve form temizlendi." data-draft-expired="Kaydedilen taslağın süresi doldu." data-draft-unavailable="Taslak kaydedilemiyor. Bitirene kadar bu sayfayı açık tutun.">
@@ -188,7 +189,6 @@
                 <label class="field field-wide">
                   <span id="inquiry-product-label">Gerekli ürünler</span>
                   <input name="product" type="text" data-text-limit="300" aria-labelledby="inquiry-product-label" aria-describedby="inquiry-product-files" placeholder="Örn. saklama kabı" autocomplete="off"  required/>
-                  <small id="inquiry-product-files" class="inquiry-field-hint">Önce ürünü açıklayın. Ardından fotoğrafları veya Excel listesini talep numaranızla WhatsApp üzerinden gönderin.</small>
                 </label>
                 <label class="field field-wide">
                   <span>İletişim bilgileri</span>
@@ -199,7 +199,6 @@
                   <input name="referenceUrl" id="inquiry-reference-url" aria-labelledby="inquiry-reference-label" aria-describedby="inquiry-reference-error" type="url" inputmode="url" data-url-limit="500" data-fix-link-label="Ürün bağlantısını düzelt" pattern="https?://.*" autocomplete="url" placeholder="https://…" title="Ürünün tam bağlantısını yapıştırın; örneğin https://example.com/item." />
                   <small id="inquiry-reference-error" class="inquiry-reference-error" aria-live="polite"></small>
                 </label>
-                <p class="inquiry-attachment-note field-wide">Bu form yalnızca metin ve bağlantı kabul eder. Formu gönderdikten sonra fotoğrafları veya Excel listesini <a href="#contact">iletişim bölümündeki WhatsApp</a> üzerinden gönderin ve talep referansınızı belirtin.</p>
                 <details class="inquiry-additional-details field-wide">
                   <summary class="inquiry-additional-summary"><span data-link-edit-label="Ürün bağlantısını düzenle" data-filled-count="Dolu alan: {n}/6" data-link-label="Ürün bağlantısı ekle" data-narrow-label="Ek bilgiler">Daha doğru bir teklif için ayrıntı ekleyin</span><small>İsteğe bağlı</small></summary>
                   <div class="inquiry-additional-fields">
@@ -259,6 +258,7 @@
                   </div>
                   <p class="inquiry-draft-feedback" role="status" aria-live="polite" hidden></p>
                 </div>
+                <small id="inquiry-product-files" class="inquiry-field-hint field-wide">Önce ürünü açıklayın. Ardından fotoğrafları veya Excel listesini talep numaranızla WhatsApp üzerinden gönderin.</small>
               </form>
             </div>
           </section>
@@ -337,6 +337,6 @@
       })();
     </script>
   <script src="/assets/wechat-contact.js?v=wechat-20261207a" defer></script>
-  <script src="/assets/site-enhancements.js?v=ui-20261207a" defer></script>
+  <script src="/assets/site-enhancements.js?v=ui-20261214a" defer></script>
   </body>
 </html>

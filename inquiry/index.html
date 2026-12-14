@@ -48,14 +48,14 @@
     <link rel="shortcut icon" href="../favicon.ico?v=jabbar-6" />
     <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png?v=jabbar-6" sizes="180x180" />
     <link rel="manifest" href="../site.webmanifest?v=jabbar-6" />
-    <link rel="stylesheet" href="../styles.min.css?v=apple-211" />
+    <link rel="stylesheet" href="../styles.min.css?v=apple-212" />
     <script src="/assets/analytics-consent.js?v=consent-20261207a" defer></script>
     <script src="/assets/quote-return.js?v=return-20261201c" defer></script>
     <script src="/assets/guide-quote-return.js?v=guide-return-20261202a" defer></script>
     <script src="/assets/order-subtotals.js?v=subtotals-20261212b" defer></script>
     <script src="/assets/order-volume.js?v=volume-20261212b" defer></script>
     <script src="/assets/estimate-report.js?v=report-20261202c" data-volume-scope="仅按体积估算；承重及实际装载需另行确认。" defer></script>
-    <script src="/assets/inquiry-form.js?v=inquiry-20261212b" defer></script>
+    <script src="/assets/inquiry-form.js?v=inquiry-20261214a" defer></script>
     <script type="application/ld+json">
       {
             "@context": "https://schema.org",
@@ -180,6 +180,7 @@
                 <p>填写产品和联系方式即可，其他信息可选。</p>
                 </div>
                 <ul class="inquiry-trust-points"><li>24 小时内首次回复，24–48 小时完整报价</li><li>试单 USD 1,000 起</li><li>明细报价，不单独向买家收取佣金</li></ul>
+                <p class="inquiry-attachment-note field-wide">表单仅接收文字和链接。提交后，请通过<a href="#contact">联系区的 WhatsApp</a>补发图片或 Excel 清单，并附上询盘编号。</p>
               </div>
               <form class="inquiry-form js-inquiry-form" data-inquiry-endpoint="https://inquiry-api.jabbarsourcing.com/inquiry" data-inquiry-locale="zh" data-inquiry-source="/inquiry/" data-privacy-version="2026-12-02">
                 <div class="inquiry-draft-panel field-wide" hidden data-draft-delete-failed="无法删除已保存的草稿；请关闭此标签页以丢弃它。" data-draft-restored="已恢复此标签页的草稿。" data-draft-cleared="草稿和表单已清除。" data-draft-expired="已保存的草稿已过期。" data-draft-unavailable="无法保存草稿。完成前请保持此页面打开。">
@@ -188,7 +189,6 @@
                 <label class="field field-wide">
                   <span id="inquiry-product-label">想采购的产品</span>
                   <input name="product" type="text" data-text-limit="300" aria-labelledby="inquiry-product-label" aria-describedby="inquiry-product-files" required pattern=".*\S.*" placeholder="例如：收纳盒" autocomplete="off" />
-                  <small id="inquiry-product-files" class="inquiry-field-hint">先描述产品；提交后可凭询盘编号用 WhatsApp 补发照片或 Excel。</small>
                 </label>
                 <label class="field field-wide">
                   <span>联系方式</span>
@@ -199,7 +199,6 @@
                   <input name="referenceUrl" id="inquiry-reference-url" aria-labelledby="inquiry-reference-label" aria-describedby="inquiry-reference-error" type="url" inputmode="url" data-url-limit="500" data-fix-link-label="请修正产品链接" pattern="https?://.*" autocomplete="url" placeholder="https://…" title="请粘贴完整的产品网址，例如 https://example.com/item。" />
                   <small id="inquiry-reference-error" class="inquiry-reference-error" aria-live="polite"></small>
                 </label>
-                <p class="inquiry-attachment-note field-wide">表单仅接收文字和链接。提交后，请通过<a href="#contact">联系区的 WhatsApp</a>补发图片或 Excel 清单，并附上询盘编号。</p>
                 <details class="inquiry-additional-details field-wide">
                   <summary class="inquiry-additional-summary"><span data-link-edit-label="修改已填产品链接" data-filled-count="已填：{n}/6" data-link-label="添加产品链接" data-narrow-label="更多采购需求">补充详情，便于准确报价</span><small>可选</small></summary>
                   <div class="inquiry-additional-fields">
@@ -259,6 +258,7 @@
                   </div>
                   <p class="inquiry-draft-feedback" role="status" aria-live="polite" hidden></p>
                 </div>
+                <small id="inquiry-product-files" class="inquiry-field-hint field-wide">先描述产品；提交后可凭询盘编号用 WhatsApp 补发照片或 Excel。</small>
               </form>
             </div>
           </section>
@@ -338,6 +338,6 @@
       })();
     </script>
   <script src="/assets/wechat-contact.js?v=wechat-20261207a" defer></script>
-  <script src="/assets/site-enhancements.js?v=ui-20261207a" defer></script>
+  <script src="/assets/site-enhancements.js?v=ui-20261214a" defer></script>
   </body>
 </html>

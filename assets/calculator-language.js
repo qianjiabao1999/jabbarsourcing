@@ -1,4 +1,4 @@
-// 换语只交接手算数字。
+// 换语仅传数字和模式。
 (function () {
   "use strict";
   var form = document.getElementById("cbm-calculator");
@@ -29,6 +29,10 @@
     var a = e.target.closest && e.target.closest(".site-nav-language a[href]");
     if (a && !e.defaultPrevented && e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey &&
         !e.altKey && (!a.target || a.target === "_self") && !a.hasAttribute("download")) {
+      if (a.pathname === here) {
+        e.preventDefault();
+        a.closest("details").open = false;
+      }
       next = destination(new URL(a.href));
     }
     var ticket = pass(next);
@@ -49,6 +53,7 @@
       if (!next) return;
       var originals = form.cbmOriginals || [];
       var packet = { sender: sender, from: here, to: next, at: Date.now(), unit: form.elements.unit.value,
+        excel: !!document.querySelector("#calculator-mode-excel:not([hidden])"),
         values: fields.map(function (f) { return f.validity.badInput || f.hasAttribute("data-reenter-number") ? null : compact(f.value); }), originals: originals.map(compact),
         pending: form.matches("[data-unit-pending]"),
         errors: !!form.querySelector('[aria-invalid="true"]') };
@@ -75,6 +80,7 @@
         !Array.isArray(data.values) || data.values.length !== 5 || !data.values.every(function (v) { return v === null || numberText(v); }) ||
         !Array.isArray(data.originals) || data.originals.length !== 3 ||
         !data.originals.every(function (v) { return v === null || numberText(v); })) return;
+    if (data.excel === true) form.restoreExcel?.();
     if (data.errors) form.setAttribute("data-restore-errors", "");
     form.cbmLanguageEntry = data;
     document.addEventListener("DOMContentLoaded", function () {

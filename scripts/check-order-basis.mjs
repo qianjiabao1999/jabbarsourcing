@@ -1,0 +1,84 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import vm from "node:vm";
+
+const XLSX = createRequire(import.meta.url)("../assets/vendor/xlsx.full.min.js");
+const self = {};
+vm.runInNewContext(readFileSync(new URL("../assets/calculator-order-worker.js", import.meta.url), "utf8"), { self, Intl, Uint8Array, TextDecoder });
+
+function parse(...rows) {
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), "订单");
+  const session = self.JabbarOrderWorkerCore.createSession();
+  const { result, mapping, overrides } = session.parse(XLSX.write(wb, { type: "array" }), XLSX, "order.xlsx");
+  return { ...result, remap: (changes, options) => session.remap({ ...mapping, ...changes }, { ...overrides, mappingConfirmed: true, ...options }).result };
+}
+function priced(result, amount) {
+  assert.equal(result.metrics.amounts[0]?.value, amount);
+  assert.equal(result.metrics.amounts[0].currency, "USD");
+  assert(!Object.values(result.pending).some(Boolean), result.warnings.join(", "));
+}
+for (const label of [
+  "Unit Price (USD/100 pcs)", "USD/100pcs", "Price per 100 units (USD)", "每百件单价 (USD)",
+  "每100件价格 (USD)", "USD/100件", "100件单价（美元）", "Precio por 100 piezas (USD)",
+  "سعر لكل ١٠٠ قطعة (USD)", "Prix par 100 pièces (USD)", "Preço por 100 unidades (USD)",
+  "Цена за 100 шт. (USD)", "Preis pro 100 Stück (USD)", "Prezzo per 100 pezzi (USD)", "100 adet başına fiyat (USD)"
+]) {
+  priced(parse(["Product","Quantity (pcs)",label],["Cup",200,5]), 10);
+}
+const weight = ["Product","Quantity (pcs)","Total Weight (kg)","Unit Price (USD/kg)"];
+priced(parse(weight,["Rope",10,54,3]),162);
+for (const label of ["每公斤单价", "Precio por kg", "سعر لكل كغ", "Prix par kg", "Preço por kg",
+  "Цена за кг", "Preis pro kg", "Prezzo per kg", "kg başına fiyat"]) {
+  priced(parse([...weight.slice(0,3),label+" (USD)"],["Rope",10,54,3]),162);
+}
+priced(parse(["Product","Qty","Total Weight (g)","USD/kg"],["Rope",10,54000,3]),162);
+for (const raw of ["USD 3 per kg","3 USD/kg","3美元/公斤","USD 3每千克"]) {
+  priced(parse([...weight.slice(0,3),"Unit price"],["Rope",10,54,raw]),162);
+}
+priced(parse([...weight.slice(0,3),"每千克单价 (USD)"],["Rope",10,54,3]),162);
+priced(parse(["Product","Qty","Unit Price (USD)"],["Cup",200,"5/100 pcs"]),10);
+for (const [header, raw] of [["Price (USD 100 kg)",3],["Price (USD/pc)","3/kg"],
+  ["USD/kg","3/pc"],["Price (USD)","2/3"],["USD/100 pcs","5/10 pcs"]]) {
+  const pending = parse([...weight.slice(0,3),header],["Rope",10,54,raw]);
+  assert(!pending.metrics.amounts.length && (pending.pending.priceBasis || pending.pending.priceRange),header);
+}
+for (const label of ["Unit Price (USD/kg)", "Price (USD/100)", "Unit Price (USD/pair)", "Price (USD/0 pcs)"]) {
+  const r = parse(["Product","Qty",label],["Rope",10,3]);
+  assert(r.pending.priceBasis && !r.metrics.amounts.length, label);
+}
+for (const length of ["40–60","40 to 60","٤٠-٦٠","40~60 cm","40/60","40±2"]) {
+  const r = parse(["Product","Cartons","Length (cm)","Width (cm)","Height (cm)"],["Cup",100,length,50,40]);
+  assert.equal(r.metrics.volume,null);
+  assert(r.issueCells.source_dimension_value_pending.includes("C2"),length);
+}
+const both = ["产品","数量","箱数","每箱重量(kg)","总重量(kg)","每箱体积(m³)","总体积(m³)"];
+const clash = parse(both,["碗",240,10,12,1200,0.05,50]);
+assert.equal(clash.metrics.weight,null);
+assert.equal(clash.metrics.volume,null);
+assert.equal(clash.metrics.knownVolume,null);
+for (const cell of ["D2","E2","F2","G2"]) assert(clash.issueCells.source_total_pending.includes(cell));
+assert.deepEqual(Array.from(clash.comparisons, c => [c.first, c.count, c.expected, c.second, c.total, c.unit]), [
+  ["D2", 10, 120, "E2", 1200, "kg"], ["F2", 10, 0.5, "G2", 50, "m³"]
+]);
+const picked = clash.remap({ totalWeight:null,totalVolume:null });
+assert.equal(picked.metrics.weight,120);
+assert.equal(picked.metrics.volume,0.5);
+assert.equal(picked.comparisons.length,0);
+assert(!Object.values(picked.pending).some(Boolean));
+const equal = parse(both,["碗",240,10,12,120,.05,.5]);
+assert(!Object.values(equal.pending).some(Boolean));
+const missing = parse(["Product","Qty","Unit Price","Currency"],["Cup",10,2,"USD"],["Bowl",20,2,null]);
+assert(missing.pending.currency && missing.issueCells.source_currency_pending.includes("D3"));
+assert.equal(missing.metrics.amounts.length,1);
+assert.equal(missing.metrics.amounts[0].currency,"USD");
+assert.equal(missing.metrics.amountRows,1);
+assert.equal(missing.items[1].currency,null);
+assert(missing.remap({}).pending.currency);
+const dims = parse(["产品","箱数","长(cm)","宽(cm)","高(cm)","数量"],["杯子",10,60,40,30,20]);
+assert(dims.pending.dimensionBasis);
+assert.equal(dims.metrics.volume,null);
+assert.equal(dims.remap({}, { dimensionBasis:"cartons" }).metrics.volume,0.72);
+assert.equal(dims.remap({}, { dimensionBasis:"quantity" }).metrics.volume,1.44);
+console.log("计价基数、重量计价、箱规区间、合计冲突、缺失币种和尺寸含义核对通过。");

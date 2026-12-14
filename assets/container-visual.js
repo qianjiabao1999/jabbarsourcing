@@ -35,20 +35,22 @@
     return Math.max(0, Math.min(100, numeric));
   }
 
-  function image(className, src) {
+  function image(className, src, percentage) {
     var element = document.createElement("img");
     element.className = className;
+    // 空结果仍保留完整结构，但不在客户计算前下载隐藏的货物图。
+    var cargoLayer = src === CARGO_ASSET;
+    var isCargo = cargoLayer && percentage > 0;
+    element.loading = isCargo ? "eager" : "lazy";
     // 按容器实际展示宽度选择图片，保留原图供高密度大屏使用。
-    if (className.indexOf("cargo") !== -1) {
+    if (cargoLayer) {
       element.srcset = "/assets/container-cargo-stack-640.webp 640w, /assets/container-cargo-stack-960.webp 960w, " + CARGO_ASSET + " 2005w";
       element.sizes = "(max-width: 560px) 82vw, (max-width: 960px) 45vw, 420px";
     }
     element.src = src;
     element.alt = "";
-    var isCargo = className.indexOf("cargo") !== -1;
-    element.width = isCargo ? 2005 : 1280;
-    element.height = isCargo ? 662 : 438;
-    element.loading = isCargo ? "eager" : "lazy";
+    element.width = cargoLayer ? 2005 : 1280;
+    element.height = cargoLayer ? 662 : 438;
     element.decoding = "async";
     element.setAttribute("aria-hidden", "true");
     return element;
@@ -92,7 +94,7 @@
     var cargoClip = createElement("div", "cbm-container-fill container-load-card__cargo-clip" + (isFull ? " is-full" : ""));
     cargoClip.style.width = percentage + "%";
     if (options.primary) cargoClip.id = "cbmFill";
-    var cargo = image("container-load-card__cargo", CARGO_ASSET);
+    var cargo = image("container-load-card__cargo", CARGO_ASSET, percentage);
     cargo.style.width = percentage > 0.001 ? 10000 / percentage + "%" : "100%";
     cargoClip.appendChild(cargo);
     bay.appendChild(cargoClip);
@@ -192,7 +194,7 @@
     createCard: createCard,
     ensureVolumePolicy: ensureVolumePolicy,
     renderCards: renderCards,
-    version: "container-20261212b"
+    version: "container-20261214a"
   };
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initQuickCalculator, { once: true });

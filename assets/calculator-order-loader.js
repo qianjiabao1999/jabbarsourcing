@@ -2,7 +2,7 @@
   var root = document.querySelector("[data-order-analyzer]");
   if (!root || root.getAttribute("data-order-loader-bound") === "true") return;
 
-  var VERSION = "order-20261212b";
+  var VERSION = "order-20261214a";
   var SCRIPT_URL = "/assets/calculator-order-analyzer.js?v=" + VERSION;
   var language = (document.documentElement.lang || "en").slice(0, 2).toLowerCase();
   var labels = {
@@ -207,6 +207,27 @@
   }
 
   showLoadPrompt();
+  document.addEventListener("DOMContentLoaded", function () {
+    var form = document.getElementById("cbm-calculator");
+    if (!form?.cbmLanguageEntry?.excel) return;
+    var notice = document.createElement("p");
+    notice.className = "order-analyzer__status";
+    notice.setAttribute("role", "status");
+    notice.setAttribute("data-excel-reselect", "");
+    notice.textContent = ({
+      zh: "切换语言后，请重新选择 Excel 文件。原文件只在本地处理，不会保存。",
+      en: "Select your Excel file again after switching languages. Files are processed locally and not saved.",
+      es: "Al cambiar de idioma, vuelve a elegir el Excel. El archivo se procesa localmente y no se guarda.",
+      ar: "بعد تغيير اللغة، اختر ملف Excel مرة أخرى. تتم معالجته محليًا ولا يُحفظ.",
+      fr: "Après le changement de langue, sélectionnez à nouveau le fichier Excel. Il est traité localement et non enregistré.",
+      pt: "Após mudar de idioma, selecione o Excel novamente. O arquivo é processado localmente e não é salvo.",
+      ru: "После смены языка выберите файл Excel заново. Файл обрабатывается локально и не сохраняется.",
+      de: "Bitte die Excel-Datei nach dem Sprachwechsel erneut auswählen. Sie wird nur lokal verarbeitet und nicht gespeichert.",
+      it: "Dopo il cambio di lingua seleziona di nuovo il file Excel. Viene elaborato in locale e non viene salvato.",
+      tr: "Dil değişti. Excel dosyasını tekrar seçin. Dosya yerel olarak işlenir ve kaydedilmez."
+    })[language];
+    root.before(notice);
+  }, { once: true });
   intentEvents.forEach(function (name) {
     root.addEventListener(name, loadAnalyzer, name === "touchstart" ? { passive: true } : false);
   });

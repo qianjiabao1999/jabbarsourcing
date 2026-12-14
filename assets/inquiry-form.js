@@ -499,8 +499,9 @@
     summaryError.className = "inquiry-reference-summary-error";
     linkSummary.appendChild(summaryError);
     linkDetails.appendChild(linkSummary);
-    var attachment = form.querySelector(".inquiry-attachment-note");
-    var compactItems = [form.querySelector(".inquiry-guide-tip")].filter(Boolean);
+    var info = form.closest(".inquiry-panel")?.querySelector(".inquiry-copy") || form;
+    var attachment = info.querySelector(".inquiry-attachment-note") || form.querySelector(".inquiry-attachment-note");
+    var compactItems = [info.querySelector(".inquiry-guide-tip") || form.querySelector(".inquiry-guide-tip")].filter(Boolean);
     var isCompact = false;
     function refreshLabels() {
       // 折叠标题只反映是否已填；不把网址、公司名或备注原文放到公开可见的摘要里。
@@ -534,13 +535,13 @@
         if (editingReference || (reference.value && !reference.validity.valid)) linkDetails.open = true;
       } else {
         form.insertBefore(referenceLabel, linkDetails);
-        if (attachment) form.insertBefore(attachment, linkDetails);
+        if (attachment) info.appendChild(attachment);
         linkDetails.remove();
         if (active === linkSummary) { active = reference; editingReference = true; }
       }
       compactItems.forEach(function (item) {
         if (isCompact) group.insertBefore(item, firstDetail);
-        else form.insertBefore(item, details);
+        else info.appendChild(item);
       });
       summaryLabel.textContent = isCompact ? (summaryLabel.getAttribute("data-narrow-label") || desktopLabel) : desktopLabel;
       refreshLabels();
@@ -554,6 +555,35 @@
     if (media.addEventListener) media.addEventListener("change", update);
     else media.addListener(update);
     return refreshLabels;
+  }
+
+  var CONTACT_HINT = {
+    zh: "请检查邮箱格式，或填写完整的 WhatsApp 号码或微信号。",
+    en: "Check your email address or enter a complete WhatsApp number or WeChat ID.",
+    es: "Revisa el correo o indica tu número de WhatsApp completo o tu ID de WeChat.",
+    ar: "تحقق من البريد الإلكتروني أو أدخل رقم WhatsApp كاملًا أو معرّف WeChat.",
+    fr: "Vérifiez l’adresse e-mail ou indiquez le numéro WhatsApp complet ou l’identifiant WeChat.",
+    pt: "Confira o e-mail ou informe o número completo do WhatsApp ou o ID do WeChat.",
+    ru: "Проверьте адрес почты или укажите полный номер WhatsApp либо ID WeChat.",
+    de: "E-Mail-Adresse prüfen oder vollständige WhatsApp-Nummer bzw. WeChat-ID eingeben.",
+    it: "Verifica l’email o indica il numero WhatsApp completo o l’ID WeChat.",
+    tr: "E-posta adresini kontrol edin veya tam WhatsApp numarasını ya da WeChat kimliğini girin."
+  };
+
+  // 仅拦截明显无法回复的内容；同时支持电话、微信号及多种联系方式并列。
+  function usableContact(value) {
+    var text = value.trim();
+    if (!/[\p{L}\p{N}]/u.test(text)) return false;
+    if (/^[\p{Nd}\s+().-]+$/u.test(text)) return text.replace(/\P{Nd}/gu, "").length >= 5;
+    if (!text.includes("@")) return true;
+    return text.split(/[\s,，;；<>]+/).every(function (part) {
+      if (!part.includes("@") || /^@[\p{L}\p{N}_-]+$/u.test(part)) return true;
+      var parts = part.split("@");
+      return parts.length === 2 && !!parts[0] && !!parts[1] && /^[^.@]+(?:\.[^.@]+)*$/.test(parts[0]) &&
+        parts[1].includes(".") && parts[1].split(".").every(function (label) {
+          return /^[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}-]*[\p{L}\p{N}])?$/u.test(label);
+        });
+    });
   }
 
   function initializeForm(form) {
@@ -698,6 +728,7 @@
     var directButtonLabel = directButton.dataset.readyLabel || directButton.textContent;
     var waitingButtonLabel = directButton.dataset.readyLabel ? directButton.textContent : messages.turnstileChecking;
     var verificationFailed = false;
+    var interactiveCheck = false;
     var refreshDisclosureLabels = arrangeNarrowInquiry(form, additionalDetails, locale);
     keepNarrowFocusVisible(form);
 
@@ -1604,13 +1635,15 @@
       directButton.setAttribute("aria-busy", submitting ? "true" : "false");
       var label = state === "sending" ? messages.sendingLabel : remaining ?
         (WAIT_COPY[locale] || WAIT_COPY.en).replace("{n}", "\u2068" + localCount(remaining, locale) + "\u2069")
-        : state === "ready" ? directButtonLabel : state === "failed" ? (directButton.dataset.unverifiedLabel || messages.verifyError) : waitingButtonLabel;
+        : state === "ready" ? directButtonLabel : state === "failed" ? (directButton.dataset.unverifiedLabel || messages.verifyError)
+        : interactiveCheck ? messages.verifyError : waitingButtonLabel;
       if (directButton.textContent !== label) directButton.textContent = label;
       window.clearTimeout(waitTimer);
       if (remaining) waitTimer = window.setTimeout(refreshDirectButton, Math.max(1, (waitRecord.until - Date.now()) - (remaining - 1) * 1000));
     }
 
     function resetTurnstile() {
+      interactiveCheck = false;
       stopVerificationTimer();
       resettingCheck = true;
       resetProblem = "";
@@ -1832,6 +1865,9 @@
       }
       var error = !field.required || field.value.replace(/[\u0000-\u001f\u007f]/g, " ").trim() ? "" : decisionCopy[field.name === "product" ? 5 : 6];
       var limit = textLimits[field.name];
+      if (!error && field.name === "contact" && field.value.length <= limit && !usableContact(field.value)) {
+        error = CONTACT_HINT[locale] || CONTACT_HINT.en;
+      }
       var over = limit && field.value.length > limit;
       if (limit) {
         var count = localCount(field.value.length, locale) + " / " + localCount(limit, locale);
@@ -2156,6 +2192,7 @@
 
     function startTurnstile(inNotice) {
       var attempt = ++verificationAttempt;
+      interactiveCheck = false;
       resettingCheck = false;
       resetProblem = "";
       retryInNotice = Boolean(inNotice);
@@ -2216,6 +2253,8 @@
             },
             "before-interactive-callback": function () {
               if (attempt !== verificationAttempt || turnstileToken) return;
+              interactiveCheck = true;
+              refreshDirectButton();
               if (resettingCheck) {
                 stopVerificationTimer();
                 resetProblem = messages.verifyError;

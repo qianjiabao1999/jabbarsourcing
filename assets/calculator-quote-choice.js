@@ -5,6 +5,22 @@
   if (!box) return;
   let opener, background = [];
   const attach = box.querySelector("[data-quote-attach]");
+  const summary = document.createElement("p");
+  summary.id = "quote-contents";
+  box.setAttribute("aria-describedby", summary.id);
+  box.querySelector("h2").after(summary);
+  function describe(result) {
+    const get = selector => document.querySelector(selector);
+    const order = result.closest("[data-order-analyzer]")?.__jabbarOrderAnalyzer;
+    const details = order ? order.quotePreview() :
+      [get('label[for="qty"]').textContent + ": " + get("#qty").value, get("[data-total-cbm]").textContent];
+    const source = get('.calculator-mode-tab[aria-selected="true"]')?.textContent;
+    summary.replaceChildren(...[source, ...details].filter(Boolean).map(text => {
+      const item = document.createElement("span");
+      item.textContent = text;
+      return item;
+    }));
+  }
   const ordinary = (e,a) => !e.defaultPrevented && e.button === 0 && !e.ctrlKey && !e.metaKey &&
     !e.shiftKey && !e.altKey && (!a.target || a.target === "_self") && !a.hasAttribute("download");
   function current() {
@@ -41,8 +57,10 @@
   }
   for (const link of document.querySelectorAll("header.site-nav a.site-nav-quote")) {
     link.addEventListener("click", e => {
-      if (!ordinary(e,link) || !current()) return;
+      const result = current();
+      if (!ordinary(e,link) || !result) return;
       e.preventDefault();
+      describe(result);
       opener = link;
       if (typeof box.showModal === "function") box.showModal();
       else fallback();

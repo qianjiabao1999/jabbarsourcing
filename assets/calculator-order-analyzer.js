@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "order-20261212b";
+  var VERSION = "order-20261214a";
   var MAX_FILE_BYTES = 50 * 1024 * 1024;
   // Main-thread parsing is an emergency compatibility path. Keep its memory
   // ceiling well below the Worker limit so older mobile browsers stay usable.
@@ -945,9 +945,35 @@
     it: ["Peso per cartone","Volume per cartone","Indica un solo prezzo, non un intervallo o più importi:","Il subtotale non corrisponde al prezzo. Controlla gli sconti o ignora la colonna di prezzo non usata:"],
     tr: ["Koli ağırlığı","Koli hacmi","Aralık veya birden fazla tutar yerine tek bir fiyat girin:","Ara toplam fiyatla uyuşmuyor. İndirimleri kontrol edin veya kullanılmayan fiyat sütununu yok sayın:"]
   };
+  // 尺寸含义须由买家选定，不能把单件尺寸当成外箱尺寸。
+  var basisCopy = {
+    zh: ["这些尺寸属于什么？", "每个外箱", "每件商品", "请填一个确定的尺寸，不要填区间：", "合计与明细不符，请修正原表或忽略不用的列：", "请核对计价单位及对应的数量或重量：", "币种缺失或冲突，请在原表中补全后重新选择文件："],
+    en: ["What do these dimensions describe?", "One carton", "One item", "Enter a single dimension, not a range:", "Totals disagree with details. Correct the sheet or ignore the unused column:", "Check the price basis and corresponding quantity or weight:", "Currency missing or inconsistent. Correct the sheet and select it again:"],
+    es: ["¿A qué corresponden las medidas?", "Una caja", "Una unidad", "Indica una sola medida, no un intervalo:", "Los totales no coinciden. Corrige la hoja o ignora la columna que no se usa:", "Verifica la unidad de precio y la cantidad o el peso:", "Falta la moneda o no coincide. Corrige el archivo y vuelve a seleccionarlo:"],
+    ar: ["ما الذي تصفه الأبعاد؟", "كرتون واحد", "قطعة واحدة", "أدخل قيمة واحدة لكل بُعد وليس نطاقًا:", "الإجماليات لا تطابق التفاصيل. صحح الجدول أو تجاهل العمود غير المستخدم:", "تحقق من وحدة السعر والكمية أو الوزن المقابل:", "العملة مفقودة أو غير متطابقة. صحح الملف واختره مجددًا:"],
+    fr: ["À quoi correspondent les dimensions ?", "Un carton", "Un article", "Indiquez une mesure précise, pas une plage :", "Les totaux ne concordent pas. Corrigez le fichier ou ignorez la colonne inutile :", "Vérifiez l’unité de prix et la quantité ou le poids :", "Devise absente ou incohérente. Corrigez et sélectionnez à nouveau le fichier :"],
+    pt: ["A que se referem as medidas?", "Uma caixa", "Uma unidade", "Informe uma medida exata, não um intervalo:", "Os totais não conferem. Corrija a planilha ou ignore a coluna não utilizada:", "Confira a unidade do preço e a quantidade ou o peso:", "Moeda ausente ou divergente. Corrija e selecione o arquivo novamente:"],
+    ru: ["Что измерено?", "Одна коробка", "Одна единица товара", "Укажите один размер, а не диапазон:", "Итоги расходятся с данными. Исправьте файл или исключите лишний столбец:", "Проверьте единицу цены и соответствующее количество или вес:", "Валюта отсутствует или не совпадает. Исправьте файл и выберите его снова:"],
+    de: ["Wofür gelten die Maße?", "Ein Karton", "Ein Artikel", "Bitte einen einzelnen Messwert statt eines Bereichs angeben:", "Summen stimmen nicht überein. Tabelle korrigieren oder ungenutzte Spalte ignorieren:", "Preiseinheit und passende Menge oder Gewicht prüfen:", "Währung fehlt oder ist widersprüchlich. Datei korrigieren und erneut auswählen:"],
+    it: ["A cosa si riferiscono le misure?", "Un cartone", "Un articolo", "Indica una misura precisa, non un intervallo:", "I totali non coincidono. Correggi il file o ignora la colonna inutilizzata:", "Verifica l’unità di prezzo e la quantità o il peso:", "Valuta mancante o incoerente. Correggi e seleziona di nuovo il file:"],
+    tr: ["Ölçüler neye ait?", "Bir koli", "Bir ürün", "Aralık yerine tek bir ölçü girin:", "Toplamlar uyuşmuyor. Tabloyu düzeltin veya gereksiz sütunu yoksayın:", "Fiyat birimini ve ilgili miktarı veya ağırlığı kontrol edin:", "Para birimi eksik veya tutarsız. Dosyayı düzeltip tekrar seçin:"]
+  };
   Object.keys(packingCopy).forEach(function (lang) {
     var t = LOCALES[lang], labels = packingCopy[lang];
     var carton = cartonCopy[lang];
+    var basis = basisCopy[lang];
+    t.basis = basis;
+    t.needsReview = {
+      zh: "待确认", en: "To confirm", es: "Por confirmar", ar: "بانتظار التأكيد", fr: "À confirmer",
+      pt: "A confirmar", ru: "Уточните", de: "Zu prüfen", it: "Da confermare", tr: "Onay bekliyor"
+    }[lang];
+    t.warnings.source_dimension_value_pending = basis[3];
+    t.warnings.source_dimension_basis_pending = basis[0];
+    t.warnings.source_total_pending = basis[4];
+    t.warnings.source_basis_pending = basis[5];
+    t.warnings.source_currency_pending = basis[6];
+    t.warnings.price_by_weight = t.amount + " = " + t.weight + " (kg) × " + t.fields.unitPrice + " (/kg)";
+    t.warnings.price_by_pack = t.amount + " = " + t.quantity + " × " + t.fields.unitPrice + " ÷ {n}";
     t.fields.cartonWeight = carton[0];
     t.fields.cartonVolume = carton[1];
     t.warnings.carton_weight_multiplied = t.weight + " = " + t.cartons + " × " + carton[0];
@@ -1261,8 +1287,8 @@
     this.sheetSelect.addEventListener("change", function () { self.selectSheet(self.sheetSelect.value); });
     this.applyButton.addEventListener("click", function () { self.applyMapping(); });
     this.mappingGrid.addEventListener("change", function (event) {
-      if (!event.target.matches("select[data-order-column]")) return;
-      if (event.target.value) self.mappingGrid.querySelectorAll("select[data-order-column]").forEach(function (select) {
+      if (!event.target.matches("select[data-order-column], select[data-order-basis]")) return;
+      if (event.target.matches("[data-order-column]") && event.target.value) self.mappingGrid.querySelectorAll("select[data-order-column]").forEach(function (select) {
         if (select !== event.target && select.value === event.target.value) select.value = "";
       });
       // 选择“忽略”也是修改；重新计算前，旧结果不能再带入或导出。
@@ -1868,6 +1894,7 @@
       weightUnit: this.weightUnitSelect.value,
       volumeUnit: this.volumeUnitSelect.value,
       dimensionUnit: this.dimensionUnitSelect.value,
+      dimensionBasis: this.mappingGrid.querySelector("[data-order-basis]")?.value || "",
       currency: this.currencySelect.value,
       mappingConfirmed: true
     };
@@ -1914,6 +1941,7 @@
   };
 
   Analyzer.prototype.acceptPayload = function (payload, preserveMappingControls) {
+    document.querySelector("[data-excel-reselect]")?.remove();
     this.payload = payload;
     this.exportCache = null;
     qa.lastResult = payload;
@@ -2004,6 +2032,18 @@
     var reverse = {};
     Object.keys(payload.mapping || {}).forEach(function (field) { reverse[payload.mapping[field]] = field; });
     this.mappingGrid.innerHTML = "";
+    if (payload.result.needsDimensionBasis) {
+      var labels = this.copy.basis;
+      var basisLabel = element("label", "order-analyzer__mapping-item", labels[0]);
+      var basis = element("select", "");
+      basis.setAttribute("data-order-basis", "");
+      basis.appendChild(option("", this.copy.autoPending));
+      basis.appendChild(option("cartons", labels[1] + " × " + this.copy.cartons));
+      basis.appendChild(option("quantity", labels[2] + " × " + this.copy.quantity));
+      basis.value = payload.overrides.dimensionBasis || "";
+      basisLabel.appendChild(basis);
+      this.mappingGrid.appendChild(basisLabel);
+    }
     payload.headers.forEach(function (header) {
       var label = element("label", "order-analyzer__mapping-item", header.column + " · " + header.label);
       var select = element("select", "");
@@ -2098,6 +2138,17 @@
     return metrics.knownVolume == null ? this.copy.missing : this.formatNumber(metrics.knownVolume, 3) + " m³";
   };
 
+  Analyzer.prototype.quotePreview = function () {
+    var m = this.payload.result.metrics;
+    var policy = this.volumeState(m);
+    return [
+      m.cartons == null ? this.copy.productRows + ": " + this.formatNumber(m.productRows, 0)
+        : this.totalLabel(m, 5, this.copy.cartons) + ": " + this.formatNumber(m.cartons, 2),
+      m.knownVolume != null && (policy.complete ? "" : policy.known + ": ") + this.volumeDisplay(m),
+      m.amounts.length > 0 && this.totalLabel(m, 8, this.copy.amount) + ": " + this.amountText(m.amounts)
+    ];
+  };
+
   Analyzer.prototype.renderContainer = function (estimate, policy) {
     var loads = this.visibleContainerLoads(estimate, MAX_CONTAINER_BARS);
     var header = element("div", "order-analyzer__container-head");
@@ -2155,9 +2206,15 @@
     this.metric(this.totalLabel(metrics, 4, this.copy.quantity), this.formatNumber(metrics.quantity, 2));
     this.metric(this.totalLabel(metrics, 5, this.copy.cartons), this.formatNumber(metrics.cartons, 2));
     var policy = this.volumeState(metrics);
-    this.metric(policy.complete ? this.copy.volume : policy.known, this.volumeDisplay(metrics) + (result.pending.volumeUnit ? " · " + this.copy.unitPending : ""));
-    this.metric(this.totalLabel(metrics, 7, this.copy.weight), metrics.weight == null ? this.copy.missing : this.formatNumber(metrics.weight, 2) + " kg" + (result.pending.weightUnit ? " · " + this.copy.unitPending : ""));
-    this.metric(this.totalLabel(metrics, 8, this.copy.amount), this.amountText(metrics.amounts), Boolean(metrics.amounts && metrics.amounts.length));
+    var pending = result.pending;
+    var unclearVolume = metrics.knownVolume == null && (pending.volumeConflict || pending.dimensionValue || pending.dimensionBasis || pending.dimensionUnit);
+    var unclearAmount = !metrics.amounts.length && (pending.priceBasis || pending.priceConflict || pending.priceRange || pending.currency);
+    this.metric(policy.complete || unclearVolume ? this.copy.volume : policy.known,
+      unclearVolume ? this.copy.needsReview : this.volumeDisplay(metrics) + (pending.volumeUnit ? " · " + this.copy.unitPending : ""));
+    this.metric(this.totalLabel(metrics, 7, this.copy.weight), metrics.weight == null
+      ? (pending.weightConflict ? this.copy.needsReview : this.copy.missing)
+      : this.formatNumber(metrics.weight, 2) + " kg" + (pending.weightUnit ? " · " + this.copy.unitPending : ""));
+    this.metric(this.totalLabel(metrics, 8, this.copy.amount), unclearAmount ? this.copy.needsReview : this.amountText(metrics.amounts), Boolean(metrics.amounts.length));
     this.warningList.innerHTML = "";
     var warningCodes = result.warnings || [];
     if (!warningCodes.length) this.warningList.hidden = true;
@@ -2166,11 +2223,44 @@
       warningCodes.forEach(function (code) {
         var message = (this.copy.warnings && this.copy.warnings[code]) || EN.warnings[code] || code;
         var count = result.warningCounts && result.warningCounts[code];
+        if (code === "price_by_pack") {
+          var packs = new Set();
+          (payload.files || [payload]).forEach(function (f) {
+            f.result.items.forEach(function (item) {
+              if (item.unitPrice != null && item.priceBasis > 1) packs.add(item.priceBasis);
+            });
+          });
+          count = Array.from(packs).join(" / ");
+        }
         var cells = (payload.files || [payload]).map(function (file) {
           var refs = file.result.issueCells && file.result.issueCells[code];
           return refs && refs.length ? (payload.isBatch ? file.fileName + ": " : "") + refs.join(", ") : "";
         }).filter(Boolean);
-        this.warningList.appendChild(element("li", "", replaceVars(message, { n: count == null ? "" : count }) + (cells.length ? " " + cells.join("; ") : "")));
+        var note = element("li", "", replaceVars(message, { n: count == null ? "" : count }) + (cells.length ? " " + cells.join("; ") : ""));
+        if (code === "source_total_pending" || code === "source_currency_pending") {
+          (payload.files || [payload]).forEach(function (file) {
+            var add = function (value) {
+              var line = element("div", "order-analyzer__comparison");
+              if (payload.isBatch) line.append(element("bdi", "", file.fileName), ": ");
+              var comparison = element("bdi", "", value);
+              comparison.dir = "ltr";
+              line.appendChild(comparison);
+              note.appendChild(line);
+            };
+            var number = function (value) { return this.formatNumber(value, 6); }.bind(this);
+            if (code === "source_total_pending") {
+              (file.result.comparisons || []).forEach(function (c) {
+                add(c.first + " × " + number(c.count) + " = " + number(c.expected) + " " + c.unit +
+                  " ≠ " + c.second + (c.secondCount ? " × " + number(c.secondCount) : "") + " = " + number(c.total) + " " + c.unit);
+              });
+            } else {
+              file.result.items.filter(function (row) { return row.amount != null && !row.currency; }).slice(0, 4).forEach(function (row) {
+                add("#" + row.row + ": " + number(row.amount) + " · " + this.copy.currencyPending);
+              }, this);
+            }
+          }, this);
+        }
+        this.warningList.appendChild(note);
       }, this);
     }
     var estimate = this.containerEstimate(policy.buffer, result.pending.volumeUnit);
@@ -2261,7 +2351,8 @@
         item.cartons == null ? "—" : this.formatNumber(item.cartons, 2),
         item.volume == null ? "—" : this.formatNumber(item.volume, 4) + " m³" + (!item.volumeUnit ? " ?" : ""),
         item.weight == null ? "—" : this.formatNumber(item.weight, 3) + " kg" + (!item.weightUnit ? " ?" : ""),
-        item.unitPrice == null ? "—" : (item.currency ? item.currency + " " : "") + this.formatNumber(item.unitPrice, 2) + (!item.currency ? " ?" : ""),
+        item.unitPrice == null ? "—" : (item.currency ? item.currency + " " : "") + this.formatNumber(item.unitPrice, 2) +
+          (item.priceBasis === "kg" ? " / kg" : item.priceBasis > 1 ? " / " + item.priceBasis : "") + (!item.currency ? " ?" : ""),
         item.amount == null ? "—" : (item.currency ? item.currency + " " : "") + this.formatNumber(item.amount, 2) + (!item.currency ? " ?" : "")
       ];
       if (hasCartonPrice) values.splice(8, 0, item.cartonPrice == null ? "—" :

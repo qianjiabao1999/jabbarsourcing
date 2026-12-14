@@ -1,14 +1,14 @@
 (function () {
   "use strict";
   const header = document.querySelector(".home-page header.site-nav");
-  const rail = header && header.querySelector(".phone-chapters");
+  const rail = header?.querySelector(".phone-chapters");
   if (!rail) return;
   const links = [...rail.querySelectorAll("a[href^='#']")];
   const chapters = links.map(link => [link, document.getElementById(link.hash.slice(1))])
     .filter(([, section]) => section);
   if (!chapters.length) return;
   const media = matchMedia("(max-width: 767px), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse)");
-  let frame = 0, observer, current = null;
+  let frame = 0, observer, current = null, swipeTimer;
   const reading = [...document.querySelectorAll("#services,#how-it-works,#reviews,#faq,#social-accounts,.site-footer")].reverse();
   let seeking, side;
   const distance = () => seeking.getBoundingClientRect().top - parseFloat(getComputedStyle(seeking).scrollMarginTop);
@@ -29,6 +29,11 @@
     }
   }
   for (const type of ["scrollend","touchmove","wheel"]) window.addEventListener(type, e => {
+    if (type === "touchmove" && rail.contains(e.target)) {
+      rail.toggleAttribute("data-swipe", true);
+      clearTimeout(swipeTimer);
+      swipeTimer = setTimeout(() => rail.removeAttribute("data-swipe"), 650);
+    }
     if (e.target.closest?.("header.site-nav")) return;
     seeking = null;
     if (type !== "scrollend") dismiss();
@@ -101,22 +106,16 @@
   function syncViewport() {
     if (media.matches) {
       update();
-      window.addEventListener("scroll", schedule, { passive: true });
-      window.addEventListener("resize", schedule);
-      window.addEventListener("pageshow", schedule);
-      window.addEventListener("hashchange", schedule);
+      for (const type of ["scroll","resize","pageshow","hashchange"]) window.addEventListener(type, schedule, { passive: true });
       rail.addEventListener("scroll", schedule, { passive: true });
       if ("ResizeObserver" in window) {
         observer = new ResizeObserver(schedule);
         [header, rail, document.body, ...links].forEach(el => observer.observe(el));
       }
     } else {
-      window.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", schedule);
-      window.removeEventListener("pageshow", schedule);
-      window.removeEventListener("hashchange", schedule);
+      for (const type of ["scroll","resize","pageshow","hashchange"]) window.removeEventListener(type, schedule);
       rail.removeEventListener("scroll", schedule);
-      if (observer) { observer.disconnect(); observer = null; }
+      observer?.disconnect(); observer = null;
       cancelAnimationFrame(frame); frame = 0;
       document.body.style.removeProperty("--phone-home-anchor");
       rail.removeAttribute("data-more-left");

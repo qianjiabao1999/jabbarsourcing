@@ -91,7 +91,34 @@ for(const engine of [chromium,webkit]){
         const raw=await link.getAttribute("data-qa-summary");
         assert(raw && raw.includes(file.name) && !raw.endsWith(" · ") && !raw.includes("undefined"));
       }
-      assert.deepEqual(writes,[]);console.log(engine.name(),lang,"无结果直达、键盘选择、两种模式和换语提示通过");
+      // 先手算再选表：当前页工具按钮不能导致重载，换语后也不能把旧手算带去询价。
+      await p.evaluate(()=>sessionStorage.clear());
+      await manual();
+      await p.locator(".site-nav-tool-pill").click();
+      assert.equal(await p.locator("#qty").inputValue(),"750");
+      assert.equal(await p.locator("#product").inputValue(),"QA cup");
+      await open();
+      const preview = box.locator("#quote-contents");
+      assert((await preview.innerText()).includes(await p.locator("[data-total-cbm]").innerText()));
+      await p.keyboard.press("Escape");
+      await p.locator('[data-calculator-mode="excel"]').click();
+      if(await p.locator("[data-order-load]").count())await p.locator("[data-order-load]").click();
+      await p.locator("[data-order-file]").setInputFiles(file);
+      await p.locator("[data-order-inquiry][href]").waitFor();
+      await open();
+      assert((await preview.innerText()).includes("USD") && !(await preview.innerText()).includes("750"));
+      await p.keyboard.press("Escape");
+      await p.locator(".site-nav-language summary").click();
+      await p.locator('.site-nav-language a[href="'+path(next)+'calculator/"]').click();
+      await p.waitForURL(base+path(next)+"calculator/");
+      await p.locator("[data-excel-reselect]").waitFor();
+      assert.equal(await p.locator('[data-calculator-mode="excel"]').getAttribute("aria-selected"),"true");
+      assert(await p.evaluate(()=>!JSON.stringify(sessionStorage).includes("QA-cups.csv")));
+      await nav.click();
+      await p.waitForURL(base+path(next)+"inquiry/");
+      await p.locator("[data-direct-inquiry-ready]").waitFor();
+      assert.equal(await p.locator(".inquiry-estimate-text").count(),0);
+      assert.deepEqual(writes,[]);console.log("%s %s：无结果直达、键盘选择、手算、选表与换语隔离通过",engine.name(),lang);
     }finally{await c.close();}
   }}finally{await browser.close();}
 }
