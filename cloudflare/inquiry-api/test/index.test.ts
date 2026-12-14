@@ -318,7 +318,7 @@ describe("inquiry Worker security regressions", () => {
     await expect(health.json()).resolves.toEqual({
       ok: true,
       service: "jabbar-sourcing-inquiry-api",
-      version: "1.3.0",
+      version: "1.3.1",
     });
 
     const allowed = await SELF.fetch("https://worker.example/inquiry", {
@@ -352,6 +352,21 @@ describe("inquiry Worker security regressions", () => {
     expect(context.contactRateLimit.keys).toHaveLength(0);
     expect(context.turnstileCalls).toHaveLength(0);
     expect(context.email.attempts).toBe(0);
+  });
+
+  it("拒绝明显错误的联系方式，保留国际电话、微信及多个联系渠道", async () => {
+    for (const contact of ["---", "123", "buyer@@example.invalid", "contact@", "a@.invalid"]) {
+      const ctx = createEnv();
+      const response = await handleRequest(inquiryRequest(validPayload({ contact, submissionId: crypto.randomUUID() })), ctx.env);
+      expect(response.status).toBe(400);
+      expect(ctx.email.attempts).toBe(0);
+    }
+    for (const contact of ["wx_buyer-8", "+86 123 4567 8901", "buyer+1@example.invalid", "buyer@example.invalid; 微信：buyer_zh", "测试@例子.公司"]) {
+      const ctx = createEnv();
+      const response = await handleRequest(inquiryRequest(validPayload({ contact, submissionId: crypto.randomUUID() })), ctx.env);
+      expect(response.ok).toBe(true);
+      expect(ctx.email.attempts).toBe(1);
+    }
   });
 
   it("runs the contact limiter only after successful Turnstile verification", async () => {

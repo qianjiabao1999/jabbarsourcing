@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import { inquiryWorkbookAttachment } from "./inquiry-workbook";
 
 const SERVICE_NAME = "jabbar-sourcing-inquiry-api";
-const SERVICE_VERSION = "1.3.0";
+const SERVICE_VERSION = "1.3.1";
 const MAX_BODY_BYTES = 16 * 1024;
 const MAX_ESTIMATE_CHARS = 4096;
 // 每个 UTF-16 单元最多 3 个普通 UTF-8 字节，另留 JSON 字段边界；未声明附件的请求绝不增加读流预算。
@@ -394,6 +394,22 @@ function readText(
   return normalized;
 }
 
+// 仅拦截明显无法回复的内容；同时支持电话、微信号及多种联系方式并列。
+function usableContact(value: string): boolean {
+  const text = value.trim();
+  if (!/[\p{L}\p{N}]/u.test(text)) return false;
+  if (/^[\p{Nd}\s+().-]+$/u.test(text)) return text.replace(/\P{Nd}/gu, "").length >= 5;
+  if (!text.includes("@")) return true;
+  return text.split(/[\s,，;；<>]+/).every(function (part) {
+    if (!part.includes("@") || /^@[\p{L}\p{N}_-]+$/u.test(part)) return true;
+    const parts = part.split("@");
+    return parts.length === 2 && !!parts[0] && !!parts[1] && /^[^.@]+(?:\.[^.@]+)*$/.test(parts[0]) &&
+      parts[1].includes(".") && parts[1].split(".").every(function (label) {
+        return /^[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}-]*[\p{L}\p{N}])?$/u.test(label);
+      });
+  });
+}
+
 function isLocale(value: string): value is Locale {
   return (LOCALES as readonly string[]).includes(value);
 }
@@ -530,6 +546,8 @@ function validatePayload(input: unknown, env: Env): InquiryPayload {
   if (!UUID_V4_PATTERN.test(submissionId)) {
     throw new HttpError(400, "invalid_submission_id");
   }
+  const contact = readText(input, "contact", 200, true);
+  if (!usableContact(contact)) throw new HttpError(400, "invalid_contact");
   return {
     product: readText(input, "product", 300, true),
     referenceUrl: readHttpUrl(input, "referenceUrl", 500),
@@ -537,7 +555,7 @@ function validatePayload(input: unknown, env: Env): InquiryPayload {
     quantity: readText(input, "quantity", 120, false),
     budget: readText(input, "budget", 120, false),
     market: readText(input, "market", 120, false),
-    contact: readText(input, "contact", 200, true),
+    contact,
     company: readText(input, "company", 160, false),
     note: readText(input, "note", 1500, false, true),
     estimate: readText(input, "estimate", MAX_ESTIMATE_CHARS, false, true),
