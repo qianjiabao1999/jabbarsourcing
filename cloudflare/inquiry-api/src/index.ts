@@ -1,8 +1,9 @@
 import { DurableObject } from "cloudflare:workers";
-import { inquiryWorkbookAttachment } from "./inquiry-workbook";
+import { inquiryWorkbookAttachment, type InquiryLine } from "./inquiry-workbook";
 
 const SERVICE_NAME = "jabbar-sourcing-inquiry-api";
-const SERVICE_VERSION = "1.3.1";
+const SERVICE_VERSION = "1.4.0";
+const MAX_ADDITIONAL_PRODUCTS = 9;
 const MAX_BODY_BYTES = 16 * 1024;
 const MAX_ESTIMATE_CHARS = 4096;
 // 每个 UTF-16 单元最多 3 个普通 UTF-8 字节，另留 JSON 字段边界；未声明附件的请求绝不增加读流预算。
@@ -40,6 +41,7 @@ const SOURCE_PATHS: Record<Locale, string> = {
 const PAYLOAD_FIELDS = new Set([
   "product",
   "referenceUrl",
+  "additionalProducts",
   "category",
   "quantity",
   "budget",
@@ -77,11 +79,9 @@ interface InquiryAttribution {
   utm_content: string;
 }
 
-interface InquiryPayload {
-  product: string;
-  referenceUrl: string;
+interface InquiryPayload extends InquiryLine {
+  additionalProducts: InquiryLine[];
   category: string;
-  quantity: string;
   budget: string;
   market: string;
   contact: string;
@@ -309,7 +309,10 @@ async function readBoundedJson(request: Request): Promise<unknown> {
   }
 
   const withEstimate = contentType.split(";").slice(1).some(part => /^profile\s*=\s*(?:estimate-v1|"estimate-v1")$/i.test(part.trim()));
-  const wireLimit = withEstimate ? MAX_ESTIMATE_BODY_BYTES : MAX_BODY_BYTES;
+  const withItems = contentType.split(";").slice(1).some(part => /^profile\s*=\s*(?:items-v1|"items-v1")$/i.test(part.trim()));
+  const wireLimit = withItems
+    ? MAX_ESTIMATE_BODY_BYTES + MAX_ADDITIONAL_PRODUCTS * (3 * (300 + 500 + 120) + 100)
+    : withEstimate ? MAX_ESTIMATE_BODY_BYTES : MAX_BODY_BYTES;
   const declaredLength = Number(request.headers.get("Content-Length"));
   if (Number.isFinite(declaredLength) && declaredLength > wireLimit) {
     throw new HttpError(413, "payload_too_large");
@@ -347,9 +350,21 @@ async function readBoundedJson(request: Request): Promise<unknown> {
     throw new HttpError(400, "invalid_json");
   }
   if (bytes > MAX_BODY_BYTES) {
-    if (!isRecord(parsed) || typeof parsed.estimate !== "string") throw new HttpError(413, "payload_too_large");
-    const estimate = readText(parsed, "estimate", MAX_ESTIMATE_CHARS, true, true);
-    const attachmentBytes = new TextEncoder().encode(',"estimate":' + JSON.stringify(estimate)).byteLength;
+    if (!isRecord(parsed)) throw new HttpError(413, "payload_too_large");
+    // 额外的字节预算只用于实际提交且已校验的估算和明细，不放宽旧请求上限。
+    let attachmentBytes = 0;
+    if (withItems && parsed.additionalProducts !== undefined) {
+      const lines = readProducts(parsed.additionalProducts);
+      const encoder = new TextEncoder();
+      attachmentBytes += Math.min(
+        encoder.encode(',"additionalProducts":' + JSON.stringify(lines)).byteLength,
+        encoder.encode(',"additionalProducts":' + JSON.stringify(parsed.additionalProducts)).byteLength,
+      );
+    }
+    if ((withEstimate || attachmentBytes > 0) && typeof parsed.estimate === "string") {
+      const estimate = readText(parsed, "estimate", MAX_ESTIMATE_CHARS, true, true);
+      attachmentBytes += new TextEncoder().encode(',"estimate":' + JSON.stringify(estimate)).byteLength;
+    }
     if (bytes - attachmentBytes > MAX_BODY_BYTES) throw new HttpError(413, "payload_too_large");
   }
   return parsed;
@@ -396,12 +411,15 @@ function readText(
 
 // 仅拦截明显无法回复的内容；同时支持电话、微信号及多种联系方式并列。
 function usableContact(value: string): boolean {
-  const text = value.trim();
-  if (!/[\p{L}\p{N}]/u.test(text)) return false;
-  if (/^[\p{Nd}\s+().-]+$/u.test(text)) return text.replace(/\P{Nd}/gu, "").length >= 5;
+  const text = value.trim()
+    .replace(/(?:^|[\s,，;；/])(?:whats\s*app|we\s*chat|telegram|e[- ]?mail|phone|tel(?:ephone)?|mobile|微信(?:号)?|邮箱|邮件|电话|手机|联系方式|correo(?: electrónico)?|teléfono|téléphone|téléphone portable|courriel|telefone|telefon|телефон|почта|بريد إلكتروني|واتساب|هاتف|e-posta|telefono)(?=$|[\s:：+（(])\s*[:：]?/giu, " ")
+    .trim();
+  if (!/[\p{L}\p{N}]/u.test(text) || /^(?:n[./]?a|none|null|无|暂无)$/i.test(text)) return false;
+  if (/^[\p{Nd}\s+()（）.,，;；:/–-]+$/u.test(text)) return text.replace(/\P{Nd}/gu, "").length >= 5;
   if (!text.includes("@")) return true;
-  return text.split(/[\s,，;；<>]+/).every(function (part) {
-    if (!part.includes("@") || /^@[\p{L}\p{N}_-]+$/u.test(part)) return true;
+  return text.split(/[\s,，;；<>()（）]+/).some(function (part) {
+    if (!part.includes("@")) return false;
+    if (/^@[\p{L}\p{N}_-]+$/u.test(part)) return true;
     const parts = part.split("@");
     return parts.length === 2 && !!parts[0] && !!parts[1] && /^[^.@]+(?:\.[^.@]+)*$/.test(parts[0]) &&
       parts[1].includes(".") && parts[1].split(".").every(function (label) {
@@ -418,6 +436,7 @@ function readHttpUrl(input: Record<string, unknown>, key: string, maxLength: num
   const value = readText(input, key, maxLength, false);
   if (!value) return "";
 
+  if (/(?:[\s,，;；、]|%20)(?:https?:\/\/|www\.)|^https?:\/\/[^?#]*[a-z\d._~-]https?:\/\//i.test(value)) throw new HttpError(400, "invalid_reference_url");
   let parsed: URL;
   try {
     parsed = new URL(value);
@@ -435,6 +454,22 @@ function readHttpUrl(input: Record<string, unknown>, key: string, maxLength: num
     throw new HttpError(400, "invalid_reference_url");
   }
   return parsed.href;
+}
+
+function readProducts(value: unknown): InquiryLine[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length < 1 || value.length > MAX_ADDITIONAL_PRODUCTS) {
+    throw new HttpError(400, "invalid_product_list");
+  }
+  return value.map((item) => {
+    if (!isRecord(item) || Object.keys(item).some(key => !["product", "referenceUrl", "quantity"].includes(key))) {
+      throw new HttpError(400, "invalid_product_list");
+    }
+    const product = readText(item, "product", 300, false);
+    const referenceUrl = readHttpUrl(item, "referenceUrl", 500);
+    if (!product && !referenceUrl) throw new HttpError(400, "missing_product");
+    return { product, referenceUrl, quantity: readText(item, "quantity", 120, false) };
+  });
 }
 
 function isSafeLandingPath(value: string): boolean {
@@ -523,6 +558,10 @@ function validatePayload(input: unknown, env: Env): InquiryPayload {
   }
 
   const privacyVersion = readText(input, "privacyVersion", 20, true);
+  if (input.additionalProducts !== undefined &&
+    (privacyVersion !== CURRENT_PRIVACY_VERSION || privacyVersion !== env.PRIVACY_VERSION)) {
+    throw new HttpError(400, "invalid_privacy_version");
+  }
   const hasEstimate = Object.prototype.hasOwnProperty.call(input, "estimate");
   const hasNewInquiryFields = Object.prototype.hasOwnProperty.call(input, "referenceUrl") ||
     Object.prototype.hasOwnProperty.call(input, "attribution");
@@ -551,6 +590,7 @@ function validatePayload(input: unknown, env: Env): InquiryPayload {
   return {
     product: readText(input, "product", 300, true),
     referenceUrl: readHttpUrl(input, "referenceUrl", 500),
+    additionalProducts: readProducts(input.additionalProducts),
     category: readText(input, "category", 120, false),
     quantity: readText(input, "quantity", 120, false),
     budget: readText(input, "budget", 120, false),
@@ -593,6 +633,7 @@ async function inquiryPayloadFingerprint(payload: InquiryPayload): Promise<strin
     payload.attribution.utm_content,
     // 无附件的旧请求保留原幂等指纹，跨版本重试不产生重复投递。
     ...(payload.estimate ? [payload.estimate] : []),
+    ...(payload.additionalProducts.length ? [payload.additionalProducts] : []),
   ]);
   const digest = new Uint8Array(
     await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonicalPayload)),
@@ -791,6 +832,11 @@ function buildEmailText(payload: InquiryPayload, requestId: string, receivedAt: 
     `Product reference URL: ${displayValue(payload.referenceUrl)}`,
     `Category: ${displayValue(payload.category)}`,
     `Quantity: ${displayValue(payload.quantity)}`,
+    ...payload.additionalProducts.flatMap((line, i) => [
+      `Product ${i + 2}: ${displayValue(line.product)}`,
+      `Reference ${i + 2}: ${displayValue(line.referenceUrl)}`,
+      `Quantity ${i + 2}: ${displayValue(line.quantity)}`,
+    ]),
     `Budget: ${displayValue(payload.budget)}`,
     `Target market: ${displayValue(payload.market)}`,
     `Contact: ${payload.contact}`,
@@ -818,6 +864,11 @@ function buildEmailHtml(payload: InquiryPayload, requestId: string, receivedAt: 
     ["Product reference URL", displayValue(payload.referenceUrl)],
     ["Category", displayValue(payload.category)],
     ["Quantity", displayValue(payload.quantity)],
+    ...payload.additionalProducts.flatMap((line, i): Array<[string, string]> => [
+      [`Product ${i + 2}`, displayValue(line.product)],
+      [`Reference ${i + 2}`, displayValue(line.referenceUrl)],
+      [`Quantity ${i + 2}`, displayValue(line.quantity)],
+    ]),
     ["Budget", displayValue(payload.budget)],
     ["Target market", displayValue(payload.market)],
     ["Contact", payload.contact],

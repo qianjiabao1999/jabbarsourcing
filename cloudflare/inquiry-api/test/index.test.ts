@@ -318,7 +318,7 @@ describe("inquiry Worker security regressions", () => {
     await expect(health.json()).resolves.toEqual({
       ok: true,
       service: "jabbar-sourcing-inquiry-api",
-      version: "1.3.1",
+      version: "1.4.0",
     });
 
     const allowed = await SELF.fetch("https://worker.example/inquiry", {
@@ -355,13 +355,13 @@ describe("inquiry Worker security regressions", () => {
   });
 
   it("拒绝明显错误的联系方式，保留国际电话、微信及多个联系渠道", async () => {
-    for (const contact of ["---", "123", "buyer@@example.invalid", "contact@", "a@.invalid"]) {
+    for (const contact of ["---", "123", "buyer@@example.invalid", "contact@", "a@.invalid", "WhatsApp: +", "WhatsApp: 12", "Email:", "微信：", "微信", "N/A", "Tel +58", "واتساب: ١٢"]) {
       const ctx = createEnv();
       const response = await handleRequest(inquiryRequest(validPayload({ contact, submissionId: crypto.randomUUID() })), ctx.env);
       expect(response.status).toBe(400);
       expect(ctx.email.attempts).toBe(0);
     }
-    for (const contact of ["wx_buyer-8", "+86 123 4567 8901", "buyer+1@example.invalid", "buyer@example.invalid; 微信：buyer_zh", "测试@例子.公司"]) {
+    for (const contact of ["wx_buyer-8", "+86 123 4567 8901", "buyer+1@example.invalid", "buyer@example.invalid; 微信：buyer_zh", "测试@例子.公司", "Buyer (buyer@example.com)", "微信：buyer_zh", "WhatsApp: +1 202 555 0124"]) {
       const ctx = createEnv();
       const response = await handleRequest(inquiryRequest(validPayload({ contact, submissionId: crypto.randomUUID() })), ctx.env);
       expect(response.ok).toBe(true);
@@ -634,6 +634,9 @@ describe("inquiry Worker security regressions", () => {
     ["ftp scheme", "ftp://example.com/product"],
     ["embedded credentials", "https://buyer:secret@example.com/product"],
     ["relative URL", "/product/123"],
+    ["two entries", "https://example.com/1 https://example.org/2"],
+    ["comma separated", "https://example.com/1，https://example.org/2"],
+    ["pasted without line break", "https://example.com/1https://example.org/2"],
   ])("rejects an unsafe product reference URL using %s", async (_label, referenceUrl) => {
     const context = createEnv();
     const response = await handleRequest(
@@ -876,6 +879,59 @@ describe("inquiry Worker security regressions", () => {
     expect(context.email.sent[0]?.text).toContain("External referrer host: www.google.com");
     expect(context.email.sent[0]?.text).toContain("UTM campaign: summer_wholesale");
     expect(context.email.sent[0]?.html).toContain("https://www.alibaba.com/product-detail/example-123.html");
+  });
+
+  it("同一询价的多种商品写入一份附件，编号一致、重试不重复，改变明细有冲突", async () => {
+    const context = createEnv();
+    const additionalProducts = [
+      { product: "=2+2 <盒子>", quantity: "0012 pcs", referenceUrl: "https://example.com/a?x=1&y=2" },
+      { product: "", quantity: "2 箱", referenceUrl: "https://example.org/b" },
+    ];
+    const payload = validPayload({ additionalProducts, estimate: "0.720 m³" });
+    const post = (body: Record<string, unknown>) => handleRequest(inquiryRequest(body, {contentType:"application/json; profile=items-v1"}),context.env);
+    const response = await post(payload);
+    expect(response.status).toBe(201);
+    const {requestId} = await response.json<{requestId:string}>();
+    const mail = context.email.sent[0]!;
+    const {fields, listSheet} = readInquiryAttachment(mail, requestId);
+    expect(fields.get("计算器估算")).toBe("0.720 m³");
+    expect(listSheet).toContain("Kitchen storage products");
+    expect(listSheet).toContain("=2+2 &lt;盒子&gt;");
+    expect(listSheet).toContain("0012 pcs");
+    expect(listSheet).toContain("https://example.com/a?x=1&amp;y=2");
+    expect(listSheet).toContain("2 箱");
+    expect(listSheet!.split(requestId)).toHaveLength(4);
+    expect(listSheet).not.toMatch(/<(?:f|hyperlinks|sheetProtection)\b/);
+    expect(mail.text).toContain("Product 2: =2+2 <盒子>");
+    expect(mail.html).toContain("=2+2 &lt;盒子&gt;");
+    expect(mail.html).toContain("https://example.org/b");
+    expect((await post(payload)).ok).toBe(true);
+    expect((await post({...payload,additionalProducts:additionalProducts.slice(1)})).status).toBe(409);
+    expect(context.email.sent).toHaveLength(1);
+  });
+
+  it("单份清单的扩容只用于明细和估算，不放宽普通请求上限", async () => {
+    const context = createEnv();
+    const additionalProducts=Array.from({length:9},(_,i)=>({product:"品".repeat(300),quantity:"件".repeat(120),referenceUrl:"https://example.com/"+i+"a".repeat(454)}));
+    const payload = validPayload({ additionalProducts, estimate:"箱".repeat(4096),note:"原".repeat(1500) });
+    const profile = { contentType:'application/json; profile=items-v1' };
+    expect((await handleRequest(inquiryRequest(payload),context.env)).status).toBe(413);
+    expect((await handleRequest(inquiryRequest(payload,profile),context.env)).status).toBe(201);
+    expect(context.email.sent[0]?.text).toContain("Product 10:");
+    expect(context.email.sent).toHaveLength(1);
+  });
+
+  it("无效清单在验证和发信前被拒绝", async () => {
+    const ctx=createEnv();
+    for (const additionalProducts of [null, [], {}, [null], [{quantity:"5 pcs"}], [{product:"a",other:"?"}],
+      [{referenceUrl:"https://example.org/1 https://example.org/2"}], [{referenceUrl:"https://name:pw@example.org/"}],
+      [{product:"x".repeat(301)}], [{product:"x",quantity:"a".repeat(121)}], Array(10).fill({product:"a"})]) {
+      expect((await handleRequest(inquiryRequest(validPayload({additionalProducts})),ctx.env)).status).toBe(400);
+    }
+    const p=validPayload({privacyVersion:"2026-07-22",additionalProducts:[{product:"a"}]});
+    expect((await handleRequest(inquiryRequest(p),ctx.env)).status).toBe(400);
+    expect(ctx.turnstileCalls).toHaveLength(0);
+    expect(ctx.email.attempts).toBe(0);
   });
 
   it("keeps full buyer notes and a separate escaped estimate, distinguishing changed reports on retry", async () => {

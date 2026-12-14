@@ -1,14 +1,18 @@
 import { strToU8, zipSync } from "fflate";
 
 // 只允许导出跟单需要的字段；不要遍历原始请求或序列化整个载荷。
-interface WorkbookFields {
+export interface InquiryLine {
+  product: string;
+  referenceUrl: string;
+  quantity: string;
+}
+
+interface WorkbookFields extends InquiryLine {
   locale: string;
   company: string;
   contact: string;
-  product: string;
-  referenceUrl: string;
+  additionalProducts: InquiryLine[];
   category: string;
-  quantity: string;
   budget: string;
   market: string;
   note: string;
@@ -74,6 +78,27 @@ export function inquiryWorkbookAttachment(fields: WorkbookFields, requestId: str
     "xl/styles.xml": styles,
     "xl/worksheets/sheet1.xml": `<worksheet xmlns="${spreadsheet}"><sheetFormatPr defaultRowHeight="18"/><cols><col min="1" max="1" width="24" customWidth="1"/><col min="2" max="2" width="78" customWidth="1"/></cols><sheetData>${sheetData}</sheetData></worksheet>`,
   };
+  if (fields.additionalProducts.length) {
+    // 同一附件的第二个工作表：一行一个商品，首项直接复用原有字段。
+    const data = [
+      ["序号", "产品", "数量及单位", "产品链接", "询价编号"],
+      ...[fields, ...fields.additionalProducts].map((item, index) =>
+        [String(index + 1), item.product, item.quantity, item.referenceUrl, requestId]),
+    ].map((values, i) => {
+      const columns = values.map((value, index) =>
+        cell(String.fromCharCode(65 + index) + (i + 1), value, i === 0 ? 2 : 1)).join("");
+      return `<row r="${i + 1}" ht="${i === 0 ? 24 : 48}" customHeight="1">${columns}</row>`;
+    }).join("");
+    parts["[Content_Types].xml"] = parts["[Content_Types].xml"]!.replace("</Types>",
+      '<Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>');
+    parts["xl/workbook.xml"] = parts["xl/workbook.xml"]!.replace("</sheets>",
+      '<sheet name="商品清单" sheetId="2" r:id="rId3"/></sheets>');
+    parts["xl/_rels/workbook.xml.rels"] = parts["xl/_rels/workbook.xml.rels"]!.replace("</Relationships>",
+      `<Relationship Id="rId3" Type="${relationships}/worksheet" Target="worksheets/sheet2.xml"/></Relationships>`);
+    parts["xl/worksheets/sheet2.xml"] = `<worksheet xmlns="${spreadsheet}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${
+      [9, 38, 24, 65, 43].map((width, i) => `<col min="${i+1}" max="${i+1}" width="${width}" customWidth="1"/>`).join("")
+    }</cols><sheetData>${data}</sheetData><autoFilter ref="A1:E${fields.additionalProducts.length + 2}"/></worksheet>`;
+  }
   const content = zipSync(Object.fromEntries(Object.entries(parts).map(([name, xml]) => [name, strToU8(xmlHeader + xml)])), { level: 1 });
   return { filename: requestId + ".xlsx", type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", disposition: "attachment", content };
 }

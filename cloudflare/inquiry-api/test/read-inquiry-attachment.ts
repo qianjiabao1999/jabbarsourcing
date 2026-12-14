@@ -51,5 +51,11 @@ export function readInquiryAttachment(mail: EmailMessageBuilder, requestId: stri
     if (address.startsWith("A")) fields.set(label, values.get("B" + address.slice(1)) ?? "");
   }
   expect(fields.get("询价编号")).toBe(requestId);
-  return { fields, sheet };
+  const listSheet = parts["xl/worksheets/sheet2.xml"] ? xml("xl/worksheets/sheet2.xml") : null;
+  if (listSheet) {
+    expect(xml("[Content_Types].xml")).toContain("/xl/worksheets/sheet2.xml");
+    expect(xml("xl/workbook.xml")).toContain('name="商品清单"');
+    expect(xml("xl/_rels/workbook.xml.rels")).toContain('Target="worksheets/sheet2.xml"');
+  }
+  return { fields, sheet, listSheet };
 }
