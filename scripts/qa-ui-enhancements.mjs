@@ -815,7 +815,7 @@ async function assertFaqDefaultClosed(page, scope) {
   assert(state.tags.every((tag) => tag.expanded === "false" && !tag.active), `${scope}: FAQ tag starts selected`);
 }
 
-async function assertSocialPlatformFilters(page, scope) {
+async function assertSocialPlatformFilters(page, scope, { touch = false } = {}) {
   const assertVisibleCardAlignment = async (label) => {
     const cards = await page.locator(".social-platform-group:not([hidden]) .team-card:not([hidden])").evaluateAll((elements) => elements.map((card) => {
       const center = (element) => {
@@ -947,11 +947,10 @@ async function assertSocialPlatformFilters(page, scope) {
     assert.equal(await group.locator(".team-card[hidden]").count(), 0, `${scope}: ${platform} did not reveal every account`);
     assert.equal(await cards.nth(4).evaluate((card) => document.activeElement === card), true, `${scope}: ${platform} focus did not reach the first revealed account`);
     await assertVisibleCardAlignment(`${platform} expanded view`);
-    // 手机 WebKit 展开时会平滑滚向新账号。先停止这次滚动并等位置稳定，再真实轻触。
-    const touchWebKit = page.context().browser().browserType().name() === "webkit" &&
-      page.viewportSize().width <= 767 && await page.evaluate(() => navigator.maxTouchPoints > 0);
+    // WebKit 即使启用 hasTouch 也可能报告 maxTouchPoints=0。沿用测试上下文的
+    // 配置，等待展开造成的聚焦滚动停稳后再轻触，避免退回鼠标点击。
     const activate = async target => {
-      if (touchWebKit) {
+      if (touch) {
         const label=await target.getAttribute("data-social-filter") || "收起";
         await activateStableTarget(target,scope+" / "+platform+" → "+label,true);
       } else {
@@ -2499,7 +2498,7 @@ try {
       assert.equal(state.counts.faqTags, 9, `WebKit ${item.locale}: FAQ tags`);
       await assertFaqDefaultClosed(webkitPage, `WebKit ${item.locale}`);
       assert.equal(state.counts.socialFilters, 4, `WebKit ${item.locale}: social platform filters`);
-      await assertSocialPlatformFilters(webkitPage, `WebKit ${item.locale}`);
+      await assertSocialPlatformFilters(webkitPage, `WebKit ${item.locale}`, { touch: true });
       assert.equal(state.counts.countries, 0, `WebKit ${item.locale}: removed country strip returned`);
       if (item.locale === "zh") {
         await webkitPage.evaluate(() => document.querySelector('a[href="#social-accounts"]')?.click());
