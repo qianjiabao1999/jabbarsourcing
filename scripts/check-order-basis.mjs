@@ -133,4 +133,43 @@ for(const cur of [""," (USD)"]){
   if(cur) assert(r.pending.currency && !r.metrics.amounts.length);
   else assert(r.metrics.amounts[0]?.currency==="EUR" && r.metrics.amounts[0].value===100);
 }
-console.log("计价基数、重量计价、箱规区间、合计冲突、缺失币种和尺寸含义核对通过。");
+const detailHeader = ["Product","Quantity (pcs)","Cartons","Pieces per carton","Unit price (USD)",...sizes];
+const item = ["Cup",240,10,24,2,60,40,30];
+function variant(column, raw) {
+  const row = [...item];
+  row[0] = "Bottle";
+  row[column] = raw;
+  return parse(detailHeader, item, row);
+}
+for (const [index, cell] of [[5,"F3"],[6,"G3"],[7,"H3"]]) {
+  const r = variant(index, 0);
+  assert(r.pending.dimensionValue && r.issueCells.source_dimension_value_pending.includes(cell), cell);
+  assert.equal(r.metrics.volume,null);
+  assert.equal(r.metrics.knownVolume,0.72);
+  assert.equal(r.metrics.volumeRows,1);
+}
+for (const [index, raw] of [[2,"10 kg"],[2,"10 pcs"],[3,"24 kg"],[3,"24 ctn"]]) {
+  const r = variant(index, raw);
+  assert(r.pending.packing && !r.metrics.amounts.length,raw);
+  assert(r.issueCells.source_packing_pending.includes(index === 2 ? "C3" : "D3"));
+}
+for (const unit of ["ctns","boxes","箱","cajas","كراتين","cartons","caixas","коробок","Kartons","cartoni","koli"]) priced(variant(2,"10 "+unit),960);
+for (const unit of ["件","pcs","piezas","قطعة","pièces","unidades","шт.","Stück","pezzi","adet"]) {
+  priced(variant(3,"24 "+unit),960);
+  const r = parse(["Product","Quantity ("+unit+")","Unit price (USD)"],["Cup",2.5,2]);
+  assert(r.pending.quantityValue && !r.metrics.amounts.length, unit);
+}
+for (const price of ["10%","10％","١٠٪",{t:"n",v:0.1,z:"0.00%"}]) {
+  const r = variant(4,price);
+  assert(r.pending.percent && !r.metrics.amounts.length && r.issueCells.source_percent_pending.includes("E3"));
+  assert.equal(r.items[1].amount,null);
+}
+for (const header of ["Price per carton (USD)", "Amount (USD)"]) {
+  const r = parse(["Product","Cartons",header],["Cup",10,{t:"n",v:0.1,z:"0%"}]);
+  assert(r.pending.percent && !r.metrics.amounts.length && r.issueCells.source_percent_pending.includes("C2"), header);
+}
+const textPrice = variant(4,"0.125");
+assert(textPrice.pending.numericFormat && textPrice.issueCells.numeric_format_pending.includes("E3"));
+assert.equal(textPrice.numericExamples[0].raw,"0.125");
+priced(variant(4,0.125),510);
+console.log("计价基数、装箱单位、整数件数、百分比、数字歧义、箱规区间、合计冲突、缺失币种和尺寸含义核对通过。");

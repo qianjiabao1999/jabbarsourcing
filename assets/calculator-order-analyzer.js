@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "order-20261215a";
+  var VERSION = "order-20261215b";
   var MAX_FILE_BYTES = 50 * 1024 * 1024;
   // Main-thread parsing is an emergency compatibility path. Keep its memory
   // ceiling well below the Worker limit so older mobile browsers stay usable.
@@ -958,6 +958,18 @@
     it: ["A cosa si riferiscono le misure?", "Un cartone", "Un articolo", "Indica una misura precisa, non un intervallo:", "I totali non coincidono. Correggi il file o ignora la colonna inutilizzata:", "Verifica l’unità di prezzo e la quantità o il peso:", "Valuta mancante o incoerente. Correggi e seleziona di nuovo il file:"],
     tr: ["Ölçüler neye ait?", "Bir koli", "Bir ürün", "Aralık yerine tek bir ölçü girin:", "Toplamlar uyuşmuyor. Tabloyu düzeltin veya gereksiz sütunu yoksayın:", "Fiyat birimini ve ilgili miktarı veya ağırlığı kontrol edin:", "Para birimi eksik veya tutarsız. Dosyayı düzeltip tekrar seçin:"]
   };
+  var reviewCopy = {
+    zh: ["尺寸必须大于 0，每格只填一个数值：","请填写实际单价或金额，不要填写折扣百分比：","按件计数时请填整数。","箱数和装箱量请分别用箱和件，不要填重量。","请先填写第一个工作表，再重新导入。第二个工作表仅供示例。","没有识别到商品，请检查工作表和列对应关系。"],
+    en: ["Enter one dimension greater than zero in each cell:","Enter a price or amount, not a discount percentage:","Use whole numbers for pieces.","Use cartons and pieces, not weight, for packing counts.","Fill in the first sheet and import again. The second sheet is an example.","No items found. Check the sheet and column mapping."],
+    es: ["Indica una medida mayor que cero por celda:","Indica el precio o importe, no un porcentaje de descuento:","Usa números enteros para las piezas.","Usa cajas y piezas, no el peso, para el embalaje.","Rellena la primera hoja y vuelve a importar. La segunda es un ejemplo.","No se encontraron productos. Revisa la hoja y las columnas."],
+    ar: ["أدخل بُعدًا واحدًا أكبر من صفر في كل خلية:","أدخل السعر أو المبلغ الفعلي وليس نسبة الخصم:","أدخل عدد القطع كعدد صحيح.","أدخل عدد الكراتين والقطع لا الوزن.","املأ الورقة الأولى ثم استورد الملف مجددًا. الورقة الثانية مثال فقط.","لم يتم العثور على منتجات. تحقق من الورقة وتعيين الأعمدة."],
+    fr: ["Saisissez une seule mesure supérieure à zéro par cellule :","Saisissez un prix ou un montant, pas une remise en pourcentage :","Indiquez un nombre entier de pièces.","Indiquez des cartons et des pièces, pas un poids.","Remplissez la première feuille puis réimportez le fichier. La seconde est un exemple.","Aucun article trouvé. Vérifiez la feuille et les colonnes."],
+    pt: ["Insira uma medida maior que zero por célula:","Informe o preço ou valor, não um percentual de desconto:","Use números inteiros para peças.","Informe caixas e peças, não o peso.","Preencha a primeira planilha e importe novamente. A segunda é um exemplo.","Nenhum produto encontrado. Verifique a planilha e as colunas."],
+    ru: ["В каждой ячейке укажите один размер больше нуля:","Укажите цену или сумму, а не процент скидки:","Количество штук должно быть целым.","Укажите число коробок и штук, а не вес.","Заполните первый лист и импортируйте файл снова. Второй лист — пример.","Товары не найдены. Проверьте лист и соответствие столбцов."],
+    de: ["Pro Zelle ein Maß größer als null eingeben:","Preis oder Betrag statt eines Rabatts in Prozent angeben:","Stückzahlen müssen ganzzahlig sein.","Anzahl der Kartons und Stücke angeben, kein Gewicht.","Erstes Blatt ausfüllen und erneut importieren. Das zweite Blatt ist ein Beispiel.","Keine Produkte gefunden. Blatt und Spaltenzuordnung prüfen."],
+    it: ["Inserisci una misura maggiore di zero per cella:","Indica il prezzo o l’importo, non la percentuale di sconto:","Usa numeri interi per i pezzi.","Indica il numero di cartoni e pezzi, non il peso.","Compila il primo foglio e importa di nuovo. Il secondo è un esempio.","Nessun articolo trovato. Verifica il foglio e le colonne."],
+    tr: ["Her hücreye sıfırdan büyük tek bir ölçü girin:","İndirim yüzdesi yerine fiyat veya tutar girin:","Adet için tam sayı girin.","Ağırlık yerine koli ve parça sayısı girin.","İlk sayfayı doldurup tekrar içe aktarın. İkinci sayfa örnektir.","Ürün bulunamadı. Sayfayı ve sütun eşleşmelerini kontrol edin."]
+  };
   Object.keys(packingCopy).forEach(function (lang) {
     var t = LOCALES[lang], labels = packingCopy[lang];
     var carton = cartonCopy[lang];
@@ -967,7 +979,9 @@
       zh: "待确认", en: "To confirm", es: "Por confirmar", ar: "بانتظار التأكيد", fr: "À confirmer",
       pt: "A confirmar", ru: "Уточните", de: "Zu prüfen", it: "Da confermare", tr: "Onay bekliyor"
     }[lang];
-    t.warnings.source_dimension_value_pending = basis[3];
+    t.warnings.source_dimension_value_pending = reviewCopy[lang][0];
+    t.warnings.source_percent_pending = reviewCopy[lang][1];
+    t.warnings.source_quantity_pending += " " + reviewCopy[lang][2];
     t.warnings.source_dimension_basis_pending = basis[0];
     t.warnings.source_total_pending = basis[4];
     t.warnings.source_basis_pending = basis[5];
@@ -996,12 +1010,25 @@
     t.warnings.pack_quantity_converted = units[1];
     t.fields.piecesPerCarton = labels[0];
     t.fields.cartonPrice = labels[1];
-    t.warnings.source_packing_pending = labels[2];
+    t.warnings.source_packing_pending = labels[2] + " " + reviewCopy[lang][3];
     t.warnings.source_measure_pending = labels[3];
     t.warnings.pieces_times_cartons = t.quantity + " = " + t.cartons + " × " + labels[0];
     t.warnings.cartons_from_pieces = t.cartons + " = " + t.quantity + " ÷ " + labels[0];
     t.warnings.carton_price_multiplied = t.amount + " = " + t.cartons + " × " + labels[1];
   });
+
+  var IMPORT_COPY = {
+    zh: ["只附估算汇总","预览并导入商品明细","核对商品、数量和链接。最多选 10 款，只导入勾选的明细，不附估算或原文件。","已选 {n} / {all} 款","导入询价单","请检查商品名（含 SKU 最多 300 字）和链接（最多 500 字）。","当前浏览器无法暂存明细，请允许此网站使用会话存储后重试。","件","箱","上一页","下一页","关闭预览"],
+    en: ["Summary only","Preview and import items","Check items, quantities and links. Select up to 10. Only selected lines are imported, without the estimate or source file.","{n} of {all} selected","Import into inquiry","Check name (300 characters including SKU) and link (500 characters).","Allow session storage in this browser, then try again.","pcs","cartons","Previous","Next","Close preview"],
+    es: ["Solo resumen","Ver e importar productos","Revisa productos, cantidades y enlaces. Elige hasta 10. Solo se importan las filas marcadas, sin estimación ni archivo original.","{n} de {all} seleccionados","Importar a la consulta","Revisa el nombre (300 caracteres con SKU) y el enlace (500).","Permite el almacenamiento de sesión en el navegador e inténtalo de nuevo.","piezas","cajas","Anterior","Siguiente","Cerrar vista previa"],
+    ar: ["الملخص فقط","معاينة المنتجات واستيرادها","راجع المنتجات والكميات والروابط. اختر حتى ١٠ منتجات. يتم استيراد الصفوف المحددة فقط دون التقدير أو الملف الأصلي.","تم اختيار {n} من {all}","استيراد إلى الاستفسار","راجع الاسم (٣٠٠ حرف مع SKU) والرابط (٥٠٠ حرف).","اسمح للمتصفح بتخزين بيانات الجلسة ثم أعد المحاولة.","قطعة","كرتون","السابق","التالي","إغلاق المعاينة"],
+    fr: ["Récapitulatif seul","Vérifier et importer les articles","Vérifiez les articles, quantités et liens. Sélectionnez jusqu’à 10 lignes. Seules ces lignes sont importées, sans estimation ni fichier source.","{n} sur {all} sélectionnés","Importer dans la demande","Vérifiez le nom (300 caractères, SKU inclus) et le lien (500).","Autorisez le stockage de session dans le navigateur et réessayez.","pièces","cartons","Précédent","Suivant","Fermer l’aperçu"],
+    pt: ["Apenas o resumo","Ver e importar produtos","Confira produtos, quantidades e links. Escolha até 10. Só as linhas marcadas serão importadas, sem estimativa nem arquivo original.","{n} de {all} selecionados","Importar para a consulta","Confira o nome (300 caracteres com SKU) e o link (500).","Permita o armazenamento da sessão neste navegador e tente de novo.","unidades","caixas","Anterior","Próxima","Fechar prévia"],
+    ru: ["Только сводка","Проверить и добавить товары","Проверьте товары, количество и ссылки. Выберите до 10 позиций. Перенесём только отмеченные строки, без расчёта и файла.","Выбрано {n} из {all}","Добавить в запрос","Проверьте название (до 300 знаков с SKU) и ссылку (до 500).","Разрешите браузеру хранить данные сеанса и повторите попытку.","шт.","коробок","Назад","Далее","Закрыть просмотр"],
+    de: ["Nur Zusammenfassung","Artikel prüfen und übernehmen","Artikel, Mengen und Links prüfen. Bis zu 10 auswählen. Nur die gewählten Zeilen werden übernommen, ohne Berechnung oder Datei.","{n} von {all} ausgewählt","In Anfrage übernehmen","Name (300 Zeichen mit SKU) und Link (500 Zeichen) prüfen.","Sitzungsspeicher im Browser erlauben und erneut versuchen.","Stück","Kartons","Zurück","Weiter","Vorschau schließen"],
+    it: ["Solo riepilogo","Verifica e importa articoli","Controlla articoli, quantità e link. Seleziona fino a 10 righe. Importiamo solo quelle selezionate, senza stima né file originale.","{n} di {all} selezionati","Importa nella richiesta","Verifica il nome (300 caratteri incluso SKU) e il link (500).","Consenti al browser di memorizzare i dati della sessione e riprova.","pezzi","cartoni","Precedente","Avanti","Chiudi anteprima"],
+    tr: ["Yalnızca özet","Ürünleri incele ve aktar","Ürün, miktar ve bağlantıları kontrol edin. En fazla 10 ürün seçin. Yalnızca seçilen satırlar aktarılır, hesaplama ve dosya eklenmez.","{all} üründen {n} seçildi","Talebe aktar","Adı (SKU dâhil 300 karakter) ve bağlantıyı (500 karakter) kontrol edin.","Tarayıcıda oturum depolamasına izin verip tekrar deneyin.","adet","koli","Önceki","Sonraki","Önizlemeyi kapat"]
+  };
 
   var ORDER_INQUIRY_LABELS = {
     zh: "携带此结果获取报价",
@@ -1277,7 +1304,8 @@
     this.results.hidden = true;
     this.results.setAttribute("data-order-results", "");
     var resultHead = element("header", "order-analyzer__result-head");
-    resultHead.appendChild(element("h3", "", t.resultTitle));
+    this.resultHeading = element("h3", "", t.resultTitle);
+    resultHead.appendChild(this.resultHeading);
     this.results.appendChild(resultHead);
     this.metrics = element("div", "order-analyzer__metrics");
     this.results.appendChild(this.metrics);
@@ -1293,7 +1321,16 @@
     this.inquiryLink = element("a", "order-analyzer__inquiry calculator-inquiry-cta", ORDER_INQUIRY_LABELS[this.lang] || ORDER_INQUIRY_LABELS.en);
     this.inquiryLink.href = this.lang === "zh" ? "/inquiry/" : "/" + this.lang + "/inquiry/";
     this.inquiryLink.setAttribute("data-order-inquiry", "");
-    actions.appendChild(this.inquiryLink);
+    var importLabels = IMPORT_COPY[this.lang] || IMPORT_COPY.en;
+    this.summaryAction = element("div","order-analyzer__summary-action");
+    this.summaryAction.append(element("small","",importLabels[0]),this.inquiryLink);
+    actions.appendChild(this.summaryAction);
+    this.importOpen = element("button","order-analyzer__import",importLabels[1]);
+    this.importOpen.type = "button";
+    this.importOpen.setAttribute("data-order-items","");
+    this.importOpen.setAttribute("aria-expanded","false");
+    this.importOpen.setAttribute("aria-controls","order-item-picker");
+    actions.appendChild(this.importOpen);
     // 未确认时只留普通询价，不把临时数字写进买家的草稿。
     this.plainLink = document.querySelector("[data-quote-plain]").cloneNode(true);
     this.plainLink.removeAttribute("data-quote-plain");
@@ -1302,6 +1339,10 @@
     this.plainLink.hidden = true;
     actions.appendChild(this.plainLink);
     this.results.appendChild(actions);
+    this.picker = element("section","order-item-picker");
+    this.picker.id = "order-item-picker";
+    this.picker.hidden = true;
+    this.results.appendChild(this.picker);
     this.tableWrap = element("div", "order-analyzer__table-wrap");
     this.results.appendChild(this.tableWrap);
     this.root.appendChild(this.results);
@@ -1362,6 +1403,22 @@
       self.setStatus(self.deliveryBlocked, false);
     });
     this.exportButton.addEventListener("click", function () { self.exportReport(); });
+    this.importOpen.addEventListener("click", function () {
+      if (self.picker.hidden) self.previewItems();
+      else self.closePicker();
+    });
+    var attach = document.querySelector("[data-quote-attach]");
+    if (attach && !document.querySelector("[data-order-choice]")) {
+      var openItems = element("button","calculator-secondary-button",this.importOpen.textContent);
+      openItems.type = "button";
+      openItems.hidden = true;
+      openItems.setAttribute("data-order-choice","");
+      attach.after(openItems);
+      openItems.addEventListener("click",function () {
+        document.querySelector("[data-quote-cancel]").click();
+        self.previewItems();
+      });
+    }
     this.inquiryLink.addEventListener("click", function (event) {
       if (self.busy || !self.payload || self.deliveryBlocked) { event.preventDefault(); return; }
       if (!window.jabbarQuoteHandoff?.(event)) return;
@@ -1378,6 +1435,8 @@
 
   Analyzer.prototype.setBusy = function (busy) {
     this.busy = Boolean(busy);
+    if (busy) this.closePicker();
+    this.importOpen.disabled = this.busy;
     this.root.setAttribute("aria-busy", busy ? "true" : "false");
     this.fileInput.disabled = Boolean(busy);
     this.clearButton.disabled = Boolean(busy);
@@ -1479,6 +1538,7 @@
   };
 
   Analyzer.prototype.resetAnalysis = function () {
+    this.closePicker();
     // Infrastructure fallback is scoped to one selection. A later upload must
     // retry the Worker in case a transient load/network failure has recovered.
     this.preferFallback = false;
@@ -2033,7 +2093,13 @@
       : incomplete
       ? (this.copy.incompleteBlocked || this.copy.mappingHelp)
       : (needsConfirmation || !payload.result.metrics.productRows ? (this.copy.confirmBeforeExport || this.copy.mappingHelp) : "");
-    this.mappingDetails.open = !this.isBatchMode && Boolean(this.deliveryBlocked);
+    var template = false;
+    if (!payload.result.metrics.productRows && warningCodes.every(function (code) { return code === "no_product_rows"; })) {
+      template = payload.sheetNames.length === 2 && payload.sheetNames[0] === payload.sheetName &&
+        Object.values(TEMPLATE_LABELS).some(function (names) { return names.slice(0, 2).includes(payload.sheetName); });
+      this.deliveryBlocked = reviewCopy[this.lang][template ? 4 : 5];
+    }
+    this.mappingDetails.open = !this.isBatchMode && Boolean(this.deliveryBlocked) && (payload.result.metrics.productRows > 0 || !template);
     this.updateDeliveryActions();
     this.renderResult(payload);
     this.renderFileList();
@@ -2041,6 +2107,8 @@
   };
 
   Analyzer.prototype.updateDeliveryActions = function () {
+    this.closePicker();
+    this.importOpen.hidden = this.summaryAction.hidden = Boolean(this.deliveryBlocked);
     this.exportButton.disabled = Boolean(this.deliveryBlocked || this.busy);
     this.inquiryLink.hidden = Boolean(this.deliveryBlocked);
     this.plainLink.hidden = !this.deliveryBlocked;
@@ -2265,18 +2333,37 @@
     var result = payload.result;
     var metrics = result.metrics;
     this.metrics.innerHTML = "";
+    var empty = !metrics.productRows;
+    this.resultHeading.textContent = this.copy.resultTitle;
+    this.exportButton.hidden = empty;
+    this.metrics.hidden = this.containerVisual.hidden = this.tableWrap.hidden = empty;
+    if (empty && result.warnings.every(function (code) { return code === "no_product_rows"; })) {
+      this.resultHeading.textContent = this.deliveryBlocked;
+      this.warningList.hidden = true;
+      this.warningList.replaceChildren();
+      this.containerVisual.replaceChildren();
+      this.tableWrap.replaceChildren();
+      return;
+    }
     this.metric(this.copy.productRows, this.formatNumber(metrics.productRows, 0));
     this.metric(this.copy.uniqueProducts, this.formatNumber(metrics.uniqueProducts, 0));
-    this.metric(this.totalLabel(metrics, 4, this.copy.quantity), this.formatNumber(metrics.quantity, 2));
-    this.metric(this.totalLabel(metrics, 5, this.copy.cartons), this.formatNumber(metrics.cartons, 2));
+    var uncertain = {};
+    if (result.pending.numericFormat) (payload.files || [payload]).forEach(function (file) {
+      file.result.items.forEach(function (item) { Object.assign(uncertain,item.uncertain); });
+    });
+    var checkQuantity = result.pending.quantityValue || result.pending.packing || uncertain.quantity ||
+      uncertain.piecesPerCarton || uncertain.piecesPerPack;
+    this.metric(this.totalLabel(metrics, 4, this.copy.quantity), checkQuantity ? this.copy.needsReview : this.formatNumber(metrics.quantity, 2));
+    this.metric(this.totalLabel(metrics, 5, this.copy.cartons), uncertain.cartons ? this.copy.needsReview : this.formatNumber(metrics.cartons, 2));
     var policy = this.volumeState(metrics);
     var pending = result.pending;
     var unclearVolume = metrics.knownVolume == null && (pending.volumeConflict || pending.dimensionValue || pending.dimensionBasis || pending.dimensionUnit);
-    var unclearAmount = !metrics.amounts.length && (pending.priceBasis || pending.priceConflict || pending.priceRange || pending.currency);
+    var unclearAmount = pending.numericFormat || pending.percent || (!metrics.amounts.length &&
+      (pending.priceBasis || pending.priceConflict || pending.priceRange || pending.currency || pending.quantityValue || pending.packing));
     this.metric(policy.complete || unclearVolume ? this.copy.volume : policy.known,
       unclearVolume ? this.copy.needsReview : this.volumeDisplay(metrics) + (pending.volumeUnit ? " · " + this.copy.unitPending : ""));
     this.metric(this.totalLabel(metrics, 7, this.copy.weight), metrics.weight == null
-      ? (pending.weightConflict ? this.copy.needsReview : this.copy.missing)
+      ? (pending.weightConflict || metrics.weightRows || pending.measure ? this.copy.needsReview : this.copy.missing)
       : this.formatNumber(metrics.weight, 2) + " kg" + (pending.weightUnit ? " · " + this.copy.unitPending : ""));
     this.metric(this.totalLabel(metrics, 8, this.copy.amount), unclearAmount ? this.copy.needsReview : this.amountText(metrics.amounts), Boolean(metrics.amounts.length));
     this.warningList.innerHTML = "";
@@ -2301,7 +2388,7 @@
           return refs && refs.length ? (payload.isBatch ? file.fileName + ": " : "") + refs.join(", ") : "";
         }).filter(Boolean);
         var note = element("li", "", replaceVars(message, { n: count == null ? "" : count }) + (cells.length ? " " + cells.join("; ") : ""));
-        if (code === "source_total_pending" || code === "source_currency_pending") {
+        if (code === "source_total_pending" || code === "source_currency_pending" || code === "numeric_format_pending") {
           (payload.files || [payload]).forEach(function (file) {
             var add = function (value) {
               var line = element("div", "order-analyzer__comparison");
@@ -2312,7 +2399,13 @@
               note.appendChild(line);
             };
             var number = function (value) { return this.formatNumber(value, 6); }.bind(this);
-            if (code === "source_total_pending") {
+            if (code === "numeric_format_pending") {
+              (file.result.numericExamples || []).forEach(function (example) {
+                var parts = example.raw.match(/^\s*(\d{1,3})[.,](\d{3})\s*$/);
+                var options = parts ? " → " + Number(parts[1]) + "." + parts[2] + " / " + Number(parts[1] + parts[2]) : "";
+                add(example.cell + ": " + example.raw + options);
+              });
+            } else if (code === "source_total_pending") {
               (file.result.comparisons || []).forEach(function (c) {
                 add(c.first + " × " + number(c.count) + " = " + number(c.expected) + " " + c.unit +
                   " ≠ " + c.second + (c.secondCount ? " × " + number(c.secondCount) : "") + " = " + number(c.total) + " " + c.unit);
@@ -2370,6 +2463,132 @@
     return window.JabbarOrderVolume.format(this.locale, report || this.inquiryReport(), scope ? " · " + scope : "");
   };
 
+  Analyzer.prototype.closePicker = function () {
+    this.picker.hidden = true;
+    this.picker.replaceChildren();
+    this.importOpen.setAttribute("aria-expanded","false");
+  };
+
+  // 只传经逐行确认的商品。选择部分商品时，不带整张表的估算或文件内容。
+  Analyzer.prototype.previewItems = function () {
+    if (this.busy || this.deliveryBlocked || !this.payload) return;
+    var self = this, source = this.payload, t = IMPORT_COPY[this.lang] || IMPORT_COPY.en;
+    var files = source.files || [source], entries = [], chosen = new Set();
+    files.forEach(function (file) {
+      file.result.items.forEach(function (row) { entries.push({file:file.fileName,row:row}); });
+    });
+    function productLine(row) {
+      var product = [row.product, row.sku && row.sku !== row.product ? "SKU: " + row.sku : ""].filter(Boolean).join(" · ");
+      var referenceUrl = row.referenceUrl || "";
+      if (/^www\./i.test(referenceUrl)) referenceUrl = "https://" + referenceUrl;
+      var quantity = row.quantity != null ? String(row.quantity) + (row.pieceUnit ? " " + t[7] : "") :
+        row.cartons != null ? String(row.cartons) + " " + t[8] : "";
+      return { product:product, referenceUrl:referenceUrl, quantity:quantity };
+    }
+    function eligible(line) {
+      if (!line.product || line.product.length > 300 || /[\r\n\t]/.test(line.product)) return false;
+      if (!line.referenceUrl) return true;
+      if (!/^https?:\/\//i.test(line.referenceUrl) || /[\s\\]|%20(?:https?:\/\/|www\.|(?:[a-z\d-]+\.)+[a-z]{2,63}[:/?#])/i.test(line.referenceUrl)) return false;
+      try {
+        var link = new URL(line.referenceUrl);
+        return link.hostname && !link.username && !link.password && link.href.length <= 500;
+      } catch (_) { return false; }
+    }
+    function button(label, handler) {
+      var control = element("button","",label);
+      control.type = "button";
+      control.addEventListener("click",handler);
+      return control;
+    }
+    function valid() {
+      return !self.busy && !self.deliveryBlocked && source === self.payload && !self.picker.hidden &&
+        chosen.size > 0 && chosen.size <= 10;
+    }
+    var page = 0, pageSize = 10;
+    if (entries.length <= 10) entries.forEach(function (entry,i) {
+      if (eligible(productLine(entry.row))) chosen.add(i);
+    });
+    var picker = this.picker;
+    var heading = element("h4","",t[1]);
+    heading.tabIndex = -1;
+    var list = element("div","order-item-lines");
+    var counter = element("strong","order-item-count");
+    counter.setAttribute("role","status");
+    var message = element("small","order-item-error");
+    message.setAttribute("role","alert");
+    var apply = element("a","order-item-apply calculator-inquiry-cta",t[4]);
+    apply.setAttribute("data-order-import","");
+    var cancel = button(t[11],function () { self.closePicker(); self.importOpen.focus(); });
+    var nav = element("div","order-item-pages");
+    var back = button(t[9],function () { page--; render(); });
+    var forward = button(t[10],function () { page++; render(); });
+    var number = element("bdi","");
+    nav.append(back,number,forward);
+    nav.hidden = entries.length <= pageSize;
+    var actions = element("div","order-item-actions");
+    actions.append(apply,cancel);
+    function sync() {
+      counter.textContent = replaceVars(t[3],{n:self.formatNumber(chosen.size,0),all:self.formatNumber(entries.length,0)});
+      list.querySelectorAll("input").forEach(function (box) {
+        box.disabled = box.dataset.invalid === "true" || !box.checked && chosen.size >= 10;
+      });
+      if (valid()) apply.href = self.inquiryLink.href;
+      else apply.removeAttribute("href");
+      apply.setAttribute("aria-disabled",String(!valid()));
+    }
+    function render() {
+      list.replaceChildren();
+      back.disabled = page === 0;
+      forward.disabled = (page+1)*pageSize >= entries.length;
+      number.textContent = self.formatNumber(page+1,0) + " / " + self.formatNumber(Math.ceil(entries.length/pageSize),0);
+      var start = page * pageSize;
+      entries.slice(start,start+pageSize).forEach(function (entry,i) {
+        var index = start+i, line = productLine(entry.row);
+        var label = element("label","order-item-line");
+        var box = element("input","");
+        box.type = "checkbox";
+        box.checked = chosen.has(index);
+        var selectable = eligible(line);
+        box.dataset.invalid = String(!selectable);
+        box.addEventListener("change",function () {
+          if (box.checked && selectable && chosen.size < 10) chosen.add(index);
+          else { box.checked = false; chosen.delete(index); }
+          sync();
+        });
+        var name = element("span","");
+        name.appendChild(element("small","",(files.length > 1 ? entry.file + " · " : "") + "#" + self.formatNumber(entry.row.row,0)));
+        name.appendChild(element("bdi","",line.product || "—"));
+        if (line.referenceUrl) name.appendChild(isolatedText(line.referenceUrl));
+        if (!selectable) name.appendChild(element("small","order-item-error",t[5]));
+        label.append(box,name,element("bdi","",line.quantity || "—"));
+        list.appendChild(label);
+      });
+      sync();
+      heading.style.scrollMarginTop = ((document.querySelector(".site-nav")?.getBoundingClientRect().bottom || 0) + 12) + "px";
+      heading.focus({preventScroll:true});
+      heading.scrollIntoView({block:"start",behavior:"instant"});
+    }
+    apply.addEventListener("click",function (event) {
+      if (!valid() || !window.jabbarQuoteHandoff?.(event)) { event.preventDefault(); return; }
+      var lines = Array.from(chosen).sort(function (a,b) { return a-b; }).map(function (i) { return productLine(entries[i].row); });
+      var handoff = { savedAt:Date.now(), kind:"excel-items-v1", items:lines };
+      try {
+        var raw = JSON.stringify(handoff);
+        window.sessionStorage.setItem("jabbarCalcResult",raw);
+        if (window.sessionStorage.getItem("jabbarCalcResult") !== raw) throw new Error();
+      } catch (_) {
+        event.preventDefault();
+        message.textContent = t[6];
+        return;
+      }
+      trackEvent("calculator_inquiry", { method:"excel_items", file_count:files.length });
+    });
+    picker.replaceChildren(heading,element("p","",t[2]),list,nav,counter,message,actions);
+    picker.hidden = false;
+    this.importOpen.setAttribute("aria-expanded","true");
+    render();
+  };
+
   Analyzer.prototype.storeInquiryResult = function () {
     if (this.deliveryBlocked || this.busy) return false;
     var metrics = this.payload && this.payload.result && this.payload.result.metrics;
@@ -2415,12 +2634,17 @@
         item.cartons == null ? "—" : this.formatNumber(item.cartons, 2),
         item.volume == null ? "—" : this.formatNumber(item.volume, 4) + " m³" + (!item.volumeUnit ? " ?" : ""),
         item.weight == null ? "—" : this.formatNumber(item.weight, 3) + " kg" + (!item.weightUnit ? " ?" : ""),
-        item.unitPrice == null ? "—" : (item.currency ? item.currency + " " : "") + this.formatNumber(item.unitPrice, 2) +
+        item.unitPrice == null ? "—" : (item.currency ? item.currency + " " : "") + this.formatNumber(item.unitPrice, 6) +
           (item.priceBasis === "kg" ? " / kg" : item.priceBasis > 1 ? " / " + item.priceBasis : "") + (!item.currency ? " ?" : ""),
         item.amount == null ? "—" : (item.currency ? item.currency + " " : "") + this.formatNumber(item.amount, 2) + (!item.currency ? " ?" : "")
       ];
-      if (hasCartonPrice) values.splice(8, 0, item.cartonPrice == null ? "—" :
-        (item.currency ? item.currency + " " : "") + this.formatNumber(item.cartonPrice, 2) + (!item.currency ? " ?" : ""));
+      var uncertain = item.uncertain || {};
+      if (uncertain.quantity || uncertain.piecesPerCarton || uncertain.piecesPerPack) values[3] = this.copy.needsReview;
+      if (uncertain.cartons) values[4] = this.copy.needsReview;
+      if (uncertain.unitPrice) values[7] = this.copy.needsReview;
+      if (Object.keys(uncertain).length) values[8] = this.copy.needsReview;
+      if (hasCartonPrice) values.splice(8, 0, uncertain.cartonPrice ? this.copy.needsReview : item.cartonPrice == null ? "—" :
+        (item.currency ? item.currency + " " : "") + this.formatNumber(item.cartonPrice, 6) + (!item.currency ? " ?" : ""));
       if (hasPacking) values.splice(5, 0, item.piecesPerCarton == null ? "—" : this.formatNumber(item.piecesPerCarton, 0));
       values.forEach(function (value, index) {
         var cell = element("td", "");

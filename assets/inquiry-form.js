@@ -505,11 +505,13 @@
     var isCompact = false;
     function refreshLabels() {
       // 折叠标题只反映是否已填；不把网址、公司名或备注原文放到公开可见的摘要里。
-      var count = Array.prototype.filter.call(group.querySelectorAll("input[name],select[name],textarea[name]"), function (field) {
+      var optionalFields = group.querySelectorAll("input[name],select[name],textarea[name]");
+      var count = Array.prototype.filter.call(optionalFields, function (field) {
         return String(field.value || "").trim() !== "";
       }).length;
       // 只在收起时改标题，避免小屏输入第一个字符时标题换行，把当前输入框往下推。
-      var countText = !details.open && count && summaryLabel.dataset.filledCount ? summaryLabel.dataset.filledCount.replace("{n}", localCount(count, locale)) : emptyCount;
+      var countText = !details.open && count && summaryLabel.dataset.filledCount
+        ? summaryLabel.dataset.filledCount.replace("{n}", localCount(count, locale)).replace(/\/[6٦]/, "/" + localCount(optionalFields.length, locale)) : emptyCount;
       var invalid = !details.open && group.querySelector('[aria-invalid="true"]');
       if (invalid) {
         var caption = invalid.closest("label").querySelector("span");
@@ -603,8 +605,36 @@
     tr:["Ürün ekle","Ürün","Ürün bağlantısı","Miktar ve birim","Kaldır","Ürün adı veya bağlantısı girin.","Her talepte en fazla 10 ürün.","Her satıra bir ürün bağlantısı yapıştırın.","WhatsApp üzerinden fotoğraf gönder"]
   };
 
+  var QUANTITY_LABELS = {
+    zh: ["整单预计总量","各款数量单独填写，留空表示待分配。","改为商品 1 的数量","共 {n} 款，超过上限。未导入，请减少 {x} 款。","还可添加 {n} 款","保留现有清单"],
+    en: ["Estimated total","Enter each item’s quantity separately. Leave blank to allocate later.","Use for item 1 instead","{n} items exceed the limit. Nothing imported. Remove {x}.","{n} more can be added","Keep current list"],
+    es: ["Total estimado","Indica la cantidad de cada producto o déjala en blanco para asignarla después.","Asignar al producto 1","{n} productos superan el límite. No se importó nada. Quita {x}.","Puedes añadir {n} más","Mantener la lista actual"],
+    ar: ["الكمية الإجمالية المتوقعة","اكتب كمية كل منتج على حدة أو اتركها فارغة لتحديدها لاحقًا.","نقل الكمية إلى المنتج الأول","تجاوزت الحد بـ {n} منتجات. لم يتم الاستيراد. احذف {x}.","يمكن إضافة {n} أخرى","الاحتفاظ بالقائمة الحالية"],
+    fr: ["Quantité totale estimée","Précisez la quantité de chaque article ou laissez le champ vide pour la répartir plus tard.","Affecter à l’article 1","{n} articles dépassent la limite. Aucun import. Retirez-en {x}.","Encore {n} possibles","Garder la liste actuelle"],
+    pt: ["Quantidade total estimada","Informe a quantidade de cada produto ou deixe em branco para definir depois.","Atribuir ao produto 1","{n} produtos excedem o limite. Nada importado. Remova {x}.","Pode adicionar mais {n}","Manter lista atual"],
+    ru: ["Общее количество","Укажите количество по каждому товару или оставьте поле пустым для уточнения.","Перенести в товар 1","Лимит превышен: {n}. Ничего не добавлено. Уберите ещё {x}.","Можно добавить ещё: {n}","Оставить текущий список"],
+    de: ["Geschätzte Gesamtmenge","Menge je Artikel angeben oder für die spätere Aufteilung frei lassen.","Stattdessen Artikel 1 zuordnen","{n} Artikel sind zu viel. Nichts importiert. Bitte {x} entfernen.","Noch {n} möglich","Aktuelle Liste behalten"],
+    it: ["Totale stimato","Indica la quantità per ciascun articolo o lascia in bianco per assegnarla in seguito.","Assegna all’articolo 1","{n} articoli superano il limite. Nessuna importazione. Rimuovine {x}.","Puoi aggiungerne altri {n}","Mantieni elenco attuale"],
+    tr: ["Tahmini toplam miktar","Her ürünün miktarını ayrı girin veya sonra belirlemek için boş bırakın.","1. ürüne aktar","{n} ürün sınırı aşıyor. Aktarılmadı. {x} ürün çıkarın.","{n} ürün daha eklenebilir","Mevcut listeyi koru"]
+  };
+
+  var ITEM_CONTROLS = {
+    zh: ["收起已填商品","展开全部","编辑","收起","核对商品清单","待分配"],
+    en: ["Collapse completed items","Expand all","Edit","Collapse","Review items","To allocate"],
+    es: ["Contraer completados","Expandir todo","Editar","Contraer","Revisar productos","Por asignar"],
+    ar: ["طي المنتجات المكتملة","فتح الكل","تعديل","طي","مراجعة المنتجات","غير محدد"],
+    fr: ["Replier les articles saisis","Tout déplier","Modifier","Replier","Vérifier les articles","À répartir"],
+    pt: ["Recolher preenchidos","Expandir tudo","Editar","Recolher","Conferir produtos","A definir"],
+    ru: ["Свернуть заполненные","Развернуть всё","Изменить","Свернуть","Проверить список","Уточнить"],
+    de: ["Ausgefüllte einklappen","Alle ausklappen","Bearbeiten","Schließen","Artikel prüfen","Noch offen"],
+    it: ["Comprimi compilati","Espandi tutto","Modifica","Comprimi","Verifica articoli","Da assegnare"],
+    tr: ["Dolu satırları daralt","Tümünü aç","Düzenle","Daralt","Ürünleri kontrol et","Belirlenecek"]
+  };
+
   function productList(form, locale, urlError, completeUrl, tooLong, changed) {
+    var controls = ITEM_CONTROLS[locale] || ITEM_CONTROLS.en;
     var t = ITEM_LABELS[locale] || ITEM_LABELS.en;
+    var q = QUANTITY_LABELS[locale] || QUANTITY_LABELS.en;
     var url = form.elements.referenceUrl;
     var qty = form.elements.quantity;
     var firstQty = qty.closest("label");
@@ -612,9 +642,37 @@
     var initialTitle = qtyLabel.nodeValue;
     var qtyHint = firstQty.querySelector("#inquiry-quantity-hint");
     var originalHint = qtyHint && qtyHint.textContent;
+    var originalPlaceholder = qty.placeholder;
     var marker = document.createComment("quantity");
     firstQty.before(marker);
     var sequence = 0, rows = [];
+    var blockedInput = null;
+    var pasteAlert = el("div","inquiry-paste-alert");
+    pasteAlert.id = "inquiry-paste-alert";
+    pasteAlert.setAttribute("role","alert");
+    var keepButton = el("button","inquiry-keep-list",q[5]);
+    function clearPaste() {
+      if (blockedInput) blockedInput.setAttribute("aria-describedby",(blockedInput.getAttribute("aria-describedby") || "").replace(" " + pasteAlert.id,""));
+      blockedInput = null;
+      pasteAlert.remove();
+    }
+    keepButton.addEventListener("click",function () {
+      var input = blockedInput;
+      clearPaste();
+      if (input) input.focus();
+      changed();
+    });
+    function rejectPaste(input, message) {
+      clearPaste();
+      blockedInput = input;
+      input.setAttribute("aria-describedby",(input.getAttribute("aria-describedby") || "") + " " + pasteAlert.id);
+      input.closest("label").after(pasteAlert);
+      pasteAlert.replaceChildren(el("span","",message),keepButton);
+      pasteAlert.scrollIntoView({block:"nearest"});
+    }
+    form.addEventListener("input",function (e) {
+      if (e.target === blockedInput) clearPaste();
+    },true);
     function el(tag, cls, label) {
       var node = document.createElement(tag);
       if (cls) node.className = cls;
@@ -634,6 +692,88 @@
     note.setAttribute("role", "status");
     tools.append(entry, add);
     tools.after(note, list);
+    var counts = el("div","inquiry-item-counts");
+    var overall = el("label","field");
+    var total = el("input");
+    total.type = "text";
+    total.id = "inquiry-overall-quantity";
+    total.autocomplete = "off";
+    total.dir = "auto";
+    var totalHint = el("small","inquiry-field-hint",q[1]);
+    totalHint.id = "inquiry-total-hint";
+    total.setAttribute("aria-describedby", totalHint.id);
+    overall.append(el("span","",q[0]), total, totalHint);
+    var allocate = el("button","inquiry-total-allocate",q[2]);
+    var firstIsItem = false;
+    counts.append(overall, allocate);
+    counts.hidden = true;
+    list.before(counts);
+    var collapse = el("button","inquiry-items-collapse",controls[0]);
+    collapse.hidden = true;
+    collapse.setAttribute("aria-controls",list.id);
+    var review = el("details","field-wide inquiry-review");
+    review.hidden = true;
+    var reviewBody = el("ol","");
+    var reviewTitle = el("summary","",controls[4]);
+    review.append(reviewTitle,reviewBody);
+    list.before(collapse);
+    form.querySelector(".inquiry-direct-panel").before(review);
+    // 展开前同步准备清单，键盘、触屏及程序展开时首帧都能看到最新明细。
+    reviewTitle.addEventListener("click",function () { if (!review.open) refreshReview(true); });
+    review.addEventListener("toggle",function () { if (!review.open || !reviewBody.children.length) refreshReview(); });
+    form.addEventListener("input",refreshReview);
+    function refreshReview(opening) {
+      var all = [{ product:form.elements.product.value.trim(),referenceUrl:url.value.trim(),quantity:qty.value.trim() }].concat(payload());
+      reviewTitle.textContent = controls[4] + " · " + localCount(all.length,locale);
+      reviewBody.replaceChildren();
+      if (!review.open && opening !== true) return;
+      all.forEach(function (line,i) {
+        var summary = el("li","");
+        summary.append(el("bdi","",line.product || t[1] + " " + localCount(i+1,locale)),
+          el("strong","",line.quantity || controls[5]));
+        if (line.referenceUrl && !urlError(line.referenceUrl)) {
+          var link = el("bdi","",line.referenceUrl);
+          link.dir = "ltr";
+          summary.appendChild(link);
+        }
+        reviewBody.appendChild(summary);
+      });
+      if (total.value.trim()) reviewBody.appendChild(el("li","inquiry-review-total",q[0] + ": " + total.value.trim()));
+    }
+    function canFold(row) {
+      return (row.product.value.trim() || row.referenceUrl.value.trim()) &&
+        !row.box.querySelector("input:invalid") && blockedInput !== row.referenceUrl;
+    }
+    function brief(row) {
+      // WebKit 在按下和抬起之间会先触发输入框失焦。不要替换正在被点击的文字节点。
+      var line = [row.product.value.trim() || row.referenceUrl.value.trim(),row.quantity.value.trim()].filter(Boolean).join(" · ");
+      var action = row.box.open ? controls[3] : controls[2];
+      var group = rows.some(function (r) { return !r.box.open; }) ? controls[1] : controls[0];
+      if (row.brief.textContent !== line) row.brief.textContent = line;
+      if (row.action.textContent !== action) row.action.textContent = action;
+      if (collapse.textContent !== group) collapse.textContent = group;
+    }
+    collapse.addEventListener("click",function () {
+      var open = rows.some(function (row) { return !row.box.open; });
+      rows.forEach(function (row) { row.box.open = open || !canFold(row) || row.box.contains(document.activeElement); });
+    });
+    function updateTotal() {
+      allocate.hidden = !total.value.trim() || !!qty.value.trim();
+      var tooMuch = total.value.length > 120;
+      total.setCustomValidity(tooMuch ? tooLong : "");
+      totalHint.textContent = tooMuch ? tooLong : q[1];
+      if (tooMuch) total.setAttribute("aria-invalid","true");
+      else total.removeAttribute("aria-invalid");
+    }
+    total.addEventListener("input",function () { updateTotal(); changed(); });
+    qty.addEventListener("input", function () { firstIsItem = !counts.hidden; updateTotal(); });
+    allocate.addEventListener("click",function () {
+      if (qty.value.trim() || !total.value.trim()) return;
+      qty.value = total.value;
+      total.value = "";
+      qty.dispatchEvent(new Event("input",{bubbles:true}));
+      qty.focus();
+    });
 
     function values() {
       return rows.map(function (row) {
@@ -646,23 +786,44 @@
       }).filter(function (v) { return v.product || v.referenceUrl || v.quantity; });
     }
     function labelFor(index) { return t[1] + " " + localCount(index + 2, locale); }
-    function sync() {
+    function sync(restored) {
       list.hidden = !rows.length;
       add.disabled = rows.length >= 9;
+      collapse.hidden = rows.length < 2;
+      review.hidden = !rows.length;
+      if (!rows.length) review.open = false;
+      refreshReview();
       note.textContent = add.disabled ? t[6] : "";
       // 添加入口随商品队列下移，连续添加时不用反复滚回首行。
       if (rows.length) list.appendChild(add);
       else if (add.parentNode !== tools) tools.appendChild(add);
-      if (qtyHint) qtyHint.textContent = rows.length ? "" : originalHint;
-      if (rows.length && firstQty.parentNode !== list) {
-        list.prepend(firstQty);
+      // 单款页面提示客户填写总量。新增商品不代表客户已把总量分配给第一款。
+      if (rows.length && !restored && counts.hidden && !firstIsItem && qty.value.trim()) {
+        total.value = qty.value;
+        qty.value = "";
+      }
+      if (!rows.length && !qty.value.trim() && total.value.trim()) {
+        qty.value = total.value;
+        firstIsItem = false;
+        total.value = "";
+      }
+      var split = Boolean(rows.length || total.value.trim());
+      counts.hidden = !split;
+      qty.placeholder = split ? controls[5] : originalPlaceholder;
+      if (qtyHint) qtyHint.textContent = split ? "" : originalHint;
+      if (split && firstQty.parentNode !== counts) {
+        counts.insertBefore(firstQty,allocate);
         qtyLabel.nodeValue = t[1] + " " + localCount(1, locale) + " · " + t[3];
-      } else if (!rows.length && firstQty.parentNode === list) {
+      } else if (!split && firstQty.parentNode === counts) {
         marker.after(firstQty);
         qtyLabel.nodeValue = initialTitle;
       }
+      if (split) firstIsItem = true;
+      updateTotal();
       rows.forEach(function (row,i) {
         row.legend.textContent = labelFor(i);
+        row.capacity.textContent = add.disabled ? t[6] : q[4].replace("{n}",localCount(9 - rows.length,locale));
+        brief(row);
         row.remove.setAttribute("aria-label", t[4] + " · " + labelFor(i));
       });
     }
@@ -681,22 +842,38 @@
       mark(row.product, error);
       mark(row.referenceUrl, problem);
       mark(row.quantity, limit);
-      if (announce || row.feedback.textContent) row.feedback.textContent = error || problem || limit;
+      if (error || problem || limit) row.box.open = true;
+      brief(row);
+      var feedback = error || problem || limit;
+      if ((announce || row.feedback.textContent) && row.feedback.textContent !== feedback) row.feedback.textContent = feedback;
     }
     function addRow(value) {
       if (rows.length >= 9) return;
-      var fieldset = el("div", "inquiry-product-row");
-      fieldset.setAttribute("role","group");
+      var fieldset = el("details", "inquiry-product-row");
+      fieldset.open = true;
       var row = {
         box:fieldset, legend:el("strong","inquiry-item-label"), remove:el("button","inquiry-item-remove", t[4]),
-        feedback:el("small","inquiry-list-error")
+        feedback:el("small","inquiry-list-error"), summary:el("summary"),
+        brief:el("bdi","inquiry-row-brief"), capacity:el("small","inquiry-capacity"),
+        action:el("span","inquiry-row-action")
       };
       row.feedback.id = "product-row-error-" + (++sequence);
       row.legend.id = "product-row-" + sequence;
-      fieldset.setAttribute("aria-labelledby", row.legend.id);
+      var fields = el("div","inquiry-row-fields");
+      fields.setAttribute("role","group");
+      fields.setAttribute("aria-labelledby", row.legend.id);
       row.feedback.setAttribute("aria-live", "polite");
-      fieldset.append(row.legend, row.remove);
-      ["product", "referenceUrl", "quantity"].forEach(function (key,i) {
+      row.summary.append(row.legend,row.brief,row.capacity,row.action);
+      fieldset.append(row.summary,fields);
+      row.summary.addEventListener("click",function (event) {
+        if (fieldset.open && !canFold(row)) {
+          event.preventDefault();
+          validate(row,true);
+          (fieldset.querySelector("input:invalid") || row.product).focus();
+        }
+      });
+      fieldset.addEventListener("toggle",function () { brief(row); });
+      ["product", "quantity", "referenceUrl"].forEach(function (key) {
         var caption = el("label", "field item-" + key);
         var input = row[key] = el("input");
         input.type = "text";
@@ -710,9 +887,9 @@
           input.inputMode = "url";
           input.placeholder = "https://…";
         }
-        if (key === "quantity") input.placeholder = qty.placeholder;
-        caption.append(el("span","",t[i+1]),input);
-        fieldset.appendChild(caption);
+        if (key === "quantity") input.placeholder = controls[5];
+        caption.append(el("span","",t[{product:1,referenceUrl:2,quantity:3}[key]]),input);
+        fields.appendChild(caption);
         input.addEventListener("input",function () {
           validate(row, false);
           changed();
@@ -722,6 +899,7 @@
             var completed = completeUrl(input.value.trim());
             if (completed !== input.value && !urlError(completed)) {
               input.value = completed;
+              refreshReview();
               changed();
             }
           }
@@ -730,14 +908,15 @@
         input.addEventListener("invalid",function () { validate(row,true); });
       });
       row.remove.addEventListener("click",function () {
+        if (row.referenceUrl === blockedInput) clearPaste();
         var i = rows.indexOf(row);
         rows.splice(i,1);
         fieldset.remove();
         sync();
         changed();
-        (rows[i] ? rows[i].product : add).focus();
+        (rows[i] ? (rows[i].box.open ? rows[i].product : rows[i].summary) : add).focus();
       });
-      fieldset.appendChild(row.feedback);
+      fields.append(row.remove,row.feedback);
       rows.push(row);
       list.appendChild(fieldset);
       validate(row, !!value);
@@ -751,29 +930,41 @@
       row.product.focus();
       row.box.scrollIntoView({block:"nearest"});
     });
-    function restore(data) {
+    function restore(data, overallValue, singleIsItem) {
+      clearPaste();
       rows.forEach(function (r) { r.box.remove(); });
       rows = [];
+      total.value = overallValue || "";
+      firstIsItem = Boolean(singleIsItem);
       if (Array.isArray(data)) data.slice(0, 9).forEach(addRow);
-      sync();
+      sync(true);
     }
     // 只在用户主动粘贴独立网址时拆行；链接查询参数内部的 URL 不拆分。
     form.addEventListener("paste",function (e) {
       var input = e.target;
       if (input !== url && input.dataset.itemField !== "referenceUrl") return;
       if (!e.clipboardData) return;
-      var parts = e.clipboardData.getData("text/plain").trim()
-        .split(/(?:[\s,，;；、]+)(?=https?:\/\/|www\.)/i);
+      var pasted = e.clipboardData.getData("text/plain").trim();
+      var parts = pasted.split(/(?:[\s,，;；、]+)(?=https?:\/\/|www\.|(?:[a-z\d-]+\.)+[a-z]{2,63}[:/?#])|[\r\n]+/i);
       if (parts.length < 2) return;
-      var links = parts.map(completeUrl);
-      if (links.some(function (link) { return !/^https?:\/\//i.test(link); })) return;
       e.preventDefault();
-      // 不覆盖没选中的原链接，不默默截断超出上限的商品。
-      var keep = input.value.trim() && (input.selectionStart !== 0 || input.selectionEnd !== input.value.length);
-      if (rows.length + links.length - (keep ? 0 : 1) > 9) {
-        note.textContent = t[6];
+      var links = parts.map(function (part) {
+        var value = part.trim();
+        if (/^(?:[a-z\d-]+\.)+[a-z]{2,63}(?:[:/?#]|$)/i.test(value)) value = "https://" + value;
+        return completeUrl(value);
+      });
+      if (links.some(function (link) { return !link || urlError(link); })) {
+        rejectPaste(input, t[7]);
         return;
       }
+      // 不覆盖没选中的原链接，不默默截断超出上限的商品。
+      var keep = input.value.trim() && (input.selectionStart !== 0 || input.selectionEnd !== input.value.length);
+      var nextSize = rows.length + links.length + (keep ? 1 : 0);
+      if (nextSize > 10) {
+        rejectPaste(input, t[6] + " " + q[3].replace("{n}",localCount(nextSize,locale)).replace("{x}",localCount(nextSize-10,locale)));
+        return;
+      }
+      clearPaste();
       if (!keep) input.value = links.shift();
       links.forEach(function (link) { addRow({referenceUrl:link}); });
       sync();
@@ -786,10 +977,61 @@
     url.setAttribute("aria-describedby", [url.getAttribute("aria-describedby"), hint.id].filter(Boolean).join(" "));
     return {
       values:values, payload:payload, restore:restore,
-      invalid:function () { return list.querySelector("[data-item-field]:invalid"); },
+      overall:function () { return total.value.trim(); },
+      firstIsItem:function () { return !rows.length && firstIsItem && !!qty.value.trim(); },
+      blocked:function () {
+        if (!blockedInput) return false;
+        var fold = blockedInput.closest("details");
+        if (fold) fold.open = true;
+        keepButton.focus();
+        pasteAlert.scrollIntoView({block:"center"});
+        return true;
+      },
+      invalid:function () { return !total.validity.valid ? total : list.querySelector("[data-item-field]:invalid"); },
       validate:function () { rows.forEach(function (r) { validate(r,true); }); }
     };
   }
+
+  var PREVIOUS_RECEIPT = {
+    zh: ["查看上一条询价 · 补发照片","仅在此标签页保留编号 30 分钟。","清除此编号"],
+    en: ["Previous inquiry · Send photos","Only the reference is kept in this tab for 30 minutes.","Clear reference"],
+    es: ["Consulta anterior · Enviar fotos","Solo se guarda el número en esta pestaña durante 30 minutos.","Borrar número"],
+    ar: ["الاستفسار السابق · إرسال صور","يُحفظ الرقم فقط في علامة التبويب هذه لمدة ٣٠ دقيقة.","مسح الرقم"],
+    fr: ["Demande précédente · Envoyer des photos","Seul le numéro est conservé dans cet onglet pendant 30 minutes.","Effacer le numéro"],
+    pt: ["Consulta anterior · Enviar fotos","Apenas o número fica nesta aba por 30 minutos.","Apagar número"],
+    ru: ["Прошлый запрос · Отправить фото","В этой вкладке на 30 минут сохраняется только номер.","Удалить номер"],
+    de: ["Letzte Anfrage · Fotos senden","Nur die Nummer bleibt für 30 Minuten in diesem Tab.","Nummer löschen"],
+    it: ["Richiesta precedente · Invia foto","Solo il numero resta in questa scheda per 30 minuti.","Cancella numero"],
+    tr: ["Önceki talep · Fotoğraf gönder","Bu sekmede yalnızca numara 30 dakika saklanır.","Numarayı sil"]
+  };
+  var RECEIPT_STORAGE_ITEM = "jabbarLastReceiptV1";
+  var RECEIPT_AGE = 30 * 60 * 1000;
+  function validReceipt(id) {
+    return typeof id === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
+  }
+
+  function photoLink(id, locale, className) {
+    var photos = document.createElement("a");
+    photos.className = className;
+    photos.textContent = (ITEM_LABELS[locale] || ITEM_LABELS.en)[8];
+    photos.href = "https://wa.me/8618658925544?text=" + encodeURIComponent(id);
+    photos.target = "_blank";
+    photos.rel = "noopener noreferrer";
+    return photos;
+  }
+
+  var IMPORT_OPTIONS = {
+    zh: ["从 Excel 导入 {n} 款商品？","已有询价草稿。追加或替换商品会移除原估算，联系方式和备注保留。请重新核对整单总量。","追加到清单","替换原商品","已导入 {n} 款商品，请核对后再提交。","未导入，请返回计算器核对商品和链接后重新选择。"],
+    en: ["Import {n} items from Excel?","You have a draft. Adding or replacing items removes its estimate but keeps contact details and notes. Check the overall quantity.","Add to list","Replace items","Imported {n} items. Check them before sending.","Nothing imported. Review the items and links in the calculator and select again."],
+    es: ["¿Importar {n} productos de Excel?","Hay un borrador. Añadir o sustituir productos quita la estimación, pero conserva el contacto y las notas. Revisa la cantidad total.","Añadir a la lista","Sustituir productos","Se importaron {n} productos. Revísalos antes de enviar.","No se importó nada. Revisa productos y enlaces en la calculadora y vuelve a elegir."],
+    ar: ["استيراد {n} من المنتجات من Excel؟","لديك مسودة. تؤدي الإضافة أو الاستبدال إلى إزالة التقدير مع الاحتفاظ ببيانات الاتصال والملاحظات. تحقق من الكمية الإجمالية.","إضافة إلى القائمة","استبدال المنتجات","تم استيراد {n} من المنتجات. راجعها قبل الإرسال.","لم يتم الاستيراد. راجع المنتجات والروابط في الحاسبة وأعد الاختيار."],
+    fr: ["Importer {n} articles depuis Excel ?","Un brouillon existe. Ajouter ou remplacer retire l’estimation, mais conserve les coordonnées et les notes. Vérifiez la quantité totale.","Ajouter à la liste","Remplacer les articles","{n} articles importés. Vérifiez-les avant l’envoi.","Aucun import. Vérifiez les articles et les liens dans le calculateur, puis réessayez."],
+    pt: ["Importar {n} produtos do Excel?","Já existe um rascunho. Adicionar ou substituir remove a estimativa, mas mantém contato e notas. Confira o total.","Adicionar à lista","Substituir produtos","{n} produtos importados. Confira antes de enviar.","Nada importado. Confira os produtos e links na calculadora e selecione novamente."],
+    ru: ["Импортировать из Excel: {n}?","Уже есть черновик. При добавлении или замене товаров расчёт удалится, контакты и заметки останутся. Проверьте общее количество.","Добавить в список","Заменить товары","Добавлено позиций: {n}. Проверьте перед отправкой.","Импорт не выполнен. Проверьте товары и ссылки в калькуляторе и выберите заново."],
+    de: ["{n} Artikel aus Excel übernehmen?","Ein Entwurf besteht. Hinzufügen oder Ersetzen entfernt die Berechnung. Kontakt und Notizen bleiben erhalten. Gesamtmenge prüfen.","Zur Liste hinzufügen","Artikel ersetzen","{n} Artikel übernommen. Vor dem Senden prüfen.","Nichts importiert. Artikel und Links im Rechner prüfen und neu auswählen."],
+    it: ["Importare {n} articoli da Excel?","Esiste una bozza. Aggiungere o sostituire elimina la stima, ma mantiene i contatti e le note. Verifica la quantità totale.","Aggiungi alla lista","Sostituisci articoli","Importati {n} articoli. Verifica prima di inviare.","Nessuna importazione. Verifica articoli e link nel calcolatore e riprova."],
+    tr: ["Excel’den {n} ürün aktarılsın mı?","Bir taslağınız var. Ürün eklemek veya değiştirmek hesaplamayı kaldırır. İletişim ve notlar korunur. Toplam miktarı kontrol edin.","Listeye ekle","Ürünleri değiştir","{n} ürün aktarıldı. Göndermeden önce kontrol edin.","Aktarılmadı. Hesaplayıcıda ürünleri ve bağlantıları kontrol edip tekrar seçin."]
+  };
 
   function initializeForm(form) {
     if (form.getAttribute("data-direct-inquiry-ready") === "true") return;
@@ -897,6 +1139,9 @@
     var estimateProduct = "";
     var estimateReport = null;
     var pendingEstimate = null;
+    var pendingItems = null;
+    var importPanel = null;
+    var importCopy = IMPORT_OPTIONS[locale] || IMPORT_OPTIONS.en;
     var decisionPanel = null;
     // 产品名称来自买家，始终用 textContent 和独立的双向文本节点展示。
     var decisionCopy = ({
@@ -936,6 +1181,7 @@
     var interactiveCheck = false;
     var refreshDisclosureLabels = arrangeNarrowInquiry(form, additionalDetails, locale);
     var items = productList(form, locale, referenceError, completedReference, textCopy[0], function () {
+      validateTextFields();
       saveDraft();
       markFormStart();
       forgetEditedRetry();
@@ -1041,6 +1287,7 @@
         if (savedAt < 1000000000000) savedAt *= 1000;
         var age = Date.now() - savedAt;
         if (age < -5 * 60 * 1000 || age > CALCULATOR_RESULT_MAX_AGE) return;
+        if (result.kind === "excel-items-v1") return { lines: age >= 0 && age < 90000 && checkedLines(result.items) || null };
         if (result.withoutEstimate === true) return { withoutEstimate: true };
 
         var message = result.note || result.message;
@@ -1053,6 +1300,114 @@
           try { window.sessionStorage.removeItem(CALCULATOR_RESULT_KEY); } catch (error) {}
         }
       }
+    }
+
+    function checkedLines(lines) {
+      if (!Array.isArray(lines) || !lines.length || lines.length > 10 || !lines.every(function (line) {
+        return line && typeof line.product === "string" && line.product.trim() && line.product.length <= 300 &&
+          typeof line.quantity === "string" && line.quantity.length <= 120 &&
+          typeof line.referenceUrl === "string" && !referenceError(line.referenceUrl) &&
+          !/[\r\n\t]/.test(line.product + line.quantity + line.referenceUrl);
+      })) return null;
+      return lines.map(function (line) {
+        return { product:line.product, quantity:line.quantity, referenceUrl:line.referenceUrl };
+      });
+    }
+
+    function closeImport() {
+      pendingItems = null;
+      if (importPanel) importPanel.remove();
+      importPanel = null;
+    }
+
+    function importNotice(text) {
+      closeImport();
+      importPanel = document.createElement("div");
+      importPanel.className = "field-wide inquiry-import";
+      importPanel.id = "inquiry-import";
+      importPanel.tabIndex = -1;
+      importPanel.setAttribute("role","status");
+      importPanel.textContent = text;
+      form.elements.product.closest("label").before(importPanel);
+    }
+
+    function acceptLines(lines, append) {
+      var extra = items.values();
+      var total = items.overall();
+      if (append && extra.length + lines.length > 9) return;
+      if (append) {
+        if (!extra.length && !items.firstIsItem() && readValue("quantity") && !total) {
+          total = readValue("quantity");
+          form.elements.quantity.value = "";
+        }
+        items.restore(extra.concat(lines),total,true);
+      } else {
+        form.elements.product.value = lines[0].product;
+        referenceField.value = lines[0].referenceUrl;
+        form.elements.quantity.value = lines[0].quantity;
+        items.restore(lines.slice(1),"",true);
+        var fold = form.querySelector(".inquiry-reference-details");
+        if (fold) fold.open = Boolean(referenceField.value);
+        if (lines.length === 1 && lines[0].quantity && additionalDetails) additionalDetails.open = true;
+      }
+      clearEstimate();
+      importNotice(importCopy[4].replace("{n}",localCount(lines.length,locale)));
+      validateReference(true);
+      validateTextFields();
+      forgetEditedRetry();
+      saveDraft();
+      refreshVerificationFallback();
+      refreshDisclosureLabels();
+      var allRows = form.querySelectorAll(".inquiry-product-row");
+      if (allRows.length >= 3) Array.prototype.forEach.call(allRows,function (row) {
+        if (!row.querySelector("input:invalid") && Array.prototype.some.call(row.querySelectorAll("input"), function (input) {
+          return input.value.trim() !== "";
+        })) row.open = false;
+      });
+    }
+
+    function updateImportCapacity() {
+      if (!pendingItems) return;
+      var full = items.values().length + pendingItems.length > 9;
+      importPanel.querySelector("[data-import-append]").disabled = full;
+      importPanel.querySelector("small").hidden = !full;
+    }
+
+    function offerImport(lines) {
+      importNotice(importCopy[0].replace("{n}",localCount(lines.length,locale)));
+      pendingItems = lines;
+      importPanel.removeAttribute("role");
+      var guide = document.createElement("p");
+      guide.textContent = importCopy[1];
+      var list = document.createElement("ol");
+      lines.forEach(function (line) {
+        var li = document.createElement("li");
+        li.dir = "auto";
+        li.textContent = [line.product,line.quantity,line.referenceUrl].filter(Boolean).join(" · ");
+        list.appendChild(li);
+      });
+      importPanel.append(guide,list);
+      function action(name, label, choose) {
+        var button = document.createElement("button");
+        button.type = "button";
+        button.setAttribute("data-import-" + name,"");
+        button.textContent = label;
+        button.addEventListener("click",function () {
+          if (pendingItems !== lines || submitting) return;
+          choose();
+          updateStatusForDraftEdit();
+          if (importPanel) importPanel.focus();
+          else form.elements.product.focus();
+        });
+        importPanel.appendChild(button);
+      }
+      action("keep",QUANTITY_LABELS[locale][5],function () { closeImport(); saveDraft(); refreshVerificationFallback(); });
+      action("append",importCopy[2],function () { acceptLines(lines,true); });
+      action("replace",importCopy[3],function () { acceptLines(lines,false); });
+      var limit = document.createElement("small");
+      limit.textContent = ITEM_LABELS[locale][6];
+      importPanel.appendChild(limit);
+      updateImportCapacity();
     }
 
     function draftFieldValue(field) {
@@ -1072,6 +1427,9 @@
       });
       var extra = items.values();
       if (extra.length) values.additionalProducts = extra;
+      if (items.overall()) values.overallQuantity = items.overall();
+      if (items.firstIsItem()) values.firstIsItem = true;
+      if (pendingItems) values.pendingItems = pendingItems;
       return values;
     }
 
@@ -1218,7 +1576,7 @@
     }
 
     function hasDraftContent(values) {
-      return FIELD_NAMES.some(function (name) { return Boolean(String(values[name] || "").trim()); }) ||
+      return Boolean(values.pendingItems || values.overallQuantity) || FIELD_NAMES.some(function (name) { return Boolean(String(values[name] || "").trim()); }) ||
         Boolean(values.additionalProducts && values.additionalProducts.some(function (item) {
           return item && (item.product || item.quantity || item.referenceUrl);
         }));
@@ -1249,6 +1607,7 @@
     }
 
     function updateDraftControls() {
+      updateImportCapacity();
       if (refreshDisclosureLabels) refreshDisclosureLabels();
       if (draftClearButton) draftClearButton.hidden = !estimateText && !pendingEstimate && !hasDraftContent(draftFields());
       if (estimateWarning) estimateWarning.hidden = !estimateTooLong();
@@ -1307,6 +1666,9 @@
           fields[name] = value;
         });
         if (Array.isArray(record.fields.additionalProducts)) fields.additionalProducts = record.fields.additionalProducts.slice(0, 9);
+        if (typeof record.fields.overallQuantity === "string") fields.overallQuantity = record.fields.overallQuantity;
+        if (record.fields.firstIsItem === true) fields.firstIsItem = true;
+        if (record.fields.pendingItems) fields.pendingItems = checkedLines(record.fields.pendingItems);
         var savedEstimate = typeof record.estimate === "string" ? record.estimate : "";
         var pending = record.pendingEstimate;
         pending = pending && typeof pending.text === "string" && pending.text && typeof pending.product === "string" && pending.product
@@ -1389,7 +1751,9 @@
             }
           }
         });
-        if (newerDraft || !items.values().length) items.restore(record.fields.additionalProducts);
+        if (newerDraft || !items.values().length) items.restore(record.fields.additionalProducts, record.fields.overallQuantity, record.fields.firstIsItem);
+        if (record.fields.pendingItems && (newerDraft || !pendingItems)) offerImport(record.fields.pendingItems);
+        else if (newerDraft && !record.fields.pendingItems) closeImport();
         if (additionalDetails) additionalDetails.open = record.detailsOpen;
         showEstimate(record.estimate, record.estimateProduct, record.estimateReport);
         if (record.pending) holdEstimate(record.pending);
@@ -1411,6 +1775,7 @@
           });
           if (additionalDetails) additionalDetails.open = false;
           items.restore([]);
+          closeImport();
           var clearedReference = form.querySelector(".inquiry-reference-details");
           if (clearedReference) clearedReference.open = false;
           clearEstimate();
@@ -1420,7 +1785,15 @@
         revealPopulatedDetails();
         draftLastSignature = draftSignature(draftFields(), additionalDetails && additionalDetails.open);
       }
-      if (calculatorPrefilled && calculatorPrefilled.withoutEstimate) {
+      if (calculatorPrefilled) closeImport();
+      if (calculatorPrefilled && "lines" in calculatorPrefilled) {
+        if (!calculatorPrefilled.lines) importNotice(importCopy[5]);
+        else if (readValue("product") || readValue("referenceUrl") || readValue("quantity") || items.values().length ||
+            estimateText || pendingEstimate || items.overall()) {
+          offerImport(calculatorPrefilled.lines);
+          saveDraft();
+        } else acceptLines(calculatorPrefilled.lines,false);
+      } else if (calculatorPrefilled && calculatorPrefilled.withoutEstimate) {
         // 只拒绝尚未接受的新报告；已经附上且仍属于当前产品的报告不变。
         if (pendingEstimate) { cancelCandidate(); saveDraft(); }
       } else if (calculatorPrefilled) {
@@ -1501,6 +1874,7 @@
         rejectedCheck = false;
         closeClearPrompt(false);
         clearEstimate();
+        closeImport();
         items.restore([]);
         FIELD_NAMES.forEach(function (name) {
           if (form.elements[name]) form.elements[name].value = "";
@@ -1526,14 +1900,74 @@
         }
       });
     }
+    // 不缓存表单或 WhatsApp 正文。只有服务器确认的编号可以跨刷新补图。
+    var lastReceipt = document.createElement("div"), receiptTimer;
+    lastReceipt.className = "inquiry-last-receipt field-wide";
+    lastReceipt.hidden = true;
+    status.closest(".inquiry-direct-panel").after(lastReceipt);
+    function forgetReceipt() {
+      window.clearTimeout(receiptTimer);
+      lastReceipt.replaceChildren();
+      delete lastReceipt.dataset.id;
+      lastReceipt.hidden = true;
+      try { window.sessionStorage.removeItem(RECEIPT_STORAGE_ITEM); } catch (_) {}
+    }
+    function refreshReceipt() {
+      if (!lastReceipt) return;
+      var saved;
+      try { saved = JSON.parse(window.sessionStorage.getItem(RECEIPT_STORAGE_ITEM)); } catch (_) { forgetReceipt(); return; }
+      var elapsed = saved && Date.now() - saved.at;
+      if (!saved || !validReceipt(saved.id) || !Number.isFinite(saved.at) || elapsed < 0 || elapsed >= RECEIPT_AGE) {
+        if (saved || !lastReceipt.hidden) {
+          var currentId = status.querySelector(".inquiry-status-reference bdi")?.textContent;
+          var removeStatus = currentId && currentId === lastReceipt.dataset.id;
+          forgetReceipt();
+          if (removeStatus) setStatus("", "");
+        }
+        return;
+      }
+      window.clearTimeout(receiptTimer);
+      receiptTimer = window.setTimeout(refreshReceipt, RECEIPT_AGE - elapsed + 1);
+      var current = status.classList.contains("is-success") && status.querySelector("bdi")?.textContent === saved.id;
+      if (lastReceipt.dataset.id === saved.id && !lastReceipt.hidden && current === !lastReceipt.querySelector("details")) return;
+      lastReceipt.replaceChildren();
+      lastReceipt.dataset.id = saved.id;
+      var labels = PREVIOUS_RECEIPT[locale] || PREVIOUS_RECEIPT.en;
+      var panel = lastReceipt;
+      if (!current) {
+        panel = document.createElement("details");
+        var summary = document.createElement("summary");
+        summary.textContent = labels[0];
+        var number = document.createElement("bdi");
+        number.dir = "ltr";
+        number.textContent = saved.id;
+        panel.append(summary,number,photoLink(saved.id,locale,"inquiry-previous-photos"));
+        lastReceipt.appendChild(panel);
+      }
+      var hint = document.createElement("small");
+      hint.textContent = labels[1];
+      var clear = document.createElement("button");
+      clear.type = "button";
+      clear.textContent = labels[2];
+      clear.addEventListener("click", function () {
+        forgetReceipt();
+        if (current) setStatus("", "");
+        if (!directButton.disabled) directButton.focus({preventScroll:true});
+      });
+      panel.append(hint,clear);
+      lastReceipt.hidden = false;
+    }
+    refreshReceipt();
     restoreInquiryContext(staleHistoryEntry());
     restoreRetry();
     restoreWait();
     document.addEventListener("visibilitychange", function () {
-      if (!document.hidden) refreshDirectButton();
+      if (!document.hidden) { refreshDirectButton(); refreshReceipt(); }
     });
     window.addEventListener("pageshow", function (event) {
       var stale = staleHistoryEntry();
+      if (stale && status.classList.contains("is-success")) setStatus("", "");
+      refreshReceipt();
       restoreInquiryContext(stale);
       if (stale) {
         // 另一页面可能已成功或清空；旧 BFCache 不能复活已作废的提交键。
@@ -1566,6 +2000,7 @@
         note: "Notes"
       };
       var lines = [textCopy[2]];
+      if (items.overall()) lines.push(QUANTITY_LABELS[locale][0] + ": " + items.overall());
       Object.keys(labels).forEach(function (name) {
         var value = readValue(name);
         // 与安全表单一致，不将不合规的链接（尤其是登录凭据）写进第三方消息。
@@ -1602,6 +2037,12 @@
     }
 
     function configureWhatsApp(link) {
+      if (pendingItems) {
+        link.href = "#inquiry-import";
+        link.target = "_self";
+        link.textContent = importCopy[0].replace("{n}",localCount(pendingItems.length,locale));
+        return;
+      }
       var over = items.invalid() || limitedFields.find(function (field) {
         return field.value.length > textLimits[field.name];
       });
@@ -1645,6 +2086,7 @@
       region.classList.remove("is-success", "is-error", "is-pending");
       delete region.dataset.securityRelated;
       if (tone) region.classList.add("is-" + tone);
+      if (region === status && tone !== "success") refreshReceipt();
       if (options.securityRelated) region.dataset.securityRelated = "true";
       if (!message) return;
 
@@ -1657,7 +2099,7 @@
         text.className = "inquiry-status-message";
         text.textContent = message;
         // 只显示服务端回执中的完整编号；客户端 submissionId 仅负责重试去重。
-        if (typeof options.reference === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(options.reference)) {
+        if (validReceipt(options.reference)) {
           var reference = document.createElement("small");
           reference.className = "inquiry-status-reference";
           reference.textContent = messages.referenceLabel + ": ";
@@ -1700,17 +2142,19 @@
             }
           });
           // 只有服务器确认的编号能进入补图链接，不携带客户资料、网址或估算。
-          var photos = document.createElement("a");
-          photos.className = "inquiry-receipt-photos";
-          photos.textContent = (ITEM_LABELS[locale] || ITEM_LABELS.en)[8];
-          photos.href = "https://wa.me/8618658925544?text=" + encodeURIComponent(options.reference);
-          photos.target = "_blank";
-          photos.rel = "noopener noreferrer";
+          var photos = photoLink(options.reference,locale,"inquiry-receipt-photos");
           actions.append(copy, photos, feedback);
           text.appendChild(actions);
         }
         status.appendChild(icon);
         status.appendChild(text);
+        forgetReceipt();
+        if (validReceipt(options.reference)) {
+          try {
+            window.sessionStorage.setItem(RECEIPT_STORAGE_ITEM,JSON.stringify({id:options.reference,at:Date.now()}));
+            refreshReceipt();
+          } catch (_) {}
+        }
       } else if (options.whatsappFallback || options.retryVerification || options.retrySubmission) {
         var messageText = document.createElement("span");
         messageText.className = "inquiry-status-message";
@@ -1756,6 +2200,11 @@
           whatsapp.className = "inquiry-status-whatsapp";
           configureWhatsApp(whatsapp);
           whatsapp.addEventListener("click", function (event) {
+            if (pendingItems || items.blocked()) {
+              event.preventDefault();
+              if (pendingItems) importPanel.focus();
+              return;
+            }
             verifyEstimateProduct();
             var over = configureWhatsApp(whatsapp);
             if (over) {
@@ -1788,11 +2237,23 @@
         // 回执仍可读，但过期的绘制、或买家已经开始的下一项操作，不得抢走视口和焦点。
         if (revision !== feedbackRevision || activity !== buyerActivity) return;
         var reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        var header = document.querySelector(".site-nav");
+        var topGap = Math.max(0, header ? header.getBoundingClientRect().bottom : 0) + 12;
+        status.style.scrollMarginTop = topGap + "px";
         try {
-          status.scrollIntoView({ block: "nearest", behavior: reducedMotion ? "auto" : "smooth" });
+          if (tone === "success") status.scrollIntoView({ block: "center", behavior: reducedMotion ? "instant" : "smooth" });
+          else status.scrollIntoView({ block: "nearest", behavior: reducedMotion ? "auto" : "smooth" });
         } catch (error) {
           status.scrollIntoView();
         }
+        if (tone === "success" && reducedMotion) window.requestAnimationFrame(function () {
+          // 多行表单清空后浏览器可能补做滚动锚定；只校正被页头遮盖的当前回执。
+          if (revision !== feedbackRevision || activity !== buyerActivity) return;
+          var rect = status.getBoundingClientRect();
+          if (rect.top < topGap || rect.bottom > window.innerHeight) {
+            status.scrollIntoView({ block: rect.height + topGap >= window.innerHeight ? "start" : "center", behavior:"instant" });
+          }
+        });
         if (tone === "success" || tone === "error") {
           var activeElement = document.activeElement;
           var mayMoveFocus = !activeElement
@@ -1913,7 +2374,7 @@
         sourcePath,
         privacyVersion,
         JSON.stringify(attribution)
-      ], extras.length ? [extras] : []));
+      ], extras.length ? [extras] : [], items.overall() ? [{overallQuantity:items.overall()}] : []));
     }
 
     function forgetRetry(onlyId) {
@@ -2026,6 +2487,7 @@
 
     function buildPayload() {
       var extras = items.payload();
+      var overallQuantity = items.overall();
       return {
         ...(extras.length ? { additionalProducts: extras } : {}),
         product: readValue("product"),
@@ -2038,6 +2500,7 @@
         company: readValue("company"),
         note: readValue("note"),
         ...(estimateText ? { estimate: estimateText } : {}),
+        ...(overallQuantity ? { overallQuantity: overallQuantity } : {}),
         locale: locale,
         sourcePath: sourcePath,
         privacyAcknowledged: true,
@@ -2053,6 +2516,7 @@
       if (!hasNewEdits) {
         form.reset();
         items.restore([]);
+        closeImport();
         validateTextFields(true);
         var linkDetails = form.querySelector(".inquiry-reference-details");
         if (linkDetails) linkDetails.open = false;
@@ -2145,7 +2609,7 @@
     function referenceError(value) {
       if (!value || !referenceField) return "";
       var invalid = referenceField.title;
-      if (/(?:[\s,，;；、]|%20)(?:https?:\/\/|www\.)|^https?:\/\/[^?#]*[a-z\d._~-]https?:\/\//i.test(value)) return invalid;
+      if (/(?:[\s,，;；、]|%20)(?:https?:\/\/|www\.|(?:[a-z\d-]+\.)+[a-z]{2,63}(?=[:/?#])|(?:[a-z\d-]+\.)+(?:com|cn|net|org|co|shop|store|io)(?=$|\s))|^https?:\/\/[^?#]*[a-z\d._~-]https?:\/\//i.test(value)) return (ITEM_LABELS[locale] || ITEM_LABELS.en)[7];
       var candidate = completedReference(value);
       if (candidate.length > referenceLimit) return referenceErrors[1] || invalid;
       if (!/^https?:\/\//i.test(candidate)) return invalid;
@@ -2251,6 +2715,8 @@
       event.preventDefault();
       if (submitting) return;
       if (remainingWait()) { refreshDirectButton(); return; }
+      if (items.blocked()) return;
+      if (pendingItems) { importPanel.focus(); return; }
 
       verifyEstimateProduct();
       if (pendingEstimate) {
@@ -2300,7 +2766,7 @@
         return fetch(endpoint, {
           method: "POST",
           credentials: "omit",
-          headers: { "Content-Type": payload.additionalProducts ? "application/json; profile=items-v1" : payload.estimate ? "application/json; profile=estimate-v1" : "application/json" },
+          headers: { "Content-Type": payload.additionalProducts || payload.overallQuantity ? "application/json; profile=items-v1" : payload.estimate ? "application/json; profile=estimate-v1" : "application/json" },
           body: JSON.stringify(payload),
           signal: controller ? controller.signal : undefined
         });

@@ -73,12 +73,24 @@ async function checkForm(p, lang, id) {
   await rowInput(1,"referenceUrl").fill("");
   const links = Array.from({ length: 9 }, (_, i) => "https://example.org/" + (i + 3));
   await paste(rowInput(1,"referenceUrl"), links.join("\n"));
+  const alert = rows.nth(1).locator(".inquiry-paste-alert");
+  assert(await alert.isVisible(), "超限错误必须在发起粘贴的商品中");
+  await send.click();
+  assert.equal(await p.evaluate(() => window.localRequests.length),0,"粘贴失败时不能直接发送原清单");
   assert.equal(await rows.count(), 2, "溢出不能静默截断并导入部分数据");
   assert.equal(await rowInput(1,"referenceUrl").inputValue(), "");
   await paste(rowInput(1,"referenceUrl"), links.slice(0,8).join("\n"));
   assert.equal(await rows.count(), 9);
   assert(await add.isDisabled());
   await fits(p, lang);
+  // 点击发生在刚编辑完链接的失焦过程中，WebKit 不应吞掉第一次轻触。
+  await rowInput(8,"referenceUrl").focus();
+  const collapse = form.locator(".inquiry-items-collapse");
+  if (p.viewportSize().width < 600) await collapse.tap();
+  else await collapse.click();
+  assert.equal(await form.locator(".inquiry-product-row[open]").count(),0);
+  await collapse.click();
+  assert.equal(await form.locator(".inquiry-product-row[open]").count(),9);
   await send.click();
   const supplement = form.locator(".inquiry-receipt-photos");
   await supplement.waitFor();
@@ -96,6 +108,35 @@ async function checkForm(p, lang, id) {
   assert.equal(await rows.count(), 0);
   assert(await add.isEnabled());
   await fits(p, lang);
+  await p.reload();
+  const previous = form.locator(".inquiry-last-receipt details");
+  await previous.locator("summary").click();
+  assert.equal(await previous.locator("a").getAttribute("href"), "https://wa.me/8618658925544?text=" + id);
+  const history = await p.evaluate(() => JSON.parse(sessionStorage.getItem("jabbarLastReceiptV1")));
+  assert.deepEqual(Object.keys(history).sort(),["at","id"]);
+  await previous.locator("button").click();
+  assert.equal(await p.evaluate(() => sessionStorage.getItem("jabbarLastReceiptV1")),null);
+  await field("product").fill("Spoon");
+  await field("contact").fill("buyer@example.com");
+  await form.locator(".inquiry-additional-summary").click();
+  await field("quantity").fill("1000 pcs");
+  await add.click();
+  await rowInput(0,"product").fill("Fork");
+  await rowInput(0,"quantity").fill("400 pcs");
+  await p.reload();
+  await form.waitFor();
+  assert.equal(await field("quantity").inputValue(),"");
+  assert.equal(await form.locator("#inquiry-overall-quantity").inputValue(),"1000 pcs");
+  await rowInput(0,"referenceUrl").fill("https://example.org/1 shop.example.com/2");
+  await send.click();
+  assert.equal(await p.evaluate(() => window.localRequests.length),0);
+  await rowInput(0,"referenceUrl").fill("");
+  await send.click();
+  await supplement.waitFor();
+  const [split] = await p.evaluate(() => window.localRequests);
+  assert.equal(split.body.overallQuantity,"1000 pcs");
+  assert.equal(split.body.quantity,"");
+  assert.equal(split.body.additionalProducts[0].quantity,"400 pcs");
 }
 
 async function checkNumbers(p,lang) {
@@ -159,6 +200,65 @@ async function checkTemplate(p, lang) {
   }
 }
 
+async function checkItemBridge(p,lang) {
+  const upload = async (count, price) => {
+    await p.locator("[data-order-clear]").click();
+    const workbook = XLSX.utils.book_new();
+    const rows = [["Product","SKU","Quantity (pcs)","Unit price (USD)","Product link"]];
+    for (let i=1;i<=count;i++) rows.push(["Cup "+i,"X-"+i,12*i,price,"https://example.org/sku/"+i]);
+    XLSX.utils.book_append_sheet(workbook,XLSX.utils.aoa_to_sheet(rows),"Order");
+    const name = "items-"+count+".xlsx";
+    await p.locator("[data-order-file]").setInputFiles({
+      name,mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      buffer:Buffer.from(XLSX.write(workbook,{type:"base64",bookType:"xlsx"}),"base64")
+    });
+    await p.waitForFunction(file=>window.JABBAR_ORDER_ANALYZER_QA?.lastResult?.fileName===file &&
+      document.querySelector("[data-order-analyzer]").getAttribute("aria-busy")==="false",name);
+  };
+  const preview = p.locator("[data-order-items]");
+  const action = p.locator("[data-order-import]");
+  const checks = p.locator(".order-item-line input");
+  await upload(2,{t:"n",v:0.1,z:"0%"});
+  assert(await preview.isHidden() && await p.locator("[data-order-export]").isDisabled());
+  assert(await p.locator("[data-order-plain]").isVisible());
+  await upload(11,2);
+  await preview.click();
+  assert.equal(await checks.count(),10);
+  assert.equal(await action.getAttribute("href"),null,"不能默认提交前十款");
+  await checks.nth(1).check();
+  await p.locator(".order-item-pages button").last().click();
+  await checks.first().check();
+  await fits(p,lang);
+  await action.click();
+  await p.waitForURL(pathFor(lang)+"/inquiry/");
+  const form = p.locator('[data-direct-inquiry-ready="true"]');
+  await form.waitFor();
+  assert.equal(await form.locator("[name=product]").inputValue(),"Cup 2 · SKU: X-2");
+  assert.equal(await form.locator("[name=referenceUrl]").inputValue(),"https://example.org/sku/2");
+  assert.match(await form.locator("[name=quantity]").inputValue(),/^24 \S/);
+  assert.equal(await form.locator("[data-item-field=product]").inputValue(),"Cup 11 · SKU: X-11");
+  assert.deepEqual(await form.locator(".inquiry-product-row input").evaluateAll(inputs=>inputs.map(x=>x.dataset.itemField)),["product","quantity","referenceUrl"]);
+  assert.equal(await form.locator(".inquiry-estimate").count(),0);
+  assert.equal(await p.evaluate(()=>window.localRequests.length),0);
+  await form.locator(".inquiry-row-fields .item-product input").fill("Cup Eleven");
+  await form.locator(".inquiry-product-row summary").click();
+  assert((await form.locator(".inquiry-row-brief").innerText()).includes("Cup Eleven"));
+  await form.locator(".inquiry-review summary").click();
+  assert.equal(await form.locator(".inquiry-review li").count(),2);
+  await form.locator("[name=contact]").fill("buyer@example.org");
+  await p.reload();
+  await form.waitFor();
+  await form.locator(".js-inquiry-direct").click();
+  await form.locator(".inquiry-status.is-success").waitFor();
+  const [request] = await p.evaluate(()=>window.localRequests);
+  assert.equal(request.body.estimate, undefined);
+  assert.equal(request.body.overallQuantity, undefined);
+  assert.equal(request.body.additionalProducts.length,1);
+  assert.equal(request.body.additionalProducts[0].product,"Cup Eleven");
+  assert.match(request.body.additionalProducts[0].quantity,/^132 \S/);
+  assert.equal(request.body.additionalProducts[0].referenceUrl,"https://example.org/sku/11");
+}
+
 for (const [engine, width, height] of [[webkit,375,667],[chromium,1366,768]]) {
   const browser = await engine.launch();
   try {
@@ -200,8 +300,9 @@ for (const [engine, width, height] of [[webkit,375,667],[chromium,1366,768]]) {
         await checkForm(page, lang, id);
         await checkNumbers(page, lang);
         await checkTemplate(page, lang);
+        await checkItemBridge(page, lang);
         assert.deepEqual(errors, []);
-        console.log("%s %d %s：多商品草稿、十行提交、编号补图与两类本地 Excel 模板通过",engine.name(),width,lang);
+        console.log("%s %d %s：整单总量、超限粘贴、回执、两类模板和跨页勾选明细导入通过",engine.name(),width,lang);
       } finally {
         await context.close();
       }

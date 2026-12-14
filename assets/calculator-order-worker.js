@@ -6,7 +6,7 @@
 (function (scope) {
   "use strict";
 
-  var VERSION = "order-20261215a";
+  var VERSION = "order-20261215b";
   var MAX_ROWS = 10000;
   var MAX_COLUMNS = 100;
   var XLSX_URL = "/assets/vendor/xlsx.full.min.js?v=0.20.3";
@@ -395,12 +395,28 @@
     return "";
   }
 
+  function countSuffix(raw) {
+    return typeof raw === "string" ? nativeDigits(raw).replace(/^[+\-\s\d.,٫٬，。]+(?:e[+-]?\d+)?/i,"").trim() : "";
+  }
+
+  // 数字提取本身无法区分 10 箱与 10 kg。只接受与该列计数口径一致的单位。
+  function packingDetails(raw, cartons) {
+    var parsed = numericDetails(raw, true);
+    var suffix = normalize(countSuffix(raw)).replace(/\.$/, "");
+    var allowed = cartons
+      ? /^(?:箱|纸箱|紙箱|ctns?|cartons?|box(?:es)?|cajas?|cartones|كرتون|كراتين|colis|caixas?|короб(?:ка|ки|ок|ов)?|kartons?|carton[ei]|koli)$/u
+      : /^(?:件|个|個|只|pcs?|pieces?|units?|items?|piezas?|unidades?|قطعة|قطع|шт|штук[аи]?|stuck|pezz[io]|adet)$/u;
+    if (suffix && !allowed.test(suffix)) parsed.value = null;
+    return parsed;
+  }
+
   function pieceCount(raw, kind, count, packSize) {
     if (count == null) return null;
     // 明示在单元格里的单位比列默认更具体（例：数量列中写 "20 dozen"）。
-    var suffix = typeof raw === "string" ? nativeDigits(raw).replace(/^[+\-\s\d.,٫٬，。]+(?:e[+-]?\d+)?/i,"").trim() : "";
+    var suffix = countSuffix(raw);
     var unit = suffix ? quantityKind(suffix) || "other" : kind;
     if (unit === "other" || suffix && kind && kind !== "piece" && kind !== unit) return null;
+    if (unit === "piece" && !Number.isSafeInteger(count)) return null;
     if (!unit || unit === "piece") return count;
     var factor = unit === "dozen" ? 12 : packSize;
     if (!Number.isSafeInteger(factor) || factor <= 0 || !Number.isSafeInteger(count * factor)) return null;
@@ -596,11 +612,12 @@
     var rows = matrix.slice(headerRow + 1, headerRow + 1 + MAX_ROWS).map(function (row, rowOffset) {
       var cells = (row || []).slice(0, lastColumn + 1);
       var sheetRowIndex = range.s.r + headerRow + rowOffset + 1;
-      var formulaColumns = {}, currencies = {};
+      var formulaColumns = {}, currencies = {}, percentages = {};
       for (var formulaColumn = 0; formulaColumn <= lastColumn; formulaColumn += 1) {
         var formulaCell = worksheetCell(sheet, XLSX, sheetRowIndex, range.s.c + formulaColumn);
         var currency = numericCurrency(formulaCell);
         if (currency) currencies[formulaColumn] = currency;
+        if (formulaCell && formulaCell.t === "n" && /[%％٪‰]/.test(formulaCell.w || "")) percentages[formulaColumn] = true;
         if (formulaCell && typeof formulaCell.f === "string" && formulaCell.f.trim()) formulaColumns[formulaColumn] = formulaCell.f;
       }
       Object.keys(ignoredImageColumns).forEach(function (index) { cells[Number(index)] = null; });
@@ -608,6 +625,7 @@
         sourceRow: range.s.r + headerRow + rowOffset + 2,
         cells: cells,
         currencies: currencies,
+        percentages: percentages,
         formulaColumns: formulaColumns
       };
     }).filter(function (entry) {
@@ -954,6 +972,10 @@
     var headerBasis = priceBasis(priceHeader);
     var genericPrice = headerBasis === 1 && !priceMarker.test(priceHeader) && !/(?:件|只|个|pcs?|piece|公斤|千克)/i.test(priceHeader);
     var quantityUnit = quantityKind(headerFor(table, mapping, "qty"));
+    // 只读取明确标注的参考网址列；不跟随工作簿链接，不读取图片地址。
+    var linkColumn = table.headers.find(function (header) {
+      return /^(?:url|link|product url|product link|reference url|链接|产品链接|商品链接|产品参考链接|enlace|enlace del producto|رابط المنتج|lien du produit|link do produto|ссылка|ссылка на товар|produktlink|link prodotto|urun baglantısı)$/.test(normalize(header.label));
+    });
     var sizes = AXES.map(function (axis) { return headerFor(table, mapping, axis); });
     var sizeBasis = sizes.map(dimensionBasis).filter(Boolean);
     var mixedSizes = sizeBasis.some(function (kind) { return kind !== sizeBasis[0]; });
@@ -998,7 +1020,8 @@
     var ambiguousNumericValues = 0;
     var unparsedAmountValues = 0;
     var issues = { quantity: [], currency: [], dimension: [], packing: [], measure: [], price: [], conflict: [], negative: [],
-      dimensionValue: [], dimensionBasis: [], priceBasis: [], total: [] };
+      dimensionValue: [], dimensionBasis: [], priceBasis: [], total: [], percent: [], numeric: [] };
+    var numericExamples = [];
     var comparisons = [];
     var items = [];
     var summaryAnalysis = analyzeSummaryRows(table, mapping);
@@ -1027,9 +1050,9 @@
       var rawAmount = valueAt(row, mapping, "amount");
       var numericFields = {
         quantity: numericDetails(valueAt(row, mapping, "qty"), true),
-        cartons: numericDetails(valueAt(row, mapping, "cartons"), true),
-        piecesPerCarton: numericDetails(rawPacking, true),
-        piecesPerPack: numericDetails(valueAt(row, mapping, "piecesPerPack"), true),
+        cartons: packingDetails(valueAt(row, mapping, "cartons"), true),
+        piecesPerCarton: packingDetails(rawPacking, false),
+        piecesPerPack: packingDetails(valueAt(row, mapping, "piecesPerPack"), false),
         cartonPrice: moneyDetails(rawCartonPrice),
         cartonWeight: measureDetails(valueAt(row, mapping, "cartonWeight")),
         cartonVolume: measureDetails(valueAt(row, mapping, "cartonVolume")),
@@ -1043,8 +1066,14 @@
         width: measureDetails(valueAt(row, mapping, "width")),
         height: measureDetails(valueAt(row, mapping, "height"))
       };
-      Object.keys(numericFields).forEach(function (key) {
-        if (numericFields[key].ambiguous) ambiguousNumericValues += 1;
+      var fieldKeys = { quantity:"qty", directAmount:"amount", directWeight:"totalWeight", directVolume:"totalVolume" };
+      var percentCells = [];
+      ["unitPrice","cartonPrice","directAmount"].forEach(function (key) {
+        var field = fieldKeys[key] || key;
+        if ((rowEntry.percentages && rowEntry.percentages[mapping[field]]) || /[%％٪‰]/.test(valueAt(row, mapping, field))) {
+          percentCells.push(columnName(mapping[field]) + sourceRow);
+          numericFields[key] = { value: null, percent: true };
+        }
       });
       var rawQty = valueAt(row, mapping, "qty");
       var quantity = pieceCount(rawQty, quantityUnit, numericFields.quantity.value, numericFields.piecesPerPack.value);
@@ -1068,6 +1097,20 @@
         return;
       }
 
+      var uncertain = {};
+      Object.keys(numericFields).forEach(function (key) {
+        if (!numericFields[key].ambiguous) return;
+        ambiguousNumericValues += 1;
+        uncertain[key] = true;
+        var field = fieldKeys[key] || key;
+        var cell = columnName(mapping[field]) + sourceRow;
+        issues.numeric.push(cell);
+        if (numericExamples.length < 4) numericExamples.push({ cell: cell, raw: textValue(valueAt(row, mapping, field)).slice(0, 48) });
+      });
+      if (percentCells.length) {
+        pending.percent = true;
+        issues.percent.push.apply(issues.percent, percentCells);
+      }
       var currencyEvidence = [detectCurrency(valueAt(row, mapping, "currency"), "field"),
         formatEvidence(rowEntry, mapping, "amount"), formatEvidence(rowEntry, mapping, "unitPrice"), formatEvidence(rowEntry, mapping, "cartonPrice"),
         detectCurrency(rawAmount, "value"), detectCurrency(rawUnitPrice, "value"), detectCurrency(rawCartonPrice, "value"),
@@ -1077,7 +1120,7 @@
         ? "UNKNOWN" : currencyEvidence[0] || (hasCurrencySource ? "UNKNOWN" : "CNY");
       if (Object.keys(numericFields).some(function (key) {
         if (!(numericFields[key].value < 0)) return false;
-        var field = ({ quantity:"qty", directAmount:"amount", directWeight:"totalWeight", directVolume:"totalVolume" })[key] || key;
+        var field = fieldKeys[key] || key;
         issues.negative.push(columnName(mapping[field]) + sourceRow);
         return true;
       })) {
@@ -1090,8 +1133,8 @@
         issues.price.push(columnName(mapping[key === "directAmount" ? "amount" : key]) + sourceRow);
       });
       if (explicitRowCurrency) {
-        if (!isBlank(rawAmount) && directAmount == null && !numericFields.directAmount.multiple) unparsedAmountValues += 1;
-        if (!isBlank(rawUnitPrice) && unitPrice == null && !numericFields.unitPrice.multiple) unparsedAmountValues += 1;
+        if (!isBlank(rawAmount) && directAmount == null && !numericFields.directAmount.multiple && !numericFields.directAmount.percent) unparsedAmountValues += 1;
+        if (!isBlank(rawUnitPrice) && unitPrice == null && !numericFields.unitPrice.multiple && !numericFields.unitPrice.percent) unparsedAmountValues += 1;
       }
       var invalidQuantity = mapping.qty != null && quantity == null && !isBlank(valueAt(row, mapping, "qty"));
       if (invalidQuantity) {
@@ -1107,6 +1150,8 @@
       var unreadableCartons = !isBlank(valueAt(row, mapping, "cartons")) && !Number.isSafeInteger(cartons);
       if (unreadableCartons) cartons = null;
       if (unreadableCartons) flagPacking("cartons");
+      if (!isBlank(valueAt(row, mapping, "piecesPerPack")) &&
+          (!Number.isSafeInteger(numericFields.piecesPerPack.value) || numericFields.piecesPerPack.value <= 0)) flagPacking("piecesPerPack");
       if (quantity != null && quantity !== numericFields.quantity.value) assumptions.packQuantity = true;
       if (!isBlank(rawPacking)) {
         // 只有缺省箱数且可整除时才反算。显式零箱、散件或无效原值都不能替买家改写。
@@ -1162,7 +1207,7 @@
       var invalidAxis = false;
       AXES.forEach(function (axis) {
         var field = numericFields[axis];
-        if (field.multiple || field.ambiguous || (field.value == null && !isBlank(valueAt(row, mapping, axis)))) {
+        if (field.value === 0 || field.multiple || field.ambiguous || (field.value == null && !isBlank(valueAt(row, mapping, axis)))) {
           invalidAxis = pending.dimensionValue = true;
           issues.dimensionValue.push(columnName(mapping[axis]) + sourceRow);
         }
@@ -1191,7 +1236,7 @@
           pending.dimensionBasis = true;
           AXES.forEach(function (axis) { issues.dimensionBasis.push(columnName(mapping[axis]) + sourceRow); });
           count = null;
-        } else if (basis && count == null && directVolume == null) {
+        } else if (basis && count == null && directVolume == null && !(basis === "quantity" && pending.quantityValue && invalidQuantity)) {
           // 已给出整行体积时，缺少箱数不会推翻独立的件数和行合计。绝不用件数代替箱数。
           flagPacking(mapping[basis === "quantity" ? "qty" : "cartons"] != null
             ? (basis === "quantity" ? "qty" : "cartons") : "length");
@@ -1283,7 +1328,8 @@
           if (byCartons != null) flagPacking("amount");
         }
       }
-      if (directAmount != null) computedAmount = directAmount;
+      if (percentCells.length) computedAmount = null;
+      else if (directAmount != null) computedAmount = directAmount;
       else if (expectedAmount != null) {
         computedAmount = expectedAmount;
         if (byCartons != null) assumptions.cartonPriceTimesCartons = true;
@@ -1314,8 +1360,11 @@
       if (uniqueKey) unique[uniqueKey] = true;
       items.push({
         row: sourceRow,
+        uncertain: uncertain,
         product: product,
         sku: sku,
+        referenceUrl: linkColumn ? textValue(row[linkColumn.index]) : "",
+        pieceUnit: !!(quantityUnit || countSuffix(rawQty) || (isBlank(rawQty) && piecesPerCarton != null)),
         quantity: quantity,
         cartons: cartons,
         piecesPerCarton: piecesPerCarton,
@@ -1346,6 +1395,7 @@
     if (pending.packing) warnings.push("source_packing_pending");
     if (pending.measure) warnings.push("source_measure_pending");
     if (pending.priceRange) warnings.push("source_price_pending");
+    if (pending.percent) warnings.push("source_percent_pending");
     if (pending.priceConflict) warnings.push("source_conflict_pending");
     if (pending.priceBasis) warnings.push("source_basis_pending");
     if (pending.dimensionValue) warnings.push("source_dimension_value_pending");
@@ -1396,12 +1446,14 @@
         cartonRows: cartonRows,
         weight: present.weight && !invalidWeight ? totals.weight : null,
         amounts: present.amount && !pending.priceBasis && !pending.packing && !pending.quantityValue &&
-          !pending.priceRange && !pending.priceConflict ? amountGroups : []
+          !pending.priceRange && !pending.priceConflict && !pending.percent ? amountGroups : []
       },
       pending: pending,
       needsDimensionBasis: needsDimensionBasis,
       comparisons: comparisons,
+      numericExamples: numericExamples,
       issueCells: {
+        numeric_format_pending: issues.numeric.slice(0, 8), source_percent_pending: issues.percent.slice(0, 8),
         source_basis_pending: issues.priceBasis.slice(0, 8), source_total_pending: issues.total.slice(0, 8),
         source_dimension_value_pending: issues.dimensionValue.slice(0, 8), source_dimension_basis_pending: issues.dimensionBasis.slice(0, 8),
         source_currency_pending: issues.currency.slice(0, 8), source_quantity_pending: issues.quantity.slice(0, 8),

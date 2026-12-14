@@ -9,9 +9,9 @@ const ENDPOINT = "https://inquiry-api.jabbarsourcing.com/inquiry";
 const SITEKEY = "0x4AAAAAADz9u67h7xPWOdMV";
 const TURNSTILE_ACTION = "turnstile-spin-v1";
 const PRIVACY_VERSION = "2026-12-02";
-const CSS_VERSION = "apple-213";
+const CSS_VERSION = "apple-214";
 const CONSENT_VERSION = "consent-20261215a";
-const JS_VERSION = "inquiry-20261215a";
+const JS_VERSION = "inquiry-20261215b";
 
 const PAGES = [
   { file: "inquiry/index.html", locale: "zh", source: "/inquiry/" },
@@ -42,6 +42,7 @@ const PAYLOAD_FIELDS = [
   ...BUSINESS_FIELDS,
   "estimate",
   "additionalProducts",
+  "overallQuantity",
   "locale",
   "sourcePath",
   "privacyAcknowledged",
@@ -235,12 +236,15 @@ function checkSharedJavascript(source) {
   );
   // 旧前端没有 estimate；新版仅在保留了报告时才发送，不能用空串改变旧请求形状。
   const conditionalFields = returnedObject[1].split("\n").filter(line => line.trimStart().startsWith("..."));
-  if (conditionalFields.length !== 2 || conditionalFields[0].trim() !== "...(extras.length ? { additionalProducts: extras } : {}),") {
+  if (conditionalFields.length !== 3 || conditionalFields[0].trim() !== "...(extras.length ? { additionalProducts: extras } : {}),") {
     fail(scope, "只能在有其他商品时附带清单，不能添加未检查字段");
   } else keys.push("additionalProducts");
   if (!/^\s*\.\.\.\(estimateText\s*\?\s*\{\s*estimate:\s*estimateText\s*\}\s*:\s*\{\}\),?\s*$/.test(conditionalFields[1])) {
     fail(scope, "只能在已附上估算时发送估算字段");
   } else keys.push("estimate");
+  if (conditionalFields[2]?.trim() !== "...(overallQuantity ? { overallQuantity: overallQuantity } : {}),") {
+    fail(scope, "只有买家填写了单独的整单预计总量时才能附带总量");
+  } else keys.push("overallQuantity");
   expectExactSet(scope, "payload fields", keys, PAYLOAD_FIELDS);
   if (new Set(keys).size !== keys.length) {
     fail(scope, "payload object contains duplicate field names");

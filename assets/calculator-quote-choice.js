@@ -12,6 +12,7 @@
   function describe(result) {
     const get = selector => document.querySelector(selector);
     const order = result.closest("[data-order-analyzer]")?.__jabbarOrderAnalyzer;
+    box.querySelector("[data-order-choice]")?.toggleAttribute("hidden", !order);
     const details = order ? order.quotePreview() :
       [get('label[for="qty"]').textContent + ": " + get("#qty").value, get("[data-total-cbm]").textContent];
     const source = get('.calculator-mode-tab[aria-selected="true"]')?.textContent;
