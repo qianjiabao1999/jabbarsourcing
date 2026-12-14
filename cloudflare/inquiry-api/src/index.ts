@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import { inquiryWorkbookAttachment, type InquiryLine } from "./inquiry-workbook";
 
 const SERVICE_NAME = "jabbar-sourcing-inquiry-api";
-const SERVICE_VERSION = "1.4.0";
+const SERVICE_VERSION = "1.5.0";
 const MAX_ADDITIONAL_PRODUCTS = 9;
 const MAX_BODY_BYTES = 16 * 1024;
 const MAX_ESTIMATE_CHARS = 4096;
@@ -42,6 +42,7 @@ const PAYLOAD_FIELDS = new Set([
   "product",
   "referenceUrl",
   "additionalProducts",
+  "overallQuantity",
   "category",
   "quantity",
   "budget",
@@ -81,6 +82,7 @@ interface InquiryAttribution {
 
 interface InquiryPayload extends InquiryLine {
   additionalProducts: InquiryLine[];
+  overallQuantity: string;
   category: string;
   budget: string;
   market: string;
@@ -311,7 +313,7 @@ async function readBoundedJson(request: Request): Promise<unknown> {
   const withEstimate = contentType.split(";").slice(1).some(part => /^profile\s*=\s*(?:estimate-v1|"estimate-v1")$/i.test(part.trim()));
   const withItems = contentType.split(";").slice(1).some(part => /^profile\s*=\s*(?:items-v1|"items-v1")$/i.test(part.trim()));
   const wireLimit = withItems
-    ? MAX_ESTIMATE_BODY_BYTES + MAX_ADDITIONAL_PRODUCTS * (3 * (300 + 500 + 120) + 100)
+    ? MAX_ESTIMATE_BODY_BYTES + MAX_ADDITIONAL_PRODUCTS * (3 * (300 + 500 + 120) + 100) + 3 * 120 + 24
     : withEstimate ? MAX_ESTIMATE_BODY_BYTES : MAX_BODY_BYTES;
   const declaredLength = Number(request.headers.get("Content-Length"));
   if (Number.isFinite(declaredLength) && declaredLength > wireLimit) {
@@ -353,6 +355,10 @@ async function readBoundedJson(request: Request): Promise<unknown> {
     if (!isRecord(parsed)) throw new HttpError(413, "payload_too_large");
     // 额外的字节预算只用于实际提交且已校验的估算和明细，不放宽旧请求上限。
     let attachmentBytes = 0;
+    if (withItems && parsed.overallQuantity !== undefined) {
+      const total = readText(parsed, "overallQuantity", 120, true);
+      attachmentBytes += new TextEncoder().encode(',"overallQuantity":' + JSON.stringify(total)).byteLength;
+    }
     if (withItems && parsed.additionalProducts !== undefined) {
       const lines = readProducts(parsed.additionalProducts);
       const encoder = new TextEncoder();
@@ -436,7 +442,7 @@ function readHttpUrl(input: Record<string, unknown>, key: string, maxLength: num
   const value = readText(input, key, maxLength, false);
   if (!value) return "";
 
-  if (/(?:[\s,，;；、]|%20)(?:https?:\/\/|www\.)|^https?:\/\/[^?#]*[a-z\d._~-]https?:\/\//i.test(value)) throw new HttpError(400, "invalid_reference_url");
+  if (/(?:[\s,，;；、]|%20)(?:https?:\/\/|www\.|(?:[a-z\d-]+\.)+[a-z]{2,63}(?=[:/?#])|(?:[a-z\d-]+\.)+(?:com|cn|net|org|co|shop|store|io)(?=$|\s))|^https?:\/\/[^?#]*[a-z\d._~-]https?:\/\//i.test(value)) throw new HttpError(400, "invalid_reference_url");
   let parsed: URL;
   try {
     parsed = new URL(value);
@@ -558,7 +564,7 @@ function validatePayload(input: unknown, env: Env): InquiryPayload {
   }
 
   const privacyVersion = readText(input, "privacyVersion", 20, true);
-  if (input.additionalProducts !== undefined &&
+  if ((input.additionalProducts !== undefined || input.overallQuantity !== undefined) &&
     (privacyVersion !== CURRENT_PRIVACY_VERSION || privacyVersion !== env.PRIVACY_VERSION)) {
     throw new HttpError(400, "invalid_privacy_version");
   }
@@ -591,6 +597,7 @@ function validatePayload(input: unknown, env: Env): InquiryPayload {
     product: readText(input, "product", 300, true),
     referenceUrl: readHttpUrl(input, "referenceUrl", 500),
     additionalProducts: readProducts(input.additionalProducts),
+    overallQuantity: input.overallQuantity === undefined ? "" : readText(input, "overallQuantity", 120, true),
     category: readText(input, "category", 120, false),
     quantity: readText(input, "quantity", 120, false),
     budget: readText(input, "budget", 120, false),
@@ -634,6 +641,7 @@ async function inquiryPayloadFingerprint(payload: InquiryPayload): Promise<strin
     // 无附件的旧请求保留原幂等指纹，跨版本重试不产生重复投递。
     ...(payload.estimate ? [payload.estimate] : []),
     ...(payload.additionalProducts.length ? [payload.additionalProducts] : []),
+    ...(payload.overallQuantity ? [{ overallQuantity: payload.overallQuantity }] : []),
   ]);
   const digest = new Uint8Array(
     await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonicalPayload)),
@@ -813,6 +821,15 @@ function logSuccessfulInquiry(
   });
 }
 
+// 邮件两个版本共用数量口径；整单需求不是可再次相加的商品行。
+function emailQuantityRows(payload: InquiryPayload): Array<[string, string]> {
+  if (!payload.overallQuantity && !payload.additionalProducts.length) return [["Quantity", displayValue(payload.quantity)]];
+  const rows: Array<[string, string]> = [];
+  if (payload.overallQuantity) rows.push(["Estimated total (not a line item)", payload.overallQuantity]);
+  rows.push(["Quantity 1", payload.quantity || "To allocate"]);
+  return rows;
+}
+
 function buildEmailText(payload: InquiryPayload, requestId: string, receivedAt: string): string {
   return [
     "New Jabbar Sourcing website inquiry",
@@ -831,7 +848,7 @@ function buildEmailText(payload: InquiryPayload, requestId: string, receivedAt: 
     `Product: ${payload.product}`,
     `Product reference URL: ${displayValue(payload.referenceUrl)}`,
     `Category: ${displayValue(payload.category)}`,
-    `Quantity: ${displayValue(payload.quantity)}`,
+    ...emailQuantityRows(payload).map(([label, value]) => `${label}: ${value}`),
     ...payload.additionalProducts.flatMap((line, i) => [
       `Product ${i + 2}: ${displayValue(line.product)}`,
       `Reference ${i + 2}: ${displayValue(line.referenceUrl)}`,
@@ -863,7 +880,7 @@ function buildEmailHtml(payload: InquiryPayload, requestId: string, receivedAt: 
     ["Product", payload.product],
     ["Product reference URL", displayValue(payload.referenceUrl)],
     ["Category", displayValue(payload.category)],
-    ["Quantity", displayValue(payload.quantity)],
+    ...emailQuantityRows(payload),
     ...payload.additionalProducts.flatMap((line, i): Array<[string, string]> => [
       [`Product ${i + 2}`, displayValue(line.product)],
       [`Reference ${i + 2}`, displayValue(line.referenceUrl)],

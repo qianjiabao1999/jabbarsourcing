@@ -318,7 +318,7 @@ describe("inquiry Worker security regressions", () => {
     await expect(health.json()).resolves.toEqual({
       ok: true,
       service: "jabbar-sourcing-inquiry-api",
-      version: "1.4.0",
+      version: "1.5.0",
     });
 
     const allowed = await SELF.fetch("https://worker.example/inquiry", {
@@ -895,6 +895,8 @@ describe("inquiry Worker security regressions", () => {
     const mail = context.email.sent[0]!;
     const {fields, listSheet} = readInquiryAttachment(mail, requestId);
     expect(fields.get("计算器估算")).toBe("0.720 m³");
+    expect(fields.get("商品 1 数量")).toBe("1,000 pcs");
+    expect(mail.text).toContain("Quantity 1: 1,000 pcs");
     expect(listSheet).toContain("Kitchen storage products");
     expect(listSheet).toContain("=2+2 &lt;盒子&gt;");
     expect(listSheet).toContain("0012 pcs");
@@ -910,6 +912,40 @@ describe("inquiry Worker security regressions", () => {
     expect(context.email.sent).toHaveLength(1);
   });
 
+  it("整单预计数量只在主表出现，空缺的首项保持待分配，修改总量不是同一条重试", async () => {
+    const ctx = createEnv();
+    const body = validPayload({ overallQuantity:"1000 pcs", quantity:"", additionalProducts:[{ product:"Vase", quantity:"400 pcs" }] });
+    const post = (value: Record<string, unknown>) => handleRequest(inquiryRequest(value, {contentType:"application/json; profile=items-v1"}),ctx.env);
+    const response = await post(body);
+    expect(response.status).toBe(201);
+    const {requestId} = await response.json<{requestId:string}>();
+    const mail = ctx.email.sent[0]!;
+    const {fields,listSheet} = readInquiryAttachment(mail, requestId);
+    expect(fields.get("整单预计总量（不计入分项）")).toBe("1000 pcs");
+    expect(fields.get("商品 1 数量")).toBe("待分配");
+    expect(listSheet).not.toContain("1000 pcs");
+    expect(listSheet).toContain("400 pcs");
+    expect(mail.text).toContain("Quantity 1: To allocate");
+    expect(mail.html).toContain("Estimated total (not a line item)");
+    expect((await post(body)).ok).toBe(true);
+    expect((await post({...body, overallQuantity:"1200 pcs"})).status).toBe(409);
+    expect(ctx.email.sent).toHaveLength(1);
+  });
+
+  it("两条独立链接不合并；保留单个链接里的查询参数和文件名", async () => {
+    for (const url of ["https://example.org/item-a shop.example.com/item-b","https://example.org/a%20detail.1688.com/b","https://example.org/a shop.example.com"]) {
+      for (const value of [{referenceUrl:url},{additionalProducts:[{referenceUrl:url}]}]) {
+        const ctx = createEnv();
+        expect((await handleRequest(inquiryRequest(validPayload(value)),ctx.env)).status).toBe(400);
+        expect(ctx.email.attempts).toBe(0);
+      }
+    }
+    for (const url of ["https://example.org/a?next=https://example.org/b","https://example.org/product%20image.jpg"]) {
+      const ctx = createEnv();
+      expect((await handleRequest(inquiryRequest(validPayload({referenceUrl:url,submissionId:crypto.randomUUID()})),ctx.env)).status).toBe(201);
+    }
+  });
+
   it("单份清单的扩容只用于明细和估算，不放宽普通请求上限", async () => {
     const context = createEnv();
     const additionalProducts=Array.from({length:9},(_,i)=>({product:"品".repeat(300),quantity:"件".repeat(120),referenceUrl:"https://example.com/"+i+"a".repeat(454)}));
@@ -923,6 +959,9 @@ describe("inquiry Worker security regressions", () => {
 
   it("无效清单在验证和发信前被拒绝", async () => {
     const ctx=createEnv();
+    for (const overallQuantity of [" ",null,[],120,"A".repeat(121)]) {
+      expect((await handleRequest(inquiryRequest(validPayload({overallQuantity})),ctx.env)).status).toBe(400);
+    }
     for (const additionalProducts of [null, [], {}, [null], [{quantity:"5 pcs"}], [{product:"a",other:"?"}],
       [{referenceUrl:"https://example.org/1 https://example.org/2"}], [{referenceUrl:"https://name:pw@example.org/"}],
       [{product:"x".repeat(301)}], [{product:"x",quantity:"a".repeat(121)}], Array(10).fill({product:"a"})]) {

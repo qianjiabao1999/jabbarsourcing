@@ -12,6 +12,7 @@ interface WorkbookFields extends InquiryLine {
   company: string;
   contact: string;
   additionalProducts: InquiryLine[];
+  overallQuantity: string;
   category: string;
   budget: string;
   market: string;
@@ -53,11 +54,16 @@ function cell(address: string, value: string, style: number): string {
 
 export function inquiryWorkbookAttachment(fields: WorkbookFields, requestId: string, receivedAt: string): EmailAttachment {
   // 单元素行是分区标题；两元素行是可编辑键值对。
+  const quantities: [string, string][] = [];
+  if (fields.overallQuantity) quantities.push(["整单预计总量（不计入分项）", fields.overallQuantity]);
+  quantities.push(fields.overallQuantity || fields.additionalProducts.length
+    ? ["商品 1 数量", fields.quantity || "待分配"] : ["数量", fields.quantity]);
   const rows: ([string] | [string, string])[] = [
     ["客户询价单"], ["询价编号", requestId], ["接收时间（UTC）", receivedAt], ["客户语言", fields.locale],
     ["客户资料"], ["姓名或公司", fields.company], ["联系方式", fields.contact],
     ["采购需求"], ["产品", fields.product], ["产品链接", fields.referenceUrl], ["产品类别", fields.category],
-    ["数量", fields.quantity], ["预算", fields.budget], ["目标市场", fields.market],
+    ...quantities,
+    ["预算", fields.budget], ["目标市场", fields.market],
     ["客户备注", fields.note], ["计算器估算", fields.estimate],
     ["内部跟进"], ["负责人", ""], ["报价", ""], ["跟进状态", ""],
   ];
