@@ -294,11 +294,14 @@ async function openInquiry(path) {
   assert(turnstileContract.theme === "light", `${path} Turnstile render must use the stable light theme`);
   assert(turnstileContract.containerAppearance === "interaction-only", `${path} Turnstile container must declare interaction-only appearance`);
   assert(turnstileContract.initiallyDisabled, `${path} submit must remain disabled before a Turnstile token`);
+  const verification = page.locator(".js-inquiry-turnstile");
+  assert(await verification.getAttribute("data-verified-label") === null, path + "：等待验证时不能提前提示通过");
   await page.evaluate(() => window.__issueTurnstileToken());
   await page.waitForFunction(() => {
     const button = document.querySelector(".js-inquiry-direct");
     return Boolean(button && !button.disabled && window.__turnstileIssueCount > 0);
   });
+  assert(await verification.getAttribute("data-verified-label"), path + "：验证成功后缺少本地化提示");
 }
 
 async function fillRequired(product, contact) {
@@ -456,6 +459,7 @@ await retryTurnstilePage.evaluate(() => {
   window.__firstTurnstileOptions["error-callback"]();
 });
 assert(await retrySubmit.isDisabled(), "A late token from the removed widget must not unlock submission");
+assert(await retryTurnstilePage.locator("[data-verified-label]").count() === 0, "过期回调不能显示验证成功");
 assert(await retryCheck.count() === 0, "A late error from the removed widget must not overwrite the current check");
 await retryTurnstilePage.evaluate(() => window.__issueTurnstileToken());
 await retryTurnstilePage.waitForFunction(() =>

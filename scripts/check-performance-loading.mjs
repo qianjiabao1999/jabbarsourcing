@@ -6,7 +6,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const ORDER_VERSION = "order-20261215c";
+const ORDER_VERSION = "order-20261215d";
 const CONTAINER_VERSION = "container-20261214a";
 const LOCALES = ["zh", "en", "es", "ar", "fr", "pt", "ru", "de", "it", "tr"];
 const localePath = (locale, suffix = "") => locale === "zh" ? `${suffix}index.html` : `${locale}/${suffix}index.html`;
@@ -91,6 +91,9 @@ for (const locale of LOCALES) {
       path + "：小计、体积和使用方脚本加载顺序错误");
   }
   assert.match(html, /<fieldset class="calculator-manual-fields" disabled>/, file + "：加载前禁用计算器输入");
+  const initialFields = Array.from(html.matchAll(/<(?:input|select)\b[^>]*\bid="(length|width|height|unit|qty)"/g), match => match[1]);
+  assert.deepEqual(initialFields, ["length", "width", "height", "unit", "qty"],
+    file + "：增强脚本加载前后箱规字段顺序应一致");
   assert(html.indexOf("form.addEventListener('submit'") >= 0 &&
     html.indexOf("form.addEventListener('submit'") < html.indexOf("form.querySelector('.calculator-manual-fields').disabled = false"),
     file + "：拦截默认提交之后才能接受客户输入");

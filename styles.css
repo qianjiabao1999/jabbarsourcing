@@ -4720,6 +4720,55 @@ html.gallery-ready .gallery-track {
   gap: 8px;
 }
 
+/* 同行控件共享标签、输入框和错误三行。单项报错或修正时其余输入框不下跳。 */
+.calculator-mode-panel-quick .calculator-form-grid {
+  --field-gap: 8px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  row-gap: 0;
+}
+.calculator-mode-panel-quick .calculator-form-grid > .calculator-field { display: contents; }
+.calculator-field-length { --input-column: 1 / span 2; }
+.calculator-field-width { --input-column: 3 / span 2; }
+.calculator-field-height { --input-column: 5 / span 2; }
+.calculator-field-unit { --input-column: 1 / span 3; }
+.calculator-field-qty { --input-column: 4 / span 3; }
+.calculator-mode-panel-quick .calculator-form-grid .calculator-field > * {
+  min-width: 0;
+  grid-column: var(--input-column);
+}
+.calculator-form-grid :is(.calculator-field-unit,.calculator-field-qty) label {
+  grid-row: 4;
+  margin-block-start: 14px;
+}
+.calculator-form-grid .calculator-field-qty input, .calculator-field-unit select { grid-row: 5; }
+.calculator-form-grid .calculator-field-qty .calculator-field-error { grid-row: 6; }
+.calculator-form-grid .calculator-unit-choice { grid-row: 7; margin-block-start: 12px; }
+.calculator-form-grid :is(.calculator-field-length,.calculator-field-width,.calculator-field-height) label { grid-row: 1; }
+.calculator-form-grid :is(.calculator-field-length,.calculator-field-width,.calculator-field-height) input { grid-row: 2; }
+.calculator-form-grid :is(.calculator-field-length,.calculator-field-width,.calculator-field-height) .calculator-field-error { grid-row: 3; }
+.calculator-mode-panel-quick .calculator-form-grid :is(input,select) { margin-top: var(--field-gap); }
+.calculator-form-grid label { align-self: end; overflow-wrap: anywhere; }
+.calculator-field-unit select {
+  box-sizing: border-box;
+  height: 3.5em;
+  cursor: pointer;
+}
+/* 窄屏 WebKit 原生选择框与数字框的边角不同。保留下拉操作与高对比度原生样式。 */
+@media (max-width: 767px) and (forced-colors: none) {
+  .calculator-field.calculator-field-unit select {
+    appearance: none;
+    background-image: linear-gradient(45deg, transparent 50%, #30465c 50%),
+                      linear-gradient(135deg, #30465c 50%, transparent 50%);
+    background-position: right 18px center, right 12px center;
+    background-size: 6px 6px;
+    background-repeat: no-repeat;
+    padding-inline-end: 32px !important;
+  }
+  [dir="rtl"] .calculator-field.calculator-field-unit select {
+    background-position: left 12px center, left 18px center;
+  }
+}
+
 .calculator-field-wide {
   grid-column: 1 / -1;
 }
@@ -4760,8 +4809,8 @@ html.gallery-ready .gallery-track {
 .calculator-panel:has(.calculator-manual-fields[disabled]) + .calculator-results.is-empty {
   display: none;
 }
+.calculator-order-upload:empty { display: none; }
 @media (scripting: none) {
-  .calculator-order-upload:empty,
   .calculator-manual-fields[disabled] { display: none; }
 }
 .calculator-load-help {
@@ -4912,10 +4961,6 @@ html.gallery-ready .gallery-track {
   .calculator-shell {
     grid-template-columns: 1fr;
   }
-
-  .calculator-form-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 
@@ -4999,7 +5044,6 @@ html.gallery-ready .gallery-track {
     font-size: 16px;
   }
 
-  .calculator-form-grid,
   .calculator-actions {
     grid-template-columns: 1fr;
   }
@@ -9029,9 +9073,11 @@ html[lang="ar"] .section-code {
 
 .order-analyzer__result-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 16px;
+  overflow-wrap: anywhere;
 }
 
 .order-analyzer__result-head h3 {
@@ -9060,9 +9106,21 @@ html[lang="ar"] .section-code {
 
 .order-analyzer__metric span {
   color: var(--ink-muted-strong);
-  font-size: 11px;
-  font-weight: 800;
+  font-size: 14px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
 }
+.order-analyzer__metric:last-child {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 14px;
+  align-items: center;
+  background: #e5f5f2;
+  border-color: #b2ddd6;
+}
+.order-analyzer__metric:last-child strong { color: #075955; }
 
 .order-analyzer__metric strong {
   color: var(--ink-strong);
@@ -9078,9 +9136,9 @@ html[lang="ar"] .section-code {
   border: 1px solid rgba(186, 117, 23, 0.22);
   border-radius: 14px;
   background: rgba(254, 249, 195, 0.56);
-  font-size: 12px;
-  font-weight: 720;
-  line-height: 1.6;
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.5;
 }
 
 [dir="rtl"] .order-analyzer__warnings {
@@ -9115,19 +9173,46 @@ html[lang="ar"] .section-code {
   gap: 10px;
 }
 
-.order-analyzer__actions [data-order-export] {
-  background-color: #185fa5;
-  background: linear-gradient(135deg, #0f6ba8, #185fa5);
+.order-analyzer__export {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 9px 14px;
+  background: white;
+  color: #13517b;
+  border: 1px solid #9cbfd6;
+  border-radius: 12px;
+  font: 650 15px/1.4 var(--sans);
+  cursor: pointer;
+  overflow-wrap: anywhere;
 }
+.order-analyzer__export:enabled:hover { background: #e7f4fc; }
+.order-analyzer__export:disabled { color: #54687d; border-color: #d5dfe7; background: #eef3f7; cursor: not-allowed; }
+.order-analyzer__export:focus-visible,
+.order-analyzer__table-wrap:focus-visible { outline: 3px solid #075f77; outline-offset: 2px; }
 
 /* 汇总与商品清单是互斥的交接方式，预览只展示将带入的字段。 */
 .calculator-quote-options [data-order-choice][hidden] { display:none !important; }
-.order-analyzer__summary-action { display:grid; gap:6px; min-width:0; }
-.order-analyzer__summary-action small { font-size:15px; font-weight:650; color:#405969; }
-.order-analyzer__summary-action .calculator-inquiry-cta { margin:0; width:100%; }
+.order-analyzer__summary-action {
+  display:flex; flex-wrap:wrap; justify-content:center; align-items:center;
+  gap:6px 12px; min-width:0; text-align:center;
+}
+.order-analyzer__summary-action small { font-size:14px; font-weight:600; color:#405969; }
+.order-analyzer__summary-action .calculator-inquiry-cta {
+  margin:0; flex:1 1 16em; min-width:0; background:white; border:1px solid #89bab9;
+  overflow-wrap:anywhere; text-wrap:balance;
+  border-radius:14px; color:#075955; box-shadow:none; padding:10px 14px;
+}
+.order-analyzer__summary-action .calculator-inquiry-cta:hover { background:#e7f6f5; }
+@media (min-width: 900px) {
+  .order-analyzer__results .order-analyzer__actions { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .order-analyzer__actions [data-order-plain] { grid-column: 1 / -1; }
+}
 .order-analyzer__actions .order-analyzer__import {
-  background:#086753; color:white; min-height:50px; font-size:16px; line-height:1.4; padding:11px 18px;
-  text-align:center; border-radius:16px; overflow-wrap:anywhere;
+  background:#075957 linear-gradient(115deg,#105285,#075e58); color:white; min-height:52px; font-size:16px; line-height:1.4; padding:11px 16px;
+  text-align:center; border-radius:14px; overflow-wrap:anywhere;
+}
+.order-analyzer__actions .order-analyzer__import[aria-expanded="true"] {
+  color:#094f4a; background:#e6f5f3; box-shadow:none; border:1px solid #89bab9;
 }
 .order-item-picker,.inquiry-import {
   background:#f1f9fa; border:1px solid #b7d8da; border-radius:16px; min-width:0; padding:14px;
@@ -9143,9 +9228,11 @@ html[lang="ar"] .section-code {
 .order-item-line:has(:disabled) { cursor:default; color:#596475; }
 .order-item-line input[type=checkbox] { accent-color:#086753; width:22px; min-height:22px; height:22px; margin:0; cursor:inherit; }
 .order-item-line span > * { display:block; }
+.order-item-line span > bdi:first-of-type { font-weight:650; }
+.order-item-line > bdi { font-weight:700; color:#075955; }
 .order-item-line span > bdi[dir=ltr],.order-item-line small { font-size:14px; color:#405969; }
 .order-item-error:not(:empty),.order-item-line .order-item-error,.inquiry-import small:not([hidden]) { display:block; font-size:15px; color:#8c2a0c; }
-.order-item-count { display:block; padding-block:10px; }
+.order-item-count { display:block; padding-block:12px; border-top:1px solid #c5dede; }
 .order-item-pages,.order-item-actions { display:flex; align-items:center; flex-wrap:wrap; gap:10px; justify-content:space-between; }
 .order-item-actions .calculator-inquiry-cta { margin:0; flex:1 1 180px; }
 .order-item-actions [aria-disabled=true] { cursor:default; color:#475569; background:#e3ecef; box-shadow:none; }
@@ -9187,7 +9274,36 @@ html[lang="ar"] .section-code {
   filter: saturate(0.55);
 }
 
+.order-table-heading {
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px 16px;
+  align-items:center;
+  justify-content:space-between;
+  overflow-wrap:anywhere;
+}
+.order-table-heading h4 {
+  margin:0;
+  font-size:16px;
+  line-height:1.45;
+  color:var(--ink-strong);
+}
+.order-table-heading h4 bdi {
+  display: block;
+  color: var(--ink-muted-strong);
+  font-size: 14px;
+  font-weight: 500;
+}
+.order-table-hint {
+  margin: 0;
+  color: #36546b;
+  font-size: 14px;
+  line-height: 1.45;
+  text-align: start;
+}
+.order-table-hint::before { content: "↔"; margin-inline-end: .5em; font-weight: 700; }
 .order-analyzer__table-wrap {
+  min-width: 0;
   max-height: 420px;
   overflow: auto;
   border: 1px solid rgba(100, 116, 139, 0.15);
@@ -9201,16 +9317,12 @@ html[lang="ar"] .section-code {
   min-width: 960px;
   border-collapse: collapse;
   color: var(--ink-body);
-  font-size: 12px;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
 
-.order-analyzer__table caption {
-  padding: 12px;
-  color: var(--ink-strong);
-  text-align: start;
-  font-weight: 900;
-}
+.order-analyzer__table td:nth-child(2) { min-width: 7em; }
+.order-analyzer__table td:nth-child(3) { min-width: 6.5em; }
 
 .order-analyzer__table th,
 .order-analyzer__table td {
@@ -9235,9 +9347,13 @@ html[lang="ar"] .section-code {
 
 @media (max-width: 680px) {
   .calculator-order-upload {
-    padding: 16px;
+    padding: 12px;
     border-radius: 20px;
   }
+  .order-analyzer__export { width: 100%; }
+  .order-analyzer__metric { padding: 10px; }
+  .order-analyzer__results { gap: 12px; }
+  .order-analyzer__table th, .order-analyzer__table td { padding: 10px; }
 
   .order-analyzer__mapping-grid,
   .order-analyzer__sheet-row,
@@ -10967,7 +11083,9 @@ html.gallery-ready .sourcing-gallery .gallery-frame::before {
 }
 
 .calculator-copy-status:empty {
-  min-height: 0 !important;
+  position: absolute;
+  min-height: 0;
+  margin: 0;
 }
 
 .inquiry-direct-panel {
@@ -10995,6 +11113,22 @@ html.gallery-ready .sourcing-gallery .gallery-frame::before {
 .inquiry-turnstile,
 .inquiry-turnstile:empty {
   min-height: 65px !important;
+}
+/* 验证提示在正常文档流中，不覆盖组件或抢占点击。 */
+.inquiry-turnstile[data-verified-label] {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.inquiry-turnstile[data-verified-label]::after {
+  content: "✓  " attr(data-verified-label);
+  align-self: center;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 600;
+  color: #09645e;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 
 .inquiry-direct-panel .inquiry-button-primary {
@@ -11059,6 +11193,7 @@ html.gallery-ready .sourcing-gallery .gallery-frame::before {
   .calculator-hero p {
     font-size: 14.5px !important;
     line-height: 1.5 !important;
+    text-wrap: balance;
   }
 
   .calculator-panel {
@@ -11083,22 +11218,18 @@ html.gallery-ready .sourcing-gallery .gallery-frame::before {
     gap: 12px !important;
   }
 
-  .calculator-form-grid {
-    display: grid !important;
-    grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
-    gap: 10px 8px !important;
+  /* 增强脚本就绪前，同一排先显示长宽高，不把所有输入框挤成一行。 */
+  .calculator-panel > .calculator-form .calculator-form-grid {
+    align-items: end;
+    gap: 10px 8px;
   }
-
-  .calculator-field-length,
-  .calculator-field-width,
-  .calculator-field-height {
-    grid-column: span 2 !important;
+  .calculator-panel > .calculator-form .calculator-form-grid :is(input, select) { height: 3em; }
+  .calculator-mode-panel-quick .calculator-form-grid {
+    --field-gap: 5px;
+    column-gap: 8px;
   }
-
-  .calculator-field-unit,
-  .calculator-field-qty {
-    grid-column: span 3 !important;
-  }
+  .calculator-form-grid :is(.calculator-field-unit, .calculator-field-qty) label { margin-block-start: 10px; }
+  .calculator-field-unit select { height: 3em; }
 
   .calculator-field {
     gap: 5px !important;
@@ -11147,17 +11278,22 @@ html.gallery-ready .sourcing-gallery .gallery-frame::before {
   }
 
   .calculator-actions {
-    grid-template-columns: minmax(0, 0.84fr) minmax(0, 1.16fr) !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 8px !important;
+    align-items: stretch;
   }
+  .calculator-actions button { padding-block: 9px; }
 
   .calculator-button,
   .calculator-secondary-button {
     min-width: 0 !important;
     min-height: 48px !important;
     padding-inline: 10px !important;
-    font-size: 13px !important;
-    white-space: nowrap !important;
+    font-size: 16px !important;
+    line-height: 1.25;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
   }
 
   .inquiry-page {
@@ -11276,13 +11412,9 @@ html.gallery-ready .sourcing-gallery .gallery-frame::before {
 }
 
 @media (max-width: 374px) {
-  .calculator-actions {
-    grid-template-columns: 1fr !important;
-  }
-
   .calculator-field label,
   .calculator-field span {
-    min-height: 38px;
+    min-height: 20px;
     font-size: 12px !important;
   }
 
@@ -13040,8 +13172,10 @@ main > #team.team {
   margin-top: 22px;
 }
 .home-hero-compact .stamp-note {
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 550;
+  color: var(--ink-body);
 }
 .sourcing-offer {
   display: block;
@@ -13138,9 +13272,18 @@ main > #team.team {
 }
 .testimonial-grid .testimonial-country {
   align-self: center;
-  min-height: 28px;
-  padding: 4px 11px !important;
+  min-height: 32px;
+  max-width: 100%;
+  padding: 5px 12px !important;
+  gap: 6px;
 }
+.testimonial-grid .testimonial-country span,
+.testimonial-grid .testimonial-author span {
+  font-size: 15px;
+  color: var(--ink-body);
+  overflow-wrap: anywhere;
+}
+.testimonial-grid .testimonial-country .testimonial-flag { font-size: 18px; }
 .testimonial-grid .testimonial-proof-image,
 .testimonial-grid .testimonial-nigeria-photo {
   display: block;
@@ -13162,7 +13305,23 @@ main > #team.team {
   align-self: stretch;
   justify-content: center;
   margin: 12px 0 0;
-  gap: 5px;
+  gap: 6px;
+}
+.testimonial-grid .testimonial-order-meta span {
+  min-height: 30px;
+  padding: 5px 9px;
+  font-size: 13px;
+  line-height: 1.35;
+  font-weight: 650;
+  letter-spacing: normal;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: .25em;
+  text-wrap: balance;
+  color: var(--ink-body);
+  background: #f2f8fa;
+  border-color: #d1e3e9;
+  box-shadow: none;
 }
 .testimonial-grid .testimonial-card p {
   flex: 0 0 auto;
@@ -13442,7 +13601,7 @@ main > #team .section-heading h2 {
     grid-template-areas: "photo" "metrics" !important;
   }
   .home-hero-compact .stamp-note {
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 500;
   }
 }
@@ -13513,6 +13672,21 @@ main > #team .section-heading h2 {
   margin: 0;
   font-size: 14px;
   line-height: 1.5;
+}
+.js-inquiry-form :is(input, textarea)::placeholder,
+.calculator-field :is(input, textarea)::placeholder {
+  opacity: 1;
+  color: #576b7e;
+  font-weight: 400;
+}
+.js-inquiry-form :is(input, select, textarea):not([aria-invalid="true"]):not(:focus),
+.calculator-field :is(input, select, textarea):not([aria-invalid="true"]) {
+  border-color: #9caebf;
+  background-color: white;
+}
+.calculator-field :is(input, select, textarea):focus {
+  outline: 3px solid #0f6ba8;
+  outline-offset: 2px;
 }
 .inquiry-draft-clear {
   min-height: 44px;
@@ -13718,8 +13892,16 @@ main > #team .section-heading h2 {
     gap: 4px 7px !important;
   }
   body.home-page header.site-nav > .site-nav-links { display: none !important; }
-  body.home-page header.site-nav .site-nav-brand { gap: 7px; }
-  body.home-page header.site-nav .site-nav-brand > span { font-size: clamp(13px,3.8vw,16px) !important; }
+  body.home-page header.site-nav .site-nav-brand {
+    container: home-brand / inline-size;
+    gap: 7px;
+    font-size: clamp(13px,3.8vw,16px) !important;
+  }
+  body.home-page header.site-nav .site-nav-brand > span { font-size: inherit !important; }
+  /* 图标与间距共约 38px；连单个品牌词都容不下时，避免两行省略号。 */
+  @container home-brand (max-inline-size: calc(4.8em + 39px)) {
+    body.home-page header.site-nav .site-nav-brand > span { display: none !important; }
+  }
   body.home-page header.site-nav > .site-nav-tool-pill { font-size: 12px !important; min-height: 44px !important; }
   body.home-page header.site-nav .site-nav-language > summary { min-height: 44px !important; }
   body.home-page header.site-nav .phone-desk-strip {
@@ -13790,7 +13972,7 @@ main > #team .section-heading h2 {
     position:relative; min-height:48px; max-width:42vw;
     padding:7px 19px; border-radius:23px;
     color:white; background:#116c73 linear-gradient(115deg,#135f88,#08736e);
-    font-size:16px; font-weight:800; text-align:center; overflow-wrap:anywhere;
+    font-size:16px; font-weight:800; text-align:center; text-wrap: balance; overflow-wrap:anywhere;
   }
   .phone-desk-strip .phone-quote::after {
     content:""; position:absolute; inset-inline-end:8px; width:6px; height:6px; border-block-start:2px solid;
@@ -13945,9 +14127,6 @@ main > #team .section-heading h2 {
     align-self: end;
   }
   .calculator-field [data-dimension-unit] { white-space: nowrap; }
-  :is(.calculator-field-length, .calculator-field-width, .calculator-field-height) {
-    grid-template-rows: 1fr auto;
-  }
 }
 
 /* 填表时只保留返回、任务名称和语言；两侧等宽，长标题可自然折行。 */
@@ -14105,7 +14284,6 @@ main > #team .section-heading h2 {
     min-width: 44px;
     min-height: 44px;
   }
-  .calculator-view header.site-nav .site-nav-brand > span { display: none !important; }
 }
 @media (max-width: 340px) {
   .calculator-view header.site-nav .site-nav-social-pill,
@@ -14126,6 +14304,25 @@ main > #team .section-heading h2 {
   }
 }
 /* 报价始终在手机体积工具的物理右侧。只调整触屏短横屏和窄屏，不改桌面导航。 */
+@media (max-width: 767px) and (min-height: 480px) {
+  /* 与首页使用同一品牌文字；剩余宽度不足或系统文字放大时只保留原图标。 */
+  .calculator-view header.site-nav .site-nav-brand {
+    container: tool-brand / inline-size;
+    flex: 1 1 44px;
+    max-width: 200px !important;
+    min-width: 44px;
+    min-height: 44px;
+    font-size: clamp(13px, 3.8vw, 16px) !important;
+    gap: 7px !important;
+  }
+  html[dir=rtl] .calculator-view header.site-nav .site-nav-brand { width: 100%; }
+  @container tool-brand (min-inline-size: 11.6em) {
+    .calculator-view header.site-nav .site-nav-brand > span {
+      display: block !important;
+      line-height: 1.2;
+    }
+  }
+}
 @media (max-width: 767px) {
   .calculator-view header.site-nav { justify-content: flex-end !important; }
   .calculator-view header.site-nav > .site-nav-quote-action {
@@ -14203,7 +14400,9 @@ main > #team .section-heading h2 {
 .home-page .team-heading.home-hero-compact .quote-entry .inquiry-entry-card-cta .inquiry-entry-button {
   background: #075957 linear-gradient(115deg, #105285, #075e58) !important;
   color: white !important; font-size: 16px !important; line-height: 1.35;
+  padding-block: 8px !important;
 }
+.home-hero-compact :is(h1, .hero-social, .inquiry-entry-copy) { text-wrap: balance; }
 .home-page .team-heading.home-hero-compact .quote-entry .inquiry-entry-card-cta:is(:hover,:focus-visible) .inquiry-entry-button {
   background: #054f50 linear-gradient(115deg,#0c4772,#054f50) !important;
 }
@@ -14220,10 +14419,10 @@ main > #team .section-heading h2 {
   .inquiry-page-compact :is(.inquiry-draft-notice,.inquiry-privacy-notice,.inquiry-privacy-notice a,.inquiry-privacy-window) { line-height:1.35 !important; }
   .inquiry-page-compact .inquiry-additional-summary { padding: 10px 12px; min-height: 44px; }
   .inquiry-page-compact .inquiry-direct-panel { padding: 8px 10px !important; gap: 6px !important; }
-  body .calculator-page { padding-top: 12px; }
-  body .calculator-hero { gap: 6px; margin-bottom: 12px; }
+  body .calculator-page { padding-top: 12px !important; }
+  body .calculator-hero { gap: 6px !important; margin-bottom: 12px !important; }
   .calculator-hero .calculator-kicker { display: none; }
-  body .calculator-hero h1 { font-size: 30px; }
+  body .calculator-hero h1 { font-size: 30px !important; }
 }
 @media (min-width: 768px) and (max-width: 1023px) and (orientation: portrait) {
   body .calculator-page { padding-top: 16px; }
@@ -14277,7 +14476,7 @@ main > #team .section-heading h2 {
 .inquiry-product-row summary .inquiry-row-action { margin-inline-start:auto; font-size:14px; text-decoration:underline; text-underline-offset:3px; }
 .inquiry-capacity { font-size:14px; color:#405969; font-weight:500; }
 .inquiry-product-row[open] .inquiry-row-brief,.inquiry-product-row:not([open]) .inquiry-capacity { display:none; }
-.inquiry-row-brief { flex:1 1 45%; min-width:0; font-weight:600; color:#223851; }
+.inquiry-row-brief { flex:1 1 45%; min-width:0; font-weight:600; color:#223851; text-wrap:balance; }
 .inquiry-row-fields { display:grid; align-items:end; gap:10px; padding-block:2px 12px; grid-template-columns:minmax(0,1.1fr) minmax(0,.85fr) minmax(0,1.15fr) minmax(58px,auto); }
 .inquiry-paste-alert { flex-basis:100%; display:flex; align-items:center; flex-wrap:wrap; gap:8px; background:#fff6ee; color:#842908; font-size:16px; padding:10px; border-radius:12px; scroll-margin-block:92px 20px; }
 .inquiry-keep-list { color:#842908; border-color:#e2c4b9; background:white; }

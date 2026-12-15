@@ -7,9 +7,9 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const CSS_VERSION = "apple-215";
+const CSS_VERSION = "apple-216";
 const UI_VERSION = "ui-20261214a";
-const ORDER_VERSION = "order-20261215c";
+const ORDER_VERSION = "order-20261215d";
 const CONTAINER_VERSION = "container-20261214a";
 const LOCALES = ["zh", "en", "es", "ar", "fr", "pt", "ru", "de", "it", "tr"];
 const SOCIAL_ACCOUNT_NAV_LABELS = {

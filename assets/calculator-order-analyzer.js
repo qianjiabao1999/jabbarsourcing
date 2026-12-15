@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "order-20261215c";
+  var VERSION = "order-20261215d";
   var MAX_FILE_BYTES = 50 * 1024 * 1024;
   // Main-thread parsing is an emergency compatibility path. Keep its memory
   // ceiling well below the Worker limit so older mobile browsers stay usable.
@@ -57,6 +57,7 @@
     unitPending: "unit pending",
     currencyPending: "currency pending",
     warningsTitle: "Please confirm",
+    tableScroll: "Scroll sideways for more columns",
     detailsTitle: "Product details",
     sourceRow: "Row",
     product: "Product",
@@ -114,6 +115,7 @@
       mappingTitle: "检查列识别与默认设置", mappingHelp: "请核对识别的列。长、宽、高按各列标注的单位计算；金额按币种分别汇总，不换汇。",
       sheet: "工作表", headerRow: "表头所在行", confirmUnits: "确认单位", weightUnit: "重量单位", volumeUnit: "体积单位", dimensionUnit: "尺寸单位", currency: "币种", autoPending: "自动识别 / 待确认", apply: "确认映射并重新计算", ignore: "忽略此列",
       resultTitle: "订单自动统计结果", productRows: "商品行数", uniqueProducts: "商品种类", quantity: "总数量", cartons: "总箱数", volume: "总体积", weight: "总重量", amount: "订单金额", missing: "表格未提供", unitPending: "单位待确认", currencyPending: "币种待确认",
+      tableScroll: "左右滚动查看更多列",
       warningsTitle: "请确认以下信息", detailsTitle: "全部商品明细", sourceRow: "行号", product: "商品", sku: "货号", exportPng: "导出完整结果图片",
       noResult: "请先上传并分析一个订单表格。", exportPreparing: "正在生成包含全部明细的 PNG 图片…", exportDone: "完整结果图片已下载。", exportError: "当前浏览器无法生成结果图片。",
       confirmBeforeExport: "导出前请确认识别的列含义。", incompleteBlocked: "表格超过安全分析上限。请拆分为较小文件，确保每一行都能纳入后再导出。", negativeBlocked: "检测到负数数量或数值。请先修正或删除这些行，再导出。",
@@ -167,6 +169,7 @@
       unitPending: "unidad pendiente",
       currencyPending: "moneda pendiente",
       warningsTitle: "Confirma estos datos",
+      tableScroll: "Desplázate lateralmente para ver más columnas",
       detailsTitle: "Detalle de productos",
       sourceRow: "Fila",
       product: "Producto",
@@ -250,6 +253,7 @@
       unitPending: "الوحدة بانتظار التأكيد",
       currencyPending: "العملة بانتظار التأكيد",
       warningsTitle: "يرجى التأكيد",
+      tableScroll: "مرّر أفقيًا لعرض المزيد من الأعمدة",
       detailsTitle: "تفاصيل المنتجات",
       sourceRow: "الصف",
       product: "المنتج",
@@ -333,6 +337,7 @@
       unitPending: "unité à confirmer",
       currencyPending: "devise à confirmer",
       warningsTitle: "Éléments à confirmer",
+      tableScroll: "Faites défiler horizontalement pour voir les autres colonnes",
       detailsTitle: "Détail des produits",
       sourceRow: "Ligne",
       product: "Produit",
@@ -416,6 +421,7 @@
       unitPending: "unidade a confirmar",
       currencyPending: "moeda a confirmar",
       warningsTitle: "Confirme estas informações",
+      tableScroll: "Role na horizontal para ver mais colunas",
       detailsTitle: "Detalhes dos produtos",
       sourceRow: "Linha",
       product: "Produto",
@@ -499,6 +505,7 @@
       unitPending: "единица не подтверждена",
       currencyPending: "валюта не подтверждена",
       warningsTitle: "Требуется подтверждение",
+      tableScroll: "Прокрутите по горизонтали, чтобы увидеть другие столбцы",
       detailsTitle: "Детали товаров",
       sourceRow: "Строка",
       product: "Товар",
@@ -582,6 +589,7 @@
       unitPending: "Einheit ausstehend",
       currencyPending: "Währung ausstehend",
       warningsTitle: "Bitte bestätigen",
+      tableScroll: "Seitlich scrollen für weitere Spalten",
       detailsTitle: "Produktdetails",
       sourceRow: "Zeile",
       product: "Produkt",
@@ -665,6 +673,7 @@
       unitPending: "unità da confermare",
       currencyPending: "valuta da confermare",
       warningsTitle: "Dati da confermare",
+      tableScroll: "Scorri in orizzontale per vedere le altre colonne",
       detailsTitle: "Dettaglio dei prodotti",
       sourceRow: "Riga",
       product: "Prodotto",
@@ -748,6 +757,7 @@
       unitPending: "birim onayı bekliyor",
       currencyPending: "para birimi onayı bekliyor",
       warningsTitle: "Lütfen onaylayın",
+      tableScroll: "Diğer sütunlar için yana kaydırın",
       detailsTitle: "Ürün ayrıntıları",
       sourceRow: "Satır",
       product: "Ürün",
@@ -1317,7 +1327,7 @@
     this.exportButton = element("button", "order-analyzer__export", t.exportPng);
     this.exportButton.type = "button";
     this.exportButton.setAttribute("data-order-export", "");
-    actions.appendChild(this.exportButton);
+    resultHead.appendChild(this.exportButton);
     this.inquiryLink = element("a", "order-analyzer__inquiry calculator-inquiry-cta", ORDER_INQUIRY_LABELS[this.lang] || ORDER_INQUIRY_LABELS.en);
     this.inquiryLink.href = this.lang === "zh" ? "/inquiry/" : "/" + this.lang + "/inquiry/";
     this.inquiryLink.setAttribute("data-order-inquiry", "");
@@ -1343,8 +1353,30 @@
     this.picker.id = "order-item-picker";
     this.picker.hidden = true;
     this.results.appendChild(this.picker);
+    this.tableHeading = element("div","order-table-heading");
+    this.tableTitle = element("h4","");
+    this.tableTitle.id = "order-table-title";
+    this.tableHint = element("p", "order-table-hint", t.tableScroll);
+    this.tableHint.id = "order-table-hint";
+    this.tableHint.hidden = true;
     this.tableWrap = element("div", "order-analyzer__table-wrap");
-    this.results.appendChild(this.tableWrap);
+    this.tableWrap.setAttribute("role","region");
+    this.tableWrap.setAttribute("aria-label",t.detailsTitle);
+    // 触屏 WebKit 接上键盘时，聚焦可滚动区不一定能用方向键浏览宽表。
+    this.tableWrap.addEventListener("keydown", function (event) {
+      if (event.target !== this || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      if (this.scrollWidth <= this.clientWidth + 1) return;
+      var step = Math.round(this.clientWidth * 0.7);
+      this.scrollLeft += event.key === "ArrowLeft" ? -step : step;
+      event.preventDefault();
+    });
+    this.tableHeading.append(this.tableTitle,this.tableHint);
+    this.results.append(this.tableHeading,this.tableWrap);
+    if (window.ResizeObserver) {
+      this.tableObserver = new ResizeObserver(this.syncTableScroll.bind(this));
+      this.tableObserver.observe(this.tableWrap);
+    }
     this.root.appendChild(this.results);
   };
 
@@ -2336,7 +2368,7 @@
     var empty = !metrics.productRows;
     this.resultHeading.textContent = this.copy.resultTitle;
     this.exportButton.hidden = empty;
-    this.metrics.hidden = this.containerVisual.hidden = this.tableWrap.hidden = empty;
+    this.metrics.hidden = this.containerVisual.hidden = this.tableHeading.hidden = this.tableWrap.hidden = empty;
     if (empty && result.warnings.every(function (code) { return code === "no_product_rows"; })) {
       this.resultHeading.textContent = this.deliveryBlocked;
       this.warningList.hidden = true;
@@ -2467,6 +2499,7 @@
     this.picker.hidden = true;
     this.picker.replaceChildren();
     this.importOpen.setAttribute("aria-expanded","false");
+    this.importOpen.textContent = (IMPORT_COPY[this.lang] || IMPORT_COPY.en)[1];
   };
 
   // 只传经逐行确认的商品。选择部分商品时，不带整张表的估算或文件内容。
@@ -2586,6 +2619,7 @@
     picker.replaceChildren(heading,element("p","",t[2]),list,nav,counter,message,actions);
     picker.hidden = false;
     this.importOpen.setAttribute("aria-expanded","true");
+    this.importOpen.textContent = t[11];
     render();
   };
 
@@ -2607,12 +2641,24 @@
     return true;
   };
 
+  Analyzer.prototype.syncTableScroll = function () {
+    var wrap = this.tableWrap;
+    var more = wrap.clientWidth > 0 && wrap.scrollWidth > wrap.clientWidth + 1;
+    this.tableHint.hidden = !more;
+    if (more) wrap.setAttribute("aria-describedby",this.tableHint.id);
+    else wrap.removeAttribute("aria-describedby");
+    if (more || wrap.scrollHeight > wrap.clientHeight + 1) wrap.tabIndex = 0;
+    else wrap.removeAttribute("tabindex");
+  };
+
   Analyzer.prototype.renderTable = function (items, fileName) {
     var t = this.copy;
     this.tableWrap.innerHTML = "";
     var table = element("table", "order-analyzer__table");
-    var caption = element("caption", "", t.detailsTitle + " · " + items.length + (fileName ? " · " + fileName : ""));
-    table.appendChild(caption);
+    // 标题不随宽表横移，文件名按自身文字方向隔离，阿语中也不打乱列名和数量。
+    this.tableTitle.textContent = t.detailsTitle + " · " + this.formatNumber(items.length,0);
+    if (fileName) this.tableTitle.appendChild(element("bdi","",fileName));
+    table.setAttribute("aria-labelledby",this.tableTitle.id);
     var thead = element("thead", "");
     var head = element("tr", "");
     var hasPacking = items.some(function (item) { return item.piecesPerCarton != null; });
@@ -2656,6 +2702,8 @@
     }, this);
     table.appendChild(tbody);
     this.tableWrap.appendChild(table);
+    this.tableWrap.scrollLeft = this.tableWrap.scrollTop = 0;
+    this.syncTableScroll();
   };
 
   Analyzer.prototype.roundRect = function (ctx, x, y, width, height, radius, fill, stroke) {

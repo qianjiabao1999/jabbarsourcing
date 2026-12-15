@@ -49,6 +49,12 @@
     "utm_term",
     "utm_content"
   ];
+  var VERIFICATION_READY = {
+    zh: "安全验证已通过", en: "Security check passed", es: "Verificación de seguridad completada",
+    ar: "تم اجتياز التحقق الأمني", fr: "Vérification de sécurité réussie", pt: "Verificação de segurança concluída",
+    ru: "Проверка безопасности пройдена", de: "Sicherheitsprüfung bestanden",
+    it: "Verifica di sicurezza superata", tr: "Güvenlik kontrolü tamamlandı"
+  };
   var OPTIONAL_LABELS = {
     zh: "可选", en: "optional", es: "opcional", ar: "اختياري", fr: "facultatif",
     pt: "opcional", ru: "необязательно", de: "optional", it: "facoltativo", tr: "isteğe bağlı"
@@ -518,9 +524,12 @@
         var counter = caption && caption.querySelector(".inquiry-text-counter");
         if (caption && caption.firstChild) countText = "⚠ " + caption.firstChild.textContent.trim() + (counter ? ": " + counter.textContent : "");
       }
-      var linkText = (!linkDetails.open && reference.value.trim() && summaryLabel.dataset.linkEditLabel) || summaryLabel.dataset.linkLabel;
+      var linkText = (reference.value.trim() && summaryLabel.dataset.linkEditLabel) || summaryLabel.dataset.linkLabel;
       if (countLabel.textContent !== countText) countLabel.textContent = countText;
-      if (linkLabel.nodeValue !== linkText) linkLabel.nodeValue = linkText;
+      // 已带入的链接用编辑文案；手动输入时先保留原高度，避免首字触发换行。
+      if (linkLabel.nodeValue !== linkText && !(linkDetails.open && document.activeElement === reference && linkLabel.nodeValue)) {
+        linkLabel.nodeValue = linkText;
+      }
     }
     function update() {
       if (media.matches === isCompact) return;
@@ -1359,7 +1368,7 @@
       refreshVerificationFallback();
       refreshDisclosureLabels();
       var allRows = form.querySelectorAll(".inquiry-product-row");
-      if (allRows.length >= 3) Array.prototype.forEach.call(allRows,function (row) {
+      if (allRows.length >= 2) Array.prototype.forEach.call(allRows,function (row) {
         if (!row.querySelector("input:invalid") && Array.prototype.some.call(row.querySelectorAll("input"), function (input) {
           return input.value.trim() !== "";
         })) row.open = false;
@@ -2328,6 +2337,12 @@
       var resend = status && status.querySelector("[data-retry-submission]");
       if (resend) resend.disabled = directButton.disabled || !validRetry(retryRecord) || retryContent !== contentKey();
       directButton.dataset.verificationState = state;
+      // 复用验证区域保留的高度，挑战、失效或发送中均不显示通过提示。
+      if (state === "ready" && !remaining) {
+        turnstileElement.dataset.verifiedLabel = VERIFICATION_READY[locale] || VERIFICATION_READY.en;
+      } else {
+        turnstileElement.removeAttribute("data-verified-label");
+      }
       directButton.setAttribute("aria-busy", submitting ? "true" : "false");
       var label = state === "sending" ? messages.sendingLabel : remaining ?
         (WAIT_COPY[locale] || WAIT_COPY.en).replace("{n}", "\u2068" + localCount(remaining, locale) + "\u2069")

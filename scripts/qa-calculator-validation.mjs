@@ -70,8 +70,22 @@ async function checkCalculator(context, locale, width, browserName) {
   assert(await page.locator("h1").textContent(), `${scope}: blank page`);
   assert.equal(await page.locator("#length").getAttribute("aria-invalid"), null, `${scope}: errors shown before submit`);
   const submit = page.locator("#cbm-calculator button[type=submit]");
+  async function alignedFields() {
+    const rows = await page.evaluate(() => [
+      ["length","width","height"], ["unit","qty"]
+    ].map(ids => ids.map(id => {
+      const rect = document.getElementById(id).getBoundingClientRect();
+      return { top: rect.top + scrollY, height: rect.height };
+    })));
+    for (const row of rows) {
+      assert(row.every(box => box.height >= 48 && Math.abs(box.top - row[0].top) < 1 &&
+        Math.abs(box.height - row[0].height) < 1), scope + "：箱规或单位与箱数未对齐 " + JSON.stringify(row));
+    }
+    return rows[0][0].top;
+  }
   await submit.click();
   assert.equal(await page.evaluate(() => document.activeElement.id), "length", `${scope}: first invalid field not focused`);
+  const invalidTop = await alignedFields();
   assert.equal(await page.locator(".calculator-field-error:not([hidden])").count(), 3, `${scope}: missing dimension errors`);
   for (const name of ["length", "width", "height"]) {
     assert.equal(await page.locator(`#${name}`).getAttribute("aria-invalid"), "true", `${scope}: missing invalid state on ${name}`);
@@ -92,6 +106,9 @@ async function checkCalculator(context, locale, width, browserName) {
   assert.equal(await page.evaluate(() => document.activeElement.id), "length", `${scope}: zero dimension accepted`);
   for (const [name, value] of Object.entries({ length: "30", width: "40", height: "40", qty: "1000" })) {
     await page.locator(`#${name}`).fill(value);
+    if (name === "length" || name === "width") {
+      assert(Math.abs(await alignedFields() - invalidTop) < 1, scope + "：修正单个尺寸时输入框跳动");
+    }
   }
   assert.equal(await page.locator(".calculator-field-error:not([hidden])").count(), 0, `${scope}: corrected field error remains`);
   assert.equal(await page.locator("#length").getAttribute("aria-invalid"), null, `${scope}: stale invalid state`);

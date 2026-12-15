@@ -222,6 +222,26 @@ async function checkItemBridge(p,lang) {
   assert(await preview.isHidden() && await p.locator("[data-order-export]").isDisabled());
   assert(await p.locator("[data-order-plain]").isVisible());
   await upload(11,2);
+  const table = p.locator(".order-analyzer__table-wrap");
+  const hint = p.locator(".order-table-hint");
+  const title = p.locator(".order-table-heading h4");
+  const horizontal = await table.evaluate(el => el.scrollWidth > el.clientWidth + 1);
+  assert.equal(await hint.isVisible(), horizontal, lang + "：只在宽表溢出时显示滚动提示");
+  assert(await title.evaluate(el => el.textContent.includes("items-11.xlsx") && el.scrollWidth <= el.clientWidth + 1),
+    lang + "：文件名必须在表格滚动区外完整显示");
+  if (horizontal) {
+    assert.equal(await table.getAttribute("aria-describedby"), await hint.getAttribute("id"));
+    assert.equal(await table.getAttribute("tabindex"), "0", lang + "：宽表必须支持键盘操作");
+    await table.press(lang === "ar" ? "ArrowLeft" : "ArrowRight");
+    assert(await table.evaluate(el => Math.abs(el.scrollLeft) > 1), lang + "：方向键无法浏览宽表");
+    await table.press(lang === "ar" ? "ArrowRight" : "ArrowLeft");
+    assert(await table.evaluate(el => Math.abs(el.scrollLeft) <= 1), lang + "：方向键无法返回首列");
+  }
+  const label = await preview.innerText();
+  await preview.click();
+  assert.equal(await preview.innerText(), await p.locator(".order-item-actions button").innerText(), lang + "：预览展开后应提示关闭");
+  await preview.click();
+  assert.equal(await preview.innerText(),label);
   await preview.click();
   assert.equal(await checks.count(),10);
   assert.equal(await action.getAttribute("href"),null,"不能默认提交前十款");
