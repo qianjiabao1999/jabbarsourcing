@@ -11,13 +11,16 @@ async function check(b,lang,mode,baseline) {
   const noJS=mode.startsWith("nojs"), desktop=mode==="nojs", writes=[], errors=[];
   const ctx=await b.newContext({viewport:desktop?{width:1280,height:800}:{width:320,height:568},
     isMobile:!desktop,hasTouch:!desktop,javaScriptEnabled:!noJS,reducedMotion:"reduce",serviceWorkers:"block"});
-  let blocked=0, failCoverage=mode==="failure", placement;
+  let blocked=0, failCoverage=mode==="failure", coverageRequests=0, placement;
   try {
     await ctx.route("**/*",route=>{
       const request=route.request(),url=new URL(request.url());
       if (!["GET","HEAD"].includes(request.method())) {writes.push(request.method());return route.abort();}
       if (url.searchParams.has("product") || url.searchParams.has("note")) {writes.push("url");return route.abort();}
-      if (failCoverage && url.pathname==="/assets/order-subtotals.js")return route.abort();
+      if (mode==="failure" && url.pathname==="/assets/order-subtotals.js"){
+        coverageRequests++;
+        if(failCoverage)return route.abort();
+      }
       if(mode==="failure" && url.pathname==="/assets/inquiry-form.js"){blocked++;return route.abort();}
       return url.origin===base?route.continue():route.abort();
     });
@@ -119,16 +122,23 @@ async function check(b,lang,mode,baseline) {
     }else{
       assert(await calcHelp.isHidden() && await calculate.isEnabled());
       if(mode==="failure"){
+        // 询价页和计算器均已请求过静态脚本，仅计 Excel 面板随后触发的加载。
+        const beforeExcel=coverageRequests;
         await p.locator('[data-calculator-mode="excel"]').click();
         const loader=p.locator("[data-order-load]");
-        if(await loader.count())await loader.click();
+        // 指针移入已触发预加载；失败时旧按钮会在 click 前被替换。
+        // 用键盘发起第一次真实激活，保留后面的鼠标悬停和单击重试。
+        if(await loader.count())await loader.press("Enter");
         await p.locator('[data-order-analyzer] [role="alert"]').waitFor();
+        assert.equal(coverageRequests-beforeExcel,1,lang+"：首次加载失败应只发起一次依赖请求");
         failCoverage=false;
         const retry=p.locator('[data-order-analyzer] .order-analyzer__apply:not([data-order-apply])');
         await retry.hover();
         await settle(p);
+        assert.equal(coverageRequests-beforeExcel,1,lang+"：仅悬停不能误触重试");
         await retry.click();
         await p.locator("[data-order-file]").waitFor({state:"attached"});
+        assert.equal(coverageRequests-beforeExcel,2,lang+"：点击一次重试应完成加载且不重复请求");
       }
     }
     assert.deepEqual(writes,[]);assert.deepEqual(errors,[]);

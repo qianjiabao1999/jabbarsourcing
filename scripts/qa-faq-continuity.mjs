@@ -1,6 +1,7 @@
 // 十语逐一走公开买家路径，正式站同样只放行本站 GET/HEAD。
 import assert from "node:assert/strict";
 import { chromium, webkit } from "playwright";
+import { waitForStableTarget } from "./qa-stable-target.mjs";
 const base = new URL(process.env.BASE_URL || "http://127.0.0.1:4173").origin;
 const languages = ["zh","en","es","ar","fr","pt","ru","de","it","tr"];
 const root = lang => lang === "zh" ? "/" : "/" + lang + "/";
@@ -17,6 +18,8 @@ async function readAt(p, id) {
   },id);
 }
 async function readReviewsAtRest(p) {
+  // 等待断点变化和吸顶栏高度更新完成，避免用横屏的旧边距发起竖屏滚动。
+  await waitForStableTarget(p.locator("#reviews"), "切换方向后的评价区");
   // 旋转后的多次重排可能经过评价；阅读判定为 reviews 不等于标题已经在导航下停稳。
   await p.locator("#reviews").evaluate(section => section.scrollIntoView({behavior:"instant"}));
   await p.locator("#reviews").evaluate(section => new Promise((resolve,reject) => {

@@ -262,9 +262,19 @@ for (const [engineName, engine] of [["Chromium", chromium], ["WebKit", webkit]])
           const href = await page.locator(".inquiry-status-whatsapp").getAttribute("href");
           if (value === longPath || value === longAscii) {
             assert.equal(href, "#inquiry-reference-url", scope + ": 超长链接应先修正，不得转发或静默漏发");
-            if (width === 360) await linkDetails.locator("summary").click();
-            await page.locator(".inquiry-status-whatsapp").click();
-            assert.equal(await reference.evaluate(el => document.activeElement === el), true);
+            const fixLink = page.locator(".inquiry-status-whatsapp");
+            const step = scope + (value === longAscii ? " / 草稿超长链接" : " / 编码超长链接");
+            if (width === 360) {
+              // Tab 聚焦和验证失败都可能滚动页面。每个目标停稳后只点一次，并核对真实命中。
+              await activateStableTarget(linkDetails.locator("summary"), step + " / 收起链接");
+              assert.equal(await linkDetails.evaluate(el => el.open), false, step + "：点击后应已收起");
+              await activateStableTarget(fixLink, step + " / 返回修正");
+              assert.equal(await linkDetails.evaluate(el => el.open), true, step + "：应重新展开链接");
+            } else {
+              await fixLink.click();
+            }
+            assert.equal(await reference.evaluate(el => document.activeElement === el), true, step + "：修正入口应直接聚焦原链接");
+            assert.equal(inquiryRequests, 0, step + "：修正链接不得发送询价");
             const used = Math.max(value.length, new URL(value).href.length);
             const ratio = (await qtyText(used)) + " / " + (await qtyText(500));
             assert((await page.locator("#inquiry-reference-error").innerText()).includes(ratio), scope + ": 超限实际编码计数 " + ratio);
