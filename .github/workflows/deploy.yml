@@ -67,6 +67,8 @@ jobs:
             browsers: chromium webkit
           - group: planner
             browsers: chromium webkit
+          - group: planner-webkit
+            browsers: webkit
           - group: estimates
             browsers: chromium webkit
           - group: interface
@@ -105,9 +107,13 @@ jobs:
       - name: qa:store-planner
         if: matrix.group == 'planner'
         timeout-minutes: 15
-        run: |
-          npm run qa:store-planner
-          PLANNER_ENGINE=webkit npm run qa:store-planner
+        run: npm run qa:store-planner
+
+      # 软件渲染下不让两个浏览器共用一个时限；双端十语仍需全部通过。
+      - name: qa:store-planner (WebKit)
+        if: matrix.group == 'planner-webkit'
+        timeout-minutes: 15
+        run: PLANNER_ENGINE=webkit npm run qa:store-planner
 
       - name: qa:text-zoom
         if: matrix.group == 'interface'

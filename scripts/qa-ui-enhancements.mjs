@@ -1138,8 +1138,14 @@ async function assertMobileGalleryScroll(page, scope) {
       const maxScroll = element.scrollWidth - element.clientWidth;
       const autoplayBoundaryStart = loopDistance * 2 - 3;
       element.scrollLeft = autoplayBoundaryStart;
-      await delay(180);
-      const autoplayBoundaryEnd = element.scrollLeft;
+      // 云端 WebKit 忙时 180 毫秒内可能尚未产生下一帧。仅在仍停留于边界前
+      // 3 像素时短暂等待；一旦离开该区间，立即对实际首次落点做原有断言。
+      const deadline = performance.now() + 1200;
+      let autoplayBoundaryEnd = element.scrollLeft;
+      while (autoplayBoundaryEnd >= autoplayBoundaryStart && autoplayBoundaryEnd < loopDistance * 2 && performance.now() < deadline) {
+        await delay(24);
+        autoplayBoundaryEnd = element.scrollLeft;
+      }
       const PointerEventCtor = window.PointerEvent || window.Event;
       element.dispatchEvent(new PointerEventCtor("pointerdown", { bubbles: true, pointerId: 1, pointerType: "touch" }));
       const manualStart = Math.min(loopDistance * 1.25, Math.max(loopDistance + 160, maxScroll - 400));
