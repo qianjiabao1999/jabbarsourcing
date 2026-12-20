@@ -5,8 +5,9 @@ import {base} from './models.js';
 import {renderBill} from './bill-view.js';
 
 // 方案型号使用模型库的稳定标识；不冒充采购商的 SKU。按实际渲染尺寸合并同款。
+const types=[...FIXTURES.map(f=>f.id),'wall','island','beauty','toys'];
 export function bill(m){
- const types=[...FIXTURES.map(f=>f.id),'wall','island','beauty','toys'],list=new Map();
+ const list=new Map();
  for(const r of m.units){
   if(r.type==='counter')continue;
   const id=r.fixture||r.exhibit||r.type,dims=[r.w,r.d,r.size].map(x=>Math.round(x*1000));
@@ -18,24 +19,23 @@ export function bill(m){
 }
 
 
-function summary(m){
+function summary(m,items){
  const product=(m.info.count?uiText.shopDesign:uiText.manualPlan)+' · '+m.area+' m²';
  const quantity=m.info.count?format(uiText.rackTotal,m.info.count):uiText.manualQty;
  const lines=[product,uiText.theme+': '+THEMES[m.config.theme].name,uiText.spacing+': '+m.config.spacing.toFixed(2)+' m'];
- const rows=m.units.filter(r=>r.type!=='counter');
+ const totals=CATS.map(()=>0);
+ for(const row of m.units)if(row.type!=='counter')totals[row.cat]++;
  if(m.facing)lines.push(m.facing.d<m.config.spacing-1e-5?
   format(uiText.tightAisle,m.facing.d.toFixed(3),m.config.spacing.toFixed(2)):
   format(uiText.minFacing,m.facing.d.toFixed(3)));
  if(!m.info.count)lines.push(uiText.manualNote);
  lines.push(quantity);
  lines.push(uiText.wallUnits+': '+m.info.wall+' · '+uiText.fixtureUnits+': '+m.info.island+' · '+uiText.checkout+': '+m.info.cash);
- for(const {name,code,dims,qty} of bill(m)){
+ for(const {name,code,dims,qty} of items){
   lines.push(name+' · '+code+' ('+dims.join(' × ')+' mm) × '+qty);
  }
- const categories=CATS.flatMap((c,i)=>{
-  const items=rows.filter(r=>r.cat===i).length;
-  return items?[c.name+' × '+items]:[];
- });
+ const categories=[];
+ totals.forEach((n,i)=>{if(n)categories.push(CATS[i].name+' × '+n)});
  if(categories.length)lines.push(uiText.departments+': '+categories.join(' · '));
  return {product,quantity,note:lines.join('\n')};
 }
@@ -57,10 +57,11 @@ export function setupQuote(read,graphics){
   const model=read();if(!model)return;
   $('details').close();
   // 先结束上次交接，避免延迟送达的 close 或回执清空刚重开的方案。
-  stop();data=summary(model);note.value=data.note;msg.textContent='';
+  const items=bill(model);
+  stop();data=summary(model,items);note.value=data.note;msg.textContent='';
   $('quote-title').textContent=model.info.count?uiText.quotePreview:uiText.manualPlan;
   $('quote-overview').textContent=model.info.count?model.area+' m² · '+data.quantity:uiText.manualNote;
-  renderBill($('quote-items'),model,bill(model),graphics());
+  renderBill($('quote-items'),model,items,graphics());
   dialog.showModal();dialog.querySelector('.list-scroll').scrollTop=0;note.scrollTop=0;
  }
  for(const button of [$('quote-plan'),$('quote-list'),$('quote-details'),document.querySelector('.planner-footer .main')])button.onclick=open;

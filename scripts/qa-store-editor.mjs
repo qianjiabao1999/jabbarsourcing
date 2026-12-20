@@ -23,6 +23,26 @@ async function reopen(p,id,source){
  },[id,source]);
  assert(await p.isVisible('#'+id),id+' 快速重开');
 }
+// 同一份方案反复核对时，文字、数量和图应稳定，不能每次创建一整套画布。
+export async function repeatedQuotes(p){
+ const result=await p.evaluate(async()=>{
+  const open=document.querySelector('#quote-plan'),dialog=document.querySelector('#quote-review');
+  const note=document.querySelector('#quote-summary'),root=document.querySelector('#quote-items');
+  const seen=new Set();
+  let expected;
+  for(let i=0;i<24;i++){
+   open.click();await new Promise(requestAnimationFrame);
+   const images=root.querySelectorAll('canvas');
+   if(!dialog.open||images.length!==7||!note.value||i&&note.value!==expected)return {failed:i};
+   expected=note.value;
+   images.forEach(el=>seen.add(el));
+   dialog.close();
+   await new Promise(requestAnimationFrame);
+  }
+  return {canvases:seen.size};
+ });
+ assert(result.canvases>=7&&result.canvases<=14,'重复报价缩略图或清单异常：'+JSON.stringify(result));
+}
 export async function quoteEntrances(p,fit){
  await p.evaluate(()=>window.scrollTo(0,0));
  await visible(p,'#quote-plan');

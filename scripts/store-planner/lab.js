@@ -46,7 +46,7 @@ export function modelIcon(model,id,target){
  const single=soloScene(id,custom,false,0,style,assets);
  const r=model.units.find(t=>(t.fixture||t.exhibit||t.type)===id);
  single.units=[{...r,c:[0,0],angle:0,U:[1,0],edge:0}];
- viewer().thumbnail(single,target);
+ return viewer().thumbnail(single,target);
 }
 
 function bench(){
@@ -99,7 +99,7 @@ function bench(){
  const clear=()=>{if(item){item.root.removeFromParent();item.dispose();item=null}};
  return {
   thumbnail(m,targetCanvas){
-   if(item)return;
+   if(item)return false;
    const sample=assemble(m);
    try{
     const bounds=new T.Box3().setFromObject(sample.root,true);
@@ -111,7 +111,7 @@ function bench(){
     render.setSize(targetCanvas.width,targetCanvas.height,false);render.render(scene,eye);
     const g=targetCanvas.getContext('2d');
     g.clearRect(0,0,targetCanvas.width,targetCanvas.height);
-    g.drawImage(c,0,0);
+    g.drawImage(c,0,0);return true;
    }finally{sample.root.removeFromParent();sample.dispose()}
   },
   update(m,recenter){

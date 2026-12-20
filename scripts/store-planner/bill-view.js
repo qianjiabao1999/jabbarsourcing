@@ -31,11 +31,33 @@ function schematic(canvas,{id,dims:[w,d,h],rack}){
  g.resetTransform();
 }
 
+// 轮廓图不含商品或贴图，每个型号只保留一种尺寸；调整数量和风格无需重画。
+const sketches=new Map();
+function canvas(){
+ const el=document.createElement('canvas');
+ el.width=el.height=168;el.setAttribute('aria-hidden','true');
+ return el;
+}
+function outline(item){
+ const {id,dims,rack}=item,key=dims.join('/')+'/'+rack.levels;
+ const saved=sketches.get(id);
+ if(saved?.key===key)return saved.el;
+ const el=canvas();schematic(el,item);
+ sketches.set(id,{key,el});
+ return el;
+}
+
 const cache=new WeakMap();
+function pictures(root,{assets,custom,style}){
+ const current=cache.get(root);
+ if(current&&current.assets===assets&&current.custom===custom&&current.style===style)return current.images;
+ const images=new WeakMap();
+ cache.set(root,{assets,custom,style,images});
+ return images;
+}
 export function renderBill(root,m,rows,graphics){
  root.replaceChildren();
- const gallery=cache.get(m)||new Map();
- cache.set(m,gallery);
+ const gallery=pictures(root,m.config);
  const tasks=[];
  for(const item of rows){
   const {name,code,qty,dims,id}=item;
@@ -43,14 +65,13 @@ export function renderBill(root,m,rows,graphics){
   const label=document.createElement('b'),detail=document.createElement('small'),n=document.createElement('bdi');
   label.textContent=name;detail.dir='ltr';detail.textContent=code+' · '+dims.join(' × ')+' mm';
   n.dir='ltr';n.textContent='× '+qty;n.setAttribute('aria-label',name+' × '+qty);
-  let picture=gallery.get(id);
-  if(!picture){
-   picture=document.createElement('canvas');picture.width=picture.height=168;picture.setAttribute('aria-hidden','true');
-   schematic(picture,item);
-   if(graphics)tasks.push(()=>{
-    modelIcon(m,id,picture);gallery.set(id,picture);
-   });
-  }
+  const sketch=outline(item),ready=graphics&&gallery.get(sketch);
+  const picture=ready||sketch;
+  if(graphics&&!ready)tasks.push(()=>{
+   const thumb=canvas();
+   if(!modelIcon(m,id,thumb))return;
+   gallery.set(sketch,thumb);sketch.replaceWith(thumb);
+  });
   info.append(label,detail);card.append(picture,info,n);root.append(card);
  }
  // 审阅和复制先可用；按帧渲染，关闭或切换方案会停止旧任务。
