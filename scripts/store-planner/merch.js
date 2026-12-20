@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {uiText} from './uiText.js';
 import {realMeshes} from './fixtures.js';
 import {positions} from './fixture-stock.js';
 import {displays} from './feature.js';
@@ -8,6 +9,14 @@ import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeomet
 import {CATS,minus,dist,mix,plus,mul,edges,norm,perpendicular,dot,signed,inside,footprint,overlap} from './plan.js';
 
 export const FONT=getComputedStyle(document.documentElement).fontFamily;
+
+// 部分 WebKit 版本会漏绘超过 maxWidth 的字形，按实测宽度缩放字形并保留站点字体。
+export function fitText(g,msg,x,y,limit){
+ if(!(limit>0))return;
+ const width=g.measureText(msg).width;
+ if(width<=limit){g.fillText(msg,x,y);return}
+ g.save();g.translate(x,y);g.scale(limit/width,1);g.fillText(msg,0,0);g.restore();
+}
 export const NUM_FONT=getComputedStyle(document.documentElement).getPropertyValue('--font-mono-stack').trim();
 const INK='#184748',TEAL='#09615d',OAK='#c49160',LIGHT='#efcc9b',WHITE='#fffaf2',BRASS='#e6ad6b';
 const COLORS=[
@@ -27,8 +36,8 @@ function labelTexture(key,color,kind){
  p.fillStyle=color;p.fillRect(0,0,w,h);
  p.textAlign='center';p.textBaseline='middle';
  if(kind==='zone'){
-  const {code,title}=CATS[key];
-  p.font='bold 42px '+FONT;p.fillStyle='#fff';p.fillText(title,w*.59,h*.53);
+  const {code,name}=CATS[key];
+  p.font='bold 42px '+FONT;p.fillStyle='#fff';fitText(p,name,w*.59,h*.53,w*.77);
   p.fillStyle='#ffffff3a';p.fillRect(91,19,2,74);
   p.font='bold 38px '+FONT;p.fillStyle='#fff6ce';p.fillText(code,46,h*.53);
  }else if(kind==='brand'){
@@ -41,9 +50,9 @@ function labelTexture(key,color,kind){
   p.fillStyle='#ffffffb8';p.fillRect(0,0,w,h);
   p.textAlign='left';
   p.fillStyle='#243140';p.font='800 65px '+FONT;
-  p.fillText(['KITCHEN','LIVING GOODS','DAILY CARE','BEAUTY','FOOD & DRINK','PLAY ROOM'][key],44,87);
+  fitText(p,group.name,44,87,620);
   p.fillRect(44,134,240,3);p.fillStyle='#534049';p.font='bold 20px '+FONT;
-  p.fillText(['TABLEWARE    /    CUPS    /    HOME','STORAGE    /    TEXTILES','HOME    /    CLEANING','SKIN    /    COSMETICS','SNACKS    /    BEVERAGES','TOYS    /    GIFTS'][key],44,173);
+  fitText(p,PRODUCTS.filter(a=>a.cat===key&&!a.smallItem).map(a=>a.name).join('   /   '),44,173,640);
   p.fillStyle='#ffffff7c';p.beginPath();p.arc(876,105,160,0,7);p.fill();
   p.fillStyle=color;
   for(let i=0;i<3;i++){
@@ -71,7 +80,7 @@ function labelTexture(key,color,kind){
    p.fillStyle='#ffffff14';p.beginPath();p.arc(425,470,254,0,7);p.fill();
    p.fillStyle='#ffffff1a';p.beginPath();p.arc(28,604,286,0,7);p.fill();
    p.fillStyle='#fff9ea';
-   p.font='bold 52px '+FONT;p.fillText(c.title,w/2,100);
+   p.font='bold 52px '+FONT;fitText(p,c.name,w/2,100,w*.92);
    p.fillRect(177,160,158,5);
    p.font='bold 186px '+FONT;p.fillText(c.code,w/2,310);
    p.save();
@@ -88,7 +97,7 @@ function labelTexture(key,color,kind){
    p.stroke(new Path2D(ico));p.restore();
    p.font='bold 24px '+FONT;p.fillText('H O M E    M A R K E T',w/2,734);
   }else{
-   p.fillStyle=kind==='light'?INK:'#fffdf1';p.font='700 86px '+FONT;p.fillText(key,w/2,h*.54);
+   p.fillStyle=kind==='light'?INK:'#fffdf1';p.font='700 86px '+FONT;fitText(p,key,w/2,h*.54,w*.94);
  }
  const t=new T.CanvasTexture(canvas);
  t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;
@@ -218,11 +227,13 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
  for(const e of back){
   const {a,b,c,i,U,V,L}=e;
   groupId="Wall-"+i;
-  const side=new T.Group();root.add(side);walls.push({group:side,V,c,entry:i===model.door.edge});sides[i]=side;
+  const doors=(model.openings||[]).filter(d=>d.edge===i).map(d=>({...d,x:dot(minus(d.center,c),U)})).sort((u,v)=>u.x-v.x);
+  const side=new T.Group();root.add(side);walls.push({group:side,V,c,entry:doors.length>0});sides[i]=side;
   origin(c,U);
-  if(i===model.door.edge){
-   const dx=dot(minus([0,0],c),U),span=model.door.width;
-   for(const [s,t] of [[-L/2,dx-span/2],[dx+span/2,L/2]]){
+  if(doors.length){
+   for(let j=0;j<=doors.length;j++){
+    const s=j?doors[j-1].x+doors[j-1].width/2:-L/2;
+    const t=j===doors.length?L/2:doors[j].x-doors[j].width/2;
     if(t-s<.02)continue;
     cube((s+t)/2,.05,-.04,t-s,.1,.115,LIGHT);
     cube((s+t)/2,.106,-.04,t-s,.012,.12,INK);
@@ -232,15 +243,15 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
    cube(0,.134,-.04,L+.04,.016,.12,INK);
   }
   origin(c,U,side);
-  if(i===model.door.edge){
-   const x=dot(minus([0,0],c),U);
+  if(doors.length){
+
    for(let j=0;j<=Math.ceil(L/1.6);j++){
     const u=-L/2+L*j/Math.ceil(L/1.6);
-    if(Math.abs(u-x)>model.door.width/2)cube(u,1.52,0,.052,3.04,.068,INK);
+    if(doors.every(d=>Math.abs(u-d.x)>d.width/2+.04))cube(u,1.52,0,.052,3.04,.068,INK);
    }
-   for(const p of [-1,1])cube(x+p*model.door.width/2,1.48,.008,.07,2.96,.09,INK);
+   for(const d of doors)for(const p of [-1,1])cube(d.x+p*d.width/2,1.48,.008,.07,2.96,.09,INK);
    cube(0,2.93,0,L,.38,.12,INK);
-   placard('WELCOME',x,2.92,.064,1.68,.32,INK,'caption');
+   for(const d of doors)placard(d.center===model.openings[0].center?uiText.entrance:uiText.exitLabel,d.x,2.92,.064,Math.min(1.68,d.width),.32,INK,'caption');
   }else{
    cube(0,1.56,-.044,L+.09,3.12,.122,modern?'#fafafa':'#f6ecdc');
    cube(0,1.16,.026,L,.02,.02,'#ddbf9c');
@@ -268,7 +279,7 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
      const cat=model.units.find(r=>r.edge===i)?.cat??0;
      const width=Math.min(L*.75,2.24);
      round(0,2.626,.128,width+.125,.47,.059,WHITE);
-     placard(CATS[cat].title,0,2.626,.16,width,.45,WHITE,'light');
+     placard(CATS[cat].name,0,2.626,.16,width,.45,WHITE,'light');
     }
    }else{
     const width=Math.min(3.22,L*.82);
@@ -308,7 +319,7 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
  for(const r of model.blocks){
   groupId=(r.type==='zone'?'Zone-':'Column-')+model.blocks.indexOf(r);
   origin(r.c,r.U);
-  if(r.type==='column'){
+  if(r.type==='column'||r.type==='partition'){
    cube(0,1.54,0,r.w,3.08,r.d,modern?'#f6f5f2':'#f6e4cc');
    cube(0,modern?.059:.336,0,r.w+.022,modern?.118:.67,r.d+.022,modern?'#303136':TEAL);
    if(!modern)cube(0,.685,0,r.w+.028,.038,r.d+.028,BRASS);
@@ -328,7 +339,7 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
   for(let x=-w/2+.04;x<w/2;x+=.076)cube(x,.505,.5*d+.002,.042,.70,.018,modern?'#ae7b59':'#117469');
   cube(0,.88,0,w+.05,.06,d+.055,OAK);
   round(0,.923,0,w+.084,.058,d+.076,modern?'#32333b':'#f9e3c1');
-  placard('CHECKOUT',0,.55,d*.5+.022,Math.min(.92,w*.8),.20,TEAL,'caption');
+  placard(uiText.checkout,0,.55,d*.5+.022,Math.min(.92,w*.8),.20,TEAL,'caption');
   const x=-.1;
   cube(x,.967,-.03,.34,.04,.23,INK);tube(x,1.052,-.03,.052,.15,.052,INK);
   round(x,1.194,0,.39,.26,.06,'#223934','matte',-.24);
@@ -360,7 +371,7 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
   piece='';
  }
 
- const rowStock=new Map();
+ const rowStock=model.inventory?.rows||new Map();
  function actual(r,index){
   const key=r.fixture,k=r.cat;
   if(!solo)ao(0,0,r.w+.49,r.d+.47);
@@ -371,11 +382,12 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
   }
   phase=2;
   const id=key+'-'+k;
-  if(!rowStock.has(id))rowStock.set(id,positions(key,k,library,detail));
+  if(!rowStock.has(id))rowStock.set(id,positions(key,k,library,2));
   const slots=rowStock.get(id);
   misses+=slots.misses;
   for(const [j,pos] of slots.output.entries()){
    const {item:p,x,y,z,az,level}=pos;
+    if(omit(p,pos.rear,j))continue;
    const cols=COLORS[k],tone=(Math.floor(j/3)+index+level)%cols.length;
    const fixed=model.config.custom?.[p.id]||k===5;
    product(p,x,y,z,az,fixed?p.color:cols[tone],fixed?p.accent:cols[(tone+3)%cols.length]);
@@ -391,12 +403,40 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
     if(archive)productId='hanging-'+(++itemNo);
     piece='Hanging accessory';
     part('handle',x,y,z,.041,.041,.03,'#c4b9a2','ceramic');
-    cube(x,y-.084,z,.087,.141,.014,'#fff5e1');
-    cube(x,y-.035,z+.008,.088,.038,.003,tint);
-    if(detail&&!software){
-     round(x,y-.100,z+.016,.061,.069,.019,tint);
-     round(x,y-.099,z+.026,.035,.018,.002,'#fff6e7');
-    }else cube(x,y-.099,z+.012,.063,.069,.01,tint);
+    // 每个钩位宽 110 mm、高 220 mm：不同品类使用各自的轮廓，背面留出挂杆。
+    const variant=(row+Math.floor(j/2))%2;
+    const trim=COLORS[k][(j+row+3)%COLORS[k].length];
+    cube(x,y-.029,z,.084,.028,.014,tint);
+    if(k===0){
+     for(const side of [-1,1]){
+      round(x+side*.02,y-.084,z,.012,.09,.01,'#bdc6c7');
+      round(x+side*.02,y-.134,z,.036,.047,.014,side<0?tint:trim);
+     }
+    }else if(k===1){
+     for(let n=0;n<3;n++)round(x,y-.063-n*.036,z,.091,.035,.037,n%2?tint:trim);
+     cube(x,y-.095,z+.021,.019,.112,.006,'#fff5e1');
+    }else if(k===2){
+     round(x,y-.097,z,.084,.116,.029,trim);
+     cube(x,y-.079,z+.016,.085,.023,.004,tint);
+     if(detail)round(x,y-.12,z+.018,.055,.032,.01,'#fffdf5');
+    }else if(k===3){
+     cube(x,y-.094,z,.088,.112,.012,'#fff7ed');
+     for(const side of [-1,1]){
+      round(x+side*.022,y-.108,z+.014,.022,.066,.016,tint);
+      round(x+side*.022,y-.072,z+.014,.022,.039,.018,trim);
+     }
+    }else if(k===4){
+     round(x,y-.094,z,.09,.107,.035,tint);
+     cube(x,y-.149,z,.093,.009,.025,trim);
+     if(detail)round(x,y-.09,z+.02,.06,.045,.009,'#fff9dc');
+    }else{
+     round(x,y-.074,z,.076,.063,.04,variant?tint:trim);
+     round(x,y-.123,z,.057,.045,.034,variant?trim:tint);
+     for(const side of [-1,1]){
+      if(detail)cube(x+side*.014,y-.071,z+.021,.009,.01,.004,INK);
+      round(x+side*.018,y-.149,z,.022,.019,.031,tint);
+     }
+    }
     productId='';piece='';
    }
  }
@@ -435,7 +475,13 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
  }
  const library=PRODUCTS.map(p=>stock(model.config.custom,p.id));
  const pivotMatrix=new T.Matrix4();
- const counts=new Map();
+ // 明细来自完整排布，显示档位只决定绘制哪些物件。导出整店保留全部商品。
+ const counts=new Map(),emptyLevels=new Map();
+ let sampled=0;
+ function omit(p,rear,index){
+  if(archive||solo||detail===2||!rear&&(detail===1||index%3!==1))return false;
+  counts.set(p.id,(counts.get(p.id)||0)+1);sampled++;return true;
+ }
  let itemNo=0;
  function product(p,x,y,z,angle,c,accent,depth=detail){
   const w=p.w/1000,h=p.h/1000,d=p.d/1000;
@@ -455,12 +501,16 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
  function bottles(k,level,w,d,x,y,z,angle,idx,room,front=false){
   if(solo&&!solo.stocked)return;
   const p=pickSKU(library,k,level,w,d,room);
-  if(!p){misses++;return}
+  if(!p){
+   misses++;
+   if(!emptyLevels.has(groupId))emptyLevels.set(groupId,new Set());
+   emptyLevels.get(groupId).add(level+1);return;
+  }
   const cols=COLORS[k];
-  const qty=Math.max(1,Math.min(detail?10:4,Math.floor(w/(p.w/1000+.009))));
+  const qty=Math.max(1,Math.min(10,Math.floor(w/(p.w/1000+.009))));
   const cell=w/qty;
   const cs=Math.cos(angle),sn=Math.sin(angle);
-  const maxRows=detail===2&&!front?Math.min(2,Math.floor(d/(p.d/1000+.022))):1;
+  const maxRows=!front?Math.min(2,Math.floor(d/(p.d/1000+.022))):1;
   phase=2;
   for(let j=0;j<qty;j++){
    const offset=(j-(qty-1)/2)*cell;
@@ -469,7 +519,8 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
    const primary=standard?p.color:cols[step];
    const alt=standard?p.accent:cols[(step+3)%cols.length];
    for(let row=0;row<Math.max(1,maxRows);row++){
-    const forward=-p.d*.0005-.005-(p.d*.001+.014)*row;
+    if(omit(p,row>0,j))continue;
+     const forward=-p.d*.0005-.005-(p.d*.001+.014)*row;
     product(p,x+offset*cs+forward*sn,y,z-offset*sn+forward*cs,angle,primary,alt,row?0:detail);
    }
   }
@@ -617,7 +668,7 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
    const c=plus(r.c,mul(r.U,.34));
    if(!model.blocks.some(t=>dist(c,t.c)<1.05))sign(c,r.cat,[1,0]);
   }
-  const cash=model.units.find(r=>r.type==='counter');if(cash)sign(cash.c,'CHECKOUT',[1,0]);
+  const cash=model.units.find(r=>r.type==='counter');if(cash)sign(cash.c,uiText.checkout,[1,0]);
  }
  const pickables=[];
  emitting=true;
@@ -653,7 +704,8 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
  }
  batches.clear();
  return {
-  root,pickables,counts,misses,ceiling,externalFaces,
+  root,pickables,counts,sampled,misses,ceiling,externalFaces,
+  shortages:model.units.filter(r=>emptyLevels.has(r.id)).map(rack=>({rack,levels:[...emptyLevels.get(rack.id)]})),
   build(t=1){
     const factors=[Math.min(1,t*3),Math.min(1,Math.max(0,t*3-1)),Math.max(0,t*3-2)];
     root.traverse(o=>{

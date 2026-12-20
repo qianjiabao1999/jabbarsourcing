@@ -2,7 +2,7 @@ import {uiText} from './uiText.js';
 import {CATS,inside,edges,dist,norm,plus,minus,perpendicular,dot,mul,mix,clamp,touches} from './plan.js';
 // 行走网格只在店内建立。避开货架、收银台、柱子与禁放区。
 // 不可到达的分区不作为快捷参观点，不能用直线穿过障碍物。
-export function routeMap(m){
+export function routeMap(m,accessOnly=false){
  const b=m.box,step=Math.max(.142,Math.max(b.w,b.d)/225);
  const W=Math.ceil(b.w/step),H=Math.ceil(b.d/step),size=W*H;
  const world=k=>[b.x+(k%W+.5)*step,b.z+(Math.floor(k/W)+.5)*step];
@@ -72,7 +72,7 @@ export function routeMap(m){
   return {prev,seen};
  }
  const noTour={spots:[],path:[],length:0};
- if(start===-1||dist(world(start),[0,0])>1.65)return noTour;
+ if(start===-1||dist(world(start),[0,0])>1.65)return accessOnly?()=>false:noTour;
  const {seen}=explore(start),eye=world(start);
  const solids=shelters.map(r=>({...r,w:r.w+.34,d:r.d+.34}));
  // 以 1 米网格索引实际阻挡范围；大型店内每个采样点只需检查周边货架。
@@ -92,6 +92,26 @@ export function routeMap(m){
   for(let i=1;i<n;i++)if(!canStand(mix(a,c,i/n)))return false;
   return true;
  }
+ // 与漫游使用同一网格。不以分区中任意一架能到达，代替逐架判断。
+ // 货架正面的左、中、右各试一个站位；只接受连通且中间没有隔断的站位。
+ if(accessOnly)return r=>{
+  const v=perpendicular(r.U);
+  const sides=r.type==='wall'?[v]:[v,mul(v,-1)];
+  if(r.type==='counter'||r.fixture&&!r.fixture.endsWith('center')&&r.type==='island')sides.push(r.U,mul(r.U,-1));
+  for(const dir of sides){
+   const face=Math.abs(dot(dir,v))>.5,depth=face?r.d:r.w,span=face?r.w:r.d;
+   for(const t of [0,-.33,.33]){
+    const edge=plus(plus(r.c,mul(dir,depth/2)),mul(perpendicular(dir),t*span));
+    const [gx,gy]=grid(plus(edge,mul(dir,margin+step*.62)));
+    for(let y=Math.max(0,gy-1);y<=Math.min(H-1,gy+1);y++)for(let x=Math.max(0,gx-1);x<=Math.min(W-1,gx+1);x++){
+     const k=y*W+x;if(!seen[k])continue;
+     const p=world(k);
+     if(dot(minus(p,edge),dir)>=margin-.001&&visible(plus(edge,mul(dir,.18)),p))return true;
+    }
+   }
+  }
+  return false;
+ };
  // 静止点和横移镜头都要给取景留出前景空间，不能仅保证相机中心可通行。
  function cameraSafe(p,target){
   const forward=norm(minus(target,p)),side=perpendicular(forward);

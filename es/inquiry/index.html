@@ -55,7 +55,7 @@
     <script src="/assets/order-subtotals.js?v=subtotals-20261212b" defer></script>
     <script src="/assets/order-volume.js?v=volume-20261220a" defer></script>
     <script src="/assets/estimate-report.js?v=report-20261202c" data-volume-scope="Estimación basada solo en el volumen. Confirma por separado el límite de peso y la viabilidad de la carga." defer></script>
-    <script src="/assets/inquiry-form.js?v=inquiry-20261220a" defer></script>
+    <script src="/assets/inquiry-form.js?v=inquiry-20261221a" defer></script>
     <script type="application/ld+json">
       {
             "@context": "https://schema.org",
@@ -184,6 +184,7 @@
               </div>
               <form class="inquiry-form js-inquiry-form" data-inquiry-endpoint="https://inquiry-api.jabbarsourcing.com/inquiry" data-inquiry-locale="es" data-inquiry-source="/es/inquiry/" data-privacy-version="2026-12-02">
                 <div class="inquiry-draft-panel field-wide" hidden data-draft-delete-failed="No se pudo borrar el borrador guardado. Cierra esta pestaña para descartarlo." data-draft-restored="Se ha restaurado tu borrador en esta pestaña." data-draft-cleared="Se han borrado el borrador y el formulario." data-draft-expired="El borrador guardado ha caducado." data-draft-unavailable="No se puede guardar el borrador. Mantén esta página abierta hasta terminar.">
+                  <p class="inquiry-field-hint" role="status" id="inquiry-plan-notice" data-plan-ready="El plano está en las notas. Edítalo antes de enviarlo." data-plan-retry="No se importó el resumen. Los datos se conservan. Cópialo desde el diseñador." hidden></p>
                   <p class="inquiry-draft-notice" id="inquiry-draft-notice">El borrador incluye tu contacto: solo en esta pestaña, 30 minutos. No se envía nada hasta que lo envíes.</p>
                 </div>
                 <label class="field field-wide">

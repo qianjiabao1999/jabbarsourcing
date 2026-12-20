@@ -1,4 +1,5 @@
-import {dist,edges,norm,perpendicular,plus,mul,minus,mix,signed,validate,defaultDoor,inside,nearest,rectOf,footprint,clamp} from './plan.js';
+import {dist,edges,norm,perpendicular,plus,mul,minus,mix,signed,validate,defaultDoor,clamp} from './plan.js';
+import {contours,obstacles,straighten} from './walls.js';
 
 // 将简单黑白线稿的主墙体与尺寸标注分开。只给出候选，客户确认后再排架。
 function groups(bits,w,h,minN){
@@ -21,7 +22,7 @@ function groups(bits,w,h,minN){
   if(count<minN)continue;
   const width=x1-x0+1,height=y1-y0+1,fill=count/(width*height);
   const box={x0,y0,x1,y1,width,height,fill,count};
-  if(width>w*.13&&height>h*.13)box.pixels=stack.slice(0,count);
+  if(Math.max(width/w,height/h)>.14&&count>=32)box.pixels=stack.slice(0,count);
   parts.push(box);
  }
  return parts;
@@ -73,11 +74,11 @@ function path(c,w,h,swap=false){
  return swap?result.map(([x,y])=>[y,x]):result;
 }
 function guessDoor(P,bits,w,h,thickness){
- let best=defaultDoor(P),bestScore=0;
+ const preferred=defaultDoor(P),openings=[];
  edges(P).forEach(([a,b],i)=>{
   const l=dist(a,b),v=perpendicular(norm(minus(b,a)));
   if(l<Math.max(w,h)*.16)return;
-  let start=-1,score=0;
+  let start=-1;
   for(let j=0;j<=l;j++){
    const p=mix(a,b,j/l);
    let hits=0;
@@ -89,15 +90,17 @@ function guessDoor(P,bits,w,h,thickness){
    if(start<0)continue;
    const span=j-start;
    if(start>=.025*l&&j<.975*l&&span>Math.max(6,thickness*1.7)&&span<l*.64){
-    score=span*(i===best.edge?1.1:1);
-    if(score>bestScore){bestScore=score;best={edge:i,t:(start+j)/2/l}}
+     openings.push({edge:i,t:(start+j-.5)/2/l,ratio:span/l});
    }
    start=-1;
   }
  });
- return {...best,found:bestScore>0};
+ // 保留门洞占墙长的比例，填写面积后再按米换算；同宽时优先下侧入口。
+ const score=d=>d.ratio*dist(...edges(P)[d.edge])*(d.edge===preferred.edge?1.15:1);
+ openings.sort((a,b)=>score(b)-score(a));
+ return openings;
 }
-export function trace(source,area=120){
+export function trace(source,correct=true){
  const canvas=document.createElement('canvas');
  const k=Math.min(1,880/Math.max(source.width,source.height));
  const w=canvas.width=Math.max(1,Math.round(source.width*k)),h=canvas.height=Math.max(1,Math.round(source.height*k));
@@ -105,7 +108,7 @@ export function trace(source,area=120){
  ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.drawImage(source,0,0,w,h);
  const px=ctx.getImageData(0,0,w,h).data;
  const scale=[source.width/w,source.height/h],back=p=>p.map((x,i)=>x*scale[i%2]);
- const none=()=>({outline:[],blocks:[],door:null,found:false,confident:false});
+ const none=()=>({outline:[],blocks:[],door:null,found:false,confident:false,ambiguous:false,skipped:0,initialBlocks:0});
  if(w<42||h<42)return none();
  const grey=new Uint8Array(w*h);
  let dark=0;
@@ -119,17 +122,24 @@ export function trace(source,area=120){
  for(const threshold of [110,175,219]){
   for(let i=0;i<bits.length;i++)bits[i]=grey[i]<threshold?1:0;
   const components=groups(bits,w,h,9);
-  for(const part of components){
+  for(const {part,weight} of contours(components,w,h)){
    if(!part.pixels||part.fill>.48||part.width*part.height<w*h*.066)continue;
    const thickness=part.count/(2*(part.width+part.height));
    const margin=part.width>w*.95&&part.height>h*.91?.44:1;
-   const score=part.width*part.height*Math.min(2.4,Math.sqrt(thickness))*margin*(threshold===110?1.09:1);
+   const score=weight*part.width*part.height*Math.min(2.4,Math.sqrt(thickness))*margin*(threshold===110?1.09:1);
    if(score>best){
     best=score;mask=bits.slice();choice=part;all=components;
    }
   }
  }
  if(!choice)return none();
+ if(correct){
+  const image=straighten(source,choice,w,h);
+  if(image){
+   const fixed=trace(image,false);
+   if(fixed.confident)return {...fixed,image,corrected:true};
+  }
+ }
  const {x0,y0,x1,y1,width:W,height:H,count}=choice;
  const thick=clamp(Math.round(count/(2*(W+H))),1,12);
  const polys=[path(choice,w,h),path(choice,w,h,true)].filter(P=>!validate(P));
@@ -152,7 +162,9 @@ export function trace(source,area=120){
  }
  let P=polys.sort((a,b)=>score(b)-score(a))[0];
  // 标准平面图可能整体旋转；墙段不够清楚时给出可调边框，不宣称识别成功。
- const confident=!!P&&score(P)>.74;
+ const ambiguous=all.some(p=>p.pixels&&p.fill<.48&&p.width*p.height>W*H*.32&&p.count>count*.33&&
+  (p.x0>x1||p.y0>y1||p.x1<x0||p.y1<y0));
+ const confident=!ambiguous&&!!P&&score(P)>.74;
  if(!P)P=[[x0,y0],[x1,y0],[x1,y1],[x0,y1]];
  if(signed(P)<0)P.reverse();
  const fine=P.map((a,i)=>{
@@ -160,12 +172,11 @@ export function trace(source,area=120){
   return plus(a,mul(plus(perpendicular(e),perpendicular(f)),(thick-1)/2));
  });
  if(!validate(fine))P=fine;
- const door=guessDoor(P,mask,w,h,thick+2);
+ const openings=guessDoor(P,mask,w,h,thick+2);
+ const door=openings[0]||defaultDoor(P);
  const outline=P.map(back);
- const blocks=all.filter(t=>t!==choice&&t.width>=Math.max(6,W*.013)&&t.height>=Math.max(6,H*.013)&&
-  Math.max(t.width/W,t.height/H)<.125&&t.fill>.725&&Math.min(t.width/t.height,t.height/t.width)>.52)
-  .map(t=>[t.x0,t.y0,t.x1+1,t.y1+1])
-  .filter(r=>footprint(rectOf(r)).every(p=>inside(P,p)&&nearest(P,p).d>thick*1.4))
-  .slice(0,30).map(back);
- return {outline,blocks,door:{edge:door.edge,t:door.t},found:door.found,confident};
+ const candidates=obstacles(P,all,mask,w,h,choice,thick);
+ const blocks=candidates.slice(0,256).map(back);
+ const skipped=Math.max(0,candidates.length-256)+Math.max(0,openings.length-12);
+ return {outline,blocks,door:{edge:door.edge,t:door.t,ratio:door.ratio,extra:openings.slice(1,12)},found:!!openings.length,confident,ambiguous,skipped,initialBlocks:blocks.length};
 }

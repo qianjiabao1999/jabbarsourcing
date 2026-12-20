@@ -1,6 +1,6 @@
 import {uiText} from './uiText.js';
 import {bounds,edges,plus,mul,mix,dist} from './plan.js';
-import {FONT,NUM_FONT} from './merch.js';
+import {FONT,NUM_FONT,fitText} from './merch.js';
 function canvas(w,h){
  const c=document.createElement('canvas');c.width=w;c.height=h;
  const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);
@@ -25,6 +25,14 @@ export function sampleSource(sample){
  dim(105,51,w*u,w);dim(58,105+d*u,d*u,d,true);
  g.lineWidth=11;g.strokeStyle='#24363d';g.fillStyle='#24363d';g.lineCap='square';
  for(const [i,[a,b]] of edges(outline).entries()){
+  if(sample.precise){
+   let end=0;
+   for(const d of [door,...(door.extra||[])].filter(d=>d.edge===i).sort((l,r)=>l.t-r.t)){
+    const half=d.width/2*u/dist(a,b);
+    stroke(mix(a,b,end),mix(a,b,d.t-half));end=d.t+half;
+   }
+   stroke(mix(a,b,end),b);continue;
+  }
   if(i!==door.edge){stroke(a,b);continue}
   const half=(sample.precise?door.width/2:.93)*u/dist(a,b),left=mix(a,b,door.t+half),right=mix(a,b,door.t-half);
   stroke(a,right);stroke(left,b);
@@ -34,7 +42,7 @@ export function sampleSource(sample){
    g.beginPath();g.arc(x,z,.9*u,-Math.PI/2,side===1?0:-Math.PI,side===-1);g.stroke();
   }
   g.restore()}g.save();g.fillStyle='#408680';g.font='bold 26px '+FONT;g.textAlign='center';
-  const pt=mix(a,b,door.t);if(!sample.precise)g.fillText(uiText.entrance,pt[0],pt[1]+52,150);g.restore();
+  const pt=mix(a,b,door.t);if(!sample.precise)fitText(g,uiText.entrance,pt[0],pt[1]+52,150);g.restore();
  }
  for(const [x,z,r,b] of blocks)g.fillRect(x,z,r-x,b-z);
  g.font='22px '+FONT;g.fillStyle='#95a6a7';g.textAlign='center';

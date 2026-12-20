@@ -11,7 +11,7 @@ const output=join(root,'assets/store-planner');
 const read=p=>readFile(join(src,p),'utf8');
 const pkg=JSON.parse(await read('../../package.json'));
 const origin='https://www.jabbarsourcing.com';
-const version='studio-20261221a';
+const version='studio-20261221b';
 const codes=['zh','en','es','ar','fr','pt','ru','de','it','tr'];
 const languages=['中文','English','Español','العربية','Français','Português','Русский','Deutsch','Italiano','Türkçe'];
 const home=l=>l==='zh'?'/':'/'+l+'/';
@@ -85,6 +85,8 @@ for(const [i,l] of codes.entries()){
   assert(Object.hasOwn(tags,key),key);
   return tags[key];
  });
+ const inquiry=await readFile(join(root,home(l),'inquiry/index.html'),'utf8');
+ assert(inquiry.includes('data-plan-ready="'+escape(t.quoteReady)+'" data-plan-retry="'+escape(t.quoteRetry)+'"'),l+' 询价页提示与设计室不同步');
  const page=join(root,path(l),'index.html');
  await mkdir(dirname(page),{recursive:true});
  await writeFile(page,html);

@@ -27,6 +27,39 @@ export function shapeItem(put,p,c,accent,detail=2){
  const form=(name,g,y,w,h,d,k,x=0,z=0)=>q(name,detail?g:'tube',x,y,z,w,h,d,k,'ceramic');
  const face=(y,w,h,z=.499)=>q('Label','panel',0,y,z,w,h,1,paper,'label');
  switch(p.id){
+ case 'roadster':
+  rnd('Chassis',.385,.99,.42,.82,c);
+  rnd('Cabin',.734,.57,.46,.72,'#354b61',-.065);
+  rnd('Roof',.936,.49,.124,.68,accent,-.065);
+  for(const side of [-1,1]){
+   for(const x of [-.30,.30]){
+    q('Wheel','tube',x,.215,side*.425,.212,.145,.42,ink,'matte',Math.PI/2);
+    if(detail)q('Rim','tube',x,.215,side*.484,.095,.03,.197,metal,'ceramic',Math.PI/2);
+   }
+   if(detail)cub('Light',.46,.04,.135,.19,paper,.48,side*.23);
+  }
+  break;
+ case 'organizer':
+  rnd('Bin',.45,1,.9,1,c);
+  rnd('Rim',.917,1,.166,1,accent);
+  cub('Inside',.984,.85,.018,.846,ink);
+  if(detail)for(const x of [-.19,.19])cub('Divider',.99,.04,.02,.91,accent,x);
+  break;
+ case 'travel':
+  rnd('Bottle',.398,1,.796,.987,c);
+  cyl('Cap',.896,.54,.208,.58,accent);
+  if(detail)face(.41,.69,.39,.498);
+  break;
+ case 'compact':
+  cyl('Case',.28,1,.56,1,c);
+  cyl('Trim',.551,.98,.074,.98,metal);
+  cyl('Top',.784,1,.413,1,accent);
+  if(detail)cyl('Seal',.993,.49,.014,.49,c);
+  break;
+ case 'pocketCup':
+  form('Cup','dish',.466,.976,.932,.976,c);
+  cyl('Lid',.936,1,.128,1,accent);
+  break;
  case 'bowl':
   for(let i=0;i<3;i++){
    form('Bowl-'+(i+1),'dish',.279+.221*i,1,.558,1,i===1?accent:c);
@@ -118,6 +151,7 @@ export function shapeItem(put,p,c,accent,detail=2){
   for(const y of [.054,.946])cub('Crimp',y,1,.108,.423,accent);
   if(detail)face(.50,.811,.695,.497);
   break;
+ case 'miniTin':
  case 'can':
   form('Can','tin',.5,.987,1,.987,c);
   cyl('Lid',.981,.856,.038,.856,metal);

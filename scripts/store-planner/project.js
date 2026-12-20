@@ -48,11 +48,13 @@ export async function readLibrary(txt,previous={}){
 }
 export function writeProject(source,model){
  const {outline,blocks,door}=source;
- const plan={outline,blocks,door:{edge:door.edge,t:door.t}};
+ const opening=({edge,t,ratio,fixed})=>({edge,t,ratio,fixed});
+ const plan={outline,blocks,door:{...opening(door),extra:(door.extra||[]).map(opening)}};
  const assignments=model.units.filter(r=>r.type!=='counter').map(({id,cat,fixture})=>fixture?[id,cat,fixture]:[id,cat]);
  const meshes=Object.fromEntries(Object.entries(model.config.assets||{}).map(([k,v])=>[k,bytesToText(v.data)]));
  const options=Object.fromEntries(Object.keys(CONFIG).map(k=>[k,model.config[k]]));
- return JSON.stringify({format:FORMAT,version:REVISION,plan,options,assignments,meshes,custom:model.config.custom||{}},null,2);
+ const manual=model.units.filter(r=>r.manual).map(r=>r.id);
+ return JSON.stringify({format:FORMAT,version:REVISION,plan,options,assignments,manual,meshes,custom:model.config.custom||{}},null,2);
 }
 export async function readProject(text){
  let data;
@@ -65,8 +67,13 @@ export async function readProject(text){
  if(!series.includes(o?.series)||!fronts.includes(o?.fronts))throw Error(uiText.unknownSeries);
  const ok=(v,n)=>Array.isArray(v)&&v.length===n&&v.every(x=>Number.isFinite(x)&&Math.abs(x)<=5000);
  if(!Array.isArray(plan?.outline)||plan.outline.length>64||!plan.outline.every(p=>ok(p,2))||
-  !Array.isArray(plan.blocks)||plan.blocks.length>64||!plan.blocks.every(b=>ok(b,4))||
-  !Number.isFinite(plan.door?.t)||plan.door.t<0||plan.door.t>1)throw Error(uiText.badPlan);
+  !Array.isArray(plan.blocks)||plan.blocks.length>256||!plan.blocks.every(b=>ok(b,4))||
+     !plan.door||!Array.isArray(plan.door.extra??[])||(plan.door.extra?.length||0)>11)throw Error(uiText.badPlan);
+ for(const d of [plan.door,...(plan.door.extra||[])]){
+  if(!Number.isInteger(d?.edge)||!plan.outline[d.edge]||!Number.isFinite(d.t)||d.t<0||d.t>1||
+     d.fixed!=null&&(!Number.isFinite(d.fixed)||d.fixed<.65||d.fixed>110)||
+     d.ratio!=null&&(!Number.isFinite(d.ratio)||d.ratio<=0||d.ratio>1))throw Error(uiText.badPlan);
+ }
 
  if(!Number.isFinite(o?.area)||Math.abs(o.area*100-Math.round(o.area*100))>1e-6||!Number.isInteger(o.theme)||!THEMES[o.theme]||!['along','across'].includes(o.direction)||
   !['modern','warm'].includes(o.style)||!Number.isFinite(o.spacing)||o.spacing<.9||o.spacing>1.8||
@@ -79,11 +86,16 @@ export async function readProject(text){
  const source=sampleSource({outline:plan.outline.map(rel),blocks:plan.blocks.map(rel),door:spec.door,area:opts.area,name:uiText.savedPlan,precise:true});
  source.isSample=false;source.saved=true;
  const model=layout(source,opts);
- if(!Array.isArray(assignments)||assignments.length!==model.info.count)throw Error(uiText.mismatchCount);
- const entries=new Map(assignments.map(([id,k,fixture])=>[id,{k,fixture}]));
+ if(!Array.isArray(assignments)||assignments.some(a=>!Array.isArray(a)))throw Error(uiText.mismatchCount);
+ // 旧项目可能包含被新连通性检查排除的货架，不能因此丢弃其余已保存的设置。
+ const active=assignments.filter(([id])=>!model.removed.includes(id));
+ if(active.length!==model.info.count)throw Error(uiText.mismatchCount);
+ const manual=new Set(Array.isArray(data.manual)?data.manual:[]);
+ const entries=new Map(active.map(([id,k,fixture])=>[id,{k,fixture}]));
  for(const row of model.units){
   if(row.type==='counter')continue;
   const {k,fixture}=entries.get(row.id)||{};
+  row.manual=manual.has(row.id)||k!==row.cat||fixture!==row.fixture;
   if(fixture!==row.fixture){
    const def=fixtures[fixture];
    if(!row.fixture||!def||!def.wall||row.type!=='wall')throw Error(uiText.mismatchModel);

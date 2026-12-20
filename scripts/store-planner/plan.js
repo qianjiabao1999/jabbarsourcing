@@ -1,4 +1,5 @@
-import {uiText} from './uiText.js';
+import {uiText,format} from './uiText.js';
+import {routeMap} from './route.js';
 // 单位：平面校准使用图像像素，排架、平面预览和 3D 使用同一套米制坐标。
 import {byKey,fixtures,specFor,faceSpan,series,fronts} from './fixtures.js';
 import {classify} from './feature.js';
@@ -116,13 +117,16 @@ export function dimensions(P,door,area){
 }
 export function doorInfo(P,door,area){
  const [a,b]=edges(P)[door.edge],L=dist(a,b),scale=Math.sqrt(area/Math.abs(signed(P)));
- const width=Math.min(1.9,Math.max(1.25,Math.sqrt(area)*.18),L*scale*.88),fraction=width/(L*scale)/2;
- return {edge:door.edge,t:clamp(door.t,fraction,1-fraction),fraction,width};
+ const length=L*scale;
+ const width=door.fixed??(door.ratio?length*door.ratio:Math.min(1.9,Math.max(1.25,Math.sqrt(area)*.18),length*.88));
+ const fraction=Math.min(.5,width/(2*length));
+ const t=clamp(door.t,fraction,1-fraction);
+ return {edge:door.edge,t,fraction,width,ratio:door.ratio,fixed:door.fixed};
 }
 function metricBlock(b,model){
  const r=rectOf(b);
  const c=model.toLocal(r.c),w=r.w*model.scale,d=r.d*model.scale,U=[model.U[0],model.V[0]];
- return {c,w,d,U,type:Math.max(w,d)>.95?'zone':'column'};
+ return {c,w,d,U,type:Math.max(w,d)<=.95?'column':Math.min(w,d)<.28?'partition':'zone'};
 }
 export const CONFIG={area:120,theme:0,spacing:1.2,style:'modern',direction:'along',walls:true,cash:true,exhibits:false,series:'classic',fronts:'mix'};
 export function site(plan,options){
@@ -131,22 +135,35 @@ export function site(plan,options){
  const area=Number(options.area);
  if(!Number.isFinite(area)||area<8||area>1500)throw Error(uiText.areaRange);
  if(!plan.door||!Number.isInteger(plan.door.edge)||!plan.outline[plan.door.edge]||!Number.isFinite(plan.door.t))throw Error(uiText.entranceWall);
- const door=doorInfo(plan.outline,plan.door,area),m=dimensions(plan.outline,door,area);
+ const door=doorInfo(plan.outline,plan.door,area);
+ if(!Number.isFinite(door.width))throw Error(uiText.doorRange);
+ const m=dimensions(plan.outline,door,area);
  if(Math.min(m.box.w,m.box.d)<1.8||Math.max(m.box.w,m.box.d)>110)throw Error(uiText.narrowShop);
  if(door.width<.65)throw Error(uiText.shortWall);
  const blocks=plan.blocks.map(b=>metricBlock(b,m));
  if(blocks.some(r=>r.w<.015||r.d<.015||!fits(m.outline,r,-.003)))throw Error(uiText.outside);
- const apron={c:[0,-.72],w:door.width,d:1.44,U:[1,0],type:'entry'};
- if(blocks.some(r=>overlap(r,apron,.025)))throw Error(uiText.obstruction);
- return {...m,door,blocks,area,apron};
+ const extra=(plan.door.extra||[]).map(d=>doorInfo(plan.outline,d,area));
+ const openings=[door,...extra].map(d=>{
+  const [a,b]=edges(m.outline)[d.edge],U=mul(norm(minus(b,a)),Math.sign(signed(m.outline)));
+  if(!Number.isFinite(d.width)||d.width<.65||d.width>110||d.width>dist(a,b)+1e-6)throw Error(uiText.doorRange);
+  const center=mix(a,b,d.t);
+  const pad={c:plus(center,mul(perpendicular(U),.72)),w:d.width,d:1.44,U,type:'entry'};
+  if(blocks.some(r=>overlap(r,pad,.025)))throw Error(uiText.obstruction);
+  return {...d,center,pad};
+ });
+ for(const [i,d] of openings.entries())for(const q of openings.slice(i+1)){
+  if(q.edge===d.edge&&dist(q.center,d.center)<(d.width+q.width)/2)throw Error(uiText.doorOverlap);
+ }
+ door.extra=extra;
+ return {...m,door,blocks,area,openings,apron:openings[0].pad};
 }
 export function layout(plan,opts={}){
  const o={...CONFIG,...opts};
- const m=site(plan,o),{outline:P,box,door,blocks,apron}=m;
+ const m=site(plan,o),{outline:P,box,door,blocks}=m;
  const gap=clamp(o.spacing,.88,1.8),middle=Math.max(1.58,gap*1.29,door.width*.9);
  const units=[],notes=[];
  const theme=THEMES[o.theme]||THEMES[0],cat=n=>theme.categories[Math.abs(n)%theme.categories.length];
- const clear=(s,buffer=.15)=>blocks.every(b=>!overlap(s,b,buffer))&&!overlap(s,apron,.08);
+ const clear=(s,buffer=.15)=>blocks.every(b=>!overlap(s,b,buffer))&&m.openings.every(d=>!overlap(s,d.pad,.08));
  const registered=(r,i)=>{r.id=r.type+'-'+i;units.push(r)};
  if(!series.includes(o.series)||!fronts.includes(o.fronts))throw Error(uiText.invalidSeries);
  const real=o.series!=='classic',mixed=o.series==='real';
@@ -279,7 +296,14 @@ export function layout(plan,opts={}){
   if(real&&!r.fixture)r.fixture=isleSpec.id;
   registered(r,i);
  });
- if(!candidates.length)notes.push(uiText.noIsland);
+ // 保留原有编号，避免删除一节后其他架的人工调整错位。
+ const reachable=routeMap({...m,units},true);
+ const removed=units.filter(r=>!reachable(r));
+ if(removed.length){
+  for(const r of removed)units.splice(units.indexOf(r),1);
+  notes.push(format(uiText.unreachable,removed.length));
+ }
+ if(!units.some(r=>r.type==='island'))notes.push(uiText.noIsland);
  if(!units.some(x=>x.type==='wall'||x.type==='island'))notes.push(uiText.noFixtures);
  for(const r of units){
   r.angle=Math.atan2(r.U[1],r.U[0]);
@@ -288,9 +312,20 @@ export function layout(plan,opts={}){
  }
  const groups=units.filter(t=>t.type!=='counter');
  const info={
-  wall:groups.filter(r=>r.type==='wall').length,island:candidates.length,cash:counter?1:0,
+  wall:groups.filter(r=>r.type==='wall').length,island:groups.filter(r=>r.type==='island').length,cash:units.some(r=>r.type==='counter')?1:0,
   length:+groups.reduce((s,r)=>s+faceSpan(r),0).toFixed(1),
   count:groups.length
  };
- return classify({...m,units,notes,info,config:o,middle});
+ // 两个矩形的最近角距只作复核提示，不把它冒充可通行宽度。
+ let closest=null;
+ for(const r of groups)for(const b of blocks){
+  if(!overlap(r,b,closest?.d??gap))continue;
+  const A=footprint(r),B=footprint(b);
+  for(const [corners,other] of [[A,B],[B,A]])for(const p of corners){
+   const {d,point}=nearest(other,p);
+   if(d<(closest?.d??gap))closest={d,p,point,rack:r.id};
+  }
+ }
+ if(closest)notes.push(format(uiText.blockDistance,closest.d.toFixed(2)));
+ return classify({...m,units,notes,info,config:o,middle,closest,removed:removed.map(r=>r.id)});
 }

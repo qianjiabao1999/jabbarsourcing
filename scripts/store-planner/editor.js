@@ -1,14 +1,15 @@
 import {uiText,format} from './uiText.js';
-import {plus,minus,mul,mix,dist,clamp,nearest,validate,defaultDoor,site,rectOf,edges} from './plan.js';
+import {plus,minus,mul,mix,dist,clamp,nearest,validate,defaultDoor,site,doorInfo,rectOf,edges} from './plan.js';
 import {trace} from './scan.js';
 import {fitView,inkPlan} from './draw.js';
 
 export const $=id=>document.getElementById(id);
 export const areaError=uiText.areaHelp;
-export function readArea(s){
+function measurement(s,min,max){
  const v=String(s).trim().normalize('NFKC').replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)&15)).replace(/[,٫]/g,'.');
- return /^\d{1,4}(?:\.\d{1,2})?$/.test(v)&&+v>=8&&+v<=1500?+v:NaN;
+ return /^\d{1,4}(?:\.\d{1,2})?$/.test(v)&&+v>=min&&+v<=max?+v:NaN;
 }
+export const readArea=s=>measurement(s,8,1500);
 export function thumbnail(c,src,area){
  const w=c.width,h=c.height,g=c.getContext('2d');
  g.fillStyle='#fff';g.fillRect(0,0,w,h);
@@ -16,26 +17,60 @@ export function thumbnail(c,src,area){
  const to=([x,y])=>[w/2+(x-src.image.width/2)*factor,h/2+(y-src.image.height/2)*factor];
  inkPlan(g,src,{to,factor,area},false);
 }
-const copy=({outline,blocks,door,confident,found})=>structuredClone({outline,blocks,door,confident,found});
+const copy=({outline,blocks,door,confident,found,skipped,ambiguous,initialBlocks,isSample,saved})=>structuredClone({outline,blocks,door,confident,found,skipped,ambiguous,initialBlocks,isSample,saved});
 export function editor(commit){
  const dlg=$('edit'),c=$('map'),g=c.getContext('2d'),area=$('target');
  let draft,zoom=1,mode,pan,transform,redrawing,box,invalid,action;
- const changes=[],touches=new Map();
+ const changes=[],touches=new Map(),pick=$('entry-pick'),width=$('door-width'),verified=$('verify-trace');
+ let selected=0;
+ const opening=()=>selected===0?draft.door:draft.door?.extra?.[selected-1];
+ function entryForm(){
+  const extra=draft.door?.extra||[];
+  if(selected>extra.length)selected=0;
+  pick.replaceChildren(new Option(uiText.entrance,0));
+  extra.forEach((d,i)=>pick.add(new Option(uiText.exitLabel+' '+(i+1),i+1)));
+  if(extra.length<11)pick.add(new Option(uiText.newExit,-1));
+  pick.value=String(selected);
+  pick.disabled=!draft.door; width.disabled=!opening();
+  width.value=opening()?.invalidWidth??opening()?.fixed??'';
+  $('remove-exit').hidden=selected<=0;
+ }
+ pick.onchange=()=>{selected=+pick.value;setMode('door');entryForm();check();if(selected===-1)c.focus()};
+ $('remove-exit').onclick=()=>{if(selected<=0)return;save();draft.door.extra.splice(selected-1,1);selected=0;refresh()};
+ width.oninput=()=>{
+  const d=opening();if(!d)return;
+  const v=width.value.trim();d.fixed=v?measurement(v,.65,110):undefined;
+  if(Number.isNaN(d.fixed))d.invalidWidth=v;
+  else delete d.invalidWidth;
+  paint();check();
+ };
+ width.onfocus=()=>{if(opening())save()};
+ verified.onchange=()=>check();
  const read=()=>readArea(area.value);
  const error=msg=>{$('edit-msg').textContent=msg||''};
- function save(){changes.push({shape:copy(draft),redrawing});if(changes.length>100)changes.shift()}
+ function save(){changes.push({shape:copy(draft),redrawing,image:draft.image});if(changes.length>100)changes.shift()}
 
  function check(show=false){
   const value=read(),P=draft.outline;
   invalid='';$('extent').textContent='';
   area.setAttribute('aria-invalid',String(!value&&(show||!!area.value)));
+  const d=opening();
+  width.placeholder='';
+  if(d&&value&&P[d.edge]&&Math.abs(dist(...edges(P)[d.edge]))>.001){
+   const guess=doorInfo(P,{...d,fixed:undefined},value);
+   if(Number.isFinite(guess.width))width.placeholder=guess.width.toFixed(2);
+  }
+  width.setAttribute('aria-invalid',String(!!d?.invalidWidth));
   if(!value)invalid=areaError;
   else if(validate(P))invalid=validate(P);
+  else if(mode==='crop')invalid=uiText.cropHelp;
   else if(box)invalid=uiText.needCorner;
+  else if(selected===-1)invalid=uiText.entranceWall;
   else try{
    const r=site(draft,{area:value});
    $('extent').textContent=format(uiText.extent,r.box.w.toFixed(2),r.box.d.toFixed(2),r.door.width.toFixed(2));
   }catch(e){invalid=e.message}
+  if(!invalid&&!$('verify-box').hidden&&!verified.checked)invalid=uiText.confirmContour;
   error(show||area.value&&(P.length>=3||!value)?invalid:'');
  }
  function paint(){
@@ -56,26 +91,29 @@ export function editor(commit){
   const P=draft.outline;
   if(redrawing&&P.length>=3&&!validate(P))draft.door=defaultDoor(P);
   else if(P.length<3)draft.door=null;
-  $('tips').textContent=mode==='door'?uiText.pickDoor:
+  $('crop').hidden=!!(draft.isSample||draft.saved);
+  $('crop').setAttribute('aria-pressed',String(mode==='crop'));
+  $('tips').textContent=mode==='crop'?uiText.cropHelp:mode==='door'?uiText.pickDoor:
    mode==='block'?uiText.markBlocks:
    redrawing?uiText.traceOutline:
    uiText.editCorners;
   $('undo').title=box?uiText.cancelBlock:uiText.undoEdit;
   $('redraw').textContent=redrawing&&P.length>=3?uiText.closeOutline:uiText.redraw;
   dlg.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
-  paint();check();
+  entryForm();scanInfo();paint();check();
  }
  function setMode(m){
-  if(m!=='edge'&&validate(draft.outline)){error(validate(draft.outline));return}
-  mode=m;box=null;
-  if(m!=='edge')redrawing=false;
+  if(m!=='edge'&&m!=='crop'&&validate(draft.outline)){error(validate(draft.outline));return}
+  mode=m;box=null;if(m!=='door'&&selected<0)selected=0;
+  if(m!=='edge'&&m!=='crop')redrawing=false;
   refresh();
  }
  function undo(){
   if(box)box=null;
   else if(changes.length){
    const prev=changes.pop();
-   Object.assign(draft,prev.shape);redrawing=prev.redrawing;
+   if(prev.image!==draft.image){zoom=1;pan=[0,0];mode='edge';selected=0}
+   Object.assign(draft,prev.shape);draft.image=prev.image;redrawing=prev.redrawing;verified.checked=false;
    if(redrawing||draft.outline.length<3)mode='edge';
   }
   refresh();
@@ -86,18 +124,30 @@ export function editor(commit){
    if(validate(draft.outline))return error(validate(draft.outline));
    redrawing=false;setMode('door');return;
   }
-  save();draft.outline=[];redrawing=true;setMode('edge');
+  save();draft.outline=[];draft.door=null;selected=0;redrawing=true;setMode('edge');
  };
  $('clear-blocks').onclick=()=>{save();draft.blocks=[];box=null;refresh()};
- function scanInfo(first=false){
-  const msg=draft.pages?format(uiText.pdfPage,draft.pages)+' ':'';
-  $('scan-status').textContent=msg+(first&&draft.isSample?uiText.moveCorners:first&&draft.saved?uiText.restoredOutline:
-   !draft.outline.length?uiText.unclear:
+ function scanInfo(){
+  const msg=(draft.pages?format(uiText.pdfPage,draft.pages)+' ':'')+(draft.skipped?format(uiText.omitted,draft.skipped)+' ':'');
+  $('verify-box').hidden=!draft.skipped&&(draft.confident||draft.isSample||draft.saved);
+  if(draft.isSample||draft.saved){
+   $('scan-status').textContent=msg+(draft.isSample?uiText.moveCorners:uiText.restoredOutline)+' '+uiText.keepClear+' ('+draft.blocks.length+')';
+   return;
+  }
+  const initial=draft.initialBlocks!=null&&draft.initialBlocks!==draft.blocks.length?format(uiText.initialMarks,draft.initialBlocks)+' ':'';
+  $('scan-status').textContent=msg+initial+(draft.ambiguous?uiText.severalPlans+' ':'')+(!draft.outline.length?uiText.unclear:
    (draft.confident?uiText.traced:uiText.estimated)+' '+format(uiText.checkMarks,draft.found?uiText.foundDoor:uiText.guessedDoor,draft.blocks.length));
  }
- $('auto').onclick=()=>{
-  save();Object.assign(draft,trace(draft.image,read()||120));redrawing=!draft.outline.length;setMode('edge');scanInfo();
- };
+ function rescan(image){
+  const next=trace(image);
+  save();
+  // 历史允许逐步撤销，但限制大图副本，避免手机反复选区占满内存。
+  while(new Set(changes.map(item=>item.image)).size>3)changes.shift();
+  Object.assign(draft,{image},next,{isSample:false,saved:false});
+  selected=0;verified.checked=false;redrawing=!draft.outline.length;zoom=1;pan=[0,0];setMode('edge');
+ }
+ $('auto').onclick=()=>rescan(draft.image);
+ $('crop').onclick=()=>{setMode(mode==='crop'?'edge':'crop');c.focus({preventScroll:true})};
  $('modes').querySelectorAll('button').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
  function home(){pan=[0,0];zoom=1;paint()}
  function zoomAt(f,p=[c.clientWidth/2,c.clientHeight/2],prior=p){
@@ -123,7 +173,7 @@ export function editor(commit){
    action=null;paint();return;
   }
   const index=mode==='edge'?draft.outline.findIndex(q=>dist(transform.to(q),p)<(e.pointerType==='touch'?17:12)):-1;
-  action={p,index,block:mode==='block'&&!box};
+  action={p,index,block:(mode==='block'||mode==='crop')&&!box};
  };
  c.onpointermove=e=>{
   if(!touches.has(e.pointerId))return;
@@ -147,7 +197,14 @@ export function editor(commit){
  function addBox(a,b){
   const r=rectOf([...a,...b]);
   if(r.w*transform.factor<3||r.d*transform.factor<3){box=null;refresh();error(uiText.invalidBlock);return}
-  if(draft.blocks.length>=64){box=null;refresh();error(uiText.tooManyBlocks);return}
+  if(mode==='crop'){
+   if(Math.min(r.w,r.d)<42){box=null;refresh();error(uiText.cropHelp);return}
+   const image=document.createElement('canvas');
+   image.width=Math.round(r.w);image.height=Math.round(r.d);
+   image.getContext('2d').drawImage(draft.image,Math.min(a[0],b[0]),Math.min(a[1],b[1]),r.w,r.d,0,0,image.width,image.height);
+   rescan(image);return;
+  }
+  if(draft.blocks.length>=256){box=null;refresh();error(uiText.tooManyBlocks);return}
   save();draft.blocks.push([...a,...b]);box=null;refresh();
  }
  function tap(p,i){
@@ -155,10 +212,15 @@ export function editor(commit){
   if(mode==='door'){
    const {edge,t,d}=nearest(P,v);
    if(d*transform.factor>36)return error(uiText.touchWall);
-   save();draft.door={edge,t};refresh();return;
+   save();
+    if(selected===-1){
+     const list=draft.door.extra??=[];list.push({edge,t});selected=list.length;
+    }else{Object.assign(opening(),{edge,t});if(!selected)draft.found=true}
+    refresh();return;
   }
-  if(mode==='block'){
+  if(mode==='block'||mode==='crop'){
    if(box)return addBox(box[0],v);
+   if(mode==='crop'){box=[v];refresh();return}
    const j=draft.blocks.findIndex(b=>dist(transform.to(rectOf(b).c),p)<17);
    if(j!==-1){save();draft.blocks.splice(j,1)}else box=[v];
    refresh();return;
@@ -170,10 +232,9 @@ export function editor(commit){
   const near=nearest(P,v);
   if(near.d*transform.factor>13)return;
   save();
-  const [a,b]=edges(P)[draft.door.edge],old=mix(a,b,draft.door.t);
+  const doors=[draft.door,...(draft.door.extra||[])],old=doors.map(d=>mix(...edges(P)[d.edge],d.t));
   P.splice(near.edge+1,0,near.point);
-  const {edge,t}=nearest(P,old);
-  draft.door={edge,t};refresh();
+  doors.forEach((d,i)=>{const {edge,t}=nearest(P,old[i]);Object.assign(d,{edge,t})});refresh();
  }
 
  c.onpointerup=e=>{
@@ -195,20 +256,25 @@ export function editor(commit){
  });
  $('apply').onclick=()=>{
   check(true);
-  if(invalid){if(!read())area.focus();return}
+  if(invalid){
+   if(!read())area.focus();
+   else if(invalid===uiText.confirmContour)verified.focus();
+   else $('edit-msg').scrollIntoView({block:'nearest'});
+   return;
+  }
   try{
-   commit({...draft,...copy(draft)},{area:read(),theme:+$('edit-theme').value});
+   if(commit({...draft,...copy(draft)},{area:read(),theme:+$('edit-theme').value})===false)return;
    dlg.close();
   }catch(e){error(e.message)}
  };
  new ResizeObserver(()=>paint()).observe(c);
  dlg.addEventListener('close',()=>{if(!dlg.open){draft=null;touches.clear();changes.length=0;g.clearRect(0,0,c.width,c.height)}});
  return (src,opts={})=>{
-  draft={...src,...copy(src)};action=null;box=null;
+  draft={...src,...copy(src)};selected=0;verified.checked=false;action=null;box=null;
   touches.clear();changes.length=0;pan=[0,0];zoom=1;
   $('origin-label').textContent=src.name;
   area.value=opts.area??'';$('edit-theme').value=String(opts.theme??0);
-  redrawing=!draft.outline.length;mode='edge';scanInfo(true);
-  dlg.showModal();dlg.scrollTop=0;refresh();
+  redrawing=!draft.outline.length;mode='edge';
+  dlg.showModal();dlg.scrollTop=0;dlg.querySelector('.edit-grid').scrollTop=0;refresh();
  };
 }

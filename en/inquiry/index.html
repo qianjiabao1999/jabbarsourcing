@@ -55,7 +55,7 @@
     <script src="/assets/order-subtotals.js?v=subtotals-20261212b" defer></script>
     <script src="/assets/order-volume.js?v=volume-20261220a" defer></script>
     <script src="/assets/estimate-report.js?v=report-20261202c" data-volume-scope="Volume estimate only. Confirm weight limits and actual fit separately." defer></script>
-    <script src="/assets/inquiry-form.js?v=inquiry-20261220a" defer></script>
+    <script src="/assets/inquiry-form.js?v=inquiry-20261221a" defer></script>
     <script type="application/ld+json">
       {
             "@context": "https://schema.org",
@@ -185,6 +185,7 @@
               </div>
               <form class="inquiry-form js-inquiry-form" data-inquiry-endpoint="https://inquiry-api.jabbarsourcing.com/inquiry" data-inquiry-locale="en" data-inquiry-source="/en/inquiry/" data-privacy-version="2026-12-02">
                 <div class="inquiry-draft-panel field-wide" hidden data-draft-delete-failed="The saved draft could not be deleted. Close this tab to discard it." data-draft-restored="Your draft has been restored in this tab." data-draft-cleared="The draft and form have been cleared." data-draft-expired="The saved draft has expired." data-draft-unavailable="Draft saving is unavailable. Keep this page open until you finish.">
+                  <p class="inquiry-field-hint" role="status" id="inquiry-plan-notice" data-plan-ready="The plan is in the notes. Edit it before submitting." data-plan-retry="The summary was not imported. Existing entries are safe. Copy the summary from the planner." hidden></p>
                   <p class="inquiry-draft-notice" id="inquiry-draft-notice">Drafts include contact details: this tab only, 30 minutes. Nothing is sent until you submit.</p>
                 </div>
                 <label class="field field-wide">

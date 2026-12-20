@@ -26,6 +26,15 @@ export const PRODUCTS=[
  ['bear',uiText.bear,226,151,266,'#d6ae89','#ffe3b6'],
  ['duck',uiText.duck,188,202,187,'#f5cf6c','#ef9367']
 ].map(([id,name,w,d,h,color,accent],i)=>({id,name,w,d,h,color,accent,cat:Math.floor(i/3)}));
+// 矮层专用，同类小件有独立的尺寸和模型，不缩放用户导入的商品。
+PRODUCTS.push(...[
+ ['pocketCup',uiText.pocketCup,92,82,86,'#438f84','#ffe6b6'],
+ ['organizer',uiText.organizer,166,125,90,'#8ac6c2','#eaedd6'],
+ ['travel',uiText.travel,86,65,138,'#8ca2d9','#e4f3fb'],
+ ['compact',uiText.compactCase,106,92,56,'#c77980','#ecc280'],
+ ['miniTin',uiText.miniTin,80,80,114,'#e89b45','#8fcb97'],
+ ['roadster',uiText.roadster,145,96,78,'#db7351','#f5ce79']
+].map(([id,name,w,d,h,color,accent],cat)=>({id,name,w,d,h,color,accent,cat,smallItem:true})));
 export const SPECIALS=[
  {id:'beauty',name:uiText.makeupStand,cat:3},
  {id:'toys',name:uiText.toyStand,cat:5}
@@ -64,5 +73,6 @@ export function pickSKU(library,k,t,len,d,height){
   const p=library[from+((t+j)%3)];
   if(p.w<=1000*len-8&&p.d<=1000*d-8&&p.h<=1000*height-10)return p;
  }
- return null;
+ const small=library.find(v=>v.cat===k&&v.smallItem);
+ return small&&small.w<=1000*len-8&&small.d<=1000*d-8&&small.h<=1000*height-10?small:null;
 }

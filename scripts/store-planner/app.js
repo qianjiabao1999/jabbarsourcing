@@ -5,7 +5,10 @@ import {FIXTURES,fixtures,realMeshes,faceSpan} from './fixtures.js';
 import {displays,classify} from './feature.js';
 import {importItem,textToBytes} from './glb.js';
 import {MODELS,stock} from './models.js';
-import {CATS,SAMPLES,CONFIG,THEMES,layout,touches} from './plan.js';
+import {fixtureInventory} from './fixture-stock.js';
+import {CATS,SAMPLES,CONFIG,THEMES,layout} from './plan.js';
+import {setupQuote} from './quote.js';
+import {planView} from './plan-view.js';
 import {routeMap} from './route.js';
 import {loadDrawing,sampleSource} from './input.js';
 import {trace} from './scan.js';
@@ -21,7 +24,11 @@ import {modelStudio} from './lab.js';
 
 icons();
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
-let changed=false;
+let changed=false,previousPlan;
+const replaceOK=()=>!changed||confirm(uiText.replacePlan);
+window.addEventListener('beforeunload',e=>{
+ if(changed){e.preventDefault();e.returnValue=true}
+});
 const language=document.documentElement.lang.split('-')[0];
 for(const select of document.querySelectorAll('.locale')){
  select.value=language;
@@ -30,6 +37,7 @@ for(const select of document.querySelectorAll('.locale')){
   select.value=language;
   if(!['zh','en','es','ar','fr','pt','ru','de','it','tr'].includes(next)||next===language)return;
   if(changed&&!confirm(uiText.confirmSwitch))return;
+  changed=false;
   location.assign((next==='zh'?'/':'/'+next+'/')+'store-planner/');
  };
 }
@@ -40,6 +48,7 @@ const views=[...document.querySelectorAll('[data-view]')];
 const pressing=(node,active)=>node.setAttribute('aria-pressed',String(!!active));
 const make=(tag,txt)=>{const el=document.createElement(tag);if(txt!=null)el.textContent=txt;return el};
 let noticeTimer,view,map,chosen,fieldTimer,revision=0;
+const chart=planView(flat,()=>map,()=>state.model,resize,inspectShelf);
 function notify(msg){
  const n=$('notice');n.hidden=!msg;n.textContent=msg;
  clearTimeout(noticeTimer);
@@ -55,17 +64,17 @@ function resize(){
  const w=stage.clientWidth,h=stage.clientHeight;
  if(state.mode==='plan'){
   const g=flat.getContext('2d');fitView(g,w,h);
-  map=drawPlan(g,state.model,w,h,{route:state.path});
+  map=drawPlan(g,state.model,w,h,{route:state.path,...chart.view});
  }else view.size(w,h);
 }
-let failed=false;
+let failed=false,exporting=false;
 try{view=new ModelView($('view'),inspectShelf,notify);view.afterPaint=overlay}
 catch{failed=true;state.mode='plan';$('fallback').hidden=false}
 function syncGraphics(){
  $('models').disabled=failed;
- $('movie').disabled=failed;
+ updateActions();
  for(const b of document.querySelectorAll('[data-out]')){
-  if(['sheet','film','store'].includes(b.dataset.out))b.disabled=failed;
+  if(['sheet','film','store'].includes(b.dataset.out))b.disabled=failed||b.dataset.out==='store'&&state.model?.info.count>220;
  }
 }
 if(view)view.onContext=ready=>{
@@ -92,15 +101,18 @@ function mode(key,keep=false){
  });
  flat.hidden=!plan;$('view').hidden=plan;
  labels.hidden=!orbit||!state.zones;
- $('tools3d').hidden=!orbit;$('walk').hidden=!inside;$('spots').hidden=!inside;
- $('reset-camera').disabled=plan;
+ const controls=$('tools3d'),parent=plan?$('plan-bar'):stage;
+ if(controls.parentElement!==parent)parent.append(controls);
+ $('plan-bar').hidden=!plan;controls.hidden=inside;$('walk').hidden=!inside;$('spots').hidden=!inside;
+ $('reset-camera').disabled=false;
+ $('rack-hover').hidden=true;
 
  $('overlay-btn').hidden=inside;
  const on=plan?state.path:state.zones;
  $('overlay-btn').textContent=plan?(on?uiText.hidePath:uiText.showPath):(on?uiText.hideZones:uiText.showZones);
  $('overlay-btn').disabled=plan&&!state.model.tour.path.length;
  pressing($('overlay-btn'),on);
- $('hint').textContent=plan?uiText.hintPlan:inside?uiText.hintWalk:uiText.hintOrbit;
+ $('hint').hidden=plan;$('hint').textContent=inside?uiText.hintWalk:uiText.hintOrbit;
  if(view){
   view.active=!plan;
   if(view.active&&!keep){view.setMode(key);if(inside)selectSpot(0)}
@@ -139,7 +151,7 @@ $('shelf').addEventListener('close',()=>{view?.select(null);chosen=null});
 $('save-shelf').onclick=()=>{
  if(!chosen)return;
  const k=+$('shelf-cat').value;
- const change={cat:k};
+ const change={cat:k,manual:true};
  if(!$('same-size').hidden){
   const f=fixtures[$('same-id').value];
   change.fixture=f.id;change.levels=f.decks.length;
@@ -150,15 +162,21 @@ $('save-shelf').onclick=()=>{
   $('shelf').close();notify(format(uiText.appliedCategory,CATS[k].name));
  }catch(e){$('shelf').close();notify(e.message)}
 };
-flat.addEventListener('click',e=>{
- if(!map)return;
- const b=flat.getBoundingClientRect();
- const p=map.from([e.clientX-b.left,e.clientY-b.top]);
- inspectShelf(state.model.units.find(r=>touches(p,r)));
-});
+$('review-plan').onclick=()=>{previewTop();$('preview').focus({preventScroll:true})};
+$('locate-gap').onclick=()=>{
+ mode('plan');chart.locate();previewTop();
+};
 
 function warning(msg=''){
  $('area-info').textContent=msg;area.setAttribute('aria-invalid',String(!!msg));
+ $('restore-area').hidden=!msg;
+ updateActions();
+}
+function updateActions(){
+ const stale=!state.config||area.getAttribute('aria-invalid')==='true'||readArea(area.value)!==state.config.area;
+ $('export').disabled=stale||exporting;
+ $('movie').disabled=stale||failed;
+ $('quote-plan').disabled=$('quote-details').disabled=stale;
 }
 function sync(){
  const {source,config:o,model:m}=state,{info}=m;
@@ -184,7 +202,7 @@ function sync(){
  const a=stock(o.custom,'wall'),b=stock(o.custom,'island');
  $('scale-tip').textContent=format(uiText.standardSizes,a.w,b.w);
  $('parts-tip').textContent=format(uiText.sizeKey,[a.w,a.d,a.h].join(' × '),[b.w,b.d,b.h].join(' × '));
- const notes=[...m.notes];
+ const notes=[...m.notes],inventory=m.inventory||view?.shop;
  if(real){
   $('scale-tip').textContent=uiText.realSizes;
   $('parts-tip').textContent=uiText.realKey;
@@ -195,8 +213,16 @@ function sync(){
   }
  }
  if(!m.tour.spots.length)notes.push(uiText.noEntry);
- if(view?.shop.misses)notes.push(format(uiText.noStock,view.shop.misses));
+ if(inventory?.misses)notes.push(format(uiText.noStock,inventory.misses));
  $('notes').hidden=!notes.length;$('notes').textContent=notes.join(' ');
+ $('feedback').hidden=!notes.length;$('locate-gap').hidden=!m.closest;
+ $('mini-stats').textContent=o.area+' m² · '+format(uiText.totalCount,info.count);
+ const mini=$('mini-map');drawPlan(mini.getContext('2d'),m,mini.width,mini.height,{compact:true,route:false});
+ const oversized=info.count>220;
+ document.querySelector('[data-out="store"] small').textContent=format(uiText.totalCount,info.count)+' / 220 · '+uiText.shopHelp;
+ document.querySelector('[data-out="store"]').disabled=failed||oversized;
+ $('export-limit').hidden=!oversized;
+ $('export-limit').textContent=oversized?format(uiText.totalCount,info.count)+' / 220. '+uiText.glbLimit:'';
  $('empty').hidden=!!info.count;
  $('empty').textContent=info.count?'':uiText.noRoom;
  $('categories').replaceChildren();
@@ -237,10 +263,22 @@ function sync(){
   }
   $('parts').prepend(grid);
  }
- if(view&&view.shop.counts.size){
+ if(inventory?.counts.size){
   const list=make('p');
-  list.textContent=uiText.unitExamples+MODELS.filter(p=>view.shop.counts.get(p.id)).map(p=>p.name+' '+view.shop.counts.get(p.id)).join(' · ');
+  list.textContent=uiText.unitExamples+MODELS.filter(p=>inventory.counts.get(p.id)).map(p=>p.name+' '+inventory.counts.get(p.id)).join(' · ');
+  if(view?.shop.sampled)$('parts-tip').textContent+=' '+uiText.simplifiedView;
   $('parts').append(list);
+ }
+ if(inventory?.shortages.length){
+  const gaps=make('details'),title=make('summary',format(uiText.noStock,inventory.misses));
+  gaps.className='empty-levels';gaps.append(title);
+  for(const {rack,levels} of inventory.shortages){
+   const name=rack.fixture?fixtures[rack.fixture].name:rack.type==='wall'?uiText.wallSingle:uiText.doubleIsland;
+   const b=make('button',[name,CATS[rack.cat].name,uiText.levels+': '+levels.join(', '),uiText.locate].join(' · '));
+   b.onclick=()=>{$('details').close();mode('plan');chart.focusRack(rack);previewTop();flat.focus({preventScroll:true})};
+   gaps.append(b);
+  }
+  $('parts').append(gaps);
  }
  const badge=Object.keys(o.assets||{}).length;
  const actualKinds=new Set(m.units.filter(r=>r.fixture).map(r=>r.fixture));
@@ -251,9 +289,14 @@ function sync(){
 function apply(source,config,model=null,keep=false){
  clearTimeout(fieldTimer);
  const next=classify(model||layout(source,config));next.tour=routeMap(next);
+ if(next.config.series!=='classic')next.inventory=fixtureInventory(next);
  const before=keep&&view?view.pose():null;
  if(view)view.setModel(next);
- if(state.model)changed=true;
+ if(state.model){
+  previousPlan={...state};$('undo-design').hidden=false;
+  changed=true;
+ }
+ if(!keep)chart.reset(false);
  state.source=source;state.config=config;state.model=next;
  sync();
  const current=state.mode==='inside'&&!next.tour.spots.length?'orbit':state.mode;
@@ -261,14 +304,14 @@ function apply(source,config,model=null,keep=false){
  mode(current,!!restore);
  if(restore)view.place(before,false);
 }
-function previewTop(){if(innerWidth<=860)$('preview').scrollIntoView({block:'start'})}
+function previewTop(){if(innerWidth<=860||innerHeight<=540)$('preview').scrollIntoView({block:'start'})}
 function sample(i){
  const ref=SAMPLES[i];
  const src={...sampleSource(ref),initialArea:ref.area,initialTheme:ref.theme};
  const c=state.config||starter,previous=state.mode;
  state.mode=failed?'plan':'orbit';
  const fresh={...CONFIG,series:Object.keys(realMeshes).length===7?(c?.series??'real'):'classic',fronts:c?.fronts??'mix',area:ref.area,theme:ref.theme,exhibits:!!displays.beauty,custom:{},assets:{}};
- try{apply(src,{...fresh,custom:c?.custom||{},assets:c?.assets||{},exhibits:c?.exhibits??fresh.exhibits})}
+ try{apply(src,{...fresh,custom:c?.custom||{},assets:c?.assets||{},exhibits:c?.exhibits??fresh.exhibits});changed=false}
  catch(e){
   if(!state.model&&c){apply(src,fresh);notify(uiText.simplified)}
   else if(c&&confirm(e.message+'\n'+uiText.confirmLite))apply(src,fresh);
@@ -285,17 +328,25 @@ function update(change){
   if(next.area===state.config.area&&Object.keys(change).every(k=>next[k]===state.config[k])){warning();return}
   const preserve=next.area===state.config.area&&Object.keys(change).every(k=>k==='style'||k==='exhibits');
   const m=layout(state.source,next);
-  if(preserve)copyCats(state.model,m);
+  if(!carryChanges(state.model,m)){sync();return}
   apply(state.source,next,m,preserve);
  }catch(e){sync();warning(e.message)}
 }
-function copyCats(before,after){
- const cats=new Map(before.units.map(r=>[r.id,r]));
- for(const r of after.units)if(cats.has(r.id)&&r.type!=='counter'){
-  const prev=cats.get(r.id);
-  r.cat=prev.cat;
-  if(r.fixture&&prev.fixture&&r.type==='wall'){r.fixture=prev.fixture;r.levels=prev.levels}
+function carryChanges(before,after){
+ const available=new Set(after.units);
+ let lost=0;
+ for(const r of before.units){
+  if(!r.manual)continue;
+  // 用图纸中的真实坐标与朝向匹配，不按序号套用，避免相邻货架被错改。
+  const centre=after.toLocal(before.toScreen(r.c));
+  const xaxis=after.toLocal(before.toScreen([r.c[0]+r.U[0],r.c[1]+r.U[1]]));
+  const angle=Math.atan2(xaxis[1]-centre[1],xaxis[0]-centre[0]);
+  const next=[...available].find(n=>n.type===r.type&&!!n.fixture===!!r.fixture&&Math.abs(n.w-r.w)<.001&&Math.abs(n.d-r.d)<.001&&Math.cos(n.angle-angle)>.999&&Math.hypot(n.c[0]-centre[0],n.c[1]-centre[1])<.015);
+  if(!next){lost++;continue}
+  available.delete(next);next.cat=r.cat;next.manual=true;
+  if(next.fixture&&r.type==='wall'){next.fixture=r.fixture;next.levels=r.levels}
  }
+ return !lost||confirm(format(uiText.reflowWarning,lost));
 }
 area.oninput=()=>{
  clearTimeout(fieldTimer);
@@ -309,11 +360,13 @@ function commitArea(){
  if(!value)warning(areaError);
  else if(value!==state.config.area)update({});
 }
+function restoreArea(){clearTimeout(fieldTimer);area.value=String(state.config.area);warning()}
+$('restore-area').onclick=()=>{restoreArea();area.focus()};
 area.onchange=commitArea;
 area.onkeydown=e=>{
  if(e.isComposing)return;
  if(e.key==='Enter'){e.preventDefault();commitArea();area.blur()}
- if(e.key==='Escape'){clearTimeout(fieldTimer);area.value=String(state.config.area);warning()}
+ if(e.key==='Escape')restoreArea();
 };
 for(const k of ['cash','walls','exhibits'])$(k).onchange=()=>update({[k]:$(k).checked});
 $('theme').onchange=()=>update({theme:+$('theme').value});
@@ -322,7 +375,14 @@ $('fronts').onchange=()=>update({fronts:$('fronts').value});
 $('style').onchange=()=>update({style:$('style').value});
 $('gap').oninput=showGap;$('gap').onchange=()=>update({spacing:+$('gap').value/100});
 document.querySelectorAll('[data-dir]').forEach(b=>b.onclick=()=>update({direction:b.dataset.dir}));
+$('undo-design').onclick=()=>{
+ if(!previousPlan)return;
+ const {source,config,model}=previousPlan;
+ apply(source,config,model);
+ previousPlan=null;$('undo-design').hidden=true;notify(uiText.undone);
+};
 $('start-over').onclick=()=>{
+ if(!replaceOK())return;
  const custom=state.config.custom,assets=state.config.assets;
  try{
   apply(state.source,{...CONFIG,series:state.config.series,area:state.source.initialArea??state.config.area,theme:state.source.initialTheme??state.config.theme,custom,assets,exhibits:!!displays.toys});
@@ -334,7 +394,11 @@ const edit=editor((source,changes)=>{
  const cfg={...state.config,...changes};
  if(!source.initialArea){source.initialArea=cfg.area;source.initialTheme=cfg.theme}
  const prev=state.mode;
- try{state.mode=failed?'plan':'orbit';apply(source,cfg)}catch(e){state.mode=prev;throw e}
+ const next=layout(source,cfg);
+ if(source.image===state.source.image){
+  if(!carryChanges(state.model,next))return false;
+ }else if(changed&&(!state.source.isSample||state.model.units.some(r=>r.manual))&&!replaceOK())return false;
+ try{state.mode=failed?'plan':'orbit';apply(source,cfg,next)}catch(e){state.mode=prev;throw e}
  requestAnimationFrame(previewTop);
 });
 $('calibrate').onclick=()=>edit(state.source,state.config);
@@ -360,7 +424,8 @@ for(const id of ['file','project-file']){
     const {source,model,opts}=await readProject(await file.text());
     if(rev!==revision)return;
     if(document.querySelector('dialog[open]'))return notify(uiText.closeBeforeProject);
-    apply(source,opts,model);previewTop();notify(uiText.projectRestored);
+    if(changed&&(!state.source.isSample||state.model.units.some(r=>r.manual))&&!replaceOK())return;
+     apply(source,opts,model);changed=false;previewTop();notify(uiText.projectRestored);
    }
   }catch(e){if(rev===revision)notify(e.message)}
   finally{button.disabled=false}
@@ -369,7 +434,7 @@ for(const id of ['file','project-file']){
 $('models').onclick=modelStudio(()=>state.config,(custom,assets)=>{
  const o={...state.config,custom,assets},next=layout(state.source,o);
  const keep=['wall','island'].every(k=>JSON.stringify(stock(custom,k))===JSON.stringify(stock(state.config.custom,k)));
- if(keep)copyCats(state.model,next);
+ if(!carryChanges(state.model,next))throw Error(uiText.cancelled);
  apply(state.source,o,next,keep);
 },notify);
 
@@ -379,7 +444,7 @@ SAMPLES.forEach((s,i)=>{
  img.width=216;img.height=152;thumbnail(img,sampleSource(s),s.area);
  label.append(make('b',s.area+' m² · '+s.name),make('small',[uiText.sample120,uiText.sample360,uiText.sample88,uiText.sample54][i]));
  b.append(img,label);
- b.onclick=()=>{revision++;$('samples-dlg').close();sample(i);previewTop()};
+ b.onclick=()=>{if(!replaceOK())return;revision++;$('samples-dlg').close();sample(i);previewTop()};
  $('sample-list').append(b);
 });
 $('sample-download').onclick=async()=>{
@@ -387,14 +452,18 @@ $('sample-download').onclick=async()=>{
  catch(e){$('samples-dlg').close();notify(e.message)}
 };
 $('details-button').onclick=()=>$('details').showModal();
-views.forEach(b=>b.onclick=()=>mode(b.dataset.view));
+views.forEach(b=>b.onclick=()=>{
+ mode(b.dataset.view);
+ if(innerHeight<=540&&!document.body.classList.contains('wide'))previewTop();
+});
 $('overlay-btn').onclick=()=>{
  if(state.mode==='orbit')state.zones=!state.zones;else state.path=!state.path;
  mode(state.mode,true);view?.schedule();
 };
-$('zoom-in').onclick=()=>view.zoomBy(1.22);
-$('zoom-out').onclick=()=>view.zoomBy(1/1.22);
-$('reset-camera').onclick=()=>mode(state.mode);
+const zoom=f=>state.mode==='plan'?chart.zoom(f):view.zoomBy(f);
+$('zoom-in').onclick=()=>zoom(1.35);
+$('zoom-out').onclick=()=>zoom(1/1.35);
+$('reset-camera').onclick=()=>state.mode==='plan'?chart.reset():mode(state.mode);
 function expand(){
  const on=document.body.classList.toggle('wide'),btn=$('expand');
  pressing(btn,on);btn.title=on?uiText.collapse:uiText.expand;
@@ -417,8 +486,14 @@ document.querySelectorAll('[data-walk]').forEach(b=>{
 });
 
 const cinema=filmController(view,notify,resize,icon);
-$('movie').onclick=()=>cinema(state.model);
-$('export').onclick=()=>$('output').showModal();
+$('movie').onclick=()=>{if(currentPlan())cinema(state.model)};
+function currentPlan(){
+ commitArea();
+ if(readArea(area.value)===state.config.area&&!$('area-info').textContent)return true;
+ area.focus();return false;
+}
+setupQuote(()=>currentPlan()?state.model:null);
+$('export').onclick=()=>{if(currentPlan())$('output').showModal()};
 for(const b of document.querySelectorAll('[data-out]')){
  const k=b.dataset.out;
 
@@ -429,17 +504,17 @@ for(const b of document.querySelectorAll('[data-out]')){
    if(k==='film')return cinema(m,true);
    if(k==='project'){
     const text=writeProject(state.source,m);
-    saveBlob(new Blob([text],{type:'application/json'}),'Jabbar-'+m.area+'sqm-project.json');
+    saveBlob(new Blob([text],{type:'application/json'}),'Jabbar-'+m.area+'sqm-project.json');changed=false;
     return;
    }
    if(k==='store'){
     if(m.info.count>220)throw Error(uiText.glbLimit);
-    $('export').disabled=true;notify(uiText.prepareGlb);
+    exporting=true;updateActions();notify(uiText.prepareGlb);
     await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
     saveBlob(await modelFile(m),'Jabbar-'+m.area+'sqm.glb');
     notify(uiText.glbReady);
    }else await imageOutput(k,view,m,state.mode,state.zones,state.path);
-  }catch(e){notify(e.message)}finally{$('export').disabled=false}
+  }catch(e){notify(e.message)}finally{exporting=false;updateActions()}
  };
 }
 async function boot(){
@@ -451,7 +526,8 @@ async function boot(){
  }catch{
   $('exhibits').disabled=true;notify(uiText.fallbackDisplays);
  }
- if(view)try{
+ // 平面回退也读取自建模型的实测尺寸，避免同一份方案在不同设备上出现两种明细。
+ try{
   const library={custom:{},assets:{}};
   for(const [id,value] of Object.entries(nativePack)){
    const a=await importItem(textToBytes(value),id);

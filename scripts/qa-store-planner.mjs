@@ -1,5 +1,6 @@
 // 仅使用本机绘制的样图和内存中的双页 PDF，不发送表单或读用户资料。
 import { chromium, webkit, firefox } from 'playwright';
+import { quoteHandoff, openingCases, geometryCases, cropCase, rackCases } from './qa-store-journey.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 const base=new URL(process.env.BASE_URL||'http://127.0.0.1:4173').origin;
@@ -84,10 +85,16 @@ async function exercise(locale,width,height){
   await $('area').fill('8');await $('area').press('Enter');
   assert.equal(await $('area').inputValue(),'120');
   assert.equal(await read('area-info'),messages.obstruction);
+  assert(await $('export').isDisabled()&&await $('quote-plan').isDisabled());
   assert.equal(await read('wall-n'),'27');
   assert.equal(await read('isle-n'),'9');
   await $('area').press('Escape');
   assert.equal(await read('area-info'),'');
+  await $('area').fill('0');
+  assert(await $('export').isDisabled()&&await $('quote-plan').isDisabled());
+  await click('restore-area');
+  assert.equal(await $('area').inputValue(),'120');
+  assert(await $('export').isEnabled()&&await $('quote-plan').isEnabled());
   const has3d=await $('view').isVisible();
   if(!has3d)assert(await $('fallback').isVisible());
   await click('details-button');
@@ -143,11 +150,18 @@ async function exercise(locale,width,height){
    assert((await via('plan')).byteLength>400);
   }
   await fit();
-  console.log('%s：入口、原站字体、七款、%s、导入与恢复通过',label,has3d?'3D':'平面回退');
+  await quoteHandoff(p,{base,prefix,messages,fit,label});
+  if(locale==='zh'){
+   await openingCases(p,via);
+   await cropCase(p,via);
+   if(width===1440)await rackCases(p,via);
+  }
+  console.log('%s：入口、原站字体、七款、%s、导入、恢复和报价交接通过',label,has3d?'3D':'平面回退');
   return has3d;
  }finally{await p.close()}
 }
 try{
+ await geometryCases(browser);
  let count=0;
  for(const size of [[390,844],[1440,900]]){
   for(const code of locales)if(await exercise(code,...size))count++;

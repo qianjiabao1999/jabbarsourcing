@@ -1,4 +1,5 @@
 import {fixtures} from './fixtures.js';
+import {PRODUCTS,stock} from './models.js';
 import {overlap,footprint} from './plan.js';
 // 以毫米记录各层可用范围及逐层立管坐标。坐标由校正后的实物网格截面复核，+Z 指向顾客。
 const cross=(xs,zs)=>xs.flatMap(x=>zs.map(z=>[x,z]));
@@ -28,7 +29,7 @@ export function deckSpec(id,i){
 }
 
 // 分开计算每层、每种陈列和实际落点；避免在每一次碰撞判断中构造闭包。
-function put(level,item,x,z,az){
+function put(level,item,x,z,az,rear=false){
  const cell=rect(x,z,item.w,item.d,az);
  for(let k=0;k<level.obstacles.length;k++){
   if(overlap(level.obstacles[k],cell,6))return;
@@ -38,7 +39,7 @@ function put(level,item,x,z,az){
   for(let i=0;i<4;i++)if(Math.hypot(corners[i][0],corners[i][1])>level.radius-10)return;
  }
  level.obstacles.push(cell);
- level.output.push({cell,item,level:level.i,y:level.height,x:x/1000,z:z/1000,az});
+ level.output.push({cell,item,rear,level:level.i,y:level.height,x:x/1000,z:z/1000,az});
 }
 function onShelf(level,types,density,key){
  const center=key==='center',front=center?300:141,span=center?930:954;
@@ -48,7 +49,7 @@ function onShelf(level,types,density,key){
   const rows=density===2&&2*p.d+16<(center?266:275)?2:1;
   for(const side of center?[1,-1]:[1]){
    for(let j=0;j<count;j++)for(let k=0;k<rows;k++)
-     put(level,p,(j+.5-count/2)*span/count,side*(front-p.d/2-k*(p.d+12)),side===1?0:Math.PI);
+     put(level,p,(j+.5-count/2)*span/count,side*(front-p.d/2-k*(p.d+12)),side===1?0:Math.PI,k>0);
   }
  }
 }
@@ -66,7 +67,7 @@ function onDisc(level,types,density,radius,i,f){
     const run=inner-p.d/2-22,qty=Math.min(14,Math.floor(2*Math.PI*(run-p.d/2)/(p.w+17)));
     for(let j=0;j<qty;j++){
      const a=2*Math.PI*j/qty+.42;
-     put(level,p,Math.sin(a)*run,Math.cos(a)*run,a);
+     put(level,p,Math.sin(a)*run,Math.cos(a)*run,a,true);
     }
    }
    if(i===f.decks.length-1)put(level,p,0,0,0);
@@ -91,14 +92,14 @@ function onTable(level,types,density,rule,i,f){
   for(const side of [1,-1])for(let j=0;j<n;j++)
    put(level,p,x+side*(w/2-26-p.d/2),(j+.5-n/2)*span/n,side*Math.PI/2);
   if(i===f.decks.length-1&&density&&d>p.d*3+88){
-   for(let j=1;j<count-1;j++)put(level,p,x+(j+.5-count/2)*(w-2*margin)/count,0,0);
+   for(let j=1;j<count-1;j++)put(level,p,x+(j+.5-count/2)*(w-2*margin)/count,0,0,true);
   }
  }
 }
 
 export function positions(id,category,catalog,density=2){
  const f=fixtures[id],output=[];
- let misses=0;
+ const empty=[];
  for(let i=0;i<f.decks.length;i++){
   const rule=deckSpec(id,i);
   if(!rule.clearance)continue;
@@ -108,11 +109,35 @@ export function positions(id,category,catalog,density=2){
    const p=catalog[category*3+(i+j)%3];
    if(p.h+6<=rule.clearance)types.push(p);
   }
+  const small=catalog.find(p=>p.smallItem&&p.cat===category);
+  if(small&&small.h+6<=rule.clearance)types.push(small);
   const start=output.length;
   if(f.wall||f.key==='center')onShelf(level,types,density,f.key);
-  else if(rule.radius)onDisc(level,types,density,rule.radius,i,f);
+  else if(rule.radius){
+   // 首选商品与支撑柱冲突时，再试同类的小尺寸包装。
+   for(const item of types){
+    onDisc(level,[item],density,rule.radius,i,f);
+    if(output.length>start)break;
+   }
+  }
   else onTable(level,types,density,rule,i,f);
-  if(output.length===start)misses++;
+  if(output.length===start)empty.push(i+1);
  }
- return {output,misses};
+ return {output,misses:empty.length,empty};
+}
+
+// 清单不依赖绘制精度或 WebGL。每种架型与品类仅排一次，按实际摆放节数累加。
+export function fixtureInventory(model){
+ const catalog=PRODUCTS.map(p=>stock(model.config.custom,p.id));
+ const rows=new Map(),counts=new Map(),shortages=[];
+ let misses=0;
+ for(const rack of model.units){
+  if(!rack.fixture)continue;
+  const key=rack.fixture+'-'+rack.cat;
+  if(!rows.has(key))rows.set(key,positions(rack.fixture,rack.cat,catalog));
+  const slots=rows.get(key);
+  if(slots.misses){shortages.push({rack,levels:slots.empty});misses+=slots.misses}
+  for(const {item} of slots.output)counts.set(item.id,(counts.get(item.id)||0)+1);
+ }
+ return {rows,counts,shortages,misses};
 }

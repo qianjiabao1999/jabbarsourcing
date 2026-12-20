@@ -55,7 +55,7 @@
     <script src="/assets/order-subtotals.js?v=subtotals-20261212b" defer></script>
     <script src="/assets/order-volume.js?v=volume-20261220a" defer></script>
     <script src="/assets/estimate-report.js?v=report-20261202c" data-volume-scope="Stima basata solo sul volume. Verifica separatamente la portata e l’effettiva possibilità di carico." defer></script>
-    <script src="/assets/inquiry-form.js?v=inquiry-20261220a" defer></script>
+    <script src="/assets/inquiry-form.js?v=inquiry-20261221a" defer></script>
     <script type="application/ld+json">
       {
             "@context": "https://schema.org",
@@ -184,6 +184,7 @@
               </div>
               <form class="inquiry-form js-inquiry-form" data-inquiry-endpoint="https://inquiry-api.jabbarsourcing.com/inquiry" data-inquiry-locale="it" data-inquiry-source="/it/inquiry/" data-privacy-version="2026-12-02">
                 <div class="inquiry-draft-panel field-wide" hidden data-draft-delete-failed="Impossibile eliminare la bozza salvata. Chiudi questa scheda per scartarla." data-draft-restored="La bozza è stata ripristinata in questa scheda." data-draft-cleared="La bozza e il modulo sono stati cancellati." data-draft-expired="La bozza salvata è scaduta." data-draft-unavailable="Salvataggio bozza non disponibile. Tieni aperta questa pagina fino al termine.">
+                  <p class="inquiry-field-hint" role="status" id="inquiry-plan-notice" data-plan-ready="Il riepilogo è nelle note e può essere modificato prima dell’invio." data-plan-retry="Riepilogo non importato. I dati sono intatti. Copialo dalla pagina del progetto." hidden></p>
                   <p class="inquiry-draft-notice" id="inquiry-draft-notice">Bozza con i tuoi recapiti: solo in questa scheda, per 30 minuti. Nulla viene trasmesso prima dell’invio.</p>
                 </div>
                 <label class="field field-wide">

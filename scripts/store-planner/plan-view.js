@@ -1,0 +1,111 @@
+import {CATS,dist,plus,minus,mul,clamp,mix,footprint,nearest,touches} from './plan.js';
+import {fixtures} from './fixtures.js';
+import {uiText} from './uiText.js';
+
+// 视口变换只作用于预览，选架和缩放都通过同一逆变换回到米制坐标。
+export function planView(canvas,getMap,getModel,paint,inspect){
+ const $=id=>document.getElementById(id);
+ const tip=$('rack-hover'),pointers=new Map();
+ const view={pan:[0,0],zoom:1,mark:false,selection:null};
+ const center=()=>[canvas.clientWidth/2,canvas.clientHeight/2];
+ let down=null,drag=false;
+ const local=e=>{const b=canvas.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top]};
+ function adjust(focus=center(),ratio=1,prior=focus){
+  const next=clamp(view.zoom*ratio,1,10),c=center();
+  view.pan=minus(minus(focus,c),mul(minus(minus(prior,c),view.pan),next/view.zoom))
+    .map((v,i)=>clamp(v,-c[i]*(next-1),c[i]*(next-1)));
+  tip.hidden=true;view.zoom=next;paint();
+ }
+ function reset(draw=true){
+  Object.assign(view,{zoom:1,pan:[0,0],mark:false,selection:null});
+  tip.hidden=true;
+  if(draw)paint();
+ }
+ function locate(){
+  const gap=getModel().closest;if(!gap)return;
+  reset();view.mark=true;view.selection=gap.rack;
+  adjust(center(),2.8,getMap().to(mix(gap.p,gap.point,.5)));
+ }
+ function focusRack(r){
+  reset();view.selection=r.id;
+  adjust(center(),3,getMap().to(r.c));
+ }
+ const title=r=>r.type==='counter'?uiText.checkout:[
+  r.fixture?fixtures[r.fixture].name:r.type==='wall'?uiText.wallSingle:uiText.gondolas,CATS[r.cat].name
+ ].join(' · ');
+ function near(p,limit){
+  const m=getMap();if(!m)return [];
+  const v=m.from(p);
+  return getModel().units.map(r=>({r,d:touches(v,r)?0:nearest(footprint(r),v).d*m.s}))
+    .filter(t=>t.d<=limit).sort((a,b)=>a.d-b.d);
+ }
+ function choose(r){
+  if(!r)return;
+  view.selection=r.id;tip.hidden=true;paint();inspect(r);
+ }
+ function pick(p,touch){
+  const hits=near(p,touch?15:9);
+  if(!hits.length){view.selection=null;paint();return}
+  const close=hits.filter(h=>h.d<hits[0].d+3);
+  if(hits[0].d<.01||close.length===1)return choose(hits[0].r);
+  const dlg=$('rack-choices'),list=$('rack-candidates');list.replaceChildren();
+  for(const {r} of close){
+   const b=document.createElement('button');b.className='bare';b.textContent=title(r)+' · #'+(getModel().units.indexOf(r)+1);
+   b.onfocus=b.onpointerenter=()=>{view.selection=r.id;paint()};
+   b.onclick=()=>{dlg.close();choose(r)};list.append(b);
+  }
+  dlg.showModal();
+ }
+ canvas.onpointerdown=e=>{
+  if(e.button!==0)return;
+  const p=local(e);canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,p);
+  if(pointers.size===1){down=p;drag=false}else drag=true;
+ };
+ canvas.onpointermove=e=>{
+  const p=local(e);
+  if(!pointers.has(e.pointerId)){
+   if(e.pointerType==='mouse'&&!pointers.size){
+    const hit=near(p,5)[0];tip.hidden=!hit;
+    if(hit){
+     tip.textContent=title(hit.r);
+     tip.style.left=clamp(p[0]+12,4,canvas.clientWidth-tip.offsetWidth-4)+'px';
+     tip.style.top=Math.max(3,p[1]-tip.offsetHeight-12)+'px';
+    }
+   }
+   return;
+  }
+  const prev=pointers.get(e.pointerId),before=[...pointers.values()];
+  pointers.set(e.pointerId,p);
+  if(pointers.size===2){
+   const after=[...pointers.values()];
+   adjust(mix(...after,.5),Math.max(1,dist(...after))/Math.max(1,dist(...before)),mix(...before,.5));
+  }else if(pointers.size===1&&down&&(drag||dist(p,down)>5)){
+   drag=true;if(view.zoom>1)adjust(p,1,prev);
+  }
+ };
+ canvas.onpointerleave=()=>tip.hidden=true;
+ canvas.onpointerup=e=>{
+  if(!pointers.delete(e.pointerId))return;
+  if(!pointers.size&&!drag&&down&&dist(local(e),down)<7)pick(local(e),e.pointerType!=='mouse');
+  if(!pointers.size)down=null;
+ };
+ canvas.onlostpointercapture=canvas.onpointercancel=e=>{if(pointers.delete(e.pointerId)){drag=true;down=null}};
+ canvas.addEventListener('wheel',e=>{
+  if(e.ctrlKey||e.metaKey)return;
+  e.preventDefault();adjust(local(e),Math.exp(-clamp(e.deltaY,-200,200)*.002));
+ },{passive:false});
+ canvas.onkeydown=e=>{
+  if(e.key==='+'||e.key==='=')adjust(center(),1.5);
+  else if(e.key==='-')adjust(center(),1/1.5);
+  else if(e.key==='0')reset();
+  else if(e.key==='Enter'&&view.selection)choose(getModel().units.find(r=>r.id===view.selection));
+  else if(e.key.startsWith('Arrow')){
+   const a=getModel().units;if(!a.length)return;
+   const i=a.findIndex(r=>r.id===view.selection),step=['ArrowLeft','ArrowUp'].includes(e.key)?-1:1;
+   const r=a[((i<0&&step<0?0:i)+step+a.length)%a.length];view.selection=r.id;
+   adjust(center(),1,getMap().to(r.c));canvas.setAttribute('aria-label',title(r));
+  }else return;
+  e.preventDefault();
+ };
+ return {view,reset,locate,focusRack,zoom:factor=>adjust(center(),factor)};
+}

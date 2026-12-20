@@ -3113,6 +3113,68 @@
       }
     }
 
+    // 设计室在另一标签页等待确认。仅凭一次性、同源通道读取经过买家确认的文字；
+    // 不从地址接收字段，不触发提交，不覆盖草稿或在等待时手动输入的内容。
+    function receiveStorePlan() {
+      var match = /^#plan-([0-9a-f]{32})$/.exec(window.location.hash);
+      var notice = form.querySelector("#inquiry-plan-notice");
+      if (!match || !notice) return;
+      try {
+        history.replaceState(history.state, "", location.pathname + location.search);
+      } catch (_) {}
+      var link, timeout, done = false;
+      function finish(applied) {
+        if (done) return;
+        done = true;
+        window.clearTimeout(timeout);
+        if (link) {
+          link.postMessage(applied ? "received" : "declined");
+          link.close();
+        }
+        notice.textContent = notice.getAttribute(applied ? "data-plan-ready" : "data-plan-retry");
+        notice.hidden = false;
+      }
+      function hideNotice() { notice.hidden = true; }
+      if (clearConfirm) clearConfirm.addEventListener("click", hideNotice);
+      form.addEventListener("reset", hideNotice);
+      form.addEventListener("input", function (event) {
+        if (event.target.name === "product" || event.target.name === "note" || event.target.name === "quantity") hideNotice();
+      });
+      window.addEventListener("pagehide", function () {
+        done = true;
+        window.clearTimeout(timeout);
+        if (link) link.close();
+      }, { once: true });
+      try {
+        link = new BroadcastChannel("jabbar-plan-" + match[1]);
+        link.onmessage = function (event) {
+          if (done) return;
+          var plan = event.data;
+          if (!plan || typeof plan.product !== "string" || typeof plan.note !== "string" || typeof plan.quantity !== "string" ||
+              plan.quantity.length > textLimits.quantity || /[\r\n]/.test(plan.quantity) ||
+              !plan.product.trim() || !plan.note.trim() || plan.product.length > textLimits.product ||
+              plan.note.length > textLimits.note || /[\r\n]/.test(plan.product) ||
+              readValue("product") || readValue("note") || readValue("referenceUrl") ||
+              readValue("quantity") || estimateText || pendingEstimate || items.payload().length ||
+              submitting || restoringClearedPage) {
+            finish(false);
+            return;
+          }
+          form.elements.product.value = plan.product;
+          form.elements.quantity.value = plan.quantity;
+          form.elements.note.value = plan.note;
+          if (additionalDetails) additionalDetails.open = true;
+          ["product", "quantity", "note"].forEach(function (name) {
+            form.elements[name].dispatchEvent(new Event("input", { bubbles:true }));
+          });
+          saveDraft();
+          finish(true);
+        };
+        timeout = window.setTimeout(function () { finish(false); }, 12000);
+        link.postMessage("ready");
+      } catch (_) { finish(false); }
+    }
+    receiveStorePlan();
     startTurnstile();
     // 只有提交拦截和验证恢复都已就位，才收起不依赖脚本的联系入口。
     var loadHelp = form.querySelector(".inquiry-load-help");

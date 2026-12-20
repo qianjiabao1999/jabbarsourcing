@@ -46,7 +46,7 @@
  </div>
  <p class="local-info"><i data-ic="lock"></i>{{t.uploadHint}}</p>
  <div class="workspace">
-  <section class="drawing" id="preview" aria-label="{{t.preview}}">
+  <section class="drawing" id="preview" tabindex="-1" aria-label="{{t.preview}}">
    <div class="toolbar">
     <div id="views" class="segment" role="group" aria-label="{{t.viewSwitch}}">
      <button data-view="orbit" aria-pressed="true"><i data-ic="cube"></i>{{t.threeDimensional}}</button>
@@ -58,10 +58,15 @@
      <button class="icon" id="expand" aria-label="{{t.expand}}" title="{{t.expand}}" aria-pressed="false"><i data-ic="expand"></i></button>
     </div>
    </div>
+   <div id="feedback" hidden>
+    <div id="notes" role="status" hidden></div>
+    <button id="locate-gap" class="action" hidden><i data-ic="map"></i>{{t.locate}}</button>
+   </div>
    <div id="stage">
     <canvas id="view" tabindex="0" aria-label="{{t.viewGuide}}"></canvas>
     <canvas id="overlay" aria-hidden="true"></canvas>
-    <canvas id="flat" hidden aria-label="{{t.flatGuide}}"></canvas>
+    <canvas id="flat" tabindex="0" hidden aria-label="{{t.flatGuide}}"></canvas>
+    <span id="rack-hover" hidden></span>
     <div id="tools3d" class="control">
      <button id="zoom-in" class="icon" aria-label="{{t.zoomIn}}" title="{{t.zoomIn}}"><i data-ic="plus"></i></button>
      <button id="zoom-out" class="icon" aria-label="{{t.zoomOut}}" title="{{t.zoomOut}}"><i data-ic="minus"></i></button>
@@ -75,6 +80,7 @@
     <div class="empty" id="empty" hidden></div>
     <button id="mobile-back" class="icon" hidden aria-label="{{t.collapse}}"><i data-ic="close"></i></button>
    </div>
+   <div id="plan-bar" hidden><span>{{t.hintPlan}}</span></div>
    <div id="spots" aria-label="{{t.spots}}" hidden></div>
    <div class="guide" id="guide">
     <button id="movie" class="movie"><i data-ic="play"></i>{{t.playTour}}<span>{{t.duration}}</span></button>
@@ -89,7 +95,7 @@
    </div>
   </section>
   <aside>
-   <div class="side-head"><h2>{{t.settings}}</h2><button class="action" id="start-over"><i data-ic="reset"></i>{{t.reset}}</button></div>
+   <div class="side-head"><h2>{{t.settings}}</h2><button id="undo-design" class="action" hidden>{{t.undo}}</button><button class="action" id="start-over"><i data-ic="reset"></i>{{t.reset}}</button></div>
    <button id="calibrate" aria-label="{{t.calibrate}}">
     <canvas id="thumb" width="230" height="170"></canvas>
     <span class="source-label"><small id="source-type"></small><b id="source-name"></b><span class="edit-link">{{t.editPlan}}<i data-ic="edit"></i></span></span>
@@ -99,6 +105,7 @@
     <label>{{t.theme}}<select id="theme"></select></label>
    </div>
    <div id="area-info" aria-live="polite"></div>
+   <button id="restore-area" class="quiet" hidden>{{t.restoreArea}}</button>
    <label>{{t.series}}<select id="series">
     <option value="real">{{t.mixed}}</option>
     <option value="center">{{t.center}}</option>
@@ -122,13 +129,16 @@
    </div>
    <div class="switches display-option"><label><input type="checkbox" role="switch" id="exhibits">{{t.displays}}</label></div>
    <label class="material">{{t.style}}<select id="style"><option value="modern">{{t.modern}}</option><option value="warm">{{t.wood}}</option></select></label>
+   <button id="review-plan" class="bare"><canvas id="mini-map" width="280" height="184" aria-hidden="true"></canvas><span>{{t.preview}}<small id="mini-stats"></small></span></button>
   </aside>
  </div>
- <div id="notes" role="status" hidden></div>
  <section class="inventory">
   <div class="inventory-title"><h2>{{t.departments}}</h2><span id="count-total"></span></div>
   <div id="categories"></div>
-  <button id="details-button" class="action">{{t.details}}<i data-ic="right"></i></button>
+  <div class="inventory-actions">
+   <button id="details-button" class="action">{{t.details}}<i data-ic="right"></i></button>
+   <button id="quote-plan" class="main">{{t.quotePlan}}</button>
+  </div>
  </section>
  <p class="footnote"><span id="scale-tip"></span> {{t.frontageHint}}</p>
  <p class="fallback-note" id="fallback" hidden>{{t.noWebgl}}</p>
@@ -166,6 +176,7 @@
    </div>
    <p id="tips"></p>
    <div class="edit-actions">
+    <button class="action" id="crop" aria-pressed="false">{{t.crop}}</button>
     <button class="action" id="redraw">{{t.redraw}}</button>
     <button class="action" id="clear-blocks">{{t.clearBlocks}}</button>
     <button class="action" id="auto"><i data-ic="scan"></i>{{t.rescan}}</button>
@@ -176,17 +187,39 @@
    <p id="scan-status"></p>
    <label>{{t.area}} <span class="input-unit"><input id="target" inputmode="decimal" required autocomplete="off" type="text" placeholder="{{t.areaPlaceholder}}" aria-describedby="edit-msg"><span>m²</span></span></label>
    <label>{{t.theme}}<select id="edit-theme"></select></label>
+   <div class="entries">
+    <label>{{t.opening}}<select id="entry-pick"></select></label>
+    <label>{{t.doorWidth}}<span class="input-unit"><input id="door-width" type="text" inputmode="decimal" autocomplete="off" aria-describedby="extent edit-msg"><span>m</span></span></label>
+    <button id="remove-exit" class="action" hidden>{{t.removeExit}}</button>
+   </div>
    <p id="extent"></p>
+   <div id="verify-box" hidden><label><input id="verify-trace" type="checkbox"> {{t.confirmContour}}</label></div>
    <p class="warn" id="edit-msg" role="alert"></p>
-   <div class="actions"><button id="apply" class="main"><i data-ic="cube"></i>{{t.generate}}</button></div>
-   <p class="quiet"><i data-ic="lock"></i>{{t.localDrawing}}</p>
   </div>
+ </div>
+ <div class="edit-commit">
+  <p class="quiet"><i data-ic="lock"></i>{{t.localDrawing}}</p>
+  <button id="apply" class="main"><i data-ic="cube"></i>{{t.generate}}</button>
  </div>
 </dialog>
 <dialog id="details" aria-labelledby="detail-title">
  <div class="modal-title"><h2 id="detail-title">{{t.details}}</h2><button data-close class="icon" aria-label="{{t.close}}"><i data-ic="close"></i></button></div>
  <div id="parts"></div>
  <p id="parts-tip"></p>
+ <button id="quote-details" class="main">{{t.quotePlan}}</button>
+</dialog>
+<dialog id="quote-review" aria-labelledby="quote-title">
+ <div class="modal-title"><h2 id="quote-title">{{t.quotePreview}}</h2><button data-close class="icon" aria-label="{{t.close}}"><i data-ic="close"></i></button></div>
+ <textarea id="quote-summary" aria-labelledby="quote-title" rows="10" readonly></textarea>
+ <p id="quote-privacy">{{t.quotePrivacy}}</p>
+ <button id="quote-next" class="main">{{t.quoteGo}}</button>
+ <button id="quote-copy" class="action"><i data-ic="copy"></i>{{t.quoteCopy}}</button>
+ <p id="handoff-status" role="status"></p>
+ <a id="quote-manual" class="link action" href="{{HOME}}inquiry/" target="_blank" rel="noopener noreferrer" hidden>{{t.manualInquiry}}</a>
+</dialog>
+<dialog id="rack-choices" aria-labelledby="pick-title">
+ <div class="modal-title"><h2 id="pick-title">{{t.chooseModel}}</h2><button data-close class="icon" aria-label="{{t.cancel}}"><i data-ic="close"></i></button></div>
+ <div id="rack-candidates"></div>
 </dialog>
 <dialog id="shelf" aria-labelledby="shelf-title">
  <div class="modal-title"><h2 id="shelf-title">{{t.changeDisplay}}</h2><button data-close class="icon" aria-label="{{t.close}}"><i data-ic="close"></i></button></div>
@@ -242,6 +275,7 @@
 <dialog id="output" aria-labelledby="export-title">
  <div class="modal-title"><h2 id="export-title">{{t.exports}}</h2><button data-close class="icon" aria-label="{{t.close}}"><i data-ic="close"></i></button></div>
  <p>{{t.exportHint}}</p>
+ <p id="export-limit" class="warn" role="status" hidden></p>
  <div id="exports" class="option-list">
   <button data-out="project"><i data-ic="copy"></i><span><b>{{t.projectJson}}</b><small>{{t.projectHelp}}</small></span></button>
   <button data-out="store"><i data-ic="cube"></i><span><b>{{t.shopGlb}}</b><small>{{t.shopHelp}}</small></span></button>
