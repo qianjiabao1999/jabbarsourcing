@@ -1,0 +1,119 @@
+// 不发出真实询价。入口只打开确认框；表单交接仍由 quoteHandoff 独立验证。
+import assert from 'node:assert/strict';
+
+async function visible(p,selector){
+ const ok=await p.locator(selector).evaluate(e=>{
+  const r=e.getBoundingClientRect(),el=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+  return r.top>=-.5&&r.bottom<=innerHeight+.5&&r.width>0&&r.height>0&&e.contains(el)&&e.scrollWidth<=e.clientWidth+2;
+ });
+ assert(ok,selector+' 需要完整可见且可点击');
+}
+const close=async(p,id)=>{
+ await p.click('#'+id+' [data-close]');await p.locator('#'+id).waitFor({state:'hidden'});
+};
+// 在同一轮事件中重新打开，确保旧 close 到达后，新对话框仍可用。
+async function reopen(p,id,source){
+ await p.evaluate(async([name,from])=>{
+  const d=document.getElementById(name),origin=document.getElementById(from);
+  const done=new Promise(r=>d.addEventListener('close',r,{once:true}));
+  d.close();
+  if(from==='flat')origin.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter'}));
+  else origin.click();
+  await done;
+ },[id,source]);
+ assert(await p.isVisible('#'+id),id+' 快速重开');
+}
+export async function quoteEntrances(p,fit){
+ await p.evaluate(()=>window.scrollTo(0,0));
+ await visible(p,'#quote-plan');
+ const natural=await p.locator('#details-button').evaluate(e=>e.getBoundingClientRect().width>138);
+ assert(natural,'明细按钮不能挤成单字竖排');
+ let expected;
+ for(const selector of ['#quote-plan','#quote-details','footer .main']){
+  if(selector==='#quote-details'){
+   await p.click('#details-button');await visible(p,'#quote-details');
+  }
+  await p.click(selector);
+  await p.locator('#quote-review').waitFor();
+  await visible(p,'#quote-next');await fit();
+  const data=await p.inputValue('#quote-summary');
+  assert(data.length<=1500&&data.includes('120 m²')&&data.includes('REAL-HOOK'));
+  assert.equal(await p.locator('#quote-items li canvas').count(),7);
+  assert.equal((await p.locator('#quote-items bdi').allTextContents()).reduce((s,t)=>s+Number(t.slice(1)),0),36);
+  if(selector==='#quote-plan'){
+   await reopen(p,'quote-review','quote-plan');
+   assert.equal(await p.inputValue('#quote-summary'),data,'快速重开不能清空报价');
+  }
+  if(expected)assert.equal(data,expected);
+  expected=data;await close(p,'quote-review');
+ }
+ await p.evaluate(()=>window.scrollTo(0,0));
+}
+export async function adjustJourney(p,{via,fit,has3d,messages}){
+ const trigger=d=>d.accept();
+ p.on('dialog',trigger);
+ const snapshot=async()=>JSON.parse((await via('project')).toString());
+ const inspect=async()=>{await p.click('#locate-gap');await p.press('#flat','Enter');await p.locator('#shelf').waitFor()};
+ try{
+  await p.click('#samples');await p.locator('#sample-list button').first().click();
+  await p.selectOption('#series','real');await p.click('#add-rack');await fit();
+  assert.equal(await p.locator('#position-model option').count(),7);
+  await p.click('#rotate-rack');await p.selectOption('#move-step','.01');
+  await p.press('#position-map','ArrowRight');await p.selectOption('#position-cat','3');
+  await p.click('#place-rack');await p.locator('#position').waitFor({state:'hidden'});
+  const added=await snapshot();
+  assert.equal(added.assignments.length,37);
+  assert.equal(added.placements.rows[0][2],3);
+  assert.equal(added.placements.rows[0][4][1],1);
+  await p.selectOption('#style','warm');assert.deepEqual((await snapshot()).placements,added.placements);
+  await inspect();await fit();
+  if(has3d){
+   const initial=await p.inputValue('#shelf-cat');
+   await p.selectOption('#shelf-cat','4');
+   await p.click('#front-open');await fit();
+   assert(await p.isVisible('#closeup #model-preview'));
+   assert((await p.textContent('#front-caption')).includes(messages.pantry));
+   await p.click('#front-plus');await p.click('#bench-reset');await close(p,'closeup');
+   await close(p,'shelf');await p.press('#flat','Enter');
+   assert.equal(await p.inputValue('#shelf-cat'),initial);
+  }else assert(await p.isHidden('#front-open'));
+  await reopen(p,'shelf','flat');
+  await p.click('#move-rack');assert(await p.isVisible('#position'),'重新选架后仍能移动');
+  await p.press('#position-map','ArrowRight');await p.click('#place-rack');
+  await p.locator('#position').waitFor({state:'hidden'});
+  const moved=await snapshot();
+  assert.equal(moved.placements.rows.length,2);
+  await inspect();await p.click('#delete-rack');
+  const deleted=await snapshot();
+  assert.equal(deleted.assignments.length,36);
+  await p.click('#undo-placement');
+  assert.deepEqual((await snapshot()).placements,moved.placements);
+  await p.click('#undo-placement');
+  assert.deepEqual((await snapshot()).placements,added.placements);
+  await p.setInputFiles('#project-file',{name:'edited.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(deleted))});
+  await p.waitForFunction(text=>document.querySelector('#source-name').textContent===text,messages.savedPlan);
+  const restored=await snapshot();
+  assert.deepEqual(restored.placements,deleted.placements);assert.deepEqual(restored.assignments,deleted.assignments);
+  await p.click('#add-rack');
+  await p.locator('#position-map').click({position:{x:5,y:5}});
+  assert(await p.isDisabled('#place-rack'));await close(p,'position');
+  await p.click('#samples');await p.locator('#sample-list button').first().click();
+  await p.selectOption('#series','classic');await p.selectOption('#theme','4');
+  if(!await p.isChecked('#exhibits'))await p.click('label:has(#exhibits)');
+  const goods=await p.textContent('#parts p');
+  assert(goods&&goods.match(/\d+/g)?.length>=3);
+  await p.click('#quote-list');
+  const special=await p.inputValue('#quote-summary');
+  assert(special.includes('TOYS')&&!special.includes('ISLAND'));
+  await close(p,'quote-review');
+  await p.click('label:has(#exhibits)');await p.click('#quote-plan');
+  const normal=await p.inputValue('#quote-summary');
+  assert(!normal.includes('TOYS')&&normal.includes('ISLAND'));await close(p,'quote-review');
+  await p.click('#samples');await p.locator('#sample-list button').last().click();
+  await p.fill('#area','8');await p.press('#area','Enter');
+  for(const id of ['walls','cash'])if(await p.isChecked('#'+id))await p.click('label:has(#'+id+')');
+  assert.equal(await p.textContent('#quote-plan'),messages.manualPlan);
+  await p.click('#quote-plan');assert((await p.inputValue('#quote-summary')).includes(messages.manualQty));
+  await close(p,'quote-review');
+ }finally{p.off('dialog',trigger)}
+}

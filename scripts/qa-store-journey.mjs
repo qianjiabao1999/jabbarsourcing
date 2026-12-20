@@ -120,8 +120,106 @@ export async function openingCases(p,via){
 }
 
 // 在独立空白页运行与线上一致的几何模块，避免把调试接口暴露给访客。
+async function regressionPlans(p){
+ const cases=['base','double880','double900','double920','double960','grey','posts','partition','thin','slant','dimension','text','swing','units'];
+ for(const kind of cases){
+  const info=await p.evaluate(kind=>{
+   const G=window.plannerCheck,c=document.createElement('canvas');
+   c.width=Number(kind.slice(6))||960;c.height=840;
+   const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
+   const line=(points,w=10,col='#171717')=>{
+    g.strokeStyle=col;g.lineWidth=w;g.beginPath();
+    for(const [x,y] of points)g.lineTo(x,y);
+    g.stroke();
+   };
+   line([[426,720],[120,720],[120,120],[840,120],[840,720],[534,720]]);
+   if(kind.startsWith('double'))line([[426,709],[131,709],[131,131],[829,131],[829,709],[534,709]],3);
+   if(kind==='swing'){
+    line([[426,720],[426,612]],4);
+    g.lineWidth=2;g.beginPath();g.arc(426,720,108,-Math.PI/2,0);g.stroke();
+   }
+   if(kind==='slant')line([[161,269],[736,566]],12);
+   if(kind==='thin'||kind==='partition')line([[161,269],[736,269]],kind==='thin'?1:12,kind==='thin'?'#111':'#bbb');
+   g.fillStyle='#999';
+   if(kind==='grey'||kind==='posts')for(const x of [254,330,630,706]){
+    if(kind==='grey')g.fillRect(x-15,282,30,30);
+    else g.fillRect(x-9,267,18,62);
+   }
+   g.fillStyle='#141414';
+   if(kind==='dimension'){
+    line([[120,280],[840,280]],3);
+    for(const x of [120,300,660,840])line([[x,268],[x,292]],2);
+    g.font='16px sans-serif';g.fillText('12 000',452,274);
+   }
+   if(kind==='text'){g.font='bold 32px sans-serif';g.fillText('SHOP  120 m²',366,321);g.fillText('STOCK',225,659)}
+   if(kind==='units'){
+    g.font='bold 16px monospace';g.fillText('SHOP   120 m²',236,356);g.fillText('STOCK',235,470);
+    g.lineWidth=3;g.strokeRect(605,510,28,28);g.strokeRect(649,510,28,28);
+    g.fillStyle='#aaa';g.fillRect(240,546,19,57);
+   }
+   const raw=G.trace(c),m=G.layout(raw,{series:'real'});
+   if(kind==='base')for(const fixed of [undefined,1.8]){
+    const door={...raw.door,fixed},P=raw.outline,next=P.slice();
+    next.splice(door.edge+1,0,G.mix(...G.edges(P)[door.edge],.75));
+    const changed=G.remapDoors(P,next,door,120);
+    const d=G.doorInfo(P,door,120).width-G.doorInfo(next,changed,120).width;
+    const merged=G.mergeStraight({...raw,door:changed,outline:next},120);
+    const after=G.layout(merged,{series:'real'});
+    const ids=m=>m.units.map(r=>[r.id,r.cat,r.fixture,...r.c.map(n=>n.toFixed(4))]);
+    if(Math.abs(d)>1e-6||JSON.stringify(ids(after))!==JSON.stringify(ids(G.layout({...raw,door},{series:'real'}))))throw Error('加点改变门宽或货架');
+   }
+   return {coords:raw.blocks,n:m.blocks.length,angle:m.blocks[0]?.U,found:raw.found,count:m.info.count,
+    blocked:m.units.some(r=>m.blocks.some(b=>G.overlap(r,b)))};
+  },kind);
+  const expected=kind==='units'?3:['posts','grey'].includes(kind)?4:['slant','thin','partition'].includes(kind)?1:0;
+  const msg=kind+': '+JSON.stringify(info);
+  assert.equal(info.n,expected,msg);
+  assert(info.found&&!info.blocked,msg);
+  if(kind==='units')assert(info.coords.every(([,y])=>y>=500),msg);
+  if(kind==='slant')assert(Math.abs(info.angle[1])>.3&&Math.abs(info.angle[0])>.6,msg);
+  if(!expected)assert.equal(info.count,36,msg);
+ }
+ console.log('14 种墙线、门扇与图纸标注及自动、固定门宽回归通过。');
+}
+
+async function placementChecks(p){
+ const result=await p.evaluate(()=>{
+  const G=window.plannerCheck;
+  const narrow=G.layout({outline:[[0,0],[2,0],[2,12],[0,12]],door:{edge:2,t:.5,fixed:1.3},blocks:[]},{area:24,series:'real',spacing:1.8});
+  const m=G.layout(G.SAMPLES[0],{series:'real'});
+  const r=G.createRack(m,'real_center',2);
+  r.c=[-3.11,-2.4];r.U=[0,1];
+  const next=G.adjustRack(m,r),added=next.units.find(u=>u.id===r.id);
+  const restored=G.restorePlacements(m,JSON.parse(JSON.stringify(G.placements(next))));
+  const original=G.adjustRack(restored,added,true);
+  const bad=[];
+  for(const at of [[200,1],m.blocks[0].c,m.units[2].c,m.apron.c]){
+   const copy=G.placements(next);copy.rows[0][3]=at;
+   try{G.restorePlacements(m,copy);bad.push(at)}catch{}
+  }
+  const n=[];
+  for(let k=0;k<6;k++)for(const def of G.FIXTURES)for(const shift of [1,2]){
+   const slots=G.positions(def.id,k,G.PRODUCTS,2,shift);
+   if(!slots.output.length||slots.misses)bad.push([def.key,k,shift]);
+   for(const [i,o] of slots.output.entries()){
+    const l=G.deckSpec(def.id,o.level),cell=o.cell;
+    if(l.blocks.some(b=>G.overlap(cell,b))||o.item.h>l.clearance||
+     G.footprint(cell).some(([x,z])=>l.radius?Math.hypot(x,z)>l.radius+.001:Math.abs(x-l.x)>l.w/2+.001||Math.abs(z)>l.d/2+.001)||
+     slots.output.slice(i+1).some(q=>q.level===o.level&&G.overlap(cell,q.cell)))bad.push([def.key,k,shift,i]);
+   }
+   n.push(slots.output.length);
+  }
+  return {gap:narrow.facing?.d,n:n.length,bad,original:original.info.count,total:next.info.count,after:restored.info.count};
+ });
+ assert(Math.abs(result.gap-1.184)<1e-5,'相对架面净距');
+ assert.deepEqual(result.bad,[]);
+ assert.equal(result.original,36);assert.equal(result.total,37);assert.equal(result.after,37);
+ assert.equal(result.n,84);
+ console.log('通道净距、手工增删、存档约束和额外 84 组轮换陈列通过。');
+}
+
 export async function geometryCases(browser){
- const files=['scan','plan','models','fixtures','fixture-stock'];
+ const files=['scan','plan','models','fixtures','fixture-stock','arrange'];
  const source=files.map(x=>"export * from './scripts/store-planner/"+x+".js';").join('\n');
  const built=await build({stdin:{contents:source,resolveDir:process.cwd()},platform:'browser',bundle:true,format:'iife',globalName:'plannerCheck',write:false});
  const p=await browser.newPage();
@@ -129,6 +227,8 @@ export async function geometryCases(browser){
   const markup=await readFile('store-planner/index.html','utf8');
   await p.setContent(markup.match(/<script id="messages" type="application\/json">[\s\S]*?<\/script>/)[0]);
   await p.addScriptTag({content:built.outputFiles[0].text});
+  await regressionPlans(p);
+  await placementChecks(p);
   const cases=['clean','border','frame','two','L','U','skew','square','outline','narrow','wide','many','wall','partition'];
   for(const kind of cases){
    const row=await sketch(p,kind,true);

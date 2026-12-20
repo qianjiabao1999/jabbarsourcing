@@ -1,5 +1,6 @@
 // 仅使用本机绘制的样图和内存中的双页 PDF，不发送表单或读用户资料。
 import { chromium, webkit, firefox } from 'playwright';
+import { quoteEntrances, adjustJourney } from './qa-store-editor.mjs';
 import { quoteHandoff, openingCases, geometryCases, cropCase, rackCases } from './qa-store-journey.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -82,6 +83,7 @@ async function exercise(locale,width,height){
   assert.equal(await read('cash-n'),'1');
   // 有柱示例缩至 8 ㎡ 会阻挡入口；回车触发失焦时不能吞掉警告或覆盖旧方案。
   const messages=JSON.parse(await read('messages'));
+  await quoteEntrances(p,fit);
   await $('area').fill('8');await $('area').press('Enter');
   assert.equal(await $('area').inputValue(),'120');
   assert.equal(await read('area-info'),messages.obstruction);
@@ -155,6 +157,7 @@ async function exercise(locale,width,height){
    await openingCases(p,via);
    await cropCase(p,via);
    if(width===1440)await rackCases(p,via);
+   await adjustJourney(p,{via,fit,has3d,messages});
   }
   console.log('%s：入口、原站字体、七款、%s、导入、恢复和报价交接通过',label,has3d?'3D':'平面回退');
   return has3d;
