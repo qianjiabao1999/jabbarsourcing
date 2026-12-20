@@ -1,6 +1,7 @@
 import {CATS,dist,plus,minus,mul,clamp,mix,footprint,nearest,touches} from './plan.js';
 import {fixtures} from './fixtures.js';
 import {uiText} from './uiText.js';
+import {base} from './models.js';
 
 // 视口变换只作用于预览，选架和缩放都通过同一逆变换回到米制坐标。
 export function planView(canvas,getMap,getModel,paint,inspect){
@@ -14,16 +15,16 @@ export function planView(canvas,getMap,getModel,paint,inspect){
   const next=clamp(view.zoom*ratio,1,10),c=center();
   view.pan=minus(minus(focus,c),mul(minus(minus(prior,c),view.pan),next/view.zoom))
     .map((v,i)=>clamp(v,-c[i]*(next-1),c[i]*(next-1)));
-  tip.hidden=true;view.zoom=next;paint();
+  tip.hidden=true;view.zoom=next;canvas.classList.toggle('magnified',next>1);paint();
  }
  function reset(draw=true){
   Object.assign(view,{zoom:1,pan:[0,0],mark:false,selection:null});
-  tip.hidden=true;
+  tip.hidden=true;canvas.classList.remove('magnified');
   if(draw)paint();
  }
- function locate(){
-  const gap=getModel().closest;if(!gap)return;
-  reset();view.mark=true;view.selection=gap.rack;
+ function locate(key='closest'){
+  const gap=getModel()[key];if(!gap)return;
+  reset();view.mark=key;view.selection=gap.rack;
   adjust(center(),2.8,getMap().to(mix(gap.p,gap.point,.5)));
  }
  function focusRack(r){
@@ -31,7 +32,7 @@ export function planView(canvas,getMap,getModel,paint,inspect){
   adjust(center(),3,getMap().to(r.c));
  }
  const title=r=>r.type==='counter'?uiText.checkout:[
-  r.fixture?fixtures[r.fixture].name:r.type==='wall'?uiText.wallSingle:uiText.gondolas,CATS[r.cat].name
+  r.fixture?fixtures[r.fixture].name:base(r.exhibit||r.type).name,CATS[r.cat].name
  ].join(' · ');
  function near(p,limit){
   const m=getMap();if(!m)return [];
@@ -56,6 +57,9 @@ export function planView(canvas,getMap,getModel,paint,inspect){
   }
   dlg.showModal();
  }
+ // 原始比例保留页面纵向滚动。双指缩放和放大后的拖动仍由视图接管。
+ const pinch=e=>{if(e.touches.length===2&&e.cancelable)e.preventDefault()};
+ for(const event of ['touchstart','touchmove'])canvas.addEventListener(event,pinch,{passive:false});
  canvas.onpointerdown=e=>{
   if(e.button!==0)return;
   const p=local(e);canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,p);

@@ -1,5 +1,5 @@
 import {fixtures} from './fixtures.js';
-import {PRODUCTS,stock} from './models.js';
+import {PRODUCTS,stock,presentation,assortment} from './models.js';
 import {overlap,footprint} from './plan.js';
 // 以毫米记录各层可用范围及逐层立管坐标。坐标由校正后的实物网格截面复核，+Z 指向顾客。
 const cross=(xs,zs)=>xs.flatMap(x=>zs.map(z=>[x,z]));
@@ -45,8 +45,8 @@ function onShelf(level,types,density,key){
  const center=key==='center',front=center?300:141,span=center?930:954;
  const p=types.find(v=>v.w<=span&&v.d<=(center?266:275));
  if(p){
-  const count=Math.max(1,Math.min(density?10:4,Math.floor(span/(p.w+12))));
-  const rows=density===2&&2*p.d+16<(center?266:275)?2:1;
+  const count=Math.max(1,Math.min(density?10:4,Math.floor(span/(p.w+level.gap))));
+  const rows=density===2&&level.depth===2&&2*p.d+16<(center?266:275)?2:1;
   for(const side of center?[1,-1]:[1]){
    for(let j=0;j<count;j++)for(let k=0;k<rows;k++)
      put(level,p,(j+.5-count/2)*span/count,side*(front-p.d/2-k*(p.d+12)),side===1?0:Math.PI,k>0);
@@ -57,14 +57,14 @@ function onDisc(level,types,density,radius,i,f){
  const p=types.find(a=>Math.hypot(a.w/2,a.d+16)<radius);
  if(p){
   const outer=Math.sqrt((radius-12)**2-(p.w*.5)**2),r=outer-p.d/2,inner=outer-p.d;
-  const count=Math.max(1,Math.min(density?30:12,Math.floor(Math.PI/Math.atan2(p.w/2+8,inner))));
+  const count=Math.max(1,Math.min(density?30:12,Math.floor(Math.PI/Math.atan2((p.w+level.gap)/2,inner))));
   for(let t=0;t<count;t++){
    const a=2*Math.PI*t/count+(i%2?Math.PI/count:0);
    put(level,p,Math.sin(a)*r,Math.cos(a)*r,a);
   }
   if(inner>Math.hypot(p.w,p.d)/2+15){
-   if(density&&inner>p.d+p.w+15){
-    const run=inner-p.d/2-22,qty=Math.min(14,Math.floor(2*Math.PI*(run-p.d/2)/(p.w+17)));
+   if(density&&level.depth===2&&inner>p.d+p.w+15){
+    const run=inner-p.d/2-22,qty=Math.min(14,Math.floor(2*Math.PI*(run-p.d/2)/(p.w+level.gap)));
     for(let j=0;j<qty;j++){
      const a=2*Math.PI*j/qty+.42;
      put(level,p,Math.sin(a)*run,Math.cos(a)*run,a,true);
@@ -79,7 +79,7 @@ function onTable(level,types,density,rule,i,f){
  const margin=f.key==='table'?[155,116,116,100][i]:31;
  const p=types.find(p=>p.w<w-margin*2&&p.d<(d/2)-22);
  if(p){
-  const count=Math.max(1,Math.min(density?18:7,Math.floor((w-2*margin)/(p.w+13))));
+  const count=Math.max(1,Math.min(density?18:7,Math.floor((w-2*margin)/(p.w+level.gap))));
   const front=d/2-16-p.d/2;
   for(const side of [1,-1]){
    for(let j=0;j<count;j++){
@@ -88,25 +88,25 @@ function onTable(level,types,density,rule,i,f){
    }
   }
   // 短边留出护栏和承重柱的空间；同层碰撞以旋转后的实际商品外廓判断。
-  const span=d-2*(p.d+46),n=Math.max(0,Math.floor(span/(p.w+15)));
+  const span=d-2*(p.d+46),n=Math.max(0,Math.floor(span/(p.w+level.gap)));
   for(const side of [1,-1])for(let j=0;j<n;j++)
    put(level,p,x+side*(w/2-26-p.d/2),(j+.5-n/2)*span/n,side*Math.PI/2);
-  if(i===f.decks.length-1&&density&&d>p.d*3+88){
+  if(i===f.decks.length-1&&density&&level.depth===2&&d>p.d*3+88){
    for(let j=1;j<count-1;j++)put(level,p,x+(j+.5-count/2)*(w-2*margin)/count,0,0,true);
   }
  }
 }
 
-export function positions(id,category,catalog,density=2){
+export function positions(id,category,catalog,density=2,variant=0){
  const f=fixtures[id],output=[];
  const empty=[];
  for(let i=0;i<f.decks.length;i++){
   const rule=deckSpec(id,i);
   if(!rule.clearance)continue;
-  const level={obstacles:rule.blocks,output,radius:rule.radius,i,height:(rule.z+.45)/1000};
+  const level={...presentation[category],obstacles:rule.blocks,output,radius:rule.radius,i,height:(rule.z+.45)/1000};
   const types=[];
   for(let j=0;j<3;j++){
-   const p=catalog[category*3+(i+j)%3];
+   const p=catalog[category*3+(i+j+variant)%3];
    if(p.h+6<=rule.clearance)types.push(p);
   }
   const small=catalog.find(p=>p.smallItem&&p.cat===category);
@@ -133,8 +133,8 @@ export function fixtureInventory(model){
  let misses=0;
  for(const rack of model.units){
   if(!rack.fixture)continue;
-  const key=rack.fixture+'-'+rack.cat;
-  if(!rows.has(key))rows.set(key,positions(rack.fixture,rack.cat,catalog));
+  const key=rack.fixture+'-'+rack.cat+'-'+assortment(rack);
+  if(!rows.has(key))rows.set(key,positions(rack.fixture,rack.cat,catalog,2,assortment(rack)));
   const slots=rows.get(key);
   if(slots.misses){shortages.push({rack,levels:slots.empty});misses+=slots.misses}
   for(const {item} of slots.output)counts.set(item.id,(counts.get(item.id)||0)+1);

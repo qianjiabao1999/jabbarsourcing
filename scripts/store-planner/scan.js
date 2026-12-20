@@ -1,4 +1,4 @@
-import {dist,edges,norm,perpendicular,plus,mul,minus,mix,signed,validate,defaultDoor,clamp} from './plan.js';
+import {quad,rectOf,dist,edges,norm,perpendicular,plus,mul,minus,mix,signed,validate,defaultDoor,clamp} from './plan.js';
 import {contours,obstacles,straighten} from './walls.js';
 
 // 将简单黑白线稿的主墙体与尺寸标注分开。只给出候选，客户确认后再排架。
@@ -22,7 +22,7 @@ function groups(bits,w,h,minN){
   if(count<minN)continue;
   const width=x1-x0+1,height=y1-y0+1,fill=count/(width*height);
   const box={x0,y0,x1,y1,width,height,fill,count};
-  if(Math.max(width/w,height/h)>.14&&count>=32)box.pixels=stack.slice(0,count);
+  if(Math.max(width/w,height/h)>.075&&count>=22)box.pixels=stack.slice(0,count);
   parts.push(box);
  }
  return parts;
@@ -77,7 +77,7 @@ function guessDoor(P,bits,w,h,thickness){
  const preferred=defaultDoor(P),openings=[];
  edges(P).forEach(([a,b],i)=>{
   const l=dist(a,b),v=perpendicular(norm(minus(b,a)));
-  if(l<Math.max(w,h)*.16)return;
+  if(l<Math.max(24,thickness*4))return;
   let start=-1;
   for(let j=0;j<=l;j++){
    const p=mix(a,b,j/l);
@@ -101,20 +101,27 @@ function guessDoor(P,bits,w,h,thickness){
  return openings;
 }
 export function trace(source,correct=true){
- const canvas=document.createElement('canvas');
- const k=Math.min(1,880/Math.max(source.width,source.height));
- const w=canvas.width=Math.max(1,Math.round(source.width*k)),h=canvas.height=Math.max(1,Math.round(source.height*k));
- const ctx=canvas.getContext('2d',{willReadFrequently:true});
- ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.drawImage(source,0,0,w,h);
- const px=ctx.getImageData(0,0,w,h).data;
- const scale=[source.width/w,source.height/h],back=p=>p.map((x,i)=>x*scale[i%2]);
+ // 直接读入原像素。大图以确定的分格和覆盖率降采样，避免不同浏览器
+ // 的 drawImage 插值把同一条墙变成一行或两行，尤其是紧靠外墙的轮廓。
+ const W0=source.width,H0=source.height,k=Math.min(1,1440/Math.max(W0,H0));
+ const w=Math.max(1,Math.round(W0*k)),h=Math.max(1,Math.round(H0*k));
+ const scale=[W0/w,H0/h],back=p=>p.map((x,i)=>x*scale[i%2]);
  const none=()=>({outline:[],blocks:[],door:null,found:false,confident:false,ambiguous:false,skipped:0,initialBlocks:0});
  if(w<42||h<42)return none();
+ const px=source.getContext('2d',{willReadFrequently:true}).getImageData(0,0,W0,H0).data;
  const grey=new Uint8Array(w*h);
  let dark=0;
- for(let i=0;i<w*h;i++){
-  grey[i]=(px[4*i]+px[4*i+1]*2+px[4*i+2])/4;
-  if(grey[i]<100)dark++;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const x0=Math.floor(x*W0/w),x1=Math.floor((x+1)*W0/w);
+  const y0=Math.floor(y*H0/h),y1=Math.floor((y+1)*H0/h);
+  let total=0,lo=255;
+  for(let j=y0;j<y1;j++)for(let i=x0;i<x1;i++){
+   const a=(j*W0+i)*4;
+   const v=(px[a]+px[a+1]*2+px[a+2])/4;
+   total+=v;lo=Math.min(lo,v);
+  }
+  const value=.65*total/((x1-x0)*(y1-y0))+.35*lo;
+  grey[y*w+x]=value;if(value<100)dark++;
  }
  if(dark>w*h*.6)for(let i=0;i<grey.length;i++)grey[i]=255-grey[i];
  const bits=new Uint8Array(w*h);
@@ -175,8 +182,15 @@ export function trace(source,correct=true){
  const openings=guessDoor(P,mask,w,h,thick+2);
  const door=openings[0]||defaultDoor(P);
  const outline=P.map(back);
- const candidates=obstacles(P,all,mask,w,h,choice,thick);
- const blocks=candidates.slice(0,256).map(back);
+ // 墙色不能决定室内障碍的阈值，深色外框内也可能有浅灰色柱和隔墙。
+ const pale=grey.map(v=>v<219?1:0);
+ const candidates=obstacles(P,pale,w,h,choice,thick,openings,groups);
+ const blocks=candidates.slice(0,256).map(b=>{
+  if(b.length===4)return back(b);
+  const {c,w:span,d,U}=rectOf(b);
+  const delta=[U[0]*scale[0],U[1]*scale[1]],length=Math.hypot(...delta);
+  return quad(back(c),norm(delta),span*length,d*scale[0]*scale[1]/length).flat();
+ });
  const skipped=Math.max(0,candidates.length-256)+Math.max(0,openings.length-12);
  return {outline,blocks,door:{edge:door.edge,t:door.t,ratio:door.ratio,extra:openings.slice(1,12)},found:!!openings.length,confident,ambiguous,skipped,initialBlocks:blocks.length};
 }

@@ -84,7 +84,12 @@ export function quad(c,U,w,d){
  const V=perpendicular(U);
  return [[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>plus(c,plus(mul(U,a*w/2),mul(V,b*d/2))));
 }
+// 旧方案以两个对角点记录轴向障碍；斜墙则记录按顺序排列的四个角。
 export function rectOf(coords){
+ if(coords.length===8){
+  const a=coords.slice(0,2),b=coords.slice(2,4),c=coords.slice(4,6),d=coords.slice(6);
+  return {c:mix(a,c,.5),U:norm(minus(b,a)),w:dist(a,b),d:dist(a,d)};
+ }
  const [x,z,r,s]=coords;
  return {c:[(x+r)/2,(z+s)/2],U:[1,0],w:Math.abs(r-x),d:Math.abs(s-z)};
 }
@@ -123,10 +128,27 @@ export function doorInfo(P,door,area){
  const t=clamp(door.t,fraction,1-fraction);
  return {edge:door.edge,t,fraction,width,ratio:door.ratio,fixed:door.fixed};
 }
+// 增删同一直墙上的标记时保留门的图纸中心和实际跨度，而非沿用分段前的比例。
+export function remapDoors(P,next,door,area){
+ const map=d=>{
+  const [a,b]=edges(P)[d.edge],v=doorInfo(P,d,area),anchor=mix(a,b,v.t);
+  const {edge,t}=nearest(next,anchor),length=dist(...edges(next)[edge]);
+  const ratio=d.ratio!=null?d.ratio*dist(a,b)/length:undefined;
+  return {...d,edge,t,ratio:ratio==null?undefined:Math.min(1,ratio)};
+ };
+ return {...map(door),extra:(door.extra||[]).map(map)};
+}
+// 编辑时保留可拖动控制点；确认排布时同一直线只算一堵墙。
+export function mergeStraight(plan,area){
+ const P=plan.outline;
+ const outline=P.filter((p,i)=>project(p,P[(i+P.length-1)%P.length],P[(i+1)%P.length]).d>1e-7);
+ if(outline.length===P.length||validate(outline))return plan;
+ return {...plan,outline,door:remapDoors(P,outline,plan.door,area)};
+}
 function metricBlock(b,model){
  const r=rectOf(b);
- const c=model.toLocal(r.c),w=r.w*model.scale,d=r.d*model.scale,U=[model.U[0],model.V[0]];
- return {c,w,d,U,type:Math.max(w,d)<=.95?'column':Math.min(w,d)<.28?'partition':'zone'};
+ const c=model.toLocal(r.c),w=r.w*model.scale,d=r.d*model.scale,U=[dot(r.U,model.U),dot(r.U,model.V)];
+ return {c,w,d,U,type:b.length===8?'partition':Math.max(w,d)<=.95?'column':Math.min(w,d)<.28?'partition':'zone'};
 }
 export const CONFIG={area:120,theme:0,spacing:1.2,style:'modern',direction:'along',walls:true,cash:true,exhibits:false,series:'classic',fronts:'mix'};
 export function site(plan,options){
@@ -156,6 +178,40 @@ export function site(plan,options){
  }
  door.extra=extra;
  return {...m,door,blocks,area,openings,apron:openings[0].pad};
+}
+// 只量相向、正面有重叠且中间没有第三组设施的架面；不把转角或并排接缝当过道。
+export function facingGap(groups,blocks,P){
+ let best=null;
+ const faces=[];
+ for(const rack of groups){
+  if(rack.type==='counter')continue;
+  const {U,c,w,d,type,fixture}=rack,V=perpendicular(U);
+  const add=(axis,size,depth)=>faces.push({rack,axis,c:plus(c,mul(axis,depth/2)),size});
+  add(V,w,d);
+  if(type!=='wall'){
+   add(mul(V,-1),w,d);
+   if(fixture&&fixture!=='real_center'){add(U,d,w);add(mul(U,-1),d,w)}
+  }
+ }
+ const occupied=groups.concat(blocks);
+ for(let i=0;i<faces.length;i++){
+  const {rack:a,axis,c,size}=faces[i],along=perpendicular(axis);
+  for(let j=i+1;j<faces.length;j++){
+   const b=faces[j];
+   if(a===b.rack||dot(axis,b.axis)>-.9999999)continue;
+   const diff=minus(b.c,c),d=dot(diff,axis);
+   if(d<.001||d>=(best?.d??Infinity)-1e-6)continue;
+   const t=dot(diff,along),l=Math.max(-size/2,t-b.size/2),r=Math.min(size/2,t+b.size/2);
+   if(r-l<.08)continue;
+   for(const f of [.5,.2,.8]){
+    const p=plus(c,mul(along,l+(r-l)*f)),point=plus(p,mul(axis,d));
+    const ray={c:mix(p,point,.5),U:axis,w:d-.0005,d:.015};
+    if(occupied.some(s=>s!==a&&s!==b.rack&&overlap(ray,s))||!fits(P,ray))continue;
+    best={p,point,d,rack:a.id,opposite:b.rack.id};break;
+   }
+  }
+ }
+ return best;
 }
 export function layout(plan,opts={}){
  const o={...CONFIG,...opts};
@@ -303,13 +359,19 @@ export function layout(plan,opts={}){
   for(const r of removed)units.splice(units.indexOf(r),1);
   notes.push(format(uiText.unreachable,removed.length));
  }
- if(!units.some(r=>r.type==='island'))notes.push(uiText.noIsland);
- if(!units.some(x=>x.type==='wall'||x.type==='island'))notes.push(uiText.noFixtures);
  for(const r of units){
   r.angle=Math.atan2(r.U[1],r.U[0]);
   const def=r.fixture?specFor(fixtures[r.fixture]):r.type==='island'?isleSpec:r.type==='wall'?wallSpec:null;
   r.size=def?.h??1;r.levels=def?.levels??0;
  }
+ return summarize({...m,units,config:o,middle,layoutNotes:notes,removed:removed.map(r=>r.id)});
+}
+
+// 手工和自动方案走同一条计算路径，避免明细、净距标记和报价沿用上一次结果。
+export function summarize(m){
+ const {units,blocks,outline:P,config:o}=m,gap=o.spacing,notes=[...m.layoutNotes];
+ if(!units.some(r=>r.type==='island'))notes.push(uiText.noIsland);
+ if(!units.some(x=>x.type==='wall'||x.type==='island'))notes.push(uiText.noFixtures);
  const groups=units.filter(t=>t.type!=='counter');
  const info={
   wall:groups.filter(r=>r.type==='wall').length,island:groups.filter(r=>r.type==='island').length,cash:units.some(r=>r.type==='counter')?1:0,
@@ -327,5 +389,7 @@ export function layout(plan,opts={}){
   }
  }
  if(closest)notes.push(format(uiText.blockDistance,closest.d.toFixed(2)));
- return classify({...m,units,notes,info,config:o,middle,closest,removed:removed.map(r=>r.id)});
+ const facing=facingGap(units,blocks,P);
+ if(facing&&facing.d<gap-1e-5)notes.unshift(format(uiText.tightAisle,facing.d.toFixed(3),gap.toFixed(2)));
+ return classify({...m,notes,info,closest,facing});
 }

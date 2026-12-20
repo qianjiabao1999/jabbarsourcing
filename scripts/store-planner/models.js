@@ -66,6 +66,17 @@ export function rackDef(custom,key){
 }
 
 // 每层的陈列品按真实外廓试放；超高超深改用同类里能放下的型号，不压扁模型。
+// 同一品类的正面留白、纵深补货、每组陈列宽度。仅调整间距和行数，商品保持原尺寸。
+export const presentation=[
+ {gap:22,depth:1,run:3}, // 厨具
+ {gap:26,depth:1,run:2}, // 家居
+ {gap:13,depth:2,run:4}, // 日化
+ {gap:29,depth:1,run:2}, // 美妆
+ {gap:10,depth:2,run:4}, // 食品
+ {gap:38,depth:1,run:2}  // 玩具
+];
+// 按节轮换主推款，复用相同的三种排样。与预览精度、镜头、设备无关。
+export const assortment=r=>[...r.id].reduce((n,c)=>(n+c.charCodeAt(0))%3,0);
 export const pitchFor=r=>(r.size-.286)/r.levels;
 export function pickSKU(library,k,t,len,d,height){
  const from=k*3;

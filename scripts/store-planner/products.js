@@ -112,7 +112,7 @@ export function shapeItem(put,p,c,accent,detail=2){
   form('Container','bottle',body*.5,.99,body,.99,c);
   cyl('Neck',body-.024,.477,.073,.478,accent);
   cyl('Paper-sleeve',body*.398,1,.27,1,paper);
-  if(fine)cub('Motif',body*.406,.34,.091,.012,c,0,.493);
+  if(fine)face(body*.398,.65,.252,.501);
   if(pump){
    cyl('Thread',.805,.405,.112,.405,accent);
    cyl('Stem',.911,.111,.164,.111,metal);
@@ -149,13 +149,15 @@ export function shapeItem(put,p,c,accent,detail=2){
  case 'snack':
   rnd('Pouch',.505,.965,.863,.995,c);
   for(const y of [.054,.946])cub('Crimp',y,1,.108,.423,accent);
-  if(detail)face(.50,.811,.695,.497);
+  if(detail)face(.50,.811,.695,.499);
+  if(fine)for(const y of [.045,.955])cub('Seal',y,.964,.012,.431,paper);
   break;
  case 'miniTin':
  case 'can':
   form('Can','tin',.5,.987,1,.987,c);
   cyl('Lid',.981,.856,.038,.856,metal);
   if(detail)cyl('Wrap',.577,1,.243,1,paper);
+  if(fine)face(.577,.607,.241,.501);
   if(fine){
    q('Tab','ring',0,.986,.063,.208,.281,.194,ink,'ceramic',Math.PI*.5);
    cyl('Lower-stripe',.266,1,.078,1,accent);
@@ -165,6 +167,13 @@ export function shapeItem(put,p,c,accent,detail=2){
   cub('Carton',.50,1,1,.995,c);
   if(detail)face(.499,.994,.985,.499);
   cub('Fold',.933,.99,.089,.994,accent);
+  if(fine){
+   cub('Top seam',.998,.95,.004,.065,accent);
+   for(const x of [-.498,.498]){
+    cub('Side print',.61,.004,.34,.68,paper,x);
+    for(const y of [.5,.55,.65,.7])cub('Side rule',y,.005,.012,.51,ink,x);
+   }
+  }
   break;
  case 'gift':
   cub('Box',.3785,.934,.757,.934,c);

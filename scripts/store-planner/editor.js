@@ -1,5 +1,5 @@
 import {uiText,format} from './uiText.js';
-import {plus,minus,mul,mix,dist,clamp,nearest,validate,defaultDoor,site,doorInfo,rectOf,edges} from './plan.js';
+import {plus,minus,mul,mix,dist,clamp,nearest,validate,defaultDoor,site,doorInfo,rectOf,edges,remapDoors,mergeStraight} from './plan.js';
 import {trace} from './scan.js';
 import {fitView,inkPlan} from './draw.js';
 
@@ -231,10 +231,15 @@ export function editor(commit){
   if(redrawing){save();P.push(v);refresh();return}
   const near=nearest(P,v);
   if(near.d*transform.factor>13)return;
+  const doors=[draft.door,...(draft.door.extra||[])],area=read()||120;
+  if(doors.some(d=>{
+   const {t,fraction}=doorInfo(P,d,area);
+   return d.edge===near.edge&&Math.abs(t-near.t)<fraction-1e-7;
+  }))return error(uiText.doorCorner);
   save();
-  const doors=[draft.door,...(draft.door.extra||[])],old=doors.map(d=>mix(...edges(P)[d.edge],d.t));
-  P.splice(near.edge+1,0,near.point);
-  doors.forEach((d,i)=>{const {edge,t}=nearest(P,old[i]);Object.assign(d,{edge,t})});refresh();
+  const next=P.slice();next.splice(near.edge+1,0,near.point);
+  draft.door=remapDoors(P,next,draft.door,area);
+  draft.outline=next;refresh();
  }
 
  c.onpointerup=e=>{
@@ -263,7 +268,7 @@ export function editor(commit){
    return;
   }
   try{
-   if(commit({...draft,...copy(draft)},{area:read(),theme:+$('edit-theme').value})===false)return;
+   if(commit(mergeStraight({...draft,...copy(draft)},read()),{area:read(),theme:+$('edit-theme').value})===false)return;
    dlg.close();
   }catch(e){error(e.message)}
  };

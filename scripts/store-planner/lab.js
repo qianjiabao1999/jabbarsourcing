@@ -7,9 +7,47 @@ import {displays} from './feature.js';
 import {SPECIALS,PRODUCTS,SHELVES,base,limits,stock,checkSpec} from './models.js';
 import {assemble,soloScene,modelFile,saveBlob} from './library.js';
 import {textToBytes,importItem,assetBytes,maxAssets} from './glb.js';
+import {bay} from './classic-stock.js';
 import {CATS} from './plan.js';
 import {$} from './editor.js';
 import {writeLibrary,readLibrary} from './project.js';
+
+// 与模型库复用同一画布和渲染器，手机上反复切换货架不会新增 WebGL 上下文。
+let sharedBench;
+const viewer=()=>sharedBench??=bench();
+export function frontView(m,r){
+ const dlg=$('closeup'),container=$('bench');
+ const restore=()=>{
+  if(dlg.open||!dlg.contains(container))return;
+  sharedBench?.clear();$('lab').querySelector('.model-main').prepend(container);
+ };
+ const id=r.fixture||r.exhibit||r.type,opts=m.config;
+ const isolated=soloScene(id,opts.custom,true,r.cat,opts.style,opts.assets);
+ const index=m.units.findIndex(item=>item.id===r.id),original=m.units[index];
+ isolated.isolated.closeup=true;isolated.isolated.index=index;
+ isolated.units=[{...r,c:[0,0],U:[1,0],angle:0,edge:0}];
+ if(original.cat===r.cat&&original.fixture===r.fixture)isolated.inventory=m.inventory;
+ isolated.bay=bay(m,r);
+ $('front-caption').textContent=base(id).name+' · '+CATS[r.cat].name;
+ dlg.classList.toggle('long-bay',r.w>r.size*1.2);
+ $('front-preview').append(container);
+ dlg.onclose=restore;dlg.showModal();
+ try{
+  viewer().update(isolated,true);
+ }catch{
+  dlg.close();restore();return false;
+ }
+ return true;
+}
+
+// 渲染一次模型正侧视图，再复制到普通 2D 画布。复用模型库的 WebGL 上下文。
+export function modelIcon(model,id,target){
+ const {custom,style,assets}=model.config;
+ const single=soloScene(id,custom,false,0,style,assets);
+ const r=model.units.find(t=>(t.fixture||t.exhibit||t.type)===id);
+ single.units=[{...r,c:[0,0],angle:0,U:[1,0],edge:0}];
+ viewer().thumbnail(single,target);
+}
 
 function bench(){
  const c=$('model-preview'),scene=new T.Scene();
@@ -23,13 +61,13 @@ function bench(){
  const controls=new OrbitControls(cam,c);
  controls.enablePan=false;controls.maxPolarAngle=Math.PI*.86;
  controls.minZoom=.52;controls.maxZoom=6;
- let item,rad=.72,target=.6,pending=0;
+ let item,rad=.72,target=.6,pending=0,front=false,span=1,height=1;
  function paint(){
-  if(!item||!c.clientWidth||!c.clientHeight||!$('lab').open)return;
+  if(!item||!c.clientWidth||!c.clientHeight||!(front?$('closeup'):$('lab')).open)return;
   const w=c.clientWidth,h=c.clientHeight,a=w/h;
   const dpr=Math.min(window.devicePixelRatio||1,2);
   render.setSize(Math.round(w*dpr),Math.round(h*dpr),false);
-  const r=rad*.68/Math.min(1,a);
+  const r=front?Math.max(height,span/a)*.56:rad*.68/Math.min(1,a);
   Object.assign(cam,{left:-r*a,right:r*a,top:r,bottom:-r});
   cam.updateProjectionMatrix();
   render.render(scene,cam);
@@ -38,10 +76,14 @@ function bench(){
  new ResizeObserver(queue).observe(c);
  controls.addEventListener('change',queue);
  function reset(){
-  cam.position.set(2.75,1.81+target,5.58);cam.zoom=1;
+  if(front)cam.position.set(0,target,5.58);
+  else cam.position.set(2.75,1.81+target,5.58);
+  cam.zoom=1;
   controls.target.set(0,target,0);controls.update();queue();
  }
  $('bench-reset').onclick=reset;
+ const zoom=f=>{cam.zoom=Math.max(.52,Math.min(6,cam.zoom*f));controls.update();queue()};
+ $('front-plus').onclick=()=>zoom(1.25);$('front-minus').onclick=()=>zoom(.8);
  c.onkeydown=e=>{
   if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','0'].includes(e.key)){
    e.preventDefault();
@@ -56,10 +98,28 @@ function bench(){
  };
  const clear=()=>{if(item){item.root.removeFromParent();item.dispose();item=null}};
  return {
+  thumbnail(m,targetCanvas){
+   if(item)return;
+   const sample=assemble(m);
+   try{
+    const bounds=new T.Box3().setFromObject(sample.root,true);
+    const mid=bounds.getCenter(new T.Vector3()),size=bounds.getSize(new T.Vector3());
+    const extent=Math.max(size.x*.9+size.z*.44,size.y+.28*size.z+.12*size.x)*.57;
+    const eye=new T.OrthographicCamera(-extent,extent,extent,-extent,.001,35);
+    eye.position.copy(mid).add(new T.Vector3(2.9,1.95,6));
+    eye.lookAt(mid);scene.add(sample.root);
+    render.setSize(targetCanvas.width,targetCanvas.height,false);render.render(scene,eye);
+    const g=targetCanvas.getContext('2d');
+    g.clearRect(0,0,targetCanvas.width,targetCanvas.height);
+    g.drawImage(c,0,0);
+   }finally{sample.root.removeFromParent();sample.dispose()}
+  },
   update(m,recenter){
    const built=assemble(m);
    clear();item=built;scene.add(item.root);
    const sz=new T.Box3().setFromObject(item.root,true).getSize(new T.Vector3());
+   front=!!m.isolated.closeup;span=sz.x;height=sz.y;
+   controls.enablePan=front;controls.zoomToCursor=front;
    const old=target;
    rad=Math.max(sz.x,sz.z,sz.y,Math.hypot(sz.x,sz.z)*.88);
    target=sz.y*.5;
@@ -236,16 +296,18 @@ export function modelStudio(getOptions,commit,toast){
  dlg.addEventListener('close',()=>{
   if(dlg.open)return;
   epoch++;clearTimeout(delay);busy(false);
-  draw?.clear();assets={};custom={};cache=null;
+  if(dlg.contains($('bench')))draw?.clear();
+  assets={};custom={};cache=null;
  });
  return ()=>{
   const cfg=getOptions();
   epoch++;busy(false);
   assets={...cfg.assets};custom={...cfg.custom};
   source.value=cfg.series==='classic'?'wall':'real_'+(cfg.series==='real'?'display':cfg.series);
+  if(!dlg.contains($('bench')))dlg.querySelector('.model-main').prepend($('bench'));
   trial.value='-1';dlg.showModal();dlg.scrollTop=0;
   try{
-   draw??=bench();choose();
+   draw??=viewer();choose();
   }catch(e){busy(true);error(uiText.previewFailed)}
  };
 }

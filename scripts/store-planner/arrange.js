@@ -1,0 +1,91 @@
+import {uiText} from './uiText.js';
+import {fixtures,specFor} from './fixtures.js';
+import {rackDef} from './models.js';
+import {routeMap} from './route.js';
+import {CATS,overlap,fits,summarize} from './plan.js';
+
+const added=/^extra-[1-9]\d{0,3}$/;
+const pair=x=>Array.isArray(x)&&x.length===2&&x.every(n=>Number.isFinite(n)&&Math.abs(n)<=180);
+const spec=(model,key)=>{
+ const real=model.config.series!=='classic';
+ if(real&&Object.hasOwn(fixtures,key))return specFor(fixtures[key]);
+ if(!real&&['wall','island'].includes(key))return rackDef(model.config.custom,key);
+ throw Error(uiText.mismatchModel);
+};
+export function createRack(m,key,cat){
+ const def=spec(m,key);
+ const ids=new Set(m.units.map(r=>r.id));
+ let n=1;
+ while(ids.has('extra-'+n))n++;
+ const type=key==='wall'||def.wall?'wall':'island';
+ return {id:'extra-'+n,c:[...m.box.c],U:[1,0],w:def.w,d:def.d,size:def.h,levels:def.levels,cat,
+  type,fixture:def.fixture?def.id:undefined,angle:0,placed:true,manual:true};
+}
+export function obstruction(m,r){
+ if(!fits(m.outline,r,.006))return uiText.moveOutside;
+ if(m.openings.some(e=>overlap(e.pad,r,.04)))return uiText.moveEntry;
+ if(m.blocks.some(b=>overlap(b,r,.025)))return uiText.moveBlock;
+ if(m.units.some(t=>t.id!==r.id&&overlap(t,r)))return uiText.moveOverlap;
+ return '';
+}
+
+function revise(model,units,dropped){
+ const result={...model,units:units.map(r=>({...r})),dropped};
+ const reachable=routeMap(result,true);
+ if(units.some(r=>!reachable(r)))throw Error(uiText.noAccess);
+ // 旧路径、几何选区和明细不能进入新方案。
+ delete result.tour;delete result.inventory;
+ return summarize(result);
+}
+const position=r=>({...r,c:[...r.c],U:[...r.U],angle:Math.atan2(r.U[1],r.U[0]),edge:undefined,placed:true,manual:true});
+export function adjustRack(model,r,remove=false){
+ const dropped=[...(model.dropped||[])],units=model.units.slice(),i=units.findIndex(u=>u.id===r.id);
+ if(remove){
+  if(i<0||units[i].type==='counter')throw Error(uiText.badPlan);
+  if(!added.test(r.id))dropped.push(r.id);
+  units.splice(i,1);
+ }else{
+  const warning=obstruction(model,r);
+  if(warning)throw Error(warning);
+  if(i>=0)units[i]=position(r);
+  else{
+   if(!added.test(r.id)||units.length>=1800)throw Error(uiText.badPlan);
+   units.push(position(r));
+  }
+ }
+ return revise(model,units,dropped);
+}
+
+export function placements(m){
+ const rows=m.units.filter(r=>r.placed).map(r=>[r.id,r.fixture||r.type,r.cat,r.c,r.U]);
+ const dropped=m.dropped||[];
+ return rows.length||dropped.length?{dropped,rows}:undefined;
+}
+// 存档只记录型号、分区与位姿。尺寸始终从本机模型库取得，并在完整布局上重新验碰撞。
+export function restorePlacements(m,edits){
+ if(edits===undefined)return m;
+ const {rows,dropped}=edits||{};
+ if(!Array.isArray(rows)||!Array.isArray(dropped)||rows.length>1800||dropped.length>m.units.length)throw Error(uiText.badPlan);
+ const table=new Map(m.units.map(r=>[r.id,r])),seen=new Set();
+ for(const id of dropped){
+  if(!table.has(id)||table.get(id).type==='counter')throw Error(uiText.badPlan);
+  table.delete(id);seen.add(id);
+ }
+ for(const row of rows){
+  if(!Array.isArray(row)||row.length!==5)throw Error(uiText.badPlan);
+  const [id,key,cat,c,U]=row,original=table.get(id);
+  if(typeof id!=='string'||typeof key!=='string'||seen.has(id)||!original&&!added.test(id)||
+     !Number.isInteger(cat)||!CATS[cat]||!pair(c)||!pair(U)||Math.abs(Math.hypot(...U)-1)>1e-7)throw Error(uiText.badPlan);
+  const r=createRack(m,key,cat);
+  if(original&&(original.type!==r.type||r.type==='island'&&original.fixture!==r.fixture))throw Error(uiText.mismatchModel);
+  table.set(id,position({...r,id,c,U}));seen.add(id);
+ }
+ const units=Array.from(table.values());
+ if(units.length>1800)throw Error(uiText.badPlan);
+ const site={...m,units};
+ for(const r of units)if(r.placed){
+  const warning=obstruction(site,r);
+  if(warning)throw Error(warning);
+ }
+ return revise(m,units,dropped.slice());
+}

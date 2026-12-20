@@ -1,4 +1,4 @@
-import {rectOf,footprint,inside,nearest} from './plan.js';
+import {rectOf,footprint,inside,nearest,edges,perpendicular,dot,norm,mul,plus,minus,mix,dist,quad} from './plan.js';
 
 // 两道相对的门洞会把外墙分成两个不相连的部分。只合并同高或同宽、两端都对齐的墙段。
 export function contours(parts,w,h){
@@ -71,10 +71,121 @@ export function straighten(image,part,w,h){
  return result;
 }
 
-export function obstacles(P,all,mask,w,h,choice,thick){
+// 以相同的像素中心和墙线距离裁出内区；不用 Canvas 路径抗锯齿判断墙厚。
+function interiorMask(P,mask,w,h,pad){
+ const result=new Uint8Array(w*h),segments=edges(P);
+ for(let j=0;j<h;j++){
+  const y=j+.5,xs=[];
+  for(const [[a,b],[c,d]] of segments)if((b>y)!==(d>y))xs.push(a+(y-b)*(c-a)/(d-b));
+  xs.sort((a,b)=>a-b);
+  for(let n=0;n+1<xs.length;n+=2)for(let i=Math.max(0,Math.ceil(xs[n]));i<Math.min(w,xs[n+1]);i++){
+   if(mask[j*w+i])result[j*w+i]=1;
+  }
+ }
+ for(const [[a,b],[c,d]] of segments){
+  const dx=c-a,dy=d-b,L=dx*dx+dy*dy||1;
+  const x0=Math.max(0,Math.floor(Math.min(a,c)-pad)),x1=Math.min(w,Math.ceil(Math.max(a,c)+pad+1));
+  const y0=Math.max(0,Math.floor(Math.min(b,d)-pad)),y1=Math.min(h,Math.ceil(Math.max(b,d)+pad+1));
+  for(let j=y0;j<y1;j++)for(let i=x0;i<x1;i++){
+   if(!result[j*w+i])continue;
+   const t=Math.max(0,Math.min(1,((i-a)*dx+(j-b)*dy)/L));
+   if((i-a-t*dx)**2+(j-b-t*dy)**2<=pad*pad)result[j*w+i]=0;
+  }
+ }
+ return result;
+}
+
+// 只有细长线两侧出现多处短、成对的刻度才判为尺寸标注；不能把十字隔断当标注。
+function hasTicks(read,band){
+ const {start,end,top,bottom}=band;
+ let ticks=0,prior=-30;
+ for(let x=start;x<end;x++){
+  let u=1,v=0;
+  while(u<=22&&read(x,top-u))u++;
+  while(v<=22&&read(x,bottom+v))v++;
+  if(u>4&&v>=4&&u<=22&&v<=22&&Math.abs(u-1-v)<=4){
+   if(x-prior>8)ticks++;
+   prior=x;
+  }
+ }
+ return ticks>=2;
+}
+
+// 门洞端点、门扇长度和圆弧三者必须同时吻合；普通门侧柱仍需检测。
+function leafAtDoor(r,P,openings,mask,w,h,thick){
+ const {c,U,w:a,d:b}=rectOf(r);
+ if(Math.min(a,b)>Math.max(6,thick*.82))return false;
+ const axis=a>b?U:perpendicular(U),len=Math.max(a,b);
+ const ink=([x,y])=>{
+  for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){
+   const u=Math.round(x+i),v=Math.round(y+j);
+   if(u>=0&&u<w&&v>=0&&v<h&&mask[v*w+u])return true;
+  }
+  return false;
+ };
+ for(const d of openings){
+  const [a,b]=edges(P)[d.edge],L=dist(a,b),gap=L*d.ratio,v=norm(minus(b,a)),normal=perpendicular(v);
+  if(Math.abs(dot(axis,normal))<.95)continue;
+  for(const side of [-1,1]){
+   const hinge=mix(a,b,d.t+side*d.ratio/2);
+   if(Math.abs(dot(minus(c,hinge),v))>Math.max(6,thick))continue;
+   const radius=dot(minus(c,hinge),normal)+len/2;
+   const ratio=radius/gap;
+   if(!(ratio>.78&&ratio<1.22||ratio>.39&&ratio<.62)||len<radius*.6)continue;
+   let hits=0;
+   for(let k=1;k<16;k++){
+    const angle=k*Math.PI/32;
+    for(const drift of [-3,0,3]){
+     const p=plus(hinge,mul(plus(mul(normal,Math.cos(angle)),mul(v,-side*Math.sin(angle))),radius+drift));
+     if(ink(p)){hits++;break}
+    }
+   }
+   if(hits>=8)return true;
+  }
+ }
+ return false;
+}
+// 在内区连通分量上算主方向；仅接受细长且沿主轴连续的实心线段，
+// 不用一个巨大的水平外包框吞掉斜墙两侧的可用面积。
+function sloped(t,w,minimum){
+ if(!t.pixels||t.count<minimum||Math.min(t.width,t.height)<6)return;
+ let x=0,y=0;
+ for(const k of t.pixels){x+=k%w;y+=Math.floor(k/w)}
+ x/=t.count;y/=t.count;
+ let xx=0,yy=0,xy=0;
+ for(const k of t.pixels){
+  const u=k%w-x,v=Math.floor(k/w)-y;
+  xx+=u*u;yy+=v*v;xy+=u*v;
+ }
+ const angle=.5*Math.atan2(2*xy,xx-yy),U=[Math.cos(angle),Math.sin(angle)],V=perpendicular(U);
+ if(Math.min(Math.abs(U[0]),Math.abs(U[1]))<.012)return;
+ let l=Infinity,r=-Infinity,a=Infinity,b=-Infinity;
+ for(const k of t.pixels){
+  const d=[k%w-x,Math.floor(k/w)-y],u=dot(d,U),v=dot(d,V);
+  l=Math.min(l,u);r=Math.max(r,u);a=Math.min(a,v);b=Math.max(b,v);
+ }
+ const span=r-l+1,depth=b-a+1;
+ if(span<minimum||depth>span*.17||t.count<span*depth*.41)return;
+ const c=plus([x+.5,y+.5],plus(mul(U,(r+l)/2),mul(V,(a+b)/2)));
+ return quad(c,U,span,Math.max(2,depth)).flat();
+}
+export function obstacles(P,mask,w,h,choice,thick,openings,groups){
  const {width:W,height:H}=choice;
- const boxes=[];
+ const walls=[],boxes=[],minimum=Math.max(25,Math.min(W,H)*.08);
  const within=r=>footprint(rectOf(r)).every(p=>inside(P,p)&&nearest(P,p).d>.2);
+ const interior=interiorMask(P,mask,w,h,Math.max(2,thick*.83));
+ const all=groups(interior,w,h,9);
+ const perimeter=r=>{
+  const {c,w:a,d:b,U}=rectOf(r),axis=a>b?U:perpendicular(U);
+  const margin=Math.max(4,thick*1.6,Math.min(W,H)*.021);
+  return edges(P).some(([p,q],i)=>{
+   const v=norm(minus(q,p)),delta=minus(c,p),length=dist(p,q),t=dot(delta,v);
+   if(Math.abs(dot(v,axis))<.998||t<0||t>length||Math.abs(dot(perpendicular(v),delta))>margin)return false;
+   // 内外两笔的墙线平行且长度相当；有门一侧按每一段与门洞的对齐判断。
+   return Math.max(a,b)>length*.65||openings.some(d=>d.edge===i&&
+    Math.abs(Math.abs(t-d.t*length)-(Math.max(a,b)+d.ratio*length)/2)<margin);
+  });
+ };
  const ring=t=>{
   if(t.fill<.15)return false;
   let n=0;
@@ -95,26 +206,44 @@ export function obstacles(P,all,mask,w,h,choice,thick){
   }
   return true;
  };
+ // 面积单位中的上标通常只有正文的一半高，部分字库会把相邻字母连为一块。
+ const superscript=(unit,exp)=>exp.x0>unit.x1&&exp.x0-unit.x1<unit.height*.52&&
+  exp.height<unit.height*.95&&exp.height>unit.height*.34&&exp.width<unit.height&&
+  exp.y0<unit.y0&&exp.y1>unit.y0&&exp.y1<unit.y1-unit.height*.17;
+ const glyph=t=>all.some(u=>{
+  if(t===u||u.fill>=.94)return false;
+  const h=t.height;
+  if(Math.max(t.x0-u.x1,u.x0-t.x1)>h*1.4)return false;
+  if(superscript(t,u)||superscript(u,t))return true;
+  if(u.height<h*.6||u.height>h*1.68||u.width>u.height*5)return false;
+  if(Math.abs(u.y0-t.y0)>h*.27&&Math.abs(u.y1-t.y1)>h*.27)return false;
+  // 成对且等尺寸的完整空心框仍然视作柱。
+  return !(Math.abs(u.width-t.width)<=1&&Math.abs(u.height-h)<=1&&ring(t)&&ring(u));
+ });
  for(const t of all){
-  if(t.width<Math.max(5,W*.009)||t.height<Math.max(5,H*.009)||Math.max(t.width/W,t.height/H)>.15||
-     Math.min(t.width/t.height,t.height/t.width)<.48||t.fill<.725&&!ring(t))continue;
+  const diagonal=sloped(t,w,minimum);
+  if(diagonal&&within(diagonal)&&!perimeter(diagonal)){
+   walls.push(diagonal);
+   for(const k of t.pixels)interior[k]=0;
+   continue;
+  }
+  if(t.width<Math.max(4,W*.0055)||t.height<Math.max(4,H*.0055)||Math.max(t.width/W,t.height/H)>.15||
+     Math.min(t.width/t.height,t.height/t.width)<.17||t.fill<.725&&!ring(t)||t.fill<.94&&glyph(t))continue;
   const r=[t.x0,t.y0,t.x1+1,t.y1+1];
-  if(within(r))boxes.push(r);
+  if(within(r)&&!perimeter(r)&&!leafAtDoor(r,P,openings,mask,w,h,thick)){
+   boxes.push(r);
+   for(let j=t.y0;j<=t.y1;j++)interior.fill(0,j*w+t.x0,j*w+t.x1+1);
+  }
  }
  // 从内区像素提取长直墙，连接到外墙的隔断也可识别。正交两方向分别扫描以保留交叉处。
- const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;
- const ctx=canvas.getContext('2d');ctx.beginPath();P.forEach(([x,y])=>ctx.lineTo(x,y));ctx.closePath();
- ctx.fill();ctx.globalCompositeOperation='destination-out';ctx.lineWidth=thick*2.1+2;ctx.stroke();
- const interior=ctx.getImageData(0,0,w,h).data;
- const walls=[];
  for(const swap of [false,true]){
   const len=swap?h:w,rows=swap?w:h,min=Math.max(26,(swap?H:W)*.085);
   const bands=[];
+  const read=(x,y)=>x>=0&&x<len&&y>=0&&y<rows&&interior[swap?x*w+y:y*w+x];
   for(let j=0;j<rows;j++){
    let start=-1;
    for(let i=0;i<=len;i++){
-    const p=swap?i*w+j:j*w+i;
-    if(i<len&&mask[p]&&interior[p*4+3]>200){if(start===-1)start=i;continue}
+    if(read(i,j)){if(start===-1)start=i;continue}
     if(start<0)continue;
     if(i-start>=min){
      const prev=bands.find(b=>b.bottom===j&&Math.min(b.end,i)-Math.max(start,b.start)>Math.min(i-start,b.end-b.start)*.76);
@@ -124,12 +253,13 @@ export function obstacles(P,all,mask,w,h,choice,thick){
     start=-1;
    }
   }
-  for(const {start,end,top,bottom} of bands){
-   if(bottom-top<2||bottom-top>(end-start)*.26)continue;
-   const r=swap?[top,start,bottom,end]:[start,top,end,bottom];
-   if(within(r))walls.push(r);
+  for(const band of bands){
+   const {start,end,top,bottom}=band;
+   if(bottom-top>(end-start)*.26||bottom-top<=Math.max(4,thick*.4)&&hasTicks(read,band))continue;
+   const pad=Math.max(0,(2-(bottom-top))/2);
+   const r=swap?[top-pad,start,bottom+pad,end]:[start,top-pad,end,bottom+pad];
+   if(within(r)&&!perimeter(r)&&!leafAtDoor(r,P,openings,mask,w,h,thick))walls.push(r);
   }
  }
- // 先保留内墙，超出可编辑数量时明确告知，不能默默截断。
  return [...walls,...boxes];
 }

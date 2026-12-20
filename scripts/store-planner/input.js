@@ -1,5 +1,5 @@
 import {uiText} from './uiText.js';
-import {bounds,edges,plus,mul,mix,dist} from './plan.js';
+import {bounds,edges,plus,mul,mix,dist,footprint,rectOf} from './plan.js';
 import {FONT,NUM_FONT,fitText} from './merch.js';
 function canvas(w,h){
  const c=document.createElement('canvas');c.width=w;c.height=h;
@@ -44,7 +44,7 @@ export function sampleSource(sample){
   g.restore()}g.save();g.fillStyle='#408680';g.font='bold 26px '+FONT;g.textAlign='center';
   const pt=mix(a,b,door.t);if(!sample.precise)fitText(g,uiText.entrance,pt[0],pt[1]+52,150);g.restore();
  }
- for(const [x,z,r,b] of blocks)g.fillRect(x,z,r-x,b-z);
+ for(const b of blocks){g.beginPath();for(const [x,y] of footprint(rectOf(b)))g.lineTo(x,y);g.closePath();g.fill()}
  g.font='22px '+FONT;g.fillStyle='#95a6a7';g.textAlign='center';
  g.fillText(sample.name+'  /  '+sample.area+' m²',W/2,H*.33);
  return {image,name:sample.name,outline,blocks,door:{...door},isSample:true};

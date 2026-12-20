@@ -40,7 +40,8 @@
   <div class="intro-actions">
    <button id="models" class="bare"><i data-ic="cube"></i>{{t.models}}</button>
    <button id="samples" class="bare"><i data-ic="copy"></i>{{t.examples}}<i data-ic="down"></i></button>
-   <button id="upload" class="main"><i data-ic="upload"></i>{{t.upload}}</button>
+   <button id="upload" class="action"><i data-ic="upload"></i>{{t.upload}}</button>
+   <button id="quote-plan" class="main" aria-haspopup="dialog" aria-controls="quote-review" aria-label="{{t.quotePlan}}">{{t.quote}}</button>
   </div>
   <input type="file" id="file" hidden accept="image/jpeg,image/png,image/webp,application/pdf,.pdf,.png,.jpg,.jpeg,.webp">
  </div>
@@ -60,7 +61,10 @@
    </div>
    <div id="feedback" hidden>
     <div id="notes" role="status" hidden></div>
-    <button id="locate-gap" class="action" hidden><i data-ic="map"></i>{{t.locate}}</button>
+    <div class="find-clearance">
+     <button id="locate-aisle" class="action" hidden>{{t.locateAisle}}</button>
+     <button id="locate-gap" class="action" hidden><i data-ic="map"></i>{{t.locate}}</button>
+    </div>
    </div>
    <div id="stage">
     <canvas id="view" tabindex="0" aria-label="{{t.viewGuide}}"></canvas>
@@ -86,6 +90,10 @@
     <button id="movie" class="movie"><i data-ic="play"></i>{{t.playTour}}<span>{{t.duration}}</span></button>
     <span id="hint"></span>
     <button class="bare" aria-pressed="false" id="overlay-btn">{{t.showZones}}</button>
+   </div>
+   <div class="placement-row">
+    <button id="add-rack" class="bare" aria-haspopup="dialog"><i data-ic="plus"></i>{{t.addRack}}</button>
+    <button id="undo-placement" class="action" hidden><i data-ic="reset"></i>{{t.undo}}</button>
    </div>
    <div class="meter" aria-label="{{t.estimates}}">
     <div><span>{{t.wallUnits}}</span><strong id="wall-n"></strong></div>
@@ -121,8 +129,9 @@
     <button data-dir="along"><i data-ic="along"></i>{{t.along}}</button><button data-dir="across"><i data-ic="across"></i>{{t.across}}</button>
    </div>
    <label class="range" for="gap">{{t.spacing}} <output for="gap" id="gap-n"></output></label>
-   <input id="gap" type="range" min="90" step="5" max="180" value="120">
+   <input id="gap" type="range" min="90" step="5" max="180" value="120" aria-describedby="gap-measured">
    <div class="scale"><small>{{t.compact}}</small><small>{{t.spacious}}</small></div>
+   <button id="gap-measured" class="bare" hidden></button>
    <div class="switches">
     <label><input id="walls" type="checkbox" role="switch" checked>{{t.wallUnitsShort}}</label>
     <label><input id="cash" type="checkbox" role="switch" checked>{{t.checkout}}</label>
@@ -137,7 +146,7 @@
   <div id="categories"></div>
   <div class="inventory-actions">
    <button id="details-button" class="action">{{t.details}}<i data-ic="right"></i></button>
-   <button id="quote-plan" class="main">{{t.quotePlan}}</button>
+   <button id="quote-list" class="main">{{t.quotePlan}}</button>
   </div>
  </section>
  <p class="footnote"><span id="scale-tip"></span> {{t.frontageHint}}</p>
@@ -204,16 +213,24 @@
 </dialog>
 <dialog id="details" aria-labelledby="detail-title">
  <div class="modal-title"><h2 id="detail-title">{{t.details}}</h2><button data-close class="icon" aria-label="{{t.close}}"><i data-ic="close"></i></button></div>
- <div id="parts"></div>
- <p id="parts-tip"></p>
+ <div class="list-scroll" tabindex="0">
+  <div id="parts"></div>
+  <p id="parts-tip"></p>
+ </div>
  <button id="quote-details" class="main">{{t.quotePlan}}</button>
 </dialog>
 <dialog id="quote-review" aria-labelledby="quote-title">
  <div class="modal-title"><h2 id="quote-title">{{t.quotePreview}}</h2><button data-close class="icon" aria-label="{{t.close}}"><i data-ic="close"></i></button></div>
- <textarea id="quote-summary" aria-labelledby="quote-title" rows="10" readonly></textarea>
- <p id="quote-privacy">{{t.quotePrivacy}}</p>
- <button id="quote-next" class="main">{{t.quoteGo}}</button>
- <button id="quote-copy" class="action"><i data-ic="copy"></i>{{t.quoteCopy}}</button>
+ <div class="list-scroll" tabindex="0">
+  <p id="quote-overview"></p>
+  <ul id="quote-items"></ul>
+  <p id="quote-privacy">{{t.quotePrivacy}}</p>
+  <textarea id="quote-summary" aria-labelledby="quote-title" rows="9" readonly></textarea>
+ </div>
+ <div class="quote-actions">
+  <button id="quote-next" class="main">{{t.quoteGo}}</button>
+  <button id="quote-copy" class="action"><i data-ic="copy"></i>{{t.quoteCopy}}</button>
+ </div>
  <p id="handoff-status" role="status"></p>
  <a id="quote-manual" class="link action" href="{{HOME}}inquiry/" target="_blank" rel="noopener noreferrer" hidden>{{t.manualInquiry}}</a>
 </dialog>
@@ -224,10 +241,58 @@
 <dialog id="shelf" aria-labelledby="shelf-title">
  <div class="modal-title"><h2 id="shelf-title">{{t.changeDisplay}}</h2><button data-close class="icon" aria-label="{{t.close}}"><i data-ic="close"></i></button></div>
  <p id="shelf-info"></p>
+ <div class="rack-actions">
+  <button id="front-open" class="bare" aria-haspopup="dialog"><i data-ic="eye"></i>{{t.frontView}}</button>
+  <button id="move-rack" class="bare" aria-haspopup="dialog"><i data-ic="map"></i>{{t.moveRack}}</button>
+  <button id="copy-rack" class="bare" aria-haspopup="dialog"><i data-ic="copy"></i>{{t.copyRack}}</button>
+  <button id="delete-rack" class="bare">{{t.deleteRack}}</button>
+ </div>
  <label id="same-size" hidden>{{t.swapShelf}}<select id="same-id"></select></label>
  <label>{{t.productGroup}}<select id="shelf-cat"></select></label>
  <p>{{t.oneOnly}}</p>
  <button class="main" id="save-shelf">{{t.applyShelf}}</button>
+</dialog>
+<dialog id="position" aria-labelledby="position-title">
+ <div class="modal-title"><h2 id="position-title">{{t.moveRack}}</h2><button data-close class="icon" aria-label="{{t.cancel}}"><i data-ic="close"></i></button></div>
+ <div class="position-main">
+  <div class="position-view">
+   <canvas id="position-map" aria-label="{{t.placeHint}}" tabindex="0"></canvas>
+   <div class="position-zoom">
+    <button class="icon bare" id="position-plus" aria-label="{{t.zoomIn}}"><i data-ic="plus"></i></button>
+    <button class="icon bare" id="position-minus" aria-label="{{t.zoomOut}}"><i data-ic="minus"></i></button>
+    <button class="icon bare" id="position-reset" aria-label="{{t.resetView}}"><i data-ic="reset"></i></button>
+   </div>
+  </div>
+  <div class="position-tools">
+   <div class="position-form">
+    <label>{{t.modelType}}<select id="position-model"></select></label>
+    <label>{{t.category}}<select id="position-cat"></select></label>
+   </div>
+   <output id="position-values" dir="ltr"></output>
+   <div class="nudge" dir="ltr">
+    <button data-nudge="-1,0" class="icon bare" aria-label="{{t.moveLeft}}"><i data-ic="left"></i></button>
+    <button data-nudge="0,-1" class="icon bare" aria-label="{{t.moveUp}}"><i data-ic="up"></i></button>
+    <button data-nudge="0,1" class="icon bare" aria-label="{{t.moveDown}}"><i data-ic="down"></i></button>
+    <button data-nudge="1,0" class="icon bare" aria-label="{{t.moveRight}}"><i data-ic="right"></i></button>
+    <select id="move-step" aria-label="{{t.moveStep}}"><option value=".01">1 cm</option><option value=".05" selected>5 cm</option><option value=".1">10 cm</option><option value=".5">50 cm</option></select>
+   </div>
+   <div id="position-note" role="status"></div>
+  </div>
+ </div>
+ <div class="position-actions">
+  <button class="bare" id="rotate-rack"><i data-ic="reset"></i>{{t.rotateRack}}</button>
+  <button class="main" id="place-rack">{{t.placeRack}}</button>
+ </div>
+</dialog>
+<dialog id="closeup" aria-labelledby="front-title">
+ <div class="modal-title"><h2 id="front-title">{{t.frontView}}</h2><button data-close class="icon" aria-label="{{t.close}}"><i data-ic="close"></i></button></div>
+ <div id="front-preview"></div>
+ <div class="front-tools">
+  <span id="front-caption"></span>
+  <button id="front-minus" class="icon bare" aria-label="{{t.zoomOut}}"><i data-ic="minus"></i></button>
+  <button id="front-plus" class="icon bare" aria-label="{{t.zoomIn}}"><i data-ic="plus"></i></button>
+ </div>
+ <small>{{t.frontHint}}</small>
 </dialog>
 <dialog id="lab" aria-labelledby="lab-h">
  <div class="modal-title"><h2 id="lab-h">{{t.library}}</h2>

@@ -2,9 +2,10 @@ import * as T from 'three';
 import {uiText} from './uiText.js';
 import {realMeshes} from './fixtures.js';
 import {positions} from './fixture-stock.js';
+import {classicSlots,bay,adjacent as nextBay} from './classic-stock.js';
 import {displays} from './feature.js';
 import {profiles,shapeItem} from './products.js';
-import {stock,PRODUCTS,pickSKU,pitchFor,rackDef} from './models.js';
+import {stock,PRODUCTS,pitchFor,rackDef,presentation,assortment} from './models.js';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {CATS,minus,dist,mix,plus,mul,edges,norm,perpendicular,dot,signed,inside,footprint,overlap} from './plan.js';
 
@@ -28,6 +29,59 @@ const COLORS=[
  ['#a18abb','#efae76','#ed8891','#6ac3bc','#f5d07f','#dec4a1']
 ];
 const beige='#e9d3b1';
+// 包装使用同一款商品的名称、矢量图案和系列色，不虚构品牌、克重或价格。
+function packageArt(p,sku,color){
+ const paper='#fff6e3',ink='#273e43',food=sku.cat===4,care=sku.cat===2;
+ const band=sku.id==='can'||sku.id==='miniTin'||sku.id==='wash'||sku.id==='cleaner';
+ const circle=(x,y,w,h,tone,angle=0)=>{
+  p.fillStyle=tone;p.beginPath();p.ellipse(x,y,w,h,angle,0,2*Math.PI);p.fill();
+ };
+ const rect=(x,y,w,h,tone)=>{p.fillStyle=tone;p.fillRect(x,y,w,h)};
+ const label=(msg,y,size,tone)=>{
+  p.fillStyle=tone;p.font='800 '+size+'px '+FONT;fitText(p,msg,128,y,212);
+ };
+ rect(0,0,256,410,paper);
+ if(band){
+  rect(0,0,256,48,color);rect(0,362,256,48,color);
+  label(sku.name,207,68,ink);
+  for(const side of [-1,1])circle(128+side*20,111,31,17,food?'#d99540':'#58857d',side*.54);
+  rect(71,299,114,6,color);
+ }else if(food){
+  rect(0,0,256,410,color);
+  circle(118,365,210,270,paper);
+  rect(0,0,256,17,ink);
+  label(CATS[sku.cat].name,60,30,ink);
+  label(sku.name,154,44,ink);
+  if(sku.id==='snack'){
+   for(const [x,y,angle] of [[75,241,-.5],[165,254,.6],[99,302,.9]]){
+    circle(x,y,53,37,'#af592b',angle);circle(x,y-5,49,36,'#efb254',angle);
+    circle(x-5,y-11,32,17,'#ffde89',angle);
+   }
+   circle(174,312,37,16,'#45735e',-.83);
+  }else{
+   circle(128,275,86,76,'#dbe9de');circle(128,270,73,63,'#fff');
+   for(let i=0;i<19;i++){
+    const r=Math.sqrt(i)*13;
+    circle(128+r*Math.cos(i*2.4),270+r*.86*Math.sin(i*2.4),14,10,['#a96335','#daa74c','#e08362'][i%3],i);
+   }
+  }
+  rect(39,374,178,6,ink);
+ }else{
+  rect(10,10,236,390,color);rect(15,15,226,380,'#fffbf5');
+  label(CATS[sku.cat].name,76,30,ink);
+  const hue=care?'#356b76':'#945669';
+  for(let i=0;i<7;i++){
+   const a=i*Math.PI*2/7;
+   circle(128+Math.sin(a)*44,187+Math.cos(a)*44,18,40,i%2?hue:color,-a);
+  }
+  circle(128,187,25,25,'#d9ae69');
+  label(sku.name,312,38,ink);
+  rect(92,353,72,4,hue);
+ }
+ const sheen=p.createLinearGradient(0,0,256,0);
+ sheen.addColorStop(0,'#281e1a19');sheen.addColorStop(.28,'#ffffff35');sheen.addColorStop(.7,'#ffffff00');sheen.addColorStop(1,'#30232616');
+ rect(0,0,256,410,sheen);
+}
 function labelTexture(key,color,kind){
  const canvas=document.createElement('canvas');
  canvas.width=kind==='endcap'||kind==='zone'?512:1024;canvas.height=kind==='endcap'?800:kind==='zone'?112:224;
@@ -68,14 +122,8 @@ function labelTexture(key,color,kind){
    }
   }
  }else if(kind==='pack'){
-   p.fillStyle='rgba(255,255,255,.65)';p.fillRect(8,8,w-16,h-16);
-   p.fillStyle='#fff7de';p.beginPath();p.arc(w/2,h*.54,w*.37,0,Math.PI*2);p.fill();
-   p.fillStyle=color;p.beginPath();p.arc(w/2,h*.54,w*.283,0,Math.PI*2);p.fill();
-   p.fillStyle='#253b3b';p.font='bold 38px '+FONT;p.fillText(['CASA','FOLD','FRESH','LUXE','MELLO','PLAY'][key],w*.5,60);
-   p.font='17px '+FONT;p.fillText(['H O M E','D A Y','C A R E','S K I N','C R I S P','S M I L E'][key],w*.5,100);
-   p.font='bold 20px '+FONT;p.fillText('250 g',w*.5,h-47);
-   p.strokeStyle='#fffefa';p.lineWidth=12;p.beginPath();p.moveTo(88,226);p.quadraticCurveTo(128,267,174,181);p.stroke();
-  }else if(kind==='endcap'){
+  packageArt(p,key,color);
+ }else if(kind==='endcap'){
    const c=CATS[key];p.fillStyle=c.color;p.fillRect(0,0,512,800);
    p.fillStyle='#ffffff14';p.beginPath();p.arc(425,470,254,0,7);p.fill();
    p.fillStyle='#ffffff1a';p.beginPath();p.arc(28,604,286,0,7);p.fill();
@@ -381,15 +429,15 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
    placard(k,0,2.36,.181,.957,.576,accents[k],'header');
   }
   phase=2;
-  const id=key+'-'+k;
-  if(!rowStock.has(id))rowStock.set(id,positions(key,k,library,2));
+  const id=key+'-'+k+'-'+assortment(r);
+  if(!rowStock.has(id))rowStock.set(id,positions(key,k,library,2,assortment(r)));
   const slots=rowStock.get(id);
   misses+=slots.misses;
   for(const [j,pos] of slots.output.entries()){
    const {item:p,x,y,z,az,level}=pos;
     if(omit(p,pos.rear,j))continue;
-   const cols=COLORS[k],tone=(Math.floor(j/3)+index+level)%cols.length;
-   const fixed=model.config.custom?.[p.id]||k===5;
+   const cols=COLORS[k],tone=(Math.floor(j/presentation[k].run)+index+level)%cols.length;
+   const fixed=model.config.custom?.[p.id]||['bear','duck'].includes(p.id);
    product(p,x,y,z,az,fixed?p.color:cols[tone],fixed?p.accent:cols[(tone+3)%cols.length]);
   }
   if(key==='real_hook')hangingItems(k);
@@ -440,39 +488,6 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
     productId='';piece='';
    }
  }
- function showcase(r,idx){
-  const {exhibit:id,size:h,w,d,cat:k}=r;
-  if(!solo)ao(0,0,w+.68,d+.66);
-  external(id,0,0,0,w,h,d);
-  if(solo&&!solo.stocked)return;
-  for(const s of [1,-1]){
-   const angle=s===1?0:Math.PI;
-   if(id==='beauty'){
-    bottles(k,0,w*.86,d*.188,0,h*.6+.001,s*d*.477,angle,idx,.273,true);
-    bottles(k,1,w*.757,d*.155,0,h*(.976/1.50)+.001,s*d*.282,angle,idx,.251,true);
-   }else{
-    bottles(k,1,w*.906,d*.433,0,h*.60+.001,s*d*.478,angle,idx,h*.195,true);
-    const p=pickSKU(library,5,2,w*.237,d*.281,h*.204);
-    if(p){
-     phase=2;
-     for(const side of [-1,1])product(p,side*w*.219,h*(1.2395/1.50)+.0005,s*d*.178,angle,p.color,p.accent);
-     phase=1;
-    }
-   }
-  }
- }
- function fitting(r,idx){
-  const {w,d,size:h,levels,cat,type}=r;
-  const wall=type==='wall',m=imported[type];
-  if(!solo)ao(0,0,w+.75,d+.77);
-  external(type,0,0,0,w,h,d);
-  const positions=m.levels.length===levels?m.levels.map(z=>z*h):Array.from({length:levels},(_,i)=>.168+pitchFor(r)*i);
-  for(const s of wall?[1]:[1,-1])for(let i=0;i<levels;i++){
-   const top=positions[i];
-   const head=(positions[i+1]??(h-.098))-top;
-   bottles(cat,i,w-.083,wall?d-.075:d/2-.049,0,top+.001,s*(d/2-.034),s===1?0:Math.PI,idx,head-.051);
-  }
- }
  const library=PRODUCTS.map(p=>stock(model.config.custom,p.id));
  const pivotMatrix=new T.Matrix4();
  // 明细来自完整排布，显示档位只决定绘制哪些物件。导出整店保留全部商品。
@@ -494,39 +509,25 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
   shapeItem((name,geom,dx,dy,dz,a,b,e,col,mat,rx,ry,rz)=>{
    const isLabel=mat==='label';
    piece=name;
-   part(geom,dx*w,dy*h,dz*d,a*w,b*h,isLabel?1:e*d,isLabel?'#ffffff':col,isLabel?pack(p.cat,c):mat,rx,ry,rz);
+   part(geom,dx*w,dy*h,dz*d,a*w,b*h,isLabel?1:e*d,isLabel?'#ffffff':col,isLabel?pack(p,c):mat,rx,ry,rz);
   },p,c,accent,software?0:depth);
   pivot=null;piece='';productId='';
  }
- function bottles(k,level,w,d,x,y,z,angle,idx,room,front=false){
+ function stockClassic(r,idx){
   if(solo&&!solo.stocked)return;
-  const p=pickSKU(library,k,level,w,d,room);
-  if(!p){
-   misses++;
-   if(!emptyLevels.has(groupId))emptyLevels.set(groupId,new Set());
-   emptyLevels.get(groupId).add(level+1);return;
-  }
-  const cols=COLORS[k];
-  const qty=Math.max(1,Math.min(10,Math.floor(w/(p.w/1000+.009))));
-  const cell=w/qty;
-  const cs=Math.cos(angle),sn=Math.sin(angle);
-  const maxRows=!front?Math.min(2,Math.floor(d/(p.d/1000+.022))):1;
+  const slots=rowStock.get(r.id)||classicSlots(model,r,library);
+  misses+=slots.misses;
+  if(slots.misses)emptyLevels.set(r.id,new Set(slots.empty));
   phase=2;
-  for(let j=0;j<qty;j++){
-   const offset=(j-(qty-1)/2)*cell;
-   const step=(Math.floor(j/(qty>4?3:2))+level*2+idx+1)%cols.length;
-   const standard=model.config.custom?.[p.id]||p.cat===5||solo;
-   const primary=standard?p.color:cols[step];
-   const alt=standard?p.accent:cols[(step+3)%cols.length];
-   for(let row=0;row<Math.max(1,maxRows);row++){
-    if(omit(p,row>0,j))continue;
-     const forward=-p.d*.0005-.005-(p.d*.001+.014)*row;
-    product(p,x+offset*cs+forward*sn,y,z-offset*sn+forward*cs,angle,primary,alt,row?0:detail);
-   }
+  for(const {item:p,x,y,z,az,level,j,qty,rear} of slots.output){
+   if(omit(p,rear,j))continue;
+   const cols=COLORS[r.cat],step=(Math.floor(j/presentation[r.cat].run)+level*2+idx+1)%cols.length;
+   const standard=model.config.custom?.[p.id]||['bear','duck'].includes(p.id)||solo&&!solo.closeup;
+   product(p,x,y,z,az,standard?p.color:cols[step],standard?p.accent:cols[(step+3)%cols.length],rear?0:detail);
   }
   phase=1;
  }
- const adjacent=(r,s)=>model.units.some(a=>a!==r&&a.type===r.type&&a.cat===r.cat&&dist(a.c,plus(r.c,mul(r.U,r.w*s)))<.002);
+ const adjacent=(r,s)=>nextBay(model,r,s);
  function endcap(s,k,w,d,h,idx,cap,def,r){
   const l=w*.5,tint=accents[k],eps=l-cap;
   piece='End-panel';
@@ -539,7 +540,6 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
    cube(s*(l-cap*.5-.006),y-.015,0,cap-.012,.031,d-.031,def.color);
    cube(s*(l-.01),y-.018,0,.014,.032,d-.044,def.accent);
    cube(s*(l-.003),y-.015,0,.006,.027,.124,'#fee5b8');
-   bottles(k,t,d-.086,cap-.018,s*(l-.006),y+.001,0,s*Math.PI/2,idx,step-.039,true);
   }
   piece='End-sign';
   cube(s*(l-.012),h-.082,0,.02,.164,d-.055,tint);
@@ -547,7 +547,7 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
   piece='';
  }
  function pack(k,col){
-  const id='pack-'+k+col;
+  const id='pack-'+k.id+col;
   if(!mats[id])mats[id]=new T.MeshLambertMaterial({map:labelTexture(k,col,'pack')});
   return id;
  }
@@ -557,10 +557,7 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
   const tint=accents[k],def=stock(model.config.custom,r.type);
   const paint=modern||model.config.custom?.[r.type]?def.color:WHITE;
   const rail=modern||model.config.custom?.[r.type]?def.accent:INK;
-  const endL=!adjacent(r,-1),endR=!adjacent(r,1),hasEnd=modern&&!wall;
-  const cap=Math.min(.227,w*.24);
-  const offset=hasEnd?cap*(Number(endL)-Number(endR))/2:0;
-  const len=w-(hasEnd?cap*(Number(endL)+Number(endR)):0);
+  const {endL,endR,hasEnd,cap,offset,len}=model.bay||bay(model,r);
   const sides=wall?[1]:[1,-1];
   if(!solo){ao(0,0,w+.76,d+.8);if(detail!==0)ao(0,0,w+.33,d+.39,.011)}
   piece='Plinth';cube(0,.065,0,w-.018,.13,d-.05,modern?'#66686d':INK);
@@ -601,7 +598,6 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
     if(modern)cube(offset,y-.044,s*(d/2-.006),len-.022,.012,.009,'#fff7e6','lit');
     if(detail!==0)for(const a of [-.3,.03,.31]) cube(a*len+offset,y-.029,s*(d/2-.003),Math.min(.092,len*.19),.028,.006,t===1?'#f8b945':WHITE);
     piece='';
-    bottles(k,t,len-.066,wall?d-.06:d/2-.032,offset,y,s*(d/2-.011),s===1?0:Math.PI,idx,step-.045);
    }
   }
   piece='';
@@ -683,9 +679,15 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
    cube(0,.066,0,r.w-.02,.12,r.d-.01,'#cda67a');
    cube(0,.132,0,r.w-.065,.014,r.d-.05,CATS[r.cat].color);
   }
-  const group=wall&&!solo?sides[r.edge]:root;
+  const group=wall&&!solo&&r.edge!=null?sides[r.edge]:root;
   origin(r.c,r.U,group);
-  if(r.type==='counter')till(r.w,r.d);else if(r.fixture)actual(r,i);else if(r.exhibit)showcase(r,i);else if(imported[r.type])fitting(r,i);else cabinet(r,i);
+  if(r.type==='counter')till(r.w,r.d);else if(r.fixture)actual(r,solo?.index??i);else{
+   if(r.exhibit||imported[r.type]){
+    if(!solo)ao(0,0,r.w+.68,r.d+.66);
+    external(r.exhibit||r.type,0,0,0,r.w,r.size,r.d);
+   }else cabinet(r,i);
+   stockClassic(r,solo?.index??i);
+  }
   const pick=new T.Mesh(geo.box,mats.matte);
   pick.visible=false;
   pick.position.set(r.c[0],r.size*.5,r.c[1]);

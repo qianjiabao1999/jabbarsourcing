@@ -6,7 +6,10 @@ import {displays,classify} from './feature.js';
 import {importItem,textToBytes} from './glb.js';
 import {MODELS,stock} from './models.js';
 import {fixtureInventory} from './fixture-stock.js';
+import {classicInventory} from './classic-stock.js';
 import {CATS,SAMPLES,CONFIG,THEMES,layout} from './plan.js';
+import {placementTool} from './placement.js';
+import {adjustRack,placements,restorePlacements} from './arrange.js';
 import {setupQuote} from './quote.js';
 import {planView} from './plan-view.js';
 import {routeMap} from './route.js';
@@ -20,11 +23,12 @@ import {filmController,imageOutput,savePNG} from './output.js';
 import {labelZones} from './film.js';
 import {modelFile,saveBlob} from './library.js';
 import {writeProject,readProject} from './project.js';
-import {modelStudio} from './lab.js';
+import {modelStudio,frontView} from './lab.js';
 
 icons();
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
-let changed=false,previousPlan;
+let changed=false;
+const historyPlans=[];
 const replaceOK=()=>!changed||confirm(uiText.replacePlan);
 window.addEventListener('beforeunload',e=>{
  if(changed){e.preventDefault();e.returnValue=true}
@@ -133,6 +137,31 @@ function addSpots(){
   $('spots').append(b);
  });
 }
+function commitPlacement(model,id){
+ apply(state.source,state.config,model,true);
+ if($('shelf').open)$('shelf').close();
+ chart.view.mark=false;chart.view.selection=id||null;
+ if(state.mode==='plan'){
+  const rack=model.units.find(r=>r.id===id);
+  if(chart.view.zoom>1&&rack)chart.focusRack(rack);
+  resize();
+ }
+ notify(uiText.layoutSaved);
+}
+const place=placementTool(commitPlacement);
+$('add-rack').onclick=()=>{if(currentPlan())place(state.model)};
+function selected(){
+ if(!chosen)return null;
+ const key=$('same-size').hidden?chosen.fixture:$('same-id').value;
+ return {...chosen,cat:+$('shelf-cat').value,fixture:key,levels:fixtures[key]?.decks.length??chosen.levels};
+}
+$('move-rack').onclick=()=>{if(chosen)place(state.model,selected())};
+$('copy-rack').onclick=()=>{if(chosen)place(state.model,selected(),true)};
+$('delete-rack').onclick=()=>{
+ if(!chosen||!confirm(uiText.deleteCheck))return;
+ try{commitPlacement(adjustRack(state.model,chosen,true))}
+ catch(e){$('shelf-info').textContent=e.message}
+};
 function inspectShelf(row){
  if(!row)return;
  if(row.type==='counter')return notify(format(uiText.counterSize,row.w.toFixed(2),row.d.toFixed(2)));
@@ -145,9 +174,21 @@ function inspectShelf(row){
  $('same-size').hidden=!row.fixture||row.type!=='wall';
  $('same-id').value=row.fixture||'';
  $('shelf-cat').value=String(row.cat);
+ $('front-open').hidden=failed;
  $('shelf').showModal();
 }
-$('shelf').addEventListener('close',()=>{view?.select(null);chosen=null});
+$('front-open').onclick=()=>{
+ if(!chosen)return;
+ const row=selected();
+ // 预览尚未保存的换款和分区，关闭后只有点“应用”才改变方案。
+ classify({config:state.config,units:[row],info:{}});
+ if(!frontView(state.model,row))$('shelf-info').textContent=uiText.previewFailed;
+};
+// 原生 close 可能在下一次打开后才送达，不能取消新选中的货架。
+$('shelf').addEventListener('close',()=>{
+ if($('shelf').open)return;
+ view?.select(null);chosen=null;
+});
 $('save-shelf').onclick=()=>{
  if(!chosen)return;
  const k=+$('shelf-cat').value;
@@ -166,6 +207,9 @@ $('review-plan').onclick=()=>{previewTop();$('preview').focus({preventScroll:tru
 $('locate-gap').onclick=()=>{
  mode('plan');chart.locate();previewTop();
 };
+$('gap-measured').onclick=$('locate-aisle').onclick=()=>{
+ mode('plan');chart.locate('facing');previewTop();flat.focus({preventScroll:true});
+};
 
 function warning(msg=''){
  $('area-info').textContent=msg;area.setAttribute('aria-invalid',String(!!msg));
@@ -176,7 +220,9 @@ function updateActions(){
  const stale=!state.config||area.getAttribute('aria-invalid')==='true'||readArea(area.value)!==state.config.area;
  $('export').disabled=stale||exporting;
  $('movie').disabled=stale||failed;
- $('quote-plan').disabled=$('quote-details').disabled=stale;
+ $('add-rack').disabled=stale;
+ $('quote-plan').disabled=$('quote-details').disabled=$('quote-list').disabled=stale;
+ document.querySelector('.planner-footer .main').setAttribute('aria-disabled',String(stale));
 }
 function sync(){
  const {source,config:o,model:m}=state,{info}=m;
@@ -199,10 +245,18 @@ function sync(){
  $('wall-n').textContent=info.wall;$('isle-n').textContent=info.island;
  $('cash-n').textContent=info.cash;$('lining').textContent=info.length;
  $('count-total').textContent=format(uiText.totalCount,info.count);
+ const label=info.count?uiText.quotePlan:uiText.manualPlan;
+ $('quote-plan').textContent=info.count?uiText.quote:label;
+ $('quote-plan').setAttribute('aria-label',label);
+ $('quote-list').textContent=$('quote-details').textContent=label;
+ document.querySelector('.planner-footer .main').textContent=$('quote-plan').textContent;
+ $('gap-measured').hidden=!m.facing;
+ $('gap-measured').textContent=m.facing?format(uiText.minFacing,m.facing.d.toFixed(3)):'';
+ $('locate-aisle').hidden=!m.facing||m.facing.d>=o.spacing-1e-5;
  const a=stock(o.custom,'wall'),b=stock(o.custom,'island');
  $('scale-tip').textContent=format(uiText.standardSizes,a.w,b.w);
  $('parts-tip').textContent=format(uiText.sizeKey,[a.w,a.d,a.h].join(' × '),[b.w,b.d,b.h].join(' × '));
- const notes=[...m.notes],inventory=m.inventory||view?.shop;
+ const notes=[...m.notes],inventory=m.inventory;
  if(real){
   $('scale-tip').textContent=uiText.realSizes;
   $('parts-tip').textContent=uiText.realKey;
@@ -286,16 +340,21 @@ function sync(){
  $('models').title=real?uiText.realTitle:badge?'GLB: '+badge:uiText.configureModels;
  addSpots();
 }
-function apply(source,config,model=null,keep=false){
+function apply(source,config,model=null,keep=false,record=true){
  clearTimeout(fieldTimer);
  const next=classify(model||layout(source,config));next.tour=routeMap(next);
- if(next.config.series!=='classic')next.inventory=fixtureInventory(next);
+ next.inventory=next.config.series==='classic'?classicInventory(next):fixtureInventory(next);
  const before=keep&&view?view.pose():null;
  if(view)view.setModel(next);
- if(state.model){
-  previousPlan={...state};$('undo-design').hidden=false;
+ if(state.model&&record){
+  // 撤销无需保存渲染缓存和漫游网格；不同图纸和自建资产只保留最近的上一套。
+  if(source.image!==state.source.image||config.assets!==state.config.assets)historyPlans.length=0;
+  const {tour,inventory,...model}=state.model;
+  historyPlans.push({source:state.source,config:state.config,model,changed});
+  if(historyPlans.length>20)historyPlans.shift();
   changed=true;
  }
+ $('undo-placement').hidden=$('undo-design').hidden=!historyPlans.length;
  if(!keep)chart.reset(false);
  state.source=source;state.config=config;state.model=next;
  sync();
@@ -333,15 +392,30 @@ function update(change){
  }catch(e){sync();warning(e.message)}
 }
 function carryChanges(before,after){
+ const edited=placements(before);
+ if(edited){
+  // 只改风格、品类、专柜或不影响占地的模型时，保留增删和位姿。
+  const same=['area','spacing','direction','series','walls','cash'].every(k=>before.config[k]===after.config[k])&&
+   JSON.stringify(before.outline)===JSON.stringify(after.outline)&&
+   JSON.stringify(before.blocks)===JSON.stringify(after.blocks)&&
+   JSON.stringify(before.openings)===JSON.stringify(after.openings);
+  let restored=false;
+  if(same){
+   try{
+    Object.assign(after,restorePlacements(after,edited));restored=true;
+   }catch{/* 新柜尺寸可能使原位置放不下，须明确确认才能切换为自动方案。 */}
+  }
+  if(!restored&&!confirm(uiText.reflowLayout))return false;
+ }
  const available=new Set(after.units);
  let lost=0;
  for(const r of before.units){
-  if(!r.manual)continue;
+  if(!r.manual||r.placed)continue;
   // 用图纸中的真实坐标与朝向匹配，不按序号套用，避免相邻货架被错改。
   const centre=after.toLocal(before.toScreen(r.c));
   const xaxis=after.toLocal(before.toScreen([r.c[0]+r.U[0],r.c[1]+r.U[1]]));
   const angle=Math.atan2(xaxis[1]-centre[1],xaxis[0]-centre[0]);
-  const next=[...available].find(n=>n.type===r.type&&!!n.fixture===!!r.fixture&&Math.abs(n.w-r.w)<.001&&Math.abs(n.d-r.d)<.001&&Math.cos(n.angle-angle)>.999&&Math.hypot(n.c[0]-centre[0],n.c[1]-centre[1])<.015);
+  const next=[...available].find(n=>!n.placed&&n.type===r.type&&!!n.fixture===!!r.fixture&&Math.abs(n.w-r.w)<.001&&Math.abs(n.d-r.d)<.001&&Math.cos(n.angle-angle)>.999&&Math.hypot(n.c[0]-centre[0],n.c[1]-centre[1])<.015);
   if(!next){lost++;continue}
   available.delete(next);next.cat=r.cat;next.manual=true;
   if(next.fixture&&r.type==='wall'){next.fixture=r.fixture;next.levels=r.levels}
@@ -375,11 +449,13 @@ $('fronts').onchange=()=>update({fronts:$('fronts').value});
 $('style').onchange=()=>update({style:$('style').value});
 $('gap').oninput=showGap;$('gap').onchange=()=>update({spacing:+$('gap').value/100});
 document.querySelectorAll('[data-dir]').forEach(b=>b.onclick=()=>update({direction:b.dataset.dir}));
-$('undo-design').onclick=()=>{
- if(!previousPlan)return;
- const {source,config,model}=previousPlan;
- apply(source,config,model);
- previousPlan=null;$('undo-design').hidden=true;notify(uiText.undone);
+$('undo-placement').onclick=$('undo-design').onclick=()=>{
+ const previous=historyPlans.pop();
+ if(!previous)return;
+ try{
+  apply(previous.source,previous.config,previous.model,false,false);
+  changed=previous.changed;notify(uiText.undone);
+ }catch(e){historyPlans.push(previous);notify(e.message)}
 };
 $('start-over').onclick=()=>{
  if(!replaceOK())return;
@@ -397,7 +473,7 @@ const edit=editor((source,changes)=>{
  const next=layout(source,cfg);
  if(source.image===state.source.image){
   if(!carryChanges(state.model,next))return false;
- }else if(changed&&(!state.source.isSample||state.model.units.some(r=>r.manual))&&!replaceOK())return false;
+ }else if(changed&&(!state.source.isSample||placements(state.model)||state.model.units.some(r=>r.manual))&&!replaceOK())return false;
  try{state.mode=failed?'plan':'orbit';apply(source,cfg,next)}catch(e){state.mode=prev;throw e}
  requestAnimationFrame(previewTop);
 });
@@ -424,7 +500,7 @@ for(const id of ['file','project-file']){
     const {source,model,opts}=await readProject(await file.text());
     if(rev!==revision)return;
     if(document.querySelector('dialog[open]'))return notify(uiText.closeBeforeProject);
-    if(changed&&(!state.source.isSample||state.model.units.some(r=>r.manual))&&!replaceOK())return;
+    if(changed&&(!state.source.isSample||placements(state.model)||state.model.units.some(r=>r.manual))&&!replaceOK())return;
      apply(source,opts,model);changed=false;previewTop();notify(uiText.projectRestored);
    }
   }catch(e){if(rev===revision)notify(e.message)}
@@ -451,7 +527,9 @@ $('sample-download').onclick=async()=>{
  try{await savePNG(sampleSource(SAMPLES[0]).image,'Jabbar-120sqm-source')}
  catch(e){$('samples-dlg').close();notify(e.message)}
 };
-$('details-button').onclick=()=>$('details').showModal();
+$('details-button').onclick=()=>{
+ $('details').showModal();$('details').querySelector('.list-scroll').scrollTop=0;
+};
 views.forEach(b=>b.onclick=()=>{
  mode(b.dataset.view);
  if(innerHeight<=540&&!document.body.classList.contains('wide'))previewTop();
@@ -492,7 +570,7 @@ function currentPlan(){
  if(readArea(area.value)===state.config.area&&!$('area-info').textContent)return true;
  area.focus();return false;
 }
-setupQuote(()=>currentPlan()?state.model:null);
+setupQuote(()=>currentPlan()?state.model:null,()=>!failed);
 $('export').onclick=()=>{if(currentPlan())$('output').showModal()};
 for(const b of document.querySelectorAll('[data-out]')){
  const k=b.dataset.out;

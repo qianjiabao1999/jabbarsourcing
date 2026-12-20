@@ -95,10 +95,10 @@ export function drawPlan(g,m,w,h,options={}){
  const {dark=false,fraction=1,route=true,technical=false,anchor=0,compact=false}=options;
  g.save();const b=m.box;
  const font=Math.max(11,Math.min(w*.026,h*.034,compact?17:26)),pad=font*(technical?2.2:2.9);
- const {zoom=1,pan=[0,0],selection,mark}=options;
+ const {zoom=1,pan=[0,0],selection,mark,center=b.c}=options;
  const s=Math.max(.1,Math.min((w-pad*2)/b.w,(h-pad*2)/b.d))*zoom;
- const to=([x,y])=>[(x-b.c[0])*s+w/2+pan[0],(y-b.c[1])*s+h/2+pan[1]];
- const from=([x,y])=>[(x-w/2-pan[0])/s+b.c[0],(y-h/2-pan[1])/s+b.c[1]];
+ const to=([x,y])=>[(x-center[0])*s+w/2+pan[0],(y-center[1])*s+h/2+pan[1]];
+ const from=([x,y])=>[(x-w/2-pan[0])/s+center[0],(y-h/2-pan[1])/s+center[1]];
  const strokes=dark?'#d6e6ec':'#204346',dim=dark?'#9aadb7':'#607e7b';
  const thin=Math.max(.9,s*.012);
  g.lineJoin='round';g.lineCap='round';
@@ -151,12 +151,12 @@ export function drawPlan(g,m,w,h,options={}){
   g.arc(0,0,s*m.door.width*.45,-Math.PI/2,v===1?0:-Math.PI,v<0);g.stroke();
   g.restore();
  }
- if(mark&&m.closest){
-  const {p,point,d}=m.closest,A=to(p),B=to(point),[x,y]=mix(A,B,.5);
+ if(mark&&m[mark]){
+  const {p,point,d}=m[mark],A=to(p),B=to(point),[x,y]=mix(A,B,.5);
   poly(g,[A,B],null,'#aa3016',3,false);
   for(const v of [A,B])tag(g,...v,4,'#aa3016','#fff',1.5);
   rounded(g,x-38,y-33,76,24,6,'#792812');
-  text(g,d.toFixed(2)+' m',x,y-21,14,'#fff','center',700);
+  text(g,d.toFixed(mark==='facing'?3:2)+' m',x,y-21,14,'#fff','center',700);
  }
  if(!technical){
   g.font='700 '+font+'px '+FONT;
