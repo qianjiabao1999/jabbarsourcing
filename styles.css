@@ -14766,3 +14766,74 @@ main > #team .section-heading h2 {
 .inquiry-estimate-choice .inquiry-reuse-product[hidden] { display:none; }
 .inquiry-reuse-product small { grid-column:2; display:grid; min-width:0; gap:2px; color:#325161; line-height:1.35; font-size:14px; }
 .inquiry-reuse-product small bdi { overflow-wrap:anywhere; font-weight:500; max-block-size:5em; overflow:auto; }
+
+/* 门店设计入口：不在首页载入绘图、PDF 或模型脚本。 */
+.company-intro .planner-entry {
+  display: grid;
+  grid-template-columns: minmax(225px, 30%) minmax(0, 1fr) auto;
+  gap: clamp(18px, 2.6vw, 38px);
+  margin-block: 28px 32px;
+  align-items: center;
+  overflow: hidden;
+  border-radius: 22px;
+  background-color: #fff;
+  border: 1px solid rgba(var(--brand-teal-rgb), 0.24);
+  text-align: start;
+  text-decoration: none;
+  color: var(--ink);
+}
+.planner-entry img {
+  width: 100%;
+  height: 100%;
+  max-block-size: 250px;
+  min-height: 174px;
+  display: block;
+  object-fit: cover;
+}
+.planner-entry .planner-copy {
+  display: grid;
+  gap: 8px;
+  padding-block: 22px;
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--ink-muted-strong);
+  overflow-wrap: anywhere;
+}
+.planner-entry .planner-copy strong {
+  display: block;
+  color: var(--ink);
+  font-weight: 750;
+  font-size: clamp(22px, 2vw, 28px);
+  line-height: 1.3;
+}
+.planner-entry .planner-start {
+  margin-inline-end: 26px;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  background-color: var(--brand-teal);
+  min-height: 48px;
+  padding: 10px 20px;
+  border-radius: 14px;
+  color: white;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.35;
+  font-weight: 700;
+  text-align: center;
+}
+.planner-entry:is(:hover,:focus-visible) .planner-start { background-color: #085a54; }
+.planner-entry:focus-visible { outline: 3px solid var(--brand-teal); outline-offset: 4px; }
+@media(max-width:920px) {
+  .company-intro .planner-entry { grid-template-columns: 33% minmax(0,1fr); gap: 14px 20px; }
+  .planner-entry img { grid-row: 1 / 3; max-block-size: none; }
+  .planner-entry .planner-copy { padding-block: 20px 0; padding-inline-end: 18px; }
+  .planner-entry .planner-start { margin: 0 0 18px; justify-self: start; margin-inline-end: 18px; }
+}
+@media(max-width:640px) {
+  .company-intro .planner-entry { grid-template-columns: minmax(0,1fr); gap: 14px; }
+  .planner-entry img { grid-row: auto; aspect-ratio: 2/1; height: auto; min-height: 0; }
+  .planner-entry .planner-copy { padding: 2px 18px; }
+  .planner-entry .planner-start { justify-self: stretch; margin-inline: 18px; }
+}

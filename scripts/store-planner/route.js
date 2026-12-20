@@ -1,0 +1,175 @@
+import {uiText} from './uiText.js';
+import {CATS,inside,edges,dist,norm,plus,minus,perpendicular,dot,mul,mix,clamp,touches} from './plan.js';
+// 行走网格只在店内建立。避开货架、收银台、柱子与禁放区。
+// 不可到达的分区不作为快捷参观点，不能用直线穿过障碍物。
+export function routeMap(m){
+ const b=m.box,step=Math.max(.142,Math.max(b.w,b.d)/225);
+ const W=Math.ceil(b.w/step),H=Math.ceil(b.d/step),size=W*H;
+ const world=k=>[b.x+(k%W+.5)*step,b.z+(Math.floor(k/W)+.5)*step];
+ const grid=p=>[clamp(Math.floor((p[0]-b.x)/step),0,W-1),clamp(Math.floor((p[1]-b.z)/step),0,H-1)];
+ const open=new Uint8Array(size),area=m.outline;
+ const shelters=m.units.concat(m.blocks);
+ const margin=Math.max(.21,step*.63);
+ const perimeter=edges(area);
+ const region=area.map(([x,y])=>[x,y]);
+ const vectors=perimeter.map(([[x,y],[u,v]])=>{
+  const dx=u-x,dy=v-y;
+  return {x,y,dx,dy,inv:1/(dx*dx+dy*dy||1)};
+ });
+ const roomAt=([x,y],buffer)=>{
+  for(const v of vectors){
+   const dx=x-v.x,dy=y-v.y;
+   const t=clamp((dx*v.dx+dy*v.dy)*v.inv,0,1);
+   if((dx-v.dx*t)**2+(dy-v.dy*t)**2<buffer*buffer)return false;
+  }
+  return true;
+ };
+ const obstacles=shelters.map(r=>({...r,w:r.w+margin*2,d:r.d+margin*2}));
+ for(let k=0;k<size;k++){
+  const p=world(k);
+  let ok=false;
+  for(const [[x,y],[a,v]] of perimeter){
+   if((y>p[1])!==(v>p[1])&&p[0]<(a-x)*(p[1]-y)/(v-y)+x)ok=!ok;
+  }
+  if(ok)open[k]=1;
+ }
+ for(const r of obstacles){
+  const radius=(r.w+r.d)*.5+.01;
+  const [l,t]=grid(minus(r.c,[radius,radius])),[a,z]=grid(plus(r.c,[radius,radius]));
+  for(let y=t;y<=z;y++)for(let x=l;x<=a;x++){
+   const i=y*W+x;if(open[i]&&touches(world(i),r))open[i]=0;
+  }
+ }
+ for(let k=0;k<size;k++)if(open[k]){
+  const x=k%W,y=Math.floor(k/W),a=world(k);
+  if(x===0||x===W-1||y===0||y===H-1||!roomAt(a,margin))open[k]=0;
+ }
+ function closest(p,values){
+  const [x0,y0]=grid(p);
+  let best=-1,score=1e9;
+  for(let r=0;r<Math.max(W,H)&&r*step<score+step;r++){
+   for(let y=Math.max(0,y0-r);y<=Math.min(H-1,y0+r);y++){
+    for(let x=Math.max(0,x0-r);x<=Math.min(W-1,x0+r);x++){
+     if(Math.abs(y-y0)!==r&&Math.abs(x-x0)!==r)continue;
+     const k=y*W+x;if(!values[k])continue;
+     const d=dist(p,world(k));if(d<score){best=k;score=d}
+    }
+   }
+  }
+  return best;
+ }
+ const start=closest([0,-.53],open),queue=new Int32Array(size);
+ function explore(from){
+  const seen=new Uint8Array(size),prev=new Int32Array(size).fill(-1);
+  let i=0,N=1;seen[from]=1;queue[0]=from;
+  while(i<N){
+   const v=queue[i++];
+   for(const off of [-W,-1,1,W]){
+    const u=v+off;
+    if(open[u]&&!seen[u]){seen[u]=1;queue[N++]=u;prev[u]=v}
+   }
+  }
+  return {prev,seen};
+ }
+ const noTour={spots:[],path:[],length:0};
+ if(start===-1||dist(world(start),[0,0])>1.65)return noTour;
+ const {seen}=explore(start),eye=world(start);
+ const solids=shelters.map(r=>({...r,w:r.w+.34,d:r.d+.34}));
+ // 以 1 米网格索引实际阻挡范围；大型店内每个采样点只需检查周边货架。
+ const cells=new Map();
+ const key=(x,z)=>x*512+z;
+ for(const r of solids){
+  const [x,z]=r.c;
+  const [u,v]=r.U.map(Math.abs);
+  const dx=(u*r.w+v*r.d)*.5,dz=(u*r.d+v*r.w)*.5;
+  for(let a=Math.floor(x-dx);a<=Math.floor(x+dx);a++)for(let j=Math.floor(z-dz);j<=Math.floor(z+dz);j++){
+   const k=key(a,j);if(!cells.has(k))cells.set(k,[]);cells.get(k).push(r);
+  }
+ }
+ const canStand=p=>inside(region,p)&&roomAt(p,.17)&&!cells.get(key(Math.floor(p[0]),Math.floor(p[1])))?.some(r=>touches(p,r));
+ function visible(a,c){
+  const n=Math.max(1,Math.ceil(dist(a,c)/.085));
+  for(let i=1;i<n;i++)if(!canStand(mix(a,c,i/n)))return false;
+  return true;
+ }
+ // 静止点和横移镜头都要给取景留出前景空间，不能仅保证相机中心可通行。
+ function cameraSafe(p,target){
+  const forward=norm(minus(target,p)),side=perpendicular(forward);
+  for(const s of [1,-1])for(const x of [.11,.42,.72]){
+   if(!canStand(plus(p,plus(mul(forward,x),mul(side,s*(.16+.63*x))))))return false;
+  }
+  return true;
+ }
+ function walk(from,end){
+  if(from===end)return [];
+  const {prev}=explore(from),path=[];
+  for(let k=end;k!==-1;k=prev[k])path.unshift(world(k));
+  const rr=[];
+  for(let i=0;i<path.length-1;){
+   let j=path.length-1;
+   while(j>i+1&&!visible(path[i],path[j]))j--;
+   rr.push(path[j]);i=j;
+  }
+  return rr;
+ }
+ const R=b.x+b.w,Z=b.z+b.d;
+ // 主通道、后区、侧通道、收银、出口；依照实际可走区域连接。
+ const corners=[[0,Z-2.12],[b.x+1.26,Z-2.12],[b.x+1.26,b.z+1.10],[R-1.26,b.z+1.10],[R-1.26,Z-2.12],[0,Z-2.12]];
+ const way=[eye];let last=start;
+ for(const p of corners.concat([eye])){
+  const end=closest(p,seen);
+  if(end<0)continue;
+  way.push(...walk(last,end));last=end;
+ }
+ const spots=[{name:uiText.entrance,title:'ENTRANCE',p:eye,yaw:0,pitch:-.095,target:[0,Math.min(-1,b.z+.65)]}];
+ const groups=new Map();
+ for(const r of m.units){
+  const key=r.type==='counter'?-1:r.cat;
+  if(!groups.has(key))groups.set(key,[]);
+  groups.get(key).push(r);
+ }
+ for(const [key,list] of [...groups].sort(([a],[b])=>a-b)){
+  let candidate=null;
+  for(const r of list){
+   const V=perpendicular(r.U),U=r.U;
+   const vectors=r.type==='island'?[V,mul(V,-1),U,mul(U,-1)]:r.type==='counter'?[V,mul(V,-1),mul(U,-1)]:[V];
+   for(const dir of vectors)for(const scale of [0,-1,1]){
+    const deep=Math.abs(dot(V,dir))>.5?r.d:r.w;
+    const f=plus(r.c,mul(dir,deep/2));
+    const prefer=r.type==='counter'?1.75:r.type==='island'?1.62:1.55;
+    const dest=plus(f,plus(mul(dir,prefer),mul(perpendicular(dir),scale*1.11)));
+    const [gx,gy]=grid(dest);
+    if(!seen[gy*W+gx]&&dist(dest,world(gy*W+gx))>.5)continue;
+    let at=-1,best=1e6;
+    for(let y=-3;y<=3;y++)for(let x=-3;x<=3;x++){
+     const j=(gy+y)*W+gx+x;
+     if(!seen[j])continue;const d2=dist(dest,world(j));if(d2<best){at=j;best=d2}
+    }
+    if(at===-1||best>1.02)continue;
+    const p=world(at),v=minus(p,f),depth=dot(v,dir);
+    if(depth<.68||!visible(plus(f,mul(dir,.205)),p))continue;
+    const dd=dist(p,r.c);
+    const score=(r.exhibit||r.fixture&&r.type==='island'&&r.fixture!=='real_center'?3.1:r.type==='wall'?1.02:.86)+(cameraSafe(p,r.c)?1.35:0)-Math.abs(prefer-depth)*.75+Math.abs(scale)*.31-Math.abs(dd-2)*.27;
+    if(candidate&&candidate.score>=score)continue;
+    const target=mix(r.c,f,.42);
+    candidate={p,key,target,score,unit:r.id,name:key<0?uiText.checkoutZone:CATS[key].name,title:key<0?'CHECKOUT':CATS[key].title,
+      yaw:Math.atan2(target[0]-p[0],p[1]-target[1]),pitch:Math.atan2((r.exhibit?1.11:r.type==='counter'?.96:r.type==='wall'?1.35:1.09)-1.59,dd)};
+   }
+  }
+  if(candidate)spots.push(candidate);
+ }
+ const length=way.slice(1).reduce((s,p,i)=>s+dist(way[i],p),0);
+ const path=length>2.15?way:[];
+ return {spots,path,length,canStand,visible,cameraSafe};
+}
+
+export function along(path,value){
+ const seg=path.slice(1).map((p,i)=>dist(p,path[i]));
+ const len=seg.reduce((a,b)=>a+b,0);let left=clamp(value,0,1)*len;
+ const points=path.length?[path[0]]:[];
+ for(let i=0;i<seg.length;i++){
+  if(left<=seg[i]){points.push(mix(path[i],path[i+1],left/(seg[i]||1)));break;}
+  left-=seg[i];points.push(path[i+1]);
+ }
+ return points;
+}

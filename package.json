@@ -4,6 +4,7 @@
   "description": "Static GitHub Pages website for `www.jabbarsourcing.com`.",
   "main": "script.js",
   "scripts": {
+    "build:planner": "node scripts/store-planner/build.mjs",
     "build:css": "lightningcss --minify --browserslist styles.css -o styles.min.css",
     "test": "npm run test:inquiry-frontend && npm run test:ui-enhancements && npm run test:container-allocation && npm run test:performance-loading && npm run test:asset-budgets && npm run test:analytics-consent && npm run test:email-fallback && npm run test:service-guides && npm run test:estimate-report",
     "test:service-guides": "node scripts/check-service-guides.mjs",
@@ -16,6 +17,7 @@
     "test:analytics-consent": "node scripts/check-analytics-consent.mjs",
     "test:email-fallback": "node scripts/check-email-fallback.mjs",
     "qa:ui": "node scripts/qa-ui-enhancements.mjs",
+    "qa:store-planner": "node scripts/qa-store-planner.mjs",
     "qa:inquiry": "node scripts/qa-inquiry-form.mjs",
     "qa:inquiry-receipt": "node scripts/qa-inquiry-receipt.mjs",
     "qa:purchase-paths": "node scripts/qa-purchase-paths.mjs",
@@ -76,7 +78,10 @@
     "Edge >= 90"
   ],
   "devDependencies": {
+    "esbuild": "0.28.2",
     "lightningcss-cli": "^1.32.0",
+    "pdfjs-dist": "6.5.438",
+    "three": "0.187.0",
     "playwright": "^1.61.1"
   }
 }

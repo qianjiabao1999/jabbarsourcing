@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="{{LANG}}" dir="{{DIR}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; worker-src 'self' blob:; font-src 'self' data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0f766e">
+<title>{{TITLE}} | Jabbar Sourcing</title>
+<meta name="description" content="{{DESCR}}">
+<link rel="icon" href="/assets/favicon-64.png">
+<link rel="canonical" href="{{CANONICAL}}">
+{{ALTERNATES}}
+<meta property="og:title" content="{{TITLE}} | Jabbar Sourcing">
+<meta property="og:description" content="{{DESCR}}">
+<meta property="og:url" content="{{CANONICAL}}">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://www.jabbarsourcing.com/assets/store-planner/shop-v1.webp">
+<link rel="stylesheet" href="/assets/store-planner/studio.min.css?v={{VERSION}}">
+<script id="messages" type="application/json">{{MESSAGES}}</script>
+<script type="module" src="/assets/store-planner/app.js?v={{VERSION}}"></script>
+</head>
+<body>
+<header>
+ <div class="container-wide head">
+  <a class="brand" href="{{HOME}}" aria-label="{{t.home}}"><img src="/assets/jabbar-sourcing-mark-72.webp" alt="" width="38" height="38"><b dir="ltr">Jabbar Sourcing</b></a>
+  <div class="header-actions">
+   <select class="locale" aria-label="{{t.language}}">{{OPTIONS}}</select>
+   <button disabled id="open-project" class="action"><i data-ic="copy"></i>{{t.open}}</button>
+   <input type="file" id="project-file" hidden accept=".json,application/json">
+   <span class="privacy"><i data-ic="lock"></i>{{t.localOnly}}</span>
+   <button disabled id="export" class="main"><i data-ic="download"></i>{{t.export}}</button>
+  </div>
+ </div>
+</header>
+<div id="loading" class="container-wide" role="status"><span>{{t.building}}</span><a href="{{PATH}}">{{t.reload}}</a></div>
+<main class="container-wide" inert>
+ <div class="intro">
+  <div><h1>{{t.heading}}</h1><small>{{t.subtitle}}</small></div>
+  <div class="intro-actions">
+   <button id="models" class="bare"><i data-ic="cube"></i>{{t.models}}</button>
+   <button id="samples" class="bare"><i data-ic="copy"></i>{{t.examples}}<i data-ic="down"></i></button>
+   <button id="upload" class="main"><i data-ic="upload"></i>{{t.upload}}</button>
+  </div>
+  <input type="file" id="file" hidden accept="image/jpeg,image/png,image/webp,application/pdf,.pdf,.png,.jpg,.jpeg,.webp">
+ </div>
+ <p class="local-info"><i data-ic="lock"></i>{{t.uploadHint}}</p>
+ <div class="workspace">
+  <section class="drawing" id="preview" aria-label="{{t.preview}}">
+   <div class="toolbar">
+    <div id="views" class="segment" role="group" aria-label="{{t.viewSwitch}}">
+     <button data-view="orbit" aria-pressed="true"><i data-ic="cube"></i>{{t.threeDimensional}}</button>
+     <button data-view="inside" aria-pressed="false"><i data-ic="eye"></i>{{t.walk}}</button>
+     <button data-view="plan" aria-pressed="false"><i data-ic="map"></i>{{t.plan}}</button>
+    </div>
+    <div class="tools">
+     <button class="icon" id="reset-camera" aria-label="{{t.resetView}}" title="{{t.resetView}}"><i data-ic="reset"></i></button>
+     <button class="icon" id="expand" aria-label="{{t.expand}}" title="{{t.expand}}" aria-pressed="false"><i data-ic="expand"></i></button>
+    </div>
+   </div>
+   <div id="stage">
+    <canvas id="view" tabindex="0" aria-label="{{t.viewGuide}}"></canvas>
+    <canvas id="overlay" aria-hidden="true"></canvas>
+    <canvas id="flat" hidden aria-label="{{t.flatGuide}}"></canvas>
+    <div id="tools3d" class="control">
+     <button id="zoom-in" class="icon" aria-label="{{t.zoomIn}}" title="{{t.zoomIn}}"><i data-ic="plus"></i></button>
+     <button id="zoom-out" class="icon" aria-label="{{t.zoomOut}}" title="{{t.zoomOut}}"><i data-ic="minus"></i></button>
+    </div>
+    <div class="control" hidden id="walk" dir="ltr">
+     <button data-walk="left" class="icon" aria-label="{{t.turnLeft}}"><i data-ic="left"></i></button>
+     <button data-walk="forward" class="icon" aria-label="{{t.forward}}"><i data-ic="up"></i></button>
+     <button data-walk="back" class="icon" aria-label="{{t.backward}}"><i data-ic="down"></i></button>
+     <button data-walk="right" class="icon" aria-label="{{t.turnRight}}"><i data-ic="right"></i></button>
+    </div>
+    <div class="empty" id="empty" hidden></div>
+    <button id="mobile-back" class="icon" hidden aria-label="{{t.collapse}}"><i data-ic="close"></i></button>
+   </div>
+   <div id="spots" aria-label="{{t.spots}}" hidden></div>
+   <div class="guide" id="guide">
+    <button id="movie" class="movie"><i data-ic="play"></i>{{t.playTour}}<span>{{t.duration}}</span></button>
+    <span id="hint"></span>
+    <button class="bare" aria-pressed="false" id="overlay-btn">{{t.showZones}}</button>
+   </div>
+   <div class="meter" aria-label="{{t.estimates}}">
+    <div><span>{{t.wallUnits}}</span><strong id="wall-n"></strong></div>
+    <div><span id="isle-label">{{t.gondolas}}</span><strong id="isle-n"></strong></div>
+    <div><span>{{t.checkout}}</span><strong id="cash-n"></strong></div>
+    <div><span>{{t.frontage}}</span><strong id="lining"></strong> m</div>
+   </div>
+  </section>
+  <aside>
+   <div class="side-head"><h2>{{t.settings}}</h2><button class="action" id="start-over"><i data-ic="reset"></i>{{t.reset}}</button></div>
+   <button id="calibrate" aria-label="{{t.calibrate}}">
+    <canvas id="thumb" width="230" height="170"></canvas>
+    <span class="source-label"><small id="source-type"></small><b id="source-name"></b><span class="edit-link">{{t.editPlan}}<i data-ic="edit"></i></span></span>
+   </button>
+   <div class="field-pair">
+    <label>{{t.area}} <span class="input-unit"><input id="area" type="text" inputmode="decimal" required value="120" aria-describedby="area-info"><span>m²</span></span></label>
+    <label>{{t.theme}}<select id="theme"></select></label>
+   </div>
+   <div id="area-info" aria-live="polite"></div>
+   <label>{{t.series}}<select id="series">
+    <option value="real">{{t.mixed}}</option>
+    <option value="center">{{t.center}}</option>
+    <option value="end">{{t.end}}</option>
+    <option value="table">{{t.table}}</option>
+    <option value="steps">{{t.steps}}</option>
+    <option value="round">{{t.round}}</option>
+    <option value="classic">{{t.classic}}</option>
+   </select></label>
+   <label id="fronts-box">{{t.fronts}}<select id="fronts"><option value="mix">{{t.mixedWalls}}</option><option value="display">{{t.shelfWalls}}</option><option value="hook">{{t.pegWalls}}</option></select></label>
+   <div class="label-text" id="axis">{{t.orientation}}</div>
+   <div class="segment" role="group" aria-labelledby="axis" id="directions">
+    <button data-dir="along"><i data-ic="along"></i>{{t.along}}</button><button data-dir="across"><i data-ic="across"></i>{{t.across}}</button>
+   </div>
+   <label class="range" for="gap">{{t.spacing}} <output for="gap" id="gap-n"></output></label>
+   <input id="gap" type="range" min="90" step="5" max="180" value="120">
+   <div class="scale"><small>{{t.compact}}</small><small>{{t.spacious}}</small></div>
+   <div class="switches">
+    <label><input id="walls" type="checkbox" role="switch" checked>{{t.wallUnitsShort}}</label>
+    <label><input id="cash" type="checkbox" role="switch" checked>{{t.checkout}}</label>
+   </div>
+   <div class="switches display-option"><label><input type="checkbox" role="switch" id="exhibits">{{t.displays}}</label></div>
+   <label class="material">{{t.style}}<select id="style"><option value="modern">{{t.modern}}</option><option value="warm">{{t.wood}}</option></select></label>
+  </aside>
+ </div>
+ <div id="notes" role="status" hidden></div>
+ <section class="inventory">
+  <div class="inventory-title"><h2>{{t.departments}}</h2><span id="count-total"></span></div>
+  <div id="categories"></div>
+  <button id="details-button" class="action">{{t.details}}<i data-ic="right"></i></button>
+ </section>
+ <p class="footnote"><span id="scale-tip"></span> {{t.frontageHint}}</p>
+ <p class="fallback-note" id="fallback" hidden>{{t.noWebgl}}</p>
+</main>
+<footer class="container-wide planner-footer">
+ <a href="{{HOME}}">{{t.home}}</a>
+ <a href="{{HOME}}website-privacy-policy.html" target="_blank" rel="noopener noreferrer">{{t.privacy}}</a>
+ <select class="locale site-footer-language-select" aria-label="{{t.language}}">{{OPTIONS}}</select>
+ <a href="{{HOME}}inquiry/" target="_blank" rel="noopener noreferrer" class="link main">{{t.quote}}</a>
+</footer>
+
+<dialog id="samples-dlg" aria-labelledby="samples-h">
+ <div class="modal-title"><h2 id="samples-h">{{t.chooseExample}}</h2><button data-close class="icon" aria-label="{{t.cancel}}"><i data-ic="close"></i></button></div>
+ <div id="sample-list" class="option-list"></div>
+ <button class="link" id="sample-download"><i data-ic="download"></i>{{t.downloadSample}}</button>
+</dialog>
+<dialog id="edit" aria-labelledby="edit-title">
+ <div class="modal-title"><h2 id="edit-title">{{t.reviewDrawing}}</h2><button class="icon" data-close aria-label="{{t.cancel}}"><i data-ic="close"></i></button></div>
+ <div class="edit-grid">
+  <div class="blueprint">
+   <div class="edit-tools">
+    <div class="segment" id="modes" role="group" aria-label="{{t.planTools}}">
+     <button data-mode="edge">{{t.outline}}</button><button data-mode="door">{{t.entrance}}</button><button data-mode="block">{{t.keepClear}}</button>
+    </div>
+    <div class="blue-controls">
+     <button id="blue-plus" class="icon" aria-label="{{t.planZoomIn}}"><i data-ic="plus"></i></button>
+     <button id="blue-minus" class="icon" aria-label="{{t.planZoomOut}}"><i data-ic="minus"></i></button>
+     <button id="blue-reset" class="icon" aria-label="{{t.centerPlan}}"><i data-ic="reset"></i></button>
+    </div>
+    <button id="undo" class="icon" aria-label="{{t.undoEdit}}" title="{{t.undo}}"><i data-ic="undo"></i></button>
+   </div>
+   <div class="planbox">
+    <canvas id="map" tabindex="0" aria-label="{{t.mapHint}}"></canvas>
+
+   </div>
+   <p id="tips"></p>
+   <div class="edit-actions">
+    <button class="action" id="redraw">{{t.redraw}}</button>
+    <button class="action" id="clear-blocks">{{t.clearBlocks}}</button>
+    <button class="action" id="auto"><i data-ic="scan"></i>{{t.rescan}}</button>
+   </div>
+  </div>
+  <div class="edit-side">
+   <div id="origin-label"></div>
+   <p id="scan-status"></p>
+   <label>{{t.area}} <span class="input-unit"><input id="target" inputmode="decimal" required autocomplete="off" type="text" placeholder="{{t.areaPlaceholder}}" aria-describedby="edit-msg"><span>m²</span></span></label>
+   <label>{{t.theme}}<select id="edit-theme"></select></label>
+   <p id="extent"></p>
+   <p class="warn" id="edit-msg" role="alert"></p>
+   <div class="actions"><button id="apply" class="main"><i data-ic="cube"></i>{{t.generate}}</button></div>
+   <p class="quiet"><i data-ic="lock"></i>{{t.localDrawing}}</p>
+  </div>
+ </div>
+</dialog>
+<dialog id="details" aria-labelledby="detail-title">
+ <div class="modal-title"><h2 id="detail-title">{{t.details}}</h2><button data-close class="icon" aria-label="{{t.close}}"><i data-ic="close"></i></button></div>
+ <div id="parts"></div>
+ <p id="parts-tip"></p>
+</dialog>
+<dialog id="shelf" aria-labelledby="shelf-title">
+ <div class="modal-title"><h2 id="shelf-title">{{t.changeDisplay}}</h2><button data-close class="icon" aria-label="{{t.close}}"><i data-ic="close"></i></button></div>
+ <p id="shelf-info"></p>
+ <label id="same-size" hidden>{{t.swapShelf}}<select id="same-id"></select></label>
+ <label>{{t.productGroup}}<select id="shelf-cat"></select></label>
+ <p>{{t.oneOnly}}</p>
+ <button class="main" id="save-shelf">{{t.applyShelf}}</button>
+</dialog>
+<dialog id="lab" aria-labelledby="lab-h">
+ <div class="modal-title"><h2 id="lab-h">{{t.library}}</h2>
+  <div class="library-files"><button class="action" id="lib-open">{{t.loadLibrary}}</button><button class="action" id="lib-save">{{t.saveLibrary}}</button></div>
+  <input id="lib-file" type="file" accept=".json,application/json" hidden><button data-close class="icon" aria-label="{{t.closeLibrary}}"><i data-ic="close"></i></button></div>
+ <div class="model-grid">
+  <div class="model-main">
+   <div id="bench"><canvas id="model-preview" tabindex="0" aria-label="{{t.orbitHint}}"></canvas>
+    <button id="bench-reset" class="icon" title="{{t.resetCamera}}" aria-label="{{t.resetCamera}}"><i data-ic="reset"></i></button>
+    <span id="model-code"></span><span id="model-dim"></span>
+   </div>
+   <div class="model-tools">
+    <button id="save-glb" class="bare"><i data-ic="download"></i>{{t.exportGlb}}</button>
+    <button id="load-glb" class="bare"><i data-ic="upload"></i>{{t.importGlb}}</button>
+    <input id="glb-file" type="file" accept=".glb" hidden>
+   </div>
+   <div class="model-tools native-row"><button class="main" id="native-pack">{{t.useSet}}</button><button class="action" id="light-pack">{{t.liteSet}}</button></div>
+   <p id="model-note">{{t.importHint}}</p>
+  </div>
+  <div class="model-form">
+   <label>{{t.chooseModel}}<select id="model-id"></select></label>
+   <div class="dims">
+    <label>{{t.widthMm}}<input id="size-w" inputmode="numeric" type="number" step="1" required></label>
+    <label>{{t.depthMm}}<input id="size-d" inputmode="numeric" type="number" step="1" required></label>
+    <label>{{t.heightMm}}<input id="size-h" inputmode="numeric" type="number" step="1" required></label>
+   </div>
+   <div class="row-model" id="level-box">
+    <label id="level-value">{{t.levelsPerSide}}<input id="size-levels" type="number" inputmode="numeric" step="1" required></label>
+    <label>{{t.trial}}<select id="trial"><option value="-1">{{t.emptyShelf}}</option></select></label>
+   </div>
+   <div class="row-model" id="finishes">
+    <label>{{t.color}}<input id="size-color" type="color" value="#ffffff"></label>
+    <label>{{t.accent}}<input id="size-accent" type="color" value="#aabbcc"></label>
+   </div>
+   <small id="model-info"></small>
+   <p id="lab-error" role="alert" class="warn"></p>
+   <div class="apply-set">
+    <button id="default-model" class="action">{{t.resetModel}}</button>
+    <button id="commit-model" class="main">{{t.commit}}</button>
+   </div>
+   <small>{{t.libraryHint}}</small>
+  </div>
+ </div>
+</dialog>
+<dialog id="output" aria-labelledby="export-title">
+ <div class="modal-title"><h2 id="export-title">{{t.exports}}</h2><button data-close class="icon" aria-label="{{t.close}}"><i data-ic="close"></i></button></div>
+ <p>{{t.exportHint}}</p>
+ <div id="exports" class="option-list">
+  <button data-out="project"><i data-ic="copy"></i><span><b>{{t.projectJson}}</b><small>{{t.projectHelp}}</small></span></button>
+  <button data-out="store"><i data-ic="cube"></i><span><b>{{t.shopGlb}}</b><small>{{t.shopHelp}}</small></span></button>
+  <button data-out="film"><i data-ic="play"></i><span><b>{{t.tourVideo}}</b><small>{{t.videoHelp}}</small></span></button>
+  <button data-out="sheet"><i data-ic="paper"></i><span><b>{{t.summaryImage}}</b><small>{{t.summaryHelp}}</small></span></button>
+  <button data-out="current"><i data-ic="eye"></i><span><b>{{t.snapshot}}</b><small>{{t.snapshotHelp}}</small></span></button>
+  <button data-out="plan"><i data-ic="map"></i><span><b>{{t.planImage}}</b><small>{{t.planHelp}}</small></span></button>
+ </div>
+</dialog>
+<dialog id="screening" aria-label="{{t.video}}">
+ <div class="modal-title"><h2>{{t.videoTitle}}</h2><button data-close class="icon" id="close-film" aria-label="{{t.stopVideo}}"><i data-ic="close"></i></button></div>
+ <canvas id="reel" width="1280" height="720"></canvas>
+ <div id="player" dir="ltr">
+  <button class="icon" aria-label="{{t.toggleVideo}}" id="toggle-film"><i data-ic="play"></i></button>
+  <input id="playhead" type="range" min="0" max="34" value="0" step="0.025" aria-label="{{t.videoProgress}}">
+  <output id="elapsed">0:00 / 0:34</output>
+  <button id="render-film" class="main"><i data-ic="download"></i>{{t.saveVideo}}</button>
+ </div>
+ <p id="record-msg" role="status"></p>
+</dialog>
+<div id="notice" role="status" hidden></div>
+<noscript>{{t.enableJs}}</noscript>
+</body>
+</html>

@@ -7,7 +7,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const CSS_VERSION = "apple-217";
+const CSS_VERSION = "apple-218";
 const UI_VERSION = "ui-20261220a";
 const ORDER_VERSION = "order-20261220c";
 const CONTAINER_VERSION = "container-20261220a";
@@ -627,7 +627,8 @@ assert.doesNotMatch(inquiryFormJavascript, /trackEvent\(["']channel_fallback["']
 {
   const PUBLIC_ORIGIN = "https://www.jabbarsourcing.com";
   const EXPECTED_LANGUAGE_MATRIX_LASTMOD = {
-    home: "2026-12-02",
+    home: "2026-12-21",
+    planner: "2026-12-21",
     calculator: "2026-12-20",
     inquiry: "2026-12-20"
   };
@@ -666,13 +667,16 @@ assert.doesNotMatch(inquiryFormJavascript, /trackEvent\(["']channel_fallback["']
     };
   });
   const entriesByUrl = new Map(sitemapEntries.map((entry) => [entry.url, entry]));
+  const plannerPages = LOCALES.map(locale => ({ locale, file: localePath(locale, "store-planner/") }));
   const matrixGroups = [
+    { name: "planner", pages: plannerPages },
     { name: "home", pages: HOME_PAGES },
     { name: "calculator", pages: CALCULATOR_PAGES },
     { name: "inquiry", pages: INQUIRY_PAGES }
   ];
   const expectedPublicUrls = [
     ...NAV_PAGES.map(({ file }) => publicUrlForFile(file)),
+    ...plannerPages.map(({ file }) => publicUrlForFile(file)),
     ...LEGAL_PAGE_URLS,
     // 2026-07-28 第十二轮:英文采购指南(暂只有 en 版,无 hreflang 组)
     "https://www.jabbarsourcing.com/en/yiwu-sourcing-guide.html",
@@ -680,7 +684,7 @@ assert.doesNotMatch(inquiryFormJavascript, /trackEvent\(["']channel_fallback["']
     "https://www.jabbarsourcing.com/en/consolidation-shipping.html"
   ].sort();
 
-  assert.equal(sitemapEntries.length, 45, "sitemap.xml: public URL count");
+  assert.equal(sitemapEntries.length, 55, "sitemap.xml: public URL count");
   assert.equal(entriesByUrl.size, sitemapEntries.length, "sitemap.xml: duplicate URL");
   assert.deepEqual([...entriesByUrl.keys()].sort(), expectedPublicUrls, "sitemap.xml: public URL set");
   assert.doesNotMatch(sitemap, /\/ja\/|hreflang="ja"/, "sitemap.xml: Japanese route or hreflang must not return");

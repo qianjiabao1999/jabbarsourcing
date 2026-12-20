@@ -37,6 +37,12 @@ jobs:
       - name: Run frontend static checks
         run: npm test
 
+      - name: Verify store planner pages and bundles
+        run: |
+          npm run build:planner
+          git diff --exit-code
+          test -z "$(git ls-files --others --exclude-standard -- '*/store-planner/*' 'store-planner/*')"
+
       - name: Verify generated CSS is current
         run: |
           npm run build:css
@@ -53,6 +59,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - group: paths
+            browsers: chromium webkit
+          - group: purchase
+            browsers: chromium webkit
+          - group: recovery
+            browsers: chromium webkit
+          - group: planner
+            browsers: chromium webkit
+          - group: estimates
+            browsers: chromium webkit
           - group: interface
             browsers: chromium firefox webkit
           - group: home
@@ -85,6 +101,11 @@ jobs:
           nohup python3 -c 'from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer; ThreadingHTTPServer.request_queue_size = 256; ThreadingHTTPServer(("127.0.0.1", 4173), SimpleHTTPRequestHandler).serve_forever()' </dev/null >"$RUNNER_TEMP/jabbar-static-server.log" 2>&1 &
           echo "$!" > "$RUNNER_TEMP/jabbar-static-server.pid"
           curl --retry 15 --retry-connrefused --retry-delay 1 --max-time 3 --fail --silent --show-error http://127.0.0.1:4173/inquiry/ >/dev/null
+
+      - name: qa:store-planner
+        if: matrix.group == 'planner'
+        timeout-minutes: 15
+        run: npm run qa:store-planner
 
       - name: qa:text-zoom
         if: matrix.group == 'interface'
@@ -127,32 +148,32 @@ jobs:
         run: npm run qa:mobile-quote-path
 
       - name: qa:quote-return
-        if: matrix.group == 'home'
+        if: matrix.group == 'paths'
         timeout-minutes: 8
         run: npm run qa:quote-return
 
       - name: qa:phone-landscape
-        if: matrix.group == 'home'
+        if: matrix.group == 'paths'
         timeout-minutes: 10
         run: npm run qa:phone-landscape
 
       - name: qa:guide-quote-return
-        if: matrix.group == 'home'
+        if: matrix.group == 'paths'
         timeout-minutes: 10
         run: npm run qa:guide-quote-return
 
       - name: qa:faq-continuity
-        if: matrix.group == 'home'
+        if: matrix.group == 'paths'
         timeout-minutes: 10
         run: npm run qa:faq-continuity
 
       - name: qa:buyer-paths
-        if: matrix.group == 'home'
+        if: matrix.group == 'paths'
         timeout-minutes: 10
         run: npm run qa:buyer-paths
 
       - name: qa:wechat-contact
-        if: matrix.group == 'home'
+        if: matrix.group == 'paths'
         timeout-minutes: 10
         run: npm run qa:wechat-contact
 
@@ -172,42 +193,42 @@ jobs:
         run: npm run qa:inquiry-receipt
 
       - name: qa:purchase-paths
-        if: matrix.group == 'inquiry'
+        if: matrix.group == 'purchase'
         timeout-minutes: 10
         run: npm run qa:purchase-paths
 
       - name: qa:inquiry-feedback
-        if: matrix.group == 'inquiry'
+        if: matrix.group == 'purchase'
         timeout-minutes: 10
         run: npm run qa:inquiry-feedback
 
       - name: qa:inquiry-reset-recovery
-        if: matrix.group == 'inquiry'
+        if: matrix.group == 'purchase'
         timeout-minutes: 10
         run: npm run qa:inquiry-reset-recovery
 
       - name: qa:inquiry-cooldown
-        if: matrix.group == 'inquiry'
+        if: matrix.group == 'recovery'
         timeout-minutes: 10
         run: npm run qa:inquiry-cooldown
 
       - name: qa:inquiry-draft
-        if: matrix.group == 'inquiry'
+        if: matrix.group == 'recovery'
         timeout-minutes: 10
         run: npm run qa:inquiry-draft
 
       - name: qa:inquiry-retry-continuity
-        if: matrix.group == 'inquiry'
+        if: matrix.group == 'recovery'
         timeout-minutes: 10
         run: npm run qa:inquiry-retry-continuity
 
       - name: qa:clear-quantity
-        if: matrix.group == 'inquiry'
+        if: matrix.group == 'recovery'
         timeout-minutes: 10
         run: npm run qa:clear-quantity
 
       - name: qa:public-routes
-        if: matrix.group == 'inquiry'
+        if: matrix.group == 'planner'
         timeout-minutes: 18
         run: npm run qa:public-routes
 
@@ -242,22 +263,22 @@ jobs:
         run: npm run qa:calculator-feedback
 
       - name: qa:estimate-language
-        if: matrix.group == 'calculator'
+        if: matrix.group == 'estimates'
         timeout-minutes: 10
         run: npm run qa:estimate-language
 
       - name: qa:calculator-quote-choice
-        if: matrix.group == 'calculator'
+        if: matrix.group == 'estimates'
         timeout-minutes: 10
         run: npm run qa:calculator-quote-choice
 
       - name: qa:estimate-integrity
-        if: matrix.group == 'calculator'
+        if: matrix.group == 'estimates'
         timeout-minutes: 10
         run: npm run qa:estimate-integrity
 
       - name: qa:order-volume-coverage
-        if: matrix.group == 'calculator'
+        if: matrix.group == 'estimates'
         timeout-minutes: 10
         run: npm run qa:order-volume-coverage
 
@@ -332,12 +353,16 @@ jobs:
             --include='/assets/***' \
             --include='/calculator/' \
             --include='/calculator/index.html' \
+            --include='/store-planner/' \
+            --include='/store-planner/index.html' \
             --include='/inquiry/' \
             --include='/inquiry/index.html' \
             --include='/ar/' \
             --include='/ar/index.html' \
             --include='/ar/calculator/' \
             --include='/ar/calculator/index.html' \
+            --include='/ar/store-planner/' \
+            --include='/ar/store-planner/index.html' \
             --include='/ar/inquiry/' \
             --include='/ar/inquiry/index.html' \
             --include='/ar/website-privacy-policy.html' \
@@ -345,6 +370,8 @@ jobs:
             --include='/de/index.html' \
             --include='/de/calculator/' \
             --include='/de/calculator/index.html' \
+            --include='/de/store-planner/' \
+            --include='/de/store-planner/index.html' \
             --include='/de/inquiry/' \
             --include='/de/inquiry/index.html' \
             --include='/de/website-privacy-policy.html' \
@@ -355,6 +382,8 @@ jobs:
             --include='/en/consolidation-shipping.html' \
             --include='/en/calculator/' \
             --include='/en/calculator/index.html' \
+            --include='/en/store-planner/' \
+            --include='/en/store-planner/index.html' \
             --include='/en/inquiry/' \
             --include='/en/inquiry/index.html' \
             --include='/en/website-privacy-policy.html' \
@@ -362,6 +391,8 @@ jobs:
             --include='/es/index.html' \
             --include='/es/calculator/' \
             --include='/es/calculator/index.html' \
+            --include='/es/store-planner/' \
+            --include='/es/store-planner/index.html' \
             --include='/es/inquiry/' \
             --include='/es/inquiry/index.html' \
             --include='/es/website-privacy-policy.html' \
@@ -369,6 +400,8 @@ jobs:
             --include='/fr/index.html' \
             --include='/fr/calculator/' \
             --include='/fr/calculator/index.html' \
+            --include='/fr/store-planner/' \
+            --include='/fr/store-planner/index.html' \
             --include='/fr/inquiry/' \
             --include='/fr/inquiry/index.html' \
             --include='/fr/website-privacy-policy.html' \
@@ -376,6 +409,8 @@ jobs:
             --include='/it/index.html' \
             --include='/it/calculator/' \
             --include='/it/calculator/index.html' \
+            --include='/it/store-planner/' \
+            --include='/it/store-planner/index.html' \
             --include='/it/inquiry/' \
             --include='/it/inquiry/index.html' \
             --include='/it/website-privacy-policy.html' \
@@ -383,6 +418,8 @@ jobs:
             --include='/pt/index.html' \
             --include='/pt/calculator/' \
             --include='/pt/calculator/index.html' \
+            --include='/pt/store-planner/' \
+            --include='/pt/store-planner/index.html' \
             --include='/pt/inquiry/' \
             --include='/pt/inquiry/index.html' \
             --include='/pt/website-privacy-policy.html' \
@@ -390,6 +427,8 @@ jobs:
             --include='/ru/index.html' \
             --include='/ru/calculator/' \
             --include='/ru/calculator/index.html' \
+            --include='/ru/store-planner/' \
+            --include='/ru/store-planner/index.html' \
             --include='/ru/inquiry/' \
             --include='/ru/inquiry/index.html' \
             --include='/ru/website-privacy-policy.html' \
@@ -397,6 +436,8 @@ jobs:
             --include='/tr/index.html' \
             --include='/tr/calculator/' \
             --include='/tr/calculator/index.html' \
+            --include='/tr/store-planner/' \
+            --include='/tr/store-planner/index.html' \
             --include='/tr/inquiry/' \
             --include='/tr/inquiry/index.html' \
             --include='/tr/website-privacy-policy.html' \
@@ -446,16 +487,22 @@ jobs:
             test -f "_site/$locale/calculator/index.html"
             test -f "_site/$locale/inquiry/index.html"
             test -f "_site/$locale/website-privacy-policy.html"
-            expected_locale_files=4
+            test -f "_site/$locale/store-planner/index.html"
+            expected_locale_files=5
             if [ "$locale" = "en" ]; then
               test -f "_site/en/yiwu-sourcing-guide.html"
               test -f "_site/en/quality-inspection.html"
               test -f "_site/en/consolidation-shipping.html"
-              expected_locale_files=7
+              expected_locale_files=8
             fi
             test "$(find "_site/$locale" -type f | wc -l)" -eq "$expected_locale_files"
           done
           test -f _site/calculator/index.html
+          test -f _site/store-planner/index.html
+          for file in app.js studio.min.css display-v1.js products-v1.js lite-v1.js pdf-6.5.438.js pdf-worker-6.5.438.js shop-v1.webp shop-small-v1.webp LICENSES.txt; do
+            test -s "_site/assets/store-planner/$file"
+          done
+          test "$(find _site/assets/store-planner -type f | wc -l)" -eq 10
           test -f _site/inquiry/index.html
           test "$(tr -d '\r\n' < _site/api/consent-region)" = '{"policy":"strict","gpc":false}'
           test -f _site/.well-known/apple-app-site-association
@@ -493,12 +540,12 @@ jobs:
           test -f _site/assets/vendor/xlsx.full.min.js
           test -f _site/assets/vendor/lucide-trash-2.svg
           test -f _site/assets/vendor/LUCIDE-LICENSE.txt
-          test "$(find _site -type f -name '*.html' | wc -l)" -eq 47
+          test "$(find _site -type f -name '*.html' | wc -l)" -eq 57
 
           test ! -e _site/assets/social-source
           test -z "$(find _site/assets/gallery -maxdepth 1 -type f -name '*.jpg' -print)"
           test ! -e _site/styles.css
-          unexpected_css="$(find _site -type f -name '*.css' ! -path '_site/styles.min.css' -print)"
+          unexpected_css="$(find _site -type f -name '*.css' ! -path '_site/styles.min.css' ! -path '_site/assets/store-planner/studio.min.css' -print)"
           test -z "$unexpected_css"
           unexpected_json="$(find _site -type f -name '*.json' ! -path '_site/shipments.json' ! -path '_site/assets/social-avatars-manifest.json' -print)"
           test -z "$unexpected_json"
@@ -521,6 +568,10 @@ jobs:
           done
 
           forbidden_files="$(find _site -type f \( \
+            -name '*.blend*' -o \
+            -name '*.glb' -o \
+            -name '*.zip' -o \
+            -name '*.tsv' -o \
             -name '*.bak' -o \
             -name '*.backup' -o \
             -name '*.cjs' -o \

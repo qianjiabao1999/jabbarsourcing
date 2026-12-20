@@ -11,7 +11,7 @@ assert(["localhost", "127.0.0.1", "[::1]"].includes(new URL(base).hostname), "�
 const domain = "https://www.jabbarsourcing.com";
 const sitemap = await readFile(resolve(root, "sitemap.xml"), "utf8");
 const paths = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, url]) => new URL(url).pathname).concat("/404.html");
-assert.equal(new Set(paths).size, 46, "发布页面清单");
+assert.equal(new Set(paths).size, 56, "发布页面清单");
 const langs = ["en", "es", "ar", "fr", "pt", "ru", "de", "it", "tr"];
 const languageNames = ["中文", "English", "Español", "العربية", "Français", "Português", "Русский", "Deutsch", "Italiano", "Türkçe"];
 const profiles = [[320,568],[390,844],[844,390],[768,1024],[1440,900]];

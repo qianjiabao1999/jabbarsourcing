@@ -1,0 +1,140 @@
+// 仅使用本机绘制的样图和内存中的双页 PDF，不发送表单或读用户资料。
+import { chromium, webkit, firefox } from 'playwright';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+const base=new URL(process.env.BASE_URL||'http://127.0.0.1:4173').origin;
+assert(['127.0.0.1','localhost','[::1]'].includes(new URL(base).hostname));
+const locales=['zh','en','es','ar','fr','pt','ru','de','it','tr'];
+const engine=process.env.PLANNER_ENGINE||'chromium';
+const type={chromium,webkit,firefox,chrome:chromium}[engine];
+const browser=await type.launch(engine==='chrome'?{channel:'chrome'}:{});
+const problems=[];
+function pdf(){
+ const stream=['0 0 0 RG 6 w 240 34 m 28 34 l 28 424 l 525 424 l 525 34 l 315 34 l S','0 0 0 rg 124 230 17 17 re f','260 180 18 18 re f'].join('\n')+'\n';
+ const entries=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>',
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 550 456] /Resources << >> /Contents 4 0 R >>',
+  '<< /Length '+stream.length+' >>\nstream\n'+stream+'endstream',
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 550 456] /Resources << >> /Contents 4 0 R >>'];
+ const offsets=[];let content='%PDF-1.4\n';
+ entries.forEach((e,i)=>{offsets.push(content.length);content+=i+1+' 0 obj\n'+e+'\nendobj\n'});
+ const at=content.length;
+ content+='xref\n0 '+(entries.length+1)+'\n0000000000 65535 f \n'+offsets.map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+(entries.length+1)+' /Root 1 0 R >>\nstartxref\n'+at+'\n%%EOF\n';
+ return Buffer.from(content,'ascii');
+}
+async function download(p,selector){
+ const [d]=await Promise.all([p.waitForEvent('download'),p.locator(selector).click()]);
+ assert(!d.suggestedFilename().includes('no-public-name'));
+ return readFile(await d.path());
+}
+async function exercise(locale,width,height){
+ const label=engine+' '+locale+' '+width;
+ const prefix=locale==='zh'?'/':'/'+locale+'/';
+ const p=await browser.newPage({viewport:{width,height},hasTouch:width<900,acceptDownloads:true,serviceWorkers:'block',reducedMotion:'reduce'});
+ p.setDefaultTimeout(22000);
+ const $=id=>p.locator('#'+id);
+ const click=id=>$(id).click();
+ const close=async id=>{await $(id).locator('[data-close]').click();await $(id).waitFor({state:'hidden'})};
+ const read=async id=>($(id).textContent());
+ const via=async id=>{await click('export');return download(p,'[data-out="'+id+'"]')};
+ const marks=[];
+ await p.addInitScript(()=>Object.defineProperty(navigator,'globalPrivacyControl',{value:true,configurable:true}));
+ await p.route('**/*',r=>{
+  const u=new URL(r.request().url());
+  if(['data:','blob:','about:'].includes(u.protocol))return r.continue();
+  if(u.origin!==base||r.request().method()!=='GET'||r.request().postData()!=null){
+   problems.push(label+' 非静态请求 '+u.pathname.slice(0,60));return r.abort();
+  }
+  if(u.pathname==='/api/consent-region')return r.fulfill({json:{policy:'quiet-denied',gpc:true}});
+  marks.push(u.pathname+u.search);
+  return r.continue();
+ });
+ p.on('pageerror',e=>problems.push(label+' '+e.message));
+ p.on('response',r=>{if(r.status()>=400)problems.push(label+' HTTP '+r.status()+' '+new URL(r.url()).pathname)});
+ const typography=async fields=>p.evaluate(fs=>fs.map(selector=>{
+  const c=getComputedStyle(document.querySelector(selector));
+  return [c.fontFamily,c.fontWeight,c.webkitFontSmoothing];
+ }),fields);
+ const fit=async()=>{
+  const fail=await p.evaluate(()=>[document.documentElement,...document.querySelectorAll('dialog[open], .head, .guide, .toolbar, .meter, .intro-actions, .planner-footer')]
+   .filter(e=>e.scrollWidth>e.clientWidth+2).map(e=>e.id||e.className||e.localName));
+  assert.deepEqual(fail,[],label+' 横向溢出 '+fail.join(','));
+ };
+ try{
+  await p.goto(base+prefix);
+  assert(!marks.some(x=>x.startsWith('/assets/store-planner/')&&!x.endsWith('.webp')),label+' 首页抢载模型');
+  const fonts=await typography(['body','h1','#services-title','.company-metric-number','.inquiry-entry-button']);
+  const entry=p.locator('.planner-entry');
+  assert.equal(await entry.getAttribute('href'),'store-planner/');
+  marks.length=0;
+  await Promise.all([p.waitForURL(base+prefix+'store-planner/'),entry.click()]);
+  await p.waitForFunction(()=>!document.querySelector('main').inert);
+  await fit();
+  assert.deepEqual(await typography(['body','h1','h2','.meter strong','#upload']),fonts,label+' 原站字体变更');
+  assert.equal(await p.locator('html').getAttribute('dir'),locale==='ar'?'rtl':'ltr');
+  assert.equal(await p.locator('header .locale').inputValue(),locale);
+  assert.equal(await p.locator('footer a.main').getAttribute('href'),prefix+'inquiry/');
+  assert.equal(await read('wall-n'),'27');
+  assert.equal(await read('isle-n'),'9');
+  assert.equal(await read('cash-n'),'1');
+  const has3d=await $('view').isVisible();
+  if(!has3d)assert(await $('fallback').isVisible());
+  await click('details-button');
+  assert.equal(await p.locator('#parts table:first-child tr').count(),8);
+  assert.match(await read('parts-tip'),/336/);
+  await fit();await close('details');
+  if(has3d){
+   await p.locator('[data-view=inside]').click();
+   await p.locator('[data-walk=forward]').click();
+   await p.locator('[data-view=orbit]').click();
+  }
+  await p.locator('[data-view=plan]').click();
+  assert(await $('flat').isVisible());
+  await click('samples');await fit();
+  const picture=await download(p,'#sample-download');
+  await close('samples-dlg');
+  const start=marks.length;
+  assert(!marks.some(x=>x.includes('/pdf-')),label+' 提前加载 PDF');
+  await $('file').setInputFiles({name:'no-public-name.png',mimeType:'image/png',buffer:picture});
+  await $('edit').waitFor();await fit();
+  assert.equal(await $('target').inputValue(),'');
+  await click('apply');assert.match(await read('edit-msg'),/8/);
+  await $('target').fill(locale==='ar'?'١٢٨٫٥':'128,5');
+  await click('apply');await $('edit').waitFor({state:'hidden'});
+  assert.equal(await $('area').inputValue(),'128.5');
+  await $('fronts').selectOption('hook');
+  const data=await via('project');
+  const saved=JSON.parse(data.toString());
+  assert.equal(saved.options.area,128.5);
+  assert.equal(saved.options.fronts,'hook');
+  assert(!/no-public-name|data:image|data:application/.test(data.toString()));
+  assert.deepEqual(Object.keys(saved.plan).sort(),['blocks','door','outline']);
+  assert(saved.assignments.some(v=>v[2]==='real_hook'));
+  await click('samples');await p.locator('#sample-list button').last().click();
+  assert.equal(await $('area').inputValue(),'54');
+  await $('project-file').setInputFiles({name:'project.json',mimeType:'application/json',buffer:data});
+  await p.waitForFunction(()=>document.getElementById('area').value==='128.5');
+  const after=JSON.parse((await via('project')).toString());
+  for(const k of ['options','assignments','custom'])assert.deepEqual(after[k],saved[k]);
+  assert.deepEqual(marks.slice(start),[],label+' 图片导入和恢复不可联网');
+  if(['zh','en','ar'].includes(locale)){
+   await $('file').setInputFiles({name:'no-public-name.pdf',mimeType:'application/pdf',buffer:pdf()});
+   await $('edit').waitFor();assert.match(await read('scan-status'),/2/);
+   await $('target').fill('96');
+   await click('apply');await $('edit').waitFor({state:'hidden'});
+   assert.equal(await $('area').inputValue(),'96');
+   assert(marks.slice(start).every(x=>/^\/assets\/store-planner\/pdf-(?:worker-)?[\d.]+\.js$/.test(x)),label+' PDF 只可加载同源解析器');
+   assert((await via('plan')).byteLength>400);
+  }
+  await fit();
+  console.log('%s：入口、原站字体、七款、%s、导入与恢复通过',label,has3d?'3D':'平面回退');
+  return has3d;
+ }finally{await p.close()}
+}
+try{
+ let count=0;
+ for(const size of [[390,844],[1440,900]]){
+  for(const code of locales)if(await exercise(code,...size))count++;
+ }
+ assert.deepEqual(problems,[]);
+ console.log('完成 20 组，其中 3D 可用 %d 组。',count);
+}finally{await browser.close()}

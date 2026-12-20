@@ -2,7 +2,7 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://www.jabbarsourcing.com/</loc>
-    <lastmod>2026-12-02</lastmod>
+    <lastmod>2026-12-21</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://www.jabbarsourcing.com/en/" />
@@ -19,7 +19,7 @@
   </url>
   <url>
     <loc>https://www.jabbarsourcing.com/en/</loc>
-    <lastmod>2026-12-02</lastmod>
+    <lastmod>2026-12-21</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://www.jabbarsourcing.com/en/" />
@@ -42,7 +42,7 @@
   </url>
   <url>
     <loc>https://www.jabbarsourcing.com/es/</loc>
-    <lastmod>2026-12-02</lastmod>
+    <lastmod>2026-12-21</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://www.jabbarsourcing.com/en/" />
@@ -59,7 +59,7 @@
   </url>
   <url>
     <loc>https://www.jabbarsourcing.com/ar/</loc>
-    <lastmod>2026-12-02</lastmod>
+    <lastmod>2026-12-21</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://www.jabbarsourcing.com/en/" />
@@ -76,7 +76,7 @@
   </url>
   <url>
     <loc>https://www.jabbarsourcing.com/fr/</loc>
-    <lastmod>2026-12-02</lastmod>
+    <lastmod>2026-12-21</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://www.jabbarsourcing.com/en/" />
@@ -93,7 +93,7 @@
   </url>
   <url>
     <loc>https://www.jabbarsourcing.com/pt/</loc>
-    <lastmod>2026-12-02</lastmod>
+    <lastmod>2026-12-21</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://www.jabbarsourcing.com/en/" />
@@ -110,7 +110,7 @@
   </url>
   <url>
     <loc>https://www.jabbarsourcing.com/ru/</loc>
-    <lastmod>2026-12-02</lastmod>
+    <lastmod>2026-12-21</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://www.jabbarsourcing.com/en/" />
@@ -127,7 +127,7 @@
   </url>
   <url>
     <loc>https://www.jabbarsourcing.com/de/</loc>
-    <lastmod>2026-12-02</lastmod>
+    <lastmod>2026-12-21</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://www.jabbarsourcing.com/en/" />
@@ -144,7 +144,7 @@
   </url>
   <url>
     <loc>https://www.jabbarsourcing.com/it/</loc>
-    <lastmod>2026-12-02</lastmod>
+    <lastmod>2026-12-21</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://www.jabbarsourcing.com/en/" />
@@ -161,7 +161,7 @@
   </url>
   <url>
     <loc>https://www.jabbarsourcing.com/tr/</loc>
-    <lastmod>2026-12-02</lastmod>
+    <lastmod>2026-12-21</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://www.jabbarsourcing.com/en/" />
@@ -709,5 +709,175 @@
     <lastmod>2026-12-02</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://www.jabbarsourcing.com/store-planner/</loc>
+    <lastmod>2026-12-21</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.jabbarsourcing.com/en/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://www.jabbarsourcing.com/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.jabbarsourcing.com/en/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.jabbarsourcing.com/es/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://www.jabbarsourcing.com/ar/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://www.jabbarsourcing.com/fr/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://www.jabbarsourcing.com/pt/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://www.jabbarsourcing.com/ru/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://www.jabbarsourcing.com/de/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="it" href="https://www.jabbarsourcing.com/it/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://www.jabbarsourcing.com/tr/store-planner/" />
+  </url>
+  <url>
+    <loc>https://www.jabbarsourcing.com/en/store-planner/</loc>
+    <lastmod>2026-12-21</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.jabbarsourcing.com/en/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://www.jabbarsourcing.com/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.jabbarsourcing.com/en/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.jabbarsourcing.com/es/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://www.jabbarsourcing.com/ar/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://www.jabbarsourcing.com/fr/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://www.jabbarsourcing.com/pt/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://www.jabbarsourcing.com/ru/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://www.jabbarsourcing.com/de/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="it" href="https://www.jabbarsourcing.com/it/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://www.jabbarsourcing.com/tr/store-planner/" />
+  </url>
+  <url>
+    <loc>https://www.jabbarsourcing.com/es/store-planner/</loc>
+    <lastmod>2026-12-21</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.jabbarsourcing.com/en/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://www.jabbarsourcing.com/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.jabbarsourcing.com/en/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.jabbarsourcing.com/es/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://www.jabbarsourcing.com/ar/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://www.jabbarsourcing.com/fr/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://www.jabbarsourcing.com/pt/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://www.jabbarsourcing.com/ru/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://www.jabbarsourcing.com/de/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="it" href="https://www.jabbarsourcing.com/it/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://www.jabbarsourcing.com/tr/store-planner/" />
+  </url>
+  <url>
+    <loc>https://www.jabbarsourcing.com/ar/store-planner/</loc>
+    <lastmod>2026-12-21</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.jabbarsourcing.com/en/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://www.jabbarsourcing.com/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.jabbarsourcing.com/en/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.jabbarsourcing.com/es/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://www.jabbarsourcing.com/ar/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://www.jabbarsourcing.com/fr/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://www.jabbarsourcing.com/pt/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://www.jabbarsourcing.com/ru/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://www.jabbarsourcing.com/de/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="it" href="https://www.jabbarsourcing.com/it/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://www.jabbarsourcing.com/tr/store-planner/" />
+  </url>
+  <url>
+    <loc>https://www.jabbarsourcing.com/fr/store-planner/</loc>
+    <lastmod>2026-12-21</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.jabbarsourcing.com/en/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://www.jabbarsourcing.com/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.jabbarsourcing.com/en/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.jabbarsourcing.com/es/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://www.jabbarsourcing.com/ar/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://www.jabbarsourcing.com/fr/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://www.jabbarsourcing.com/pt/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://www.jabbarsourcing.com/ru/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://www.jabbarsourcing.com/de/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="it" href="https://www.jabbarsourcing.com/it/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://www.jabbarsourcing.com/tr/store-planner/" />
+  </url>
+  <url>
+    <loc>https://www.jabbarsourcing.com/pt/store-planner/</loc>
+    <lastmod>2026-12-21</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.jabbarsourcing.com/en/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://www.jabbarsourcing.com/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.jabbarsourcing.com/en/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.jabbarsourcing.com/es/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://www.jabbarsourcing.com/ar/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://www.jabbarsourcing.com/fr/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://www.jabbarsourcing.com/pt/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://www.jabbarsourcing.com/ru/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://www.jabbarsourcing.com/de/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="it" href="https://www.jabbarsourcing.com/it/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://www.jabbarsourcing.com/tr/store-planner/" />
+  </url>
+  <url>
+    <loc>https://www.jabbarsourcing.com/ru/store-planner/</loc>
+    <lastmod>2026-12-21</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.jabbarsourcing.com/en/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://www.jabbarsourcing.com/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.jabbarsourcing.com/en/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.jabbarsourcing.com/es/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://www.jabbarsourcing.com/ar/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://www.jabbarsourcing.com/fr/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://www.jabbarsourcing.com/pt/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://www.jabbarsourcing.com/ru/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://www.jabbarsourcing.com/de/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="it" href="https://www.jabbarsourcing.com/it/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://www.jabbarsourcing.com/tr/store-planner/" />
+  </url>
+  <url>
+    <loc>https://www.jabbarsourcing.com/de/store-planner/</loc>
+    <lastmod>2026-12-21</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.jabbarsourcing.com/en/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://www.jabbarsourcing.com/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.jabbarsourcing.com/en/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.jabbarsourcing.com/es/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://www.jabbarsourcing.com/ar/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://www.jabbarsourcing.com/fr/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://www.jabbarsourcing.com/pt/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://www.jabbarsourcing.com/ru/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://www.jabbarsourcing.com/de/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="it" href="https://www.jabbarsourcing.com/it/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://www.jabbarsourcing.com/tr/store-planner/" />
+  </url>
+  <url>
+    <loc>https://www.jabbarsourcing.com/it/store-planner/</loc>
+    <lastmod>2026-12-21</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.jabbarsourcing.com/en/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://www.jabbarsourcing.com/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.jabbarsourcing.com/en/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.jabbarsourcing.com/es/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://www.jabbarsourcing.com/ar/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://www.jabbarsourcing.com/fr/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://www.jabbarsourcing.com/pt/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://www.jabbarsourcing.com/ru/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://www.jabbarsourcing.com/de/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="it" href="https://www.jabbarsourcing.com/it/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://www.jabbarsourcing.com/tr/store-planner/" />
+  </url>
+  <url>
+    <loc>https://www.jabbarsourcing.com/tr/store-planner/</loc>
+    <lastmod>2026-12-21</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.jabbarsourcing.com/en/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://www.jabbarsourcing.com/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://www.jabbarsourcing.com/en/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="es" href="https://www.jabbarsourcing.com/es/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="ar" href="https://www.jabbarsourcing.com/ar/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="fr" href="https://www.jabbarsourcing.com/fr/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="pt" href="https://www.jabbarsourcing.com/pt/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://www.jabbarsourcing.com/ru/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="de" href="https://www.jabbarsourcing.com/de/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="it" href="https://www.jabbarsourcing.com/it/store-planner/" />
+    <xhtml:link rel="alternate" hreflang="tr" href="https://www.jabbarsourcing.com/tr/store-planner/" />
   </url>
 </urlset>

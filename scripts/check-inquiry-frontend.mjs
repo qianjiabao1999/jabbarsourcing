@@ -9,7 +9,7 @@ const ENDPOINT = "https://inquiry-api.jabbarsourcing.com/inquiry";
 const SITEKEY = "0x4AAAAAADz9u67h7xPWOdMV";
 const TURNSTILE_ACTION = "turnstile-spin-v1";
 const PRIVACY_VERSION = "2026-12-02";
-const CSS_VERSION = "apple-217";
+const CSS_VERSION = "apple-218";
 const CONSENT_VERSION = "consent-20261215a";
 const JS_VERSION = "inquiry-20261220a";
 

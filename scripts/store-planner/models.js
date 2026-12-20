@@ -1,0 +1,68 @@
+import {uiText,format} from './uiText.js';
+import {FIXTURES} from './fixtures.js';
+// 本地自建模型库：尺寸以毫米存档；渲染、排架、GLB 导出统一换算为米。
+export const REVISION='1.0.0';
+export const SHELVES={
+ wall:{id:'wall',name:uiText.wallSingle,w:900,d:405,h:2120,levels:5,color:'#fafaf8',accent:'#c5c9ce'},
+ island:{id:'island',name:uiText.doubleIsland,w:900,d:820,h:1500,levels:4,color:'#fafaf8',accent:'#c5c9ce'}
+};
+export const PRODUCTS=[
+ ['bowl',uiText.bowls,200,200,193,'#87b7b1','#efbc83'],
+ ['mug',uiText.mug,163,125,143,'#f0a076','#fff5df'],
+ ['flask',uiText.flask,128,128,261,'#70a19a','#e6cca6'],
+ ['lidded',uiText.storage,258,240,171,'#dec4a0','#f5ead1'],
+ ['basket',uiText.basket,237,178,215,'#afcfbf','#f5e7c1'],
+ ['towel',uiText.towel,261,171,209,'#e4b48b','#f8dfc0'],
+ ['cleaner',uiText.cleaner,119,104,250,'#64b8ca','#f7faf8'],
+ ['pump',uiText.pump,133,129,237,'#87b4c5','#3a6767'],
+ ['wash',uiText.shampoo,114,98,267,'#76afa4','#f0e5ce'],
+ ['perfume',uiText.perfume,115,79,164,'#f5b3b8','#bc915e'],
+ ['cream',uiText.cream,120,120,105,'#efb293','#f7e4bd'],
+ ['lipstick',uiText.lipstick,126,90,218,'#d4868f','#a34d5c'],
+ ['snack',uiText.snack,158,107,225,'#e39848','#e6cf67'],
+ ['can',uiText.can,95,95,188,'#cf6143','#ebd09a'],
+ ['cereal',uiText.cereal,147,101,243,'#f3c558','#cf6845'],
+ ['gift',uiText.gift,187,186,225,'#a385c0','#fde5a0'],
+ ['bear',uiText.bear,226,151,266,'#d6ae89','#ffe3b6'],
+ ['duck',uiText.duck,188,202,187,'#f5cf6c','#ef9367']
+].map(([id,name,w,d,h,color,accent],i)=>({id,name,w,d,h,color,accent,cat:Math.floor(i/3)}));
+export const SPECIALS=[
+ {id:'beauty',name:uiText.makeupStand,cat:3},
+ {id:'toys',name:uiText.toyStand,cat:5}
+].map(p=>({...p,special:true,w:900,d:820,h:1500,color:'#fafaf8',accent:'#c5c9ce'}));
+export const MODELS=[...Object.values(SHELVES),...PRODUCTS,...SPECIALS,...FIXTURES];
+export const base=id=>MODELS.find(x=>x.id===id);
+export const limits=id=>base(id)?.fixture?Object.fromEntries(['w','d','h'].map(k=>[k,[base(id)[k],base(id)[k]]])):base(id)?.special?{w:[900,900],d:[820,820],h:[1500,1500]}:id==='wall'?{w:[660,1350],d:[320,560],h:[1500,2150],levels:[3,7]}:
+ id==='island'?{w:[660,1350],d:[640,1080],h:[1050,1900],levels:[2,6]}:{w:[50,410],d:[40,375],h:[45,450]};
+export const stock=(custom,id)=>({...base(id),...custom?.[id]});
+export function checkSpec(id,v){
+ const proto=base(id);
+ if(!proto||!v||typeof v!=='object')throw Error(uiText.noModel);
+ const out={};
+ for(const [key,[a,b]] of Object.entries(limits(id))){
+  const n=v[key];
+  if(!Number.isInteger(n)||n<a||n>b)throw Error(proto.name+' · '+({w:uiText.width,d:uiText.depth,h:uiText.height,levels:uiText.levels})[key]+': '+format(uiText.integerRange,a,b));
+  out[key]=n;
+ }
+ for(const k of ['color','accent']){
+  if(typeof v[k]!=='string'||!/^#[0-9a-f]{6}$/i.test(v[k]))throw Error(uiText.invalidColor);
+  out[k]=v[k];
+ }
+ if(proto.levels&&(out.h-295)/out.levels<176)throw Error(uiText.narrowLevels);
+ return out;
+}
+export function rackDef(custom,key){
+ const s=stock(custom,key);
+ return {...s,w:s.w/1000,d:s.d/1000,h:s.h/1000};
+}
+
+// 每层的陈列品按真实外廓试放；超高超深改用同类里能放下的型号，不压扁模型。
+export const pitchFor=r=>(r.size-.286)/r.levels;
+export function pickSKU(library,k,t,len,d,height){
+ const from=k*3;
+ for(let j=0;j<3;j++){
+  const p=library[from+((t+j)%3)];
+  if(p.w<=1000*len-8&&p.d<=1000*d-8&&p.h<=1000*height-10)return p;
+ }
+ return null;
+}
