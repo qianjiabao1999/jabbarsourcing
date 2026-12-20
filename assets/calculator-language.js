@@ -84,11 +84,6 @@
     if (data.errors) form.setAttribute("data-restore-errors", "");
     form.cbmLanguageEntry = data;
     document.addEventListener("DOMContentLoaded", function () {
-      if (data.pending) {
-        var unit = form.elements.unit;
-        unit.value = data.unit === "in" ? "cm" : "in";
-        unit.dispatchEvent(new Event("change", { bubbles: true }));
-      }
       delete form.cbmLanguageEntry;
     }, { once: true });
   } catch (_) {}

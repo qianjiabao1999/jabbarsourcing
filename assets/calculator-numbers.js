@@ -18,21 +18,28 @@
       return String(x.charCodeAt(0) - (x >= "０" ? 65296 : x >= "۰" ? 1776 : 1632));
     }).replace(/，/g, ",").replace(/[。．]/g, ".");
   }
-  function ambiguous(s) {
-    return /^[1-9]\d{0,2},\d{3}$/.test(s);
+  function ambiguous(s, field) {
+    return /^\+?[1-9]\d{0,2}[,.]\d{3}$/.test(s) && (field.name === "qty" || s.includes(","));
   }
   // 仅保留可识别的数字写法。切换语言或后退时，“1,234”仍需本人判定，不变成空白或猜测值。
   form.cbmNotation = function (v) {
-    return typeof v === "string" && v.length <= 320 && /^\d+[,٫]\d+$/.test(digits(v));
+    return typeof v === "string" && v.length <= 320 && /^\+?\d+[,٫.]\d+$/.test(digits(v));
   };
   form.cbmText = function (f) {
     if (f.validity.badInput || f.hasAttribute("data-reenter-number")) return null;
     if (!f.value) return "";
     var s = digits(f.value);
-    if (ambiguous(s)) return null;
+    if (ambiguous(s, f)) return null;
+    if (/^[1-9]\d{0,2}(?:[ \u00a0\u202f]\d{3})+(?:[.,٫]\d+)?$/.test(s)) s = s.replace(/\s/g, "");
     if (/^\d{1,3}(?:٬\d{3})+(?:٫\d+)?$/.test(s)) s = s.replace(/٬/g, "");
     s = s.replace(/[,٫]/, ".");
     if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(s) || !Number.isFinite(Number(s))) return null;
+    // 极长的小数可能被 Number 舍入成整数；箱数必须本身就是整数。
+    if (f.name === "qty" && Number.isInteger(Number(s))) {
+      var parts = s.split(/[eE]/);
+      var places = (parts[0].split(".")[1] || "").length - Number(parts[1] || 0);
+      if (places > 0 && /[1-9]/.test(parts[0].replace(".", "").slice(-places))) return null;
+    }
     return s.replace(/^\+/, "");
   };
 
@@ -43,16 +50,19 @@
   box.hidden = true;
   form.querySelector(".calculator-form-grid").after(box);
   function render() {
-    var field = fields.find(function (input) { return ambiguous(digits(input.value)); });
+    var field = fields.find(function (input) { return ambiguous(digits(input.value), input); });
     box.hidden = !field;
     box.textContent = "";
     if (!field) return;
-    var value = digits(field.value);
+    var value = digits(field.value).replace(/^\+/, "").replace(",", ".");
     var title = document.createElement("strong");
     title.textContent = field.labels[0].textContent + " · " + question;
     box.appendChild(title);
-    [value.replace(",", "."), value.replace(",", "")].forEach(function (choice) {
-      if (field.name === "qty" && choice.includes(".")) return;
+    [value, value.replace(".", "")].forEach(function (choice) {
+      if (field.name === "qty") {
+        if (!Number.isInteger(Number(choice))) return;
+        choice = String(Number(choice));
+      }
       var b = document.createElement("button");
       b.type = "button";
       b.dir = "ltr";

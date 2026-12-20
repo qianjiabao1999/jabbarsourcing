@@ -215,6 +215,10 @@ async function verify(browser, width, lang) {
       await openTool();
     }
     for (const [name,rows,cell] of [["no-cartons",withoutCartons,"D2"],["unknown-unit",[["Product","Quantity","Total weight (oz)"],["Cup",10,2]],"C2"],
+      ["dateQty",[["Product","Quantity","Unit Price (USD)"],["Lamp",{t:"n",v:46023,z:"m/d/yy"},3]],"B2"],
+      ["mixedPrice",[["Product","Quantity","Unit Price (USD)"],["Lamp",10,"1,23.45"]],"C2"],
+      ["qtyLines",[["Product","Quantity","Unit Price (USD)"],["Lamp","10\n20",3]],"B2"],
+      ["badMeasures",[["Product","Qty","Total volume (m³)","Total weight (kg)"],["Lamp",10,{t:"n",v:0.5,z:"0%"},"0,125"]],"C2"],
       ["byWeightMissing",[["Product","Qty","Unit Price (USD/kg)"],["Rope",10,3]],"C2"],
       ["conflictingBasis",[["Product","Qty","Unit Price (USD/pc)","Total Weight (kg)"],["Rope",10,"3/kg",54]],"C2"],
       ["mixedCurrency",[["Product","Qty","Unit Price","Currency"],["Cup",10,2,"USD"],["Bowl",20,2,null]],"D3"],
@@ -224,6 +228,14 @@ async function verify(browser, width, lang) {
       ["range",range,"C2"],["mismatch",conflict,"D2"],["negative",negative,"B3"]]) {
       await upload(fixture(name+".xlsx",rows));
       assert((await warning.innerText()).includes(cell),lang+" "+name+" "+cell);
+      if (["dateQty","qtyLines","mixedPrice","badMeasures"].includes(name)) {
+        const review = await p.locator("[data-order-analyzer]").evaluate(el => el.__jabbarOrderAnalyzer.copy.needsReview);
+        const values = await p.locator(".order-analyzer__metric strong").allInnerTexts();
+        for (const i of name === "badMeasures" ? [4,5] : name === "mixedPrice" ? [6] : [2,6]) {
+          assert.equal(values[i],review,lang+" "+name+" 数值未经核对不可当作合计");
+        }
+        assert(await p.locator(".order-analyzer__import").isHidden(),lang + "：待核对的明细不能带入询价");
+      }
       if (["badTotals","sizeRange","dimensions","byWeightMissing"].includes(name)) {
         const values = await p.locator(".order-analyzer__metric strong").allInnerTexts();
         const indices = name === "badTotals" ? [4,5] : name === "byWeightMissing" ? [6] : [4];

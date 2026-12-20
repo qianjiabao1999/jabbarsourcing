@@ -163,6 +163,52 @@ async function checkNumbers(p,lang) {
   await field.fill("１２，５");
   assert.equal(await field.evaluate(e=>e.form.cbmText(e)),"12.5");
   assert(await form.evaluate(f=>f.checkValidity()));
+
+  const qty = p.locator("#qty");
+  const result = p.locator(".calculator-results");
+  const quote = result.locator(".calculator-inquiry-cta");
+  await qty.fill("1.000");
+  await p.reload();
+  await box.waitFor();
+  for (const text of ["1.000","１，０００","+1.000"]) {
+    if (text !== "1.000") await qty.fill(text);
+    assert.deepEqual(await box.locator("button").allTextContents(), ["1","1000"], lang + "：箱数不能默认取 1 或 1000");
+    assert(await quote.isHidden());
+  }
+  await box.locator("button").last().click();
+  assert.equal(await qty.inputValue(), "1000");
+  const volume = await p.locator("[data-total-cbm]").textContent();
+  for (const text of ["1 000","١٬٠٠٠","1e3"]) {
+    await qty.fill(text);
+    assert.equal(await p.locator("[data-total-cbm]").textContent(), volume);
+  }
+  await qty.fill("2.0000000000000001");
+  assert(await quote.isHidden(),lang + "：小数箱不能舍入成整数箱");
+  await qty.fill("1.234");
+  assert.deepEqual(await box.locator("button").allTextContents(), ["1234"]);
+  await qty.fill("1000");
+  await p.locator("#unit").selectOption("in");
+  await p.reload();
+  const notice = p.locator("[data-unit-retained]");
+  await notice.waitFor();
+  assert.equal(await notice.locator("bdi").textContent(),"cm");
+  await qty.focus();
+  const previousY = await qty.evaluate(el=>el.getBoundingClientRect().top + scrollY);
+  await qty.fill("12");
+  assert(await notice.isVisible(),lang + "：编辑时不要突然移除单位提示");
+  assert(Math.abs(await qty.evaluate(el=>el.getBoundingClientRect().top + scrollY) - previousY) <= 1,
+    lang + "：刷新后输入箱数不应导致表单跳动");
+  await qty.fill("1000");
+  assert.equal(await p.locator("#unit").inputValue(),"cm");
+  assert.equal(await p.locator("[data-total-cbm]").textContent(),volume);
+  await p.locator("#unit").selectOption("in");
+  assert(await notice.isHidden());
+  assert(await form.locator("button[type=submit]").isDisabled());
+  assert(await p.locator("[data-copy-result]").isDisabled());
+  assert(await quote.isHidden(),lang + "：待确认单位不能带入询价");
+  await p.locator("[data-unit-action=convert]").click();
+  assert.equal(await p.locator("#unit").inputValue(),"in");
+  assert.equal(await p.locator("[data-total-cbm]").textContent(),volume);
 }
 
 async function checkTemplate(p, lang) {
@@ -201,11 +247,11 @@ async function checkTemplate(p, lang) {
 }
 
 async function checkItemBridge(p,lang) {
-  const upload = async (count, price) => {
-    await p.locator("[data-order-clear]").click();
+  const upload = async (count, price, links) => {
+    if (await p.locator("[data-order-clear]").isVisible()) await p.locator("[data-order-clear]").click();
     const workbook = XLSX.utils.book_new();
     const rows = [["Product","SKU","Quantity (pcs)","Unit price (USD)","Product link"]];
-    for (let i=1;i<=count;i++) rows.push(["Cup "+i,"X-"+i,12*i,price,"https://example.org/sku/"+i]);
+    for (let i=1;i<=count;i++) rows.push(["Cup "+i,"X-"+i,12*i,price,links ? links[i-1] : "https://example.org/sku/"+i]);
     XLSX.utils.book_append_sheet(workbook,XLSX.utils.aoa_to_sheet(rows),"Order");
     const name = "items-"+count+".xlsx";
     await p.locator("[data-order-file]").setInputFiles({
@@ -277,6 +323,26 @@ async function checkItemBridge(p,lang) {
   assert.equal(request.body.additionalProducts[0].product,"Cup Eleven");
   assert.match(request.body.additionalProducts[0].quantity,/^132 \S/);
   assert.equal(request.body.additionalProducts[0].referenceUrl,"https://example.org/sku/11");
+
+  await p.goto(pathFor(lang)+"/calculator/");
+  await p.locator('[data-calculator-mode="excel"]').click();
+  if (await p.locator("[data-order-load]").count()) await p.locator("[data-order-load]").click();
+  await p.locator("[data-order-file]").waitFor({state:"attached"});
+  const one = "https://example.org/1";
+  const links = [first,one+","+second,one+"；www.example.com/b",one+second,one+"/./".repeat(170),
+    "www.example.com/b","HTTPS://example.org/2",one+"%20shop.example.com"];
+  await upload(links.length,2,links);
+  await preview.click();
+  assert.deepEqual(await checks.evaluateAll(nodes=>nodes.map(n=>n.checked && !n.disabled)),
+    [true,false,false,false,false,true,true,false],lang+"：只可勾选询价页能接收的链接");
+  assert.equal(await p.locator(".order-item-line .order-item-error").count(),5);
+  await action.click();
+  await p.waitForURL(pathFor(lang)+"/inquiry/");
+  await form.waitFor();
+  assert.equal(await form.locator("[name=referenceUrl]").inputValue(),first);
+  assert.deepEqual(await form.locator("[data-item-field=referenceUrl]").evaluateAll(nodes=>nodes.map(n=>n.value)),
+    [second,"https://example.org/2"],lang+"：单行链接问题不能让有效商品整批丢失");
+  assert.equal(await p.evaluate(()=>window.localRequests.length),0);
 }
 
 for (const [engine, width, height] of [[webkit,375,667],[chromium,1366,768]]) {

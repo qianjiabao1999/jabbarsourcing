@@ -21,6 +21,7 @@
   };
   var t = strings[document.documentElement.lang.split("-")[0]] || strings.en;
   var applied = unit.value, pending = "";
+  var retained = form.querySelector("[data-unit-retained]");
   var originals = form.cbmOriginals = [null, null, null];
   var panel = document.createElement("div");
   panel.className = "calculator-unit-choice";
@@ -83,6 +84,7 @@
   unit.addEventListener("input", function (e) { e.stopPropagation(); });
   unit.addEventListener("change", function () {
     var target = unit.value;
+    if (retained) retained.hidden = true;
     if (target === applied) return;
     if (!dims.some(function (f) { return f.value !== "" || f.validity.badInput; })) {
       if (pending) complete("cancel");
@@ -93,6 +95,9 @@
       refresh();
       return;
     }
+    askUnit(target, true);
+  });
+  function askUnit(target, focus) {
     pending = target;
     unit.value = applied;
     prompt.textContent = t[0].replace("{a}", "\u2066" + applied + "\u2069").replace("{b}", "\u2066" + pending + "\u2069");
@@ -102,8 +107,8 @@
     unit.closest(".calculator-field").after(panel);
     panel.hidden = false;
     refresh();
-    if (!form.cbmLanguageEntry) buttons[buttons[0].disabled ? 1 : 0].focus();
-  });
+    if (focus) buttons[buttons[0].disabled ? 1 : 0].focus();
+  }
   form.addEventListener("input", function (e) {
     var i = dims.indexOf(e.target);
     if (i < 0) return;
@@ -126,6 +131,7 @@
     });
     try {
       var draft = { unit: applied, values: values };
+      if (pending) draft.pending = true;
       if (originals.some(Boolean)) draft.originals = originals;
       var state = history.state || {};
       if (JSON.stringify(state[key]) === JSON.stringify(draft)) return;
@@ -158,6 +164,12 @@
     unit.value = applied;
     announceUnits();
     unit.disabled = submit.disabled = false;
+    // 换语延续选择；刷新和后退仍用已确认的单位，说明没有执行换算。
+    if (d && d.pending && d === form.cbmLanguageEntry) return askUnit(applied === "in" ? "cm" : "in", false);
+    if (retained) {
+      retained.querySelector("bdi").textContent = applied;
+      retained.hidden = !d?.pending;
+    }
     form.removeAttribute("data-unit-pending");
     refresh();
   }
@@ -168,9 +180,10 @@
     return type === 2 || type === 1;
   }
   var saved = resumesEntry() ? readEntry() : form.cbmLanguageEntry;
-  if (saved) { applyEntry(saved); saveEntry(); }
+  if (saved) { applyEntry(saved); if (saved === form.cbmLanguageEntry) saveEntry(); }
   form.addEventListener("change", saveEntry);
   form.addEventListener("input", function (e) {
+    // 提示在单位切换时收起，打字时移除会让正在编辑的输入框向上跳动。
     if (restoring || numeric.indexOf(e.target) < 0) return;
     window.addEventListener("beforeunload", saveEntry);
     clearTimeout(timer);

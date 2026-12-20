@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CSS_VERSION = "apple-216";
 const UI_VERSION = "ui-20261214a";
-const ORDER_VERSION = "order-20261215d";
+const ORDER_VERSION = "order-20261220a";
 const CONTAINER_VERSION = "container-20261214a";
 const LOCALES = ["zh", "en", "es", "ar", "fr", "pt", "ru", "de", "it", "tr"];
 const SOCIAL_ACCOUNT_NAV_LABELS = {
@@ -420,6 +420,12 @@ for (const { locale, file } of CALCULATOR_PAGES) {
   assert.match(html, new RegExp(`calculator-order-loader\\.js\\?v=${ORDER_VERSION}`), `${file}: missing deferred Excel order loader`);
   assert.doesNotMatch(html, /<script[^>]+src="\/assets\/calculator-order-analyzer\.js/i, `${file}: Excel order analyzer must not load directly`);
   assert.equal(count(html, /data-order-analyzer/g), 1, `${file}: Excel order analyzer mount count`);
+  assert.equal(count(html, /data-unit-retained\b/g), 1, file + "：缺少刷新后未换算提示或提示重复");
+  assert.match(html, /data-unit-retained role="status" hidden>[^<]*<bdi dir="ltr"><\/bdi>[^<]*<\/p>/, file + "：请隔离尺寸单位的书写方向");
+  const quickScripts = [...html.matchAll(/src="\/assets\/calculator-(numbers|language|controls)\.js\?v=([^"]+)"/g)];
+  assert.deepEqual(quickScripts.map(m => [m[1], m[2]]), [
+    ["numbers","numbers-20261220a"], ["language","calc-lang-20261220a"], ["controls","calc-20261220a"]
+  ], file + "：手算输入、换语、单位的版本和加载顺序必须同步");
   for (const fieldName of ["length", "width", "height", "unit", "qty", "product", "weight", "note"]) {
     assert.equal(count(html, new RegExp(`\\bname="${fieldName}"`, "g")), 1, `${file}: calculator field ${fieldName} count`);
   }
@@ -622,7 +628,7 @@ assert.doesNotMatch(inquiryFormJavascript, /trackEvent\(["']channel_fallback["']
   const PUBLIC_ORIGIN = "https://www.jabbarsourcing.com";
   const EXPECTED_LANGUAGE_MATRIX_LASTMOD = {
     home: "2026-12-02",
-    calculator: "2026-12-02",
+    calculator: "2026-12-20",
     inquiry: "2026-12-02"
   };
   const EXPECTED_LEGAL_LASTMOD = {

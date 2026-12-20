@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "order-20261215d";
+  var VERSION = "order-20261220a";
   var MAX_FILE_BYTES = 50 * 1024 * 1024;
   // Main-thread parsing is an emergency compatibility path. Keep its memory
   // ceiling well below the Worker limit so older mobile browsers stay usable.
@@ -991,6 +991,18 @@
     }[lang];
     t.warnings.source_dimension_value_pending = reviewCopy[lang][0];
     t.warnings.source_percent_pending = reviewCopy[lang][1];
+    t.warnings.source_format_pending = {
+      zh: "请将这些单元格改为实际数值，不要使用日期、时间或百分比格式：",
+      en: "Enter the actual numbers, not dates, times or percentages, in these cells:",
+      es: "Introduce valores numéricos en lugar de fechas, horas o porcentajes en estas celdas:",
+      ar: "أدخل الأرقام الفعلية بدلاً من التواريخ أو الأوقات أو النسب المئوية في هذه الخلايا:",
+      fr: "Saisissez des nombres plutôt que des dates, des heures ou des pourcentages dans ces cellules :",
+      pt: "Insira valores numéricos em vez de datas, horas ou porcentagens nestas células:",
+      ru: "В этих ячейках укажите числа, а не даты, время или проценты:",
+      de: "Geben Sie in diesen Zellen Zahlen statt Datums-, Zeit- oder Prozentangaben ein:",
+      it: "Inserisci valori numerici anziché date, orari o percentuali in queste celle:",
+      tr: "Bu hücrelere tarih, saat veya yüzde yerine gerçek sayıları girin:"
+    }[lang];
     t.warnings.source_quantity_pending += " " + reviewCopy[lang][2];
     t.warnings.source_dimension_basis_pending = basis[0];
     t.warnings.source_total_pending = basis[4];
@@ -2380,7 +2392,7 @@
     this.metric(this.copy.productRows, this.formatNumber(metrics.productRows, 0));
     this.metric(this.copy.uniqueProducts, this.formatNumber(metrics.uniqueProducts, 0));
     var uncertain = {};
-    if (result.pending.numericFormat) (payload.files || [payload]).forEach(function (file) {
+    if (result.pending.numericFormat || result.pending.cellFormat) (payload.files || [payload]).forEach(function (file) {
       file.result.items.forEach(function (item) { Object.assign(uncertain,item.uncertain); });
     });
     var checkQuantity = result.pending.quantityValue || result.pending.packing || uncertain.quantity ||
@@ -2389,13 +2401,13 @@
     this.metric(this.totalLabel(metrics, 5, this.copy.cartons), uncertain.cartons ? this.copy.needsReview : this.formatNumber(metrics.cartons, 2));
     var policy = this.volumeState(metrics);
     var pending = result.pending;
-    var unclearVolume = metrics.knownVolume == null && (pending.volumeConflict || pending.dimensionValue || pending.dimensionBasis || pending.dimensionUnit);
-    var unclearAmount = pending.numericFormat || pending.percent || (!metrics.amounts.length &&
+    var unclearVolume = metrics.knownVolume == null && (uncertain.volume || pending.volumeConflict || pending.dimensionValue || pending.dimensionBasis || pending.dimensionUnit);
+    var unclearAmount = pending.numericFormat || pending.percent || uncertain.unitPrice || uncertain.cartonPrice || uncertain.directAmount || (!metrics.amounts.length &&
       (pending.priceBasis || pending.priceConflict || pending.priceRange || pending.currency || pending.quantityValue || pending.packing));
     this.metric(policy.complete || unclearVolume ? this.copy.volume : policy.known,
       unclearVolume ? this.copy.needsReview : this.volumeDisplay(metrics) + (pending.volumeUnit ? " · " + this.copy.unitPending : ""));
     this.metric(this.totalLabel(metrics, 7, this.copy.weight), metrics.weight == null
-      ? (pending.weightConflict || metrics.weightRows || pending.measure ? this.copy.needsReview : this.copy.missing)
+      ? (uncertain.weight || pending.weightConflict || metrics.weightRows || pending.measure ? this.copy.needsReview : this.copy.missing)
       : this.formatNumber(metrics.weight, 2) + " kg" + (pending.weightUnit ? " · " + this.copy.unitPending : ""));
     this.metric(this.totalLabel(metrics, 8, this.copy.amount), unclearAmount ? this.copy.needsReview : this.amountText(metrics.amounts), Boolean(metrics.amounts.length));
     this.warningList.innerHTML = "";
@@ -2514,14 +2526,32 @@
       var product = [row.product, row.sku && row.sku !== row.product ? "SKU: " + row.sku : ""].filter(Boolean).join(" · ");
       var referenceUrl = row.referenceUrl || "";
       if (/^www\./i.test(referenceUrl)) referenceUrl = "https://" + referenceUrl;
+      else referenceUrl = referenceUrl.replace(/^https?(?=:\/\/)/i, function (s) { return s.toLowerCase(); });
       var quantity = row.quantity != null ? String(row.quantity) + (row.pieceUnit ? " " + t[7] : "") :
         row.cartons != null ? String(row.cartons) + " " + t[8] : "";
       return { product:product, referenceUrl:referenceUrl, quantity:quantity };
     }
+    var linkHelp = {
+      zh: "每格只填一个完整商品链接，最多 500 个字符。",
+      en: "Use one complete product link per cell, up to 500 characters.",
+      es: "Introduce un solo enlace de producto completo por celda, de hasta 500 caracteres.",
+      ar: "ضع رابط منتج كاملًا واحدًا فقط في كل خلية، بحد أقصى ٥٠٠ حرف.",
+      fr: "Indiquez un seul lien produit complet par cellule (500 caractères maximum).",
+      pt: "Insira um único link completo de produto por célula, com até 500 caracteres.",
+      ru: "Укажите в ячейке одну полную ссылку на товар, не более 500 символов.",
+      de: "Pro Zelle nur einen vollständigen Produktlink mit höchstens 500 Zeichen eingeben.",
+      it: "Inserisci un solo link completo al prodotto per cella, fino a 500 caratteri.",
+      tr: "Her hücreye en fazla 500 karakterlik tek bir tam ürün bağlantısı girin."
+    }[this.lang];
+    function validName(line) {
+      return line.product && line.product.length <= 300 && !/[\r\n\t]/.test(line.product);
+    }
     function eligible(line) {
-      if (!line.product || line.product.length > 300 || /[\r\n\t]/.test(line.product)) return false;
+      if (!validName(line)) return false;
       if (!line.referenceUrl) return true;
-      if (!/^https?:\/\//i.test(line.referenceUrl) || /[\s\\]|%20(?:https?:\/\/|www\.|(?:[a-z\d-]+\.)+[a-z]{2,63}[:/?#])/i.test(line.referenceUrl)) return false;
+      // 与询价页 referenceError 保持一致；不能让一格多链接或过长原文作废整批选择。
+      if (line.referenceUrl.length > 500 || !/^https?:\/\//i.test(line.referenceUrl) || /[\s\\]/.test(line.referenceUrl)) return false;
+      if (/(?:[\s,，;；、]|%20)(?:https?:\/\/|www\.|(?:[a-z\d-]+\.)+[a-z]{2,63}(?=[:/?#])|(?:[a-z\d-]+\.)+(?:com|cn|net|org|co|shop|store|io)(?=$|\s))|^https?:\/\/[^?#]*[a-z\d._~-]https?:\/\//i.test(line.referenceUrl)) return false;
       try {
         var link = new URL(line.referenceUrl);
         return link.hostname && !link.username && !link.password && link.href.length <= 500;
@@ -2592,7 +2622,7 @@
         name.appendChild(element("small","",(files.length > 1 ? entry.file + " · " : "") + "#" + self.formatNumber(entry.row.row,0)));
         name.appendChild(element("bdi","",line.product || "—"));
         if (line.referenceUrl) name.appendChild(isolatedText(line.referenceUrl));
-        if (!selectable) name.appendChild(element("small","order-item-error",t[5]));
+        if (!selectable) name.appendChild(element("small","order-item-error",validName(line) && linkHelp || t[5]));
         label.append(box,name,element("bdi","",line.quantity || "—"));
         list.appendChild(label);
       });
@@ -2687,11 +2717,14 @@
       var uncertain = item.uncertain || {};
       if (uncertain.quantity || uncertain.piecesPerCarton || uncertain.piecesPerPack) values[3] = this.copy.needsReview;
       if (uncertain.cartons) values[4] = this.copy.needsReview;
+      if (uncertain.volume) values[5] = this.copy.needsReview;
+      if (uncertain.weight) values[6] = this.copy.needsReview;
       if (uncertain.unitPrice) values[7] = this.copy.needsReview;
       if (Object.keys(uncertain).length) values[8] = this.copy.needsReview;
       if (hasCartonPrice) values.splice(8, 0, uncertain.cartonPrice ? this.copy.needsReview : item.cartonPrice == null ? "—" :
         (item.currency ? item.currency + " " : "") + this.formatNumber(item.cartonPrice, 6) + (!item.currency ? " ?" : ""));
-      if (hasPacking) values.splice(5, 0, item.piecesPerCarton == null ? "—" : this.formatNumber(item.piecesPerCarton, 0));
+      if (hasPacking) values.splice(5, 0, uncertain.piecesPerCarton ? this.copy.needsReview :
+        item.piecesPerCarton == null ? "—" : this.formatNumber(item.piecesPerCarton, 0));
       values.forEach(function (value, index) {
         var cell = element("td", "");
         if (index >= (hasPacking ? 8 : 7) && value !== "—") cell.appendChild(isolatedText(value));

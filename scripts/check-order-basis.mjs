@@ -177,4 +177,38 @@ const textPrice = variant(4,"0.125");
 assert(textPrice.pending.numericFormat && textPrice.issueCells.numeric_format_pending.includes("E3"));
 assert.equal(textPrice.numericExamples[0].raw,"0.125");
 priced(variant(4,0.125),510);
+
+// 日期是 Excel 序列数，百分比底层也是数字；不能误算成件数、箱数或体积。
+const serial = {t:"n",v:46023,z:"m/d/yy"};
+const pctCell = {t:"n",v:2,z:"0%"};
+for (const raw of [serial,pctCell,{t:"n",v:0.5,z:"hh:mm"},"20%","３５％","٢٥٪"]) {
+  for (const field of ["Quantity","Cartons","Length (cm)","Total Weight (kg)","Total Volume (m3)"]) {
+    const r = parse(["Product",field,"Unit Price (USD)"],["Cup",raw,2]);
+    assert(r.pending.cellFormat && r.issueCells.source_format_pending.includes("B2"),field);
+    for (const k of ["quantity","cartons","weight","volume","amount"]) assert.equal(r.items[0][k], null, field+" "+k);
+  }
+}
+for (const label of ["Amount (USD)","Unit price (USD)"]) {
+  const r = parse(["Product","Quantity",label],["Cup",10,serial]);
+  assert(r.pending.cellFormat && !r.metrics.amounts.length && r.issueCells.source_format_pending.includes("C2"));
+}
+for (const raw of ["1 23","1  2","10\n20","1\n234","20\t10","1,23.45","1.23,45","1.2.3,50","1,2,3.45","1.2.3","1,,234"]) {
+  const r = parse(["Product","Quantity","Unit price (USD)","Total Volume (m3)"],["Cup",raw,raw,raw]);
+  assert.equal(r.metrics.quantity,null,raw);
+  assert(!r.metrics.amounts.length && r.metrics.volume === null && r.pending.numericFormat,raw);
+}
+for (const [q, price, amount] of [["１２","１．５０",18],["1 234","1,5",1851],["١٬٢٣٤","٢٫٥",3085],
+  ["1 234","1.234,56",1234*1234.56],["1 234","1,234.56",1234*1234.56],["1 000 000","3,5",3500000]]) {
+  priced(parse(["Product","Quantity","Unit Price (USD)"],["Cup",q,price]),amount);
+}
+for (const v of ["0.125","1,234"]) {
+  const r = parse(["Product","Quantity","Unit Volume (m³)","Total Weight (kg)"],["Cup",2,v,v]);
+  assert(r.pending.numericFormat && r.metrics.knownVolume===null && r.metrics.weight===null);
+}
+for (const sep of [",","\t"]) {
+  const csv = [["Product","SKU","Quantity","Unit Price (USD)"],["Cup","00013","10",'"1,20"']].map(r=>r.join(sep)).join("\r\n");
+  const r = self.JabbarOrderWorkerCore.createSession().parse(Buffer.from(csv),XLSX,sep===","?"buyer.csv":"buyer.tsv").result;
+  priced(r,12);
+  assert.equal(r.items[0].sku,"00013");
+}
 console.log("计价基数、装箱单位、整数件数、百分比、数字歧义、箱规区间、合计冲突、缺失币种和尺寸含义核对通过。");

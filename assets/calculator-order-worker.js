@@ -6,7 +6,7 @@
 (function (scope) {
   "use strict";
 
-  var VERSION = "order-20261215d";
+  var VERSION = "order-20261220a";
   var MAX_ROWS = 10000;
   var MAX_COLUMNS = 100;
   var XLSX_URL = "/assets/vendor/xlsx.full.min.js?v=0.20.3";
@@ -186,7 +186,9 @@
   }
 
   function nativeDigits(text) {
-    return text.replace(/[٠-٩]/g, function (digit) { return String(digit.charCodeAt(0) - 0x660); })
+    return text.replace(/[０-９]/g, function (digit) { return String(digit.charCodeAt(0) - 0xff10); })
+      .replace(/．/g, ".").replace(/，/g, ",")
+      .replace(/[٠-٩]/g, function (digit) { return String(digit.charCodeAt(0) - 0x660); })
       .replace(/[۰-۹]/g, function (digit) { return String(digit.charCodeAt(0) - 0x6f0); });
   }
 
@@ -197,9 +199,15 @@
     if (!original || /^[-—–/]$/.test(original)) return { value: null, ambiguous: false };
 
     var parenthesizedNegative = /^\(.*\)$/.test(original);
-    var compact = nativeDigits(original)
-      .replace(/[，]/g, ",")
-      .replace(/[。]/g, ".")
+    var source = nativeDigits(original).replace(/。/g, ".");
+    // 格内换行通常是两个数量。只有明确的三位空格分组才允许去掉空格。
+    if (/\d\s+\d/.test(source)) {
+      var grouped = source.match(/\d[\d.,٫٬\s]*\d/)[0];
+      if (!/^[1-9]\d{0,2}(?:[ \u00a0\u202f]\d{3})+(?:[.,٫]\d+)?$/.test(grouped)) {
+        return { value: null, ambiguous: true };
+      }
+    }
+    var compact = source
       .replace(/[−—–]/g, "-")
       .replace(/[()]/g, "")
       .replace(/[\s\u00a0\u202f]/g, "");
@@ -214,6 +222,9 @@
       if (!/^[+-]?(?:(?:\d{1,3}(?:٬\d{3})+|\d+)(?:٫\d+)?|٫\d+)(?:[eE][+-]?\d+)?$/.test(match[0])) return { value: null, ambiguous: true };
       var localized = Number(match[0].replace(/٬/g, "").replace("٫", "."));
       return { value: Number.isFinite(localized) ? (parenthesizedNegative ? -Math.abs(localized) : localized) : null, ambiguous: false };
+    }
+    if (/[.,]{2}/.test(match[0]) || (/[.,]$/.test(match[0]) && /[.,]/.test(match[0].slice(0, -1)))) {
+      return { value: null, ambiguous: true };
     }
     var token = match[0].replace(/[.,]+$/, "");
     if (!token) return { value: null, ambiguous: false };
@@ -232,6 +243,10 @@
     var normalizedMantissa = mantissa;
 
     if (commaCount && dotCount) {
+      // 不能把 1,23.45 之类的错误分组猜成 123.45。
+      if (!/^(?:\d{1,3}(?:,\d{3})+\.\d+|\d{1,3}(?:\.\d{3})+,\d+)$/.test(mantissa)) {
+        return { value: null, ambiguous: true };
+      }
       var decimalSeparator = mantissa.lastIndexOf(",") > mantissa.lastIndexOf(".") ? "," : ".";
       var groupingSeparator = decimalSeparator === "," ? "." : ",";
       normalizedMantissa = mantissa.split(groupingSeparator).join("");
@@ -248,9 +263,7 @@
         } else normalizedMantissa = commaParts[0] + "." + commaParts[1];
       } else if (/^\d{1,3}(?:,\d{3})+$/.test(mantissa)) normalizedMantissa = mantissa.replace(/,/g, "");
       else {
-        var lastComma = mantissa.lastIndexOf(",");
-        normalizedMantissa = mantissa.slice(0, lastComma).replace(/,/g, "") + "." + mantissa.slice(lastComma + 1);
-        ambiguous = true;
+        return { value: null, ambiguous: true };
       }
     } else if (dotCount === 1) {
       var dotParts = mantissa.split(".");
@@ -263,9 +276,7 @@
     } else if (dotCount > 1) {
       if (/^\d{1,3}(?:\.\d{3})+$/.test(mantissa)) normalizedMantissa = mantissa.replace(/\./g, "");
       else {
-        var lastDot = mantissa.lastIndexOf(".");
-        normalizedMantissa = mantissa.slice(0, lastDot).replace(/\./g, "") + "." + mantissa.slice(lastDot + 1);
-        ambiguous = true;
+        return { value: null, ambiguous: true };
       }
     }
 
@@ -612,12 +623,15 @@
     var rows = matrix.slice(headerRow + 1, headerRow + 1 + MAX_ROWS).map(function (row, rowOffset) {
       var cells = (row || []).slice(0, lastColumn + 1);
       var sheetRowIndex = range.s.r + headerRow + rowOffset + 1;
-      var formulaColumns = {}, currencies = {}, percentages = {};
+      var formulaColumns = {}, currencies = {}, percentages = {}, dates = {};
       for (var formulaColumn = 0; formulaColumn <= lastColumn; formulaColumn += 1) {
         var formulaCell = worksheetCell(sheet, XLSX, sheetRowIndex, range.s.c + formulaColumn);
         var currency = numericCurrency(formulaCell);
         if (currency) currencies[formulaColumn] = currency;
-        if (formulaCell && formulaCell.t === "n" && /[%％٪‰]/.test(formulaCell.w || "")) percentages[formulaColumn] = true;
+        if (formulaCell && formulaCell.t === "n") {
+          if (/[%％٪‰]/.test(formulaCell.w || "")) percentages[formulaColumn] = true;
+          if (formulaCell.z && formulaCell.z !== "General" && XLSX.SSF.is_date(formulaCell.z)) dates[formulaColumn] = true;
+        }
         if (formulaCell && typeof formulaCell.f === "string" && formulaCell.f.trim()) formulaColumns[formulaColumn] = formulaCell.f;
       }
       Object.keys(ignoredImageColumns).forEach(function (index) { cells[Number(index)] = null; });
@@ -626,6 +640,7 @@
         cells: cells,
         currencies: currencies,
         percentages: percentages,
+        dates: dates,
         formulaColumns: formulaColumns
       };
     }).filter(function (entry) {
@@ -1020,7 +1035,7 @@
     var ambiguousNumericValues = 0;
     var unparsedAmountValues = 0;
     var issues = { quantity: [], currency: [], dimension: [], packing: [], measure: [], price: [], conflict: [], negative: [],
-      dimensionValue: [], dimensionBasis: [], priceBasis: [], total: [], percent: [], numeric: [] };
+      dimensionValue: [], dimensionBasis: [], priceBasis: [], total: [], percent: [], format: [], numeric: [] };
     var numericExamples = [];
     var comparisons = [];
     var items = [];
@@ -1067,13 +1082,16 @@
         height: measureDetails(valueAt(row, mapping, "height"))
       };
       var fieldKeys = { quantity:"qty", directAmount:"amount", directWeight:"totalWeight", directVolume:"totalVolume" };
-      var percentCells = [];
-      ["unitPrice","cartonPrice","directAmount"].forEach(function (key) {
-        var field = fieldKeys[key] || key;
-        if ((rowEntry.percentages && rowEntry.percentages[mapping[field]]) || /[%％٪‰]/.test(valueAt(row, mapping, field))) {
-          percentCells.push(columnName(mapping[field]) + sourceRow);
-          numericFields[key] = { value: null, percent: true };
-        }
+      // 日期在工作簿里是序列数，百分比是小数；两者都不能当作箱数、单价或尺寸。
+      var percentCells = [], formatCells = [];
+      Object.keys(numericFields).forEach(function (key) {
+        var column = mapping[fieldKeys[key] || key];
+        if (column == null) return;
+        var percent = (rowEntry.percentages && rowEntry.percentages[column]) || /[%％٪‰]/.test(row[column]);
+        if (!percent && !(rowEntry.dates && rowEntry.dates[column])) return;
+        var pricePercent = percent && ["unitPrice", "cartonPrice", "directAmount"].includes(key);
+        (pricePercent ? percentCells : formatCells).push(columnName(column) + sourceRow);
+        numericFields[key] = { value: null, percent: pricePercent, invalidFormat: true };
       });
       var rawQty = valueAt(row, mapping, "qty");
       var quantity = pieceCount(rawQty, quantityUnit, numericFields.quantity.value, numericFields.piecesPerPack.value);
@@ -1099,6 +1117,7 @@
 
       var uncertain = {};
       Object.keys(numericFields).forEach(function (key) {
+        if (numericFields[key].invalidFormat) uncertain[key] = true;
         if (!numericFields[key].ambiguous) return;
         ambiguousNumericValues += 1;
         uncertain[key] = true;
@@ -1107,6 +1126,10 @@
         issues.numeric.push(cell);
         if (numericExamples.length < 4) numericExamples.push({ cell: cell, raw: textValue(valueAt(row, mapping, field)).slice(0, 48) });
       });
+      if (formatCells.length) {
+        pending.cellFormat = true;
+        issues.format.push.apply(issues.format, formatCells);
+      }
       if (percentCells.length) {
         pending.percent = true;
         issues.percent.push.apply(issues.percent, percentCells);
@@ -1298,8 +1321,17 @@
         });
         return mismatch;
       }
-      if (conflicts("Weight", weightField, computedWeight, weightMultiplier)) computedWeight = null;
-      if (conflicts("Volume", volumeField, computedVolume, volumeMultiplier)) computedVolume = null;
+      // 不用有歧义的分隔符推算吨位或柜数；独立的、可核实的合计仍可显示。
+      var unclearCount = uncertain.quantity || uncertain.piecesPerCarton || uncertain.piecesPerPack || uncertain.cartons;
+      if (uncertain.directWeight || uncertain.cartonWeight || uncertain.unitWeight || (unclearCount && directWeight == null && computedWeight != null)) {
+        uncertain.weight = true;
+        computedWeight = null;
+      } else if (conflicts("Weight", weightField, computedWeight, weightMultiplier)) computedWeight = null;
+      if (uncertain.directVolume || uncertain.cartonVolume || uncertain.unitVolume || uncertain.length || uncertain.width ||
+          uncertain.height || (unclearCount && directVolume == null && computedVolume != null)) {
+        uncertain.volume = true;
+        computedVolume = null;
+      } else if (conflicts("Volume", volumeField, computedVolume, volumeMultiplier)) computedVolume = null;
 
       var byPieces = null;
       if (unitPrice != null) {
@@ -1396,6 +1428,7 @@
     if (pending.measure) warnings.push("source_measure_pending");
     if (pending.priceRange) warnings.push("source_price_pending");
     if (pending.percent) warnings.push("source_percent_pending");
+    if (pending.cellFormat) warnings.push("source_format_pending");
     if (pending.priceConflict) warnings.push("source_conflict_pending");
     if (pending.priceBasis) warnings.push("source_basis_pending");
     if (pending.dimensionValue) warnings.push("source_dimension_value_pending");
@@ -1454,6 +1487,7 @@
       numericExamples: numericExamples,
       issueCells: {
         numeric_format_pending: issues.numeric.slice(0, 8), source_percent_pending: issues.percent.slice(0, 8),
+        source_format_pending: issues.format.slice(0, 8),
         source_basis_pending: issues.priceBasis.slice(0, 8), source_total_pending: issues.total.slice(0, 8),
         source_dimension_value_pending: issues.dimensionValue.slice(0, 8), source_dimension_basis_pending: issues.dimensionBasis.slice(0, 8),
         source_currency_pending: issues.currency.slice(0, 8), source_quantity_pending: issues.quantity.slice(0, 8),
@@ -1516,7 +1550,10 @@
         var textWorkbook = /\.(?:csv|tsv|txt)$/i.test(session.fileName) ? decodeTextWorkbook(buffer) : null;
         session.workbook = XLSX.read(textWorkbook == null ? buffer : textWorkbook, {
           type: textWorkbook == null ? "array" : "string",
+          // 文本表保留原值，避免 Excel 解析器把 1,20 自动变成 120，或将货号转成日期。
+          raw: textWorkbook != null,
           cellDates: false,
+          cellNF: true,
           // Retain formula provenance so a one-item workbook can distinguish
           // two cached SUM cells from an otherwise identical continuation row.
           // Cached values remain the source of all displayed calculations.
