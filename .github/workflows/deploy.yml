@@ -105,7 +105,9 @@ jobs:
       - name: qa:store-planner
         if: matrix.group == 'planner'
         timeout-minutes: 15
-        run: npm run qa:store-planner
+        run: |
+          npm run qa:store-planner
+          PLANNER_ENGINE=webkit npm run qa:store-planner
 
       - name: qa:text-zoom
         if: matrix.group == 'interface'

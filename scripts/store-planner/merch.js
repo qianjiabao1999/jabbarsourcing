@@ -7,7 +7,7 @@ import {stock,PRODUCTS,pickSKU,pitchFor,rackDef} from './models.js';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {CATS,minus,dist,mix,plus,mul,edges,norm,perpendicular,dot,signed,inside,footprint,overlap} from './plan.js';
 
-export const FONT=getComputedStyle(document.body).fontFamily;
+export const FONT=getComputedStyle(document.documentElement).fontFamily;
 export const NUM_FONT=getComputedStyle(document.documentElement).getPropertyValue('--font-mono-stack').trim();
 const INK='#184748',TEAL='#09615d',OAK='#c49160',LIGHT='#efcc9b',WHITE='#fffaf2',BRASS='#e6ad6b';
 const COLORS=[

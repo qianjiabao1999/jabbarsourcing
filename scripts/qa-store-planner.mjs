@@ -29,7 +29,7 @@ async function download(p,selector){
 async function exercise(locale,width,height){
  const label=engine+' '+locale+' '+width;
  const prefix=locale==='zh'?'/':'/'+locale+'/';
- const p=await browser.newPage({viewport:{width,height},hasTouch:width<900,acceptDownloads:true,serviceWorkers:'block',reducedMotion:'reduce'});
+ const p=await browser.newPage({viewport:{width,height},isMobile:width<900&&engine!=='firefox',hasTouch:width<900,acceptDownloads:true,serviceWorkers:'block',reducedMotion:'reduce'});
  p.setDefaultTimeout(22000);
  const $=id=>p.locator('#'+id);
  const click=id=>$(id).click();
@@ -70,6 +70,9 @@ async function exercise(locale,width,height){
   await p.waitForFunction(()=>!document.querySelector('main').inert);
   await fit();
   assert.deepEqual(await typography(['body','h1','h2','.meter strong','#upload']),fonts,label+' 原站字体变更');
+  const [pageFont,bodyFont,copyFont]=await typography(['html','body','.local-info']);
+  assert.equal(pageFont[0],bodyFont[0],label+' 画布与正文的字族不同');
+  assert.equal(copyFont[0],bodyFont[0],label+' 正文字体未继承');
   assert.equal(await p.locator('html').getAttribute('dir'),locale==='ar'?'rtl':'ltr');
   assert.equal(await p.locator('header .locale').inputValue(),locale);
   assert.equal(await p.locator('footer a.main').getAttribute('href'),prefix+'inquiry/');

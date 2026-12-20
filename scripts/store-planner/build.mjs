@@ -61,7 +61,9 @@ assert(heading,'找不到首页主标题字体');
 stack.push('--font-store-heading:'+heading[1]+';');
 const overrides=mainStyles.match(/html\[lang(?:\^)?="(?:zh|ar)"\]\s*\{[^}]*--sans:[^}]*\}/g);
 assert.equal(overrides.length,2);
-const css=':root{'+stack.join('')+'}\n'+overrides.join('\n')+'\n'+await read('style.css');
+// 移动 WebKit 模式中 body 可能取不到根节点的变量，正文和画布都使用同一份主站字族。
+const localeRules=overrides.map(rule=>rule.replace(/^(html\[[^\]]+\])\s*\{/,'$1,$1 body{'));
+const css=':root,body{'+stack.join('')+'}\n'+localeRules.join('\n')+'\n'+await read('style.css');
 await build({stdin:{contents:css,loader:'css'},outfile:join(output,'studio.min.css'),minify:true,charset:'utf8'});
 const pdf=pkg.devDependencies['pdfjs-dist'];
 for(const worker of [false,true]){
