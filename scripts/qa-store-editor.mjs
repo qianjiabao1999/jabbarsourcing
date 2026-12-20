@@ -61,6 +61,20 @@ export async function quoteEntrances(p,fit){
   assert.equal(await p.locator('#quote-items li canvas').count(),7);
   assert.equal((await p.locator('#quote-items bdi').allTextContents()).reduce((s,t)=>s+Number(t.slice(1)),0),36);
   if(selector==='#quote-plan'){
+   // 仅比对 textContent 会漏掉阿语双向重排造成的「36 120」错位。
+   const order=await p.locator('#quote-overview').evaluate(e=>{
+    if(!document.documentElement.lang.startsWith('ar'))return true;
+    const area=e.querySelector('bdi[dir="ltr"]')?.firstChild,qty=e.lastChild;
+    if(area?.textContent!=='120 m²'||!qty?.textContent.startsWith(' · 36 '))return false;
+    const x=(node,value)=>{
+     const range=document.createRange(),i=node.data.indexOf(value);
+     range.setStart(node,i);range.setEnd(node,i+value.length);
+     const r=range.getBoundingClientRect();
+     return r.left+r.width/2;
+    };
+    return x(qty,'36')<x(qty,'·')&&x(qty,'·')<x(area,'120')&&x(area,'120')<x(area,'m²');
+   });
+   assert(order,'阿语货架数与面积需要分隔，面积数字和单位需相邻');
    await reopen(p,'quote-review','quote-plan');
    assert.equal(await p.inputValue('#quote-summary'),data,'快速重开不能清空报价');
   }
@@ -140,6 +154,7 @@ export async function adjustJourney(p,{via,fit,has3d,messages}){
   for(const id of ['walls','cash'])if(await p.isChecked('#'+id))await p.click('label:has(#'+id+')');
   assert.equal(await p.textContent('#quote-plan'),messages.manualPlan);
   await p.click('#quote-plan');assert((await p.inputValue('#quote-summary')).includes(messages.manualQty));
+  assert.equal(await p.textContent('#quote-overview'),messages.manualNote,'空方案不能残留上一次的面积和节数');
   await close(p,'quote-review');
  }finally{p.off('dialog',trigger)}
 }

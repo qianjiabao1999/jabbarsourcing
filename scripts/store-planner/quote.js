@@ -60,7 +60,13 @@ export function setupQuote(read,graphics){
   const items=bill(model);
   stop();data=summary(model,items);note.value=data.note;msg.textContent='';
   $('quote-title').textContent=model.info.count?uiText.quotePreview:uiText.manualPlan;
-  $('quote-overview').textContent=model.info.count?model.area+' m² · '+data.quantity:uiText.manualNote;
+  const overview=$('quote-overview');
+  if(model.info.count){
+   // 单独隔离面积与数量，避免阿语中 m² 和后面的货架数被当成同一个左向片段。
+   const area=document.createElement('bdi');
+   area.dir='ltr';area.textContent=model.area+' m²';
+   overview.replaceChildren(area,' · '+data.quantity);
+  }else overview.textContent=uiText.manualNote;
   renderBill($('quote-items'),model,items,graphics());
   dialog.showModal();dialog.querySelector('.list-scroll').scrollTop=0;note.scrollTop=0;
  }
