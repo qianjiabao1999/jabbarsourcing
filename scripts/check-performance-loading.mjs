@@ -6,8 +6,8 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const ORDER_VERSION = "order-20261220a";
-const CONTAINER_VERSION = "container-20261214a";
+const ORDER_VERSION = "order-20261220b";
+const CONTAINER_VERSION = "container-20261220a";
 const LOCALES = ["zh", "en", "es", "ar", "fr", "pt", "ru", "de", "it", "tr"];
 const localePath = (locale, suffix = "") => locale === "zh" ? `${suffix}index.html` : `${locale}/${suffix}index.html`;
 const load = (file) => readFile(resolve(ROOT, file), "utf8");
@@ -84,7 +84,7 @@ for (const locale of LOCALES) {
   for (const path of [file, localePath(locale, "inquiry/")]) {
     const source = path === file ? html : await load(path);
     const subtotal = '/assets/order-subtotals.js?v=subtotals-20261212b';
-    const volume = '/assets/order-volume.js?v=volume-20261212b';
+    const volume = '/assets/order-volume.js?v=volume-20261220a';
     const consumer = path === file ? '/assets/calculator-order-loader.js?' : '/assets/inquiry-form.js?';
     assert.equal(source.split(subtotal).length, 2, path + "：小计脚本版本及数量");
     assert(source.indexOf(subtotal)<source.indexOf(volume) && source.indexOf(volume)<source.indexOf(consumer),

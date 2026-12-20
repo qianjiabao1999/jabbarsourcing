@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "order-20261220a";
+  var VERSION = "order-20261220b";
   var MAX_FILE_BYTES = 50 * 1024 * 1024;
   // Main-thread parsing is an emergency compatibility path. Keep its memory
   // ceiling well below the Worker limit so older mobile browsers stay usable.
@@ -984,6 +984,37 @@
     var t = LOCALES[lang], labels = packingCopy[lang];
     var carton = cartonCopy[lang];
     var basis = basisCopy[lang];
+    t.tools = {
+      zh:["更换文件","选商品询价","商品卡片","完整表格","明细","查看链接"],
+      en:["Change files","Quote selected items","Item cards","Full table","Details","View link"],
+      es:["Cambiar archivos","Cotizar productos","Fichas","Tabla completa","Detalles","Ver enlace"],
+      ar:["تغيير الملفات","تسعير منتجات مختارة","بطاقات المنتجات","الجدول الكامل","التفاصيل","عرض الرابط"],
+      fr:["Changer de fichiers","Choisir les articles","Fiches","Tableau complet","Détails","Voir le lien"],
+      pt:["Trocar arquivos","Cotar itens","Cartões","Tabela completa","Detalhes","Ver link"],
+      ru:["Сменить файлы","Выбрать товары","Карточки","Вся таблица","Подробнее","Показать ссылку"],
+      de:["Dateien wechseln","Artikel anfragen","Artikelkarten","Ganze Tabelle","Details","Link anzeigen"],
+      it:["Cambia file","Richiedi per articoli","Schede","Tabella completa","Dettagli","Mostra link"],
+      tr:["Dosya değiştir","Ürünleri seç","Ürün kartları","Tam tablo","Ayrıntılar","Bağlantıyı göster"]
+    }[lang];
+    t.checkSheet = {
+      zh:"检测到多个工作表，请选择本次订单并确认。", en:"Several sheets found. Select and confirm the order sheet.",
+      es:"Hay varias hojas. Selecciona y confirma la del pedido.", ar:"توجد عدة أوراق. اختر ورقة الطلب وأكّدها.",
+      fr:"Plusieurs feuilles détectées. Choisissez et confirmez celle de la commande.",
+      pt:"Há várias planilhas. Selecione e confirme a do pedido.", ru:"Найдено несколько листов. Выберите и подтвердите лист заказа.",
+      de:"Mehrere Blätter gefunden. Bestätigen Sie das Blatt für diese Bestellung.",
+      it:"Ci sono più fogli. Seleziona e conferma quello dell’ordine.", tr:"Birden çok sayfa var. Sipariş sayfasını seçip onaylayın."
+    }[lang];
+    t.checkBasis = {
+      zh:"表头与单元格不一致，请确认以下单元格的计算方式。", en:"The heading and cells disagree. Confirm how to count these values.",
+      es:"El encabezado y las celdas no coinciden. Confirma cómo calcular estos valores.",
+      ar:"عنوان العمود يختلف عن الخلايا. أكّد طريقة حساب هذه القيم.",
+      fr:"L’en-tête et les cellules diffèrent. Confirmez le mode de calcul de ces valeurs.",
+      pt:"Cabeçalho e células divergem. Confirme como calcular esses valores.",
+      ru:"Заголовок и ячейки расходятся. Уточните, как считать эти значения.",
+      de:"Spaltenkopf und Zellen weichen ab. Bestätigen Sie die Berechnung dieser Werte.",
+      it:"L’intestazione e le celle non coincidono. Conferma come calcolare questi valori.",
+      tr:"Başlık ve hücreler uyuşmuyor. Bu değerlerin nasıl hesaplanacağını onaylayın."
+    }[lang];
     t.basis = basis;
     t.needsReview = {
       zh: "待确认", en: "To confirm", es: "Por confirmar", ar: "بانتظار التأكيد", fr: "À confirmer",
@@ -1281,6 +1312,7 @@
     this.clearButton.hidden = true;
     this.clearButton.setAttribute("data-order-clear", "");
     upload.appendChild(this.clearButton);
+    this.upload = upload;
     this.root.appendChild(upload);
     this.buildTemplate();
     this.status = element("p", "order-analyzer__status", "");
@@ -1303,8 +1335,10 @@
     this.sheetSelect = element("select", "");
     this.sheetSelect.setAttribute("data-order-sheet", "");
     sheetLabel.appendChild(this.sheetSelect);
+    this.sheetNotice = element("p", "order-analyzer__review-note", t.checkSheet);
+    mappingBody.appendChild(this.sheetNotice);
     sheetRow.appendChild(sheetLabel);
-    this.headerMeta = element("div", "order-analyzer__file-meta", "");
+    this.headerMeta = element("div", "order-analyzer__sheet-meta", "");
     sheetRow.appendChild(this.headerMeta);
     mappingBody.appendChild(sheetRow);
     this.mappingGrid = element("div", "order-analyzer__mapping-grid");
@@ -1328,9 +1362,12 @@
     var resultHead = element("header", "order-analyzer__result-head");
     this.resultHeading = element("h3", "", t.resultTitle);
     resultHead.appendChild(this.resultHeading);
-    this.results.appendChild(resultHead);
+    this.manage = element("div","order-analyzer__manage");
+    this.overview = element("div","order-analyzer__overview");
+    this.results.append(this.manage,this.overview);
+    this.overview.appendChild(resultHead);
     this.metrics = element("div", "order-analyzer__metrics");
-    this.results.appendChild(this.metrics);
+    this.overview.appendChild(this.metrics);
     this.warningList = element("ul", "order-analyzer__warnings");
     this.results.appendChild(this.warningList);
     this.containerVisual = element("div", "order-analyzer__container");
@@ -1339,7 +1376,7 @@
     this.exportButton = element("button", "order-analyzer__export", t.exportPng);
     this.exportButton.type = "button";
     this.exportButton.setAttribute("data-order-export", "");
-    resultHead.appendChild(this.exportButton);
+    this.results.appendChild(this.exportButton);
     this.inquiryLink = element("a", "order-analyzer__inquiry calculator-inquiry-cta", ORDER_INQUIRY_LABELS[this.lang] || ORDER_INQUIRY_LABELS.en);
     this.inquiryLink.href = this.lang === "zh" ? "/inquiry/" : "/" + this.lang + "/inquiry/";
     this.inquiryLink.setAttribute("data-order-inquiry", "");
@@ -1360,11 +1397,11 @@
     this.plainLink.className = "calculator-inquiry-cta";
     this.plainLink.hidden = true;
     actions.appendChild(this.plainLink);
-    this.results.appendChild(actions);
+    this.overview.appendChild(actions);
     this.picker = element("section","order-item-picker");
     this.picker.id = "order-item-picker";
     this.picker.hidden = true;
-    this.results.appendChild(this.picker);
+    this.overview.after(this.picker);
     this.tableHeading = element("div","order-table-heading");
     this.tableTitle = element("h4","");
     this.tableTitle.id = "order-table-title";
@@ -1383,13 +1420,42 @@
       this.scrollLeft += event.key === "ArrowLeft" ? -step : step;
       event.preventDefault();
     });
-    this.tableHeading.append(this.tableTitle,this.tableHint);
+    var self = this;
+    this.tableSwitch = element("button", "order-view-toggle", t.tools[3]);
+    this.tableSwitch.type = "button";
+    this.tableWrap.id = "order-lines-" + this.index;
+    this.tableSwitch.setAttribute("aria-controls", this.tableWrap.id);
+    this.tableSwitch.addEventListener("click", function () {
+      var full = self.tableWrap.classList.toggle("is-full");
+      self.tableSwitch.textContent = t.tools[full ? 2 : 3];
+      self.tableWrap.scrollTop = self.tableWrap.scrollLeft = 0;
+      self.syncTableScroll();
+    });
+    this.tableWrap.addEventListener("click", function (event) {
+      var toggle = event.target.closest(".order-card-toggle");
+      if (!toggle) return;
+      var row = toggle.closest("tr");
+      var open = row.classList.toggle("is-expanded");
+      toggle.setAttribute("aria-expanded", String(open));
+      var ref = row.querySelector(".order-card-url");
+      if (ref) ref.remove();
+      else if (open) {
+        var url = self.visibleItems[row.sectionRowIndex]?.referenceUrl;
+        if (url) {
+          var value = isolatedText(url);
+          value.className = "order-card-url";
+          toggle.after(value);
+        }
+      }
+    });
+    this.tableHeading.append(this.tableTitle,this.tableSwitch,this.tableHint);
     this.results.append(this.tableHeading,this.tableWrap);
     if (window.ResizeObserver) {
       this.tableObserver = new ResizeObserver(this.syncTableScroll.bind(this));
       this.tableObserver.observe(this.tableWrap);
     }
     this.root.appendChild(this.results);
+    this.manage.hidden = true;
   };
 
   Analyzer.prototype.confirmFixed = function (parent, labelText, attribute, value, displayValue) {
@@ -1436,7 +1502,7 @@
     this.sheetSelect.addEventListener("change", function () { self.selectSheet(self.sheetSelect.value); });
     this.applyButton.addEventListener("click", function () { self.applyMapping(); });
     this.mappingGrid.addEventListener("change", function (event) {
-      if (!event.target.matches("select[data-order-column], select[data-order-basis]")) return;
+      if (!event.target.matches("select[data-order-column], select[data-order-basis], select[data-measure-check]")) return;
       if (event.target.matches("[data-order-column]") && event.target.value) self.mappingGrid.querySelectorAll("select[data-order-column]").forEach(function (select) {
         if (select !== event.target && select.value === event.target.value) select.value = "";
       });
@@ -1466,12 +1532,13 @@
     this.inquiryLink.addEventListener("click", function (event) {
       if (self.busy || !self.payload || self.deliveryBlocked) { event.preventDefault(); return; }
       if (!window.jabbarQuoteHandoff?.(event)) return;
-      self.storeInquiryResult();
+      if (!self.storeInquiryResult(event)) event.preventDefault();
     });
   };
 
   Analyzer.prototype.setStatus = function (text, error) {
     if (text === this.copy.ready && this.deliveryBlocked) text = this.deliveryBlocked;
+    this.status.classList.toggle("has-failures", this.fileEntries.some(function (entry) { return !!entry.errorMessage; }));
     this.status.textContent = text || "";
     this.status.classList.toggle("is-error", Boolean(error));
     this.status.dataset.state = error ? "error" : (text ? "success" : "");
@@ -1488,7 +1555,8 @@
       button.disabled = Boolean(busy);
     });
     this.applyButton.disabled = Boolean(busy);
-    this.mappingGrid.querySelectorAll("select[data-order-column]").forEach(function (select) { select.disabled = Boolean(busy); });
+    this.sheetSelect.disabled = Boolean(busy);
+    this.mappingGrid.querySelectorAll("select").forEach(function (select) { select.disabled = Boolean(busy); });
     if (busy) {
       this.exportButton.disabled = true;
     } else if (this.payload) {
@@ -1582,6 +1650,8 @@
   };
 
   Analyzer.prototype.resetAnalysis = function () {
+    this.layoutResults(false);
+    this.itemSelection = null;
     this.closePicker();
     // Infrastructure fallback is scoped to one selection. A later upload must
     // retry the Worker in case a transient load/network failure has recovered.
@@ -1612,6 +1682,9 @@
     this.metrics.innerHTML = "";
     this.warningList.innerHTML = "";
     this.containerVisual.innerHTML = "";
+    this.visibleItems = [];
+    this.tableWrap.classList.remove("is-full");
+    this.tableSwitch.textContent = this.copy.tools[3];
     this.tableWrap.innerHTML = "";
     qa.lastResult = null;
     qa.combinedResult = null;
@@ -1685,6 +1758,7 @@
     this.updateFileMeta();
 
     if (!this.fileResults.length) {
+      this.layoutResults(false);
       this.payload = null;
       this.deliveryBlocked = this.fileEntries.length === 1 && this.fileEntries[0].errorMessage
         ? this.fileEntries[0].errorMessage : this.copy.batchNoneReady;
@@ -1713,7 +1787,7 @@
     if (nextRemove) nextRemove.focus();
   };
 
-  Analyzer.prototype.parseOneFile = async function (file) {
+  Analyzer.prototype.parseOneFile = async function (file, sheetName) {
     this.currentFile = file;
     qa.lastFile = { name: file.name, size: file.size };
     var canUseMainThread = file.size <= MAIN_THREAD_FALLBACK_MAX_BYTES;
@@ -1722,7 +1796,7 @@
       try {
         var fallbackOnlyBuffer = await file.arrayBuffer();
         var fallbackOnlySession = await this.ensureFallback();
-        return fallbackOnlySession.parse(fallbackOnlyBuffer, window.XLSX, file.name);
+        return fallbackOnlySession.parse(fallbackOnlyBuffer, window.XLSX, file.name, sheetName);
       } catch (fallbackOnlyError) {
         if (workerInfrastructureFailed(fallbackOnlyError)) throw new Error("reader_unavailable:" + errorText(fallbackOnlyError));
         throw fallbackOnlyError;
@@ -1738,7 +1812,7 @@
       if (!this.worker && this.workerFailed) this.workerFailed = false;
       try {
         if (!this.ensureWorker()) throw new Error("worker_unavailable");
-        return await this.workerRequest("parse", { buffer: buffer, fileName: file.name }, [buffer]);
+        return await this.workerRequest("parse", { buffer: buffer, fileName: file.name, sheetName: sheetName }, [buffer]);
       } catch (workerError) {
         // Timeouts and workbook parse errors are deliberately not retried on
         // the main thread: doing so can freeze the exact browser that timed out.
@@ -1750,7 +1824,7 @@
         if (!fallbackBuffer) throw new Error("fallback_file_too_large");
         try {
           var recoveredSession = await this.ensureFallback();
-          return recoveredSession.parse(fallbackBuffer, window.XLSX, file.name);
+          return recoveredSession.parse(fallbackBuffer, window.XLSX, file.name, sheetName);
         } catch (fallbackError) {
           if (workerInfrastructureFailed(fallbackError)) throw new Error("reader_unavailable:" + errorText(fallbackError));
           throw fallbackError;
@@ -1848,7 +1922,7 @@
     if (!this.fileEntries.length) { this.fileList.hidden = true; this.fileList.innerHTML = ""; return; }
     this.fileList.hidden = false;
     this.fileList.innerHTML = "";
-    this.fileList.appendChild(element("h3", "", this.copy.fileCollection));
+    this.fileList.appendChild(element("h3", "", this.fileEntries.length === 1 ? this.copy.file : this.copy.fileCollection));
     var grid = element("div", "order-analyzer__file-grid");
     this.fileEntries.forEach(function (entry, index) {
       var isActive = entry.resultIndex === self.activeFileIndex && Boolean(entry.payload);
@@ -1864,10 +1938,17 @@
       else if (!entry.payload) button.appendChild(element("span", "", self.copy.parsing));
       else {
         var metrics = entry.payload.result.metrics;
-        button.appendChild(element("span", "", self.copy.fileReady + " · " + self.copy.productRows + " " + self.formatNumber(metrics.productRows, 0) + " · " + self.copy.quantity + " " + self.formatNumber(metrics.quantity, 2)));
+        button.appendChild(element("span", "", (self.payloadNeedsConfirmation(entry.payload) || !metrics.productRows ? self.copy.needsReview : self.copy.fileReady) + " · " + entry.payload.sheetName + (self.isBatchMode ? " · " + self.copy.productRows + " " + self.formatNumber(metrics.productRows, 0) + " · " + self.copy.quantity + " " + self.formatNumber(metrics.quantity, 2) : "")));
       }
       button.addEventListener("click", function () {
-        if (!entry.payload) return;
+        if (!entry.payload || self.busy) return;
+        if (!self.isBatchMode && !self.manage.hidden) {
+          self.tableHeading.style.scrollMarginTop = ((document.querySelector(".site-nav")?.offsetHeight || 0) + 12) + "px";
+          self.tableHeading.tabIndex = -1;
+          self.tableHeading.focus({preventScroll:true});
+          self.tableHeading.scrollIntoView({block:"start"});
+          return;
+        }
         self.activeFileIndex = entry.resultIndex;
         self.renderFileList();
         self.renderTable(entry.payload.result.items, entry.payload.fileName);
@@ -1875,7 +1956,11 @@
       });
       item.appendChild(button);
       var removeLabel = replaceVars(self.copy.removeFile, { file: entry.file.name });
-      var removeButton = element("button", "order-analyzer__file-remove");
+      // 单个文件只有一个删除入口；多文件才同时提供逐项移除和清空全部。
+      var single = !self.manage.hidden && !self.isBatchMode;
+      var removeButton = single ? self.clearButton : element("button", "");
+      removeButton.replaceChildren();
+      removeButton.className = "order-analyzer__file-remove";
       removeButton.type = "button";
       removeButton.disabled = self.busy;
       removeButton.setAttribute("data-order-file-remove", "");
@@ -1890,7 +1975,7 @@
       removeIcon.setAttribute("aria-hidden", "true");
       removeButton.appendChild(removeIcon);
       removeButton.appendChild(element("span", "sr-only", removeLabel));
-      removeButton.addEventListener("click", function () { self.removeFile(index); });
+      if (!single) removeButton.addEventListener("click", function () { self.removeFile(index); });
       item.appendChild(removeButton);
       grid.appendChild(item);
     });
@@ -2005,6 +2090,7 @@
         : this.isBatchMode
           ? (this.payloadNeedsConfirmation(combined) ? this.copy.confirmBeforeExport : replaceVars(this.copy.combinedReady, { total: files.length }))
           : this.copy.ready, false);
+      if (!failedCount) this.revealResult();
       trackEvent("order_parse_success", {
         file_count: files.length,
         successful_files: this.fileResults.length,
@@ -2032,21 +2118,34 @@
   };
 
   Analyzer.prototype.selectSheet = async function (sheetName) {
-    if (!this.payload || this.isBatchMode) return;
+    if (!this.payload || this.busy) return;
+    var index = this.isBatchMode ? this.mappingFileIndex : 0;
+    var entry = this.entryForResultIndex(index);
+    if (!entry || !entry.payload.sheetNames.includes(sheetName)) return;
     this.setBusy(true);
     this.setStatus(this.copy.parsing, false);
     try {
       var payload;
-      var singleEntry = this.fileEntries.length === 1 ? this.fileEntries[0] : null;
-      if (singleEntry && this.currentFile !== singleEntry.file) await this.parseOneFile(singleEntry.file);
-      if (this.worker && !this.workerFailed) payload = await this.workerRequest("sheet", { sheetName: sheetName });
+      if (this.currentFile !== entry.file) payload = await this.parseOneFile(entry.file, sheetName);
+      else if (this.worker && !this.workerFailed) payload = await this.workerRequest("sheet", { sheetName: sheetName });
       else payload = this.fallbackSession.selectSheet(sheetName, window.XLSX);
-      this.acceptPayload(payload);
+      if (this.isBatchMode) this.replaceBatchEntry(index, payload);
+      else this.acceptPayload(payload);
       this.setStatus(this.copy.ready, false);
     } catch (error) {
       qa.lastError = errorText(error);
+      this.currentFile = null;
+      this.sheetSelect.value = entry.payload.sheetName;
       this.setStatus(this.messageForError(error), true);
     } finally { this.setBusy(false); }
+  };
+
+  Analyzer.prototype.replaceBatchEntry = function (index, payload) {
+    this.entryForResultIndex(index).payload = payload;
+    this.fileResults[index] = payload;
+    qa.fileResults = this.fileResults.slice();
+    qa.combinedResult = this.combinePayloads(this.fileResults);
+    this.acceptPayload(qa.combinedResult);
   };
 
   Analyzer.prototype.currentMapping = function () {
@@ -2062,6 +2161,10 @@
       weightUnit: this.weightUnitSelect.value,
       volumeUnit: this.volumeUnitSelect.value,
       dimensionUnit: this.dimensionUnitSelect.value,
+      confirmedSheet: this.sheetSelect.value,
+      measures: Object.fromEntries(Array.from(this.mappingGrid.querySelectorAll("[data-measure-check]"), function (el) {
+        return [el.dataset.measureCheck, el.value];
+      })),
       dimensionBasis: this.mappingGrid.querySelector("[data-order-basis]")?.value || "",
       currency: this.currencySelect.value,
       mappingConfirmed: true
@@ -2083,25 +2186,21 @@
         // Re-open only the selected workbook in the single reusable worker
         // session, then apply its confirmed column meanings. Files are still
         // processed strictly one at a time and no workbook buffer is retained.
-        await this.parseOneFile(targetEntry.file);
+        await this.parseOneFile(targetEntry.file, targetEntry.payload.sheetName);
         if (this.worker && !this.workerFailed) payload = await this.workerRequest("remap", { mapping: mapping, overrides: overrides });
         else payload = this.fallbackSession.remap(mapping, overrides);
-        targetEntry.payload = payload;
-        this.fileResults[targetIndex] = payload;
-        qa.fileResults = this.fileResults.slice();
-        var combined = this.combinePayloads(this.fileResults);
-        qa.combinedResult = combined;
-        this.acceptPayload(combined, true);
-        this.renderFileList();
-        this.setStatus(this.payloadNeedsConfirmation(combined) ? this.copy.confirmBeforeExport : replaceVars(this.copy.combinedReady, { total: this.fileResults.length }), false);
+        this.replaceBatchEntry(targetIndex, payload);
+        this.setStatus(this.payloadNeedsConfirmation(this.payload) ? this.copy.confirmBeforeExport : replaceVars(this.copy.combinedReady, { total: this.fileResults.length }), false);
+        this.revealResult();
         return;
       }
       var singleEntry = this.fileEntries.length === 1 ? this.fileEntries[0] : null;
-      if (singleEntry && this.currentFile !== singleEntry.file) await this.parseOneFile(singleEntry.file);
+      if (singleEntry && this.currentFile !== singleEntry.file) await this.parseOneFile(singleEntry.file, singleEntry.payload.sheetName);
       if (this.worker && !this.workerFailed) payload = await this.workerRequest("remap", { mapping: mapping, overrides: overrides });
       else payload = this.fallbackSession.remap(mapping, overrides);
-      this.acceptPayload(payload, true);
+      this.acceptPayload(payload);
       this.setStatus(this.copy.ready, false);
+      this.revealResult();
     } catch (error) {
       qa.lastError = errorText(error);
       this.setStatus(this.messageForError(error), true);
@@ -2125,7 +2224,7 @@
       this.renderSheetControl(payload);
       this.renderMapping(payload);
     }
-    if (!this.isBatchMode) this.headerMeta.textContent = this.copy.headerRow + ": " + payload.headerRow;
+    if (!this.isBatchMode) this.headerMeta.textContent = this.sheetMeta(payload);
     var pending = payload.result.pending || {};
     var warningCodes = payload.result.warnings || [];
     var incomplete = warningCodes.indexOf("rows_truncated") !== -1 || warningCodes.indexOf("columns_truncated") !== -1;
@@ -2145,12 +2244,47 @@
     }
     this.mappingDetails.open = !this.isBatchMode && Boolean(this.deliveryBlocked) && (payload.result.metrics.productRows > 0 || !template);
     this.updateDeliveryActions();
+    this.layoutResults(!this.deliveryBlocked);
     this.renderResult(payload);
     this.renderFileList();
-    if (this.isBatchMode && needsConfirmation && !negativeValues && !incomplete) this.showBatchMapping();
+    if (this.isBatchMode && needsConfirmation) this.showBatchMapping(this.mappingFileIndex);
+  };
+
+  // 使用同一套文件按钮。只有可以报价了，才把文件管理缩到结果旁。
+  Analyzer.prototype.layoutResults = function (ready) {
+    this.root.classList.toggle("has-order", ready);
+    this.root.classList.toggle("has-batch", ready && this.isBatchMode);
+    this.manage.hidden = !ready;
+    if ((!ready || this.isBatchMode) && this.clearButton.hasAttribute("data-order-file-remove")) {
+      this.clearButton.className = "order-analyzer__clear-files";
+      this.clearButton.textContent = this.copy.clearFiles;
+      ["data-order-file-remove","data-file-index","aria-label","title"].forEach(function (key) {
+        this.clearButton.removeAttribute(key);
+      },this);
+      this.upload.appendChild(this.clearButton);
+    }
+    this.upload.querySelector(".order-analyzer__upload-copy").textContent = ready ? this.copy.tools[0] : this.copy.dropLead;
+    if (ready && !this.manage.contains(this.upload)) {
+      this.manage.append(this.fileList, this.upload);
+    } else if (!ready && this.manage.contains(this.upload)) {
+      this.root.querySelector(".order-analyzer__header").after(this.upload);
+      this.status.after(this.fileList);
+    }
+  };
+
+  Analyzer.prototype.revealResult = function () {
+    var target = this.mappingDetails.open ? this.mappingDetails : this.results;
+    if (!target.offsetHeight || this.results.hidden || !this.payload) return;
+    var top = (document.querySelector(".site-nav")?.getBoundingClientRect().bottom || 0) + 10;
+    var box = target.getBoundingClientRect();
+    if (box.top < top || box.bottom > innerHeight) {
+      target.style.scrollMarginTop = top + "px";
+      target.scrollIntoView({block:"start",behavior:"instant"});
+    }
   };
 
   Analyzer.prototype.updateDeliveryActions = function () {
+    this.itemSelection = null;
     this.closePicker();
     this.importOpen.hidden = this.summaryAction.hidden = Boolean(this.deliveryBlocked);
     this.exportButton.disabled = Boolean(this.deliveryBlocked || this.busy);
@@ -2189,17 +2323,23 @@
     this.mappingDetails.hidden = false;
     this.mappingDetails.open = true;
     this.renderSheetControl(payload);
-    this.sheetSelect.disabled = true;
-    this.headerMeta.textContent = this.copy.headerRow + ": " + payload.headerRow + " · " + payload.fileName;
+    this.headerMeta.textContent = this.sheetMeta(payload) + " · " + payload.fileName;
     this.renderMapping(payload);
     this.renderTable(payload.result.items, payload.fileName);
     this.renderFileList();
     return true;
   };
 
+  Analyzer.prototype.sheetMeta = function (payload) {
+    var m = payload.result.metrics;
+    return this.copy.headerRow + ": " + payload.headerRow + " · " + this.copy.productRows + ": " +
+      this.formatNumber(m.productRows, 0) + " · " + this.copy.quantity + ": " + this.formatNumber(m.quantity, 2);
+  };
+
   Analyzer.prototype.renderSheetControl = function (payload) {
+    this.sheetNotice.hidden = !payload.result.pending.sheet;
     this.sheetSelect.innerHTML = "";
-    this.sheetSelect.disabled = false;
+    this.sheetSelect.disabled = this.busy;
     payload.sheetNames.forEach(function (name) { var node = option(name, name); node.selected = name === payload.sheetName; this.sheetSelect.appendChild(node); }, this);
   };
 
@@ -2208,6 +2348,31 @@
     var reverse = {};
     Object.keys(payload.mapping || {}).forEach(function (field) { reverse[payload.mapping[field]] = field; });
     this.mappingGrid.innerHTML = "";
+    var checks = payload.result.basisChecks || [];
+    if (checks.length) this.mappingGrid.appendChild(element("p", "order-analyzer__review-note", this.copy.checkBasis));
+    checks.forEach(function (check) {
+      var name = check.cells.join(", ") + (check.count > check.cells.length ? " … (" + check.count + ")" : "");
+      var column = payload.headers.find(function (h) { return h.index === check.column; });
+      var label = element("label", "order-analyzer__mapping-item", name + (column ? " · " + column.label : ""));
+      var exampleBox = element("small","order-basis-preview");
+      var select = element("select", "");
+      select.dataset.measureCheck = check.id;
+      select.appendChild(option("", self.copy.needsReview));
+      check.fields.forEach(function (field, index) {
+        var total = check.totals[index];
+        var example = total == null ? "" : " · " + check.cells[0] + " → " + self.formatNumber(total, 6) + " " + check.unit;
+        if (total != null) {
+          var line = element("span","",self.copy.fields[field] + ": ");
+          line.appendChild(isolatedText(self.formatNumber(total, 6) + " " + check.unit));
+          exampleBox.appendChild(line);
+        }
+        select.appendChild(option(field, self.copy.fields[field] + example));
+      });
+      select.value = payload.overrides.measures?.[check.id] || "";
+      if (exampleBox.childElementCount && check.count === 1) label.appendChild(exampleBox);
+      label.appendChild(select);
+      self.mappingGrid.appendChild(label);
+    });
     if (payload.result.needsDimensionBasis) {
       var labels = this.copy.basis;
       var basisLabel = element("label", "order-analyzer__mapping-item", labels[0]);
@@ -2244,6 +2409,7 @@
 
   Analyzer.prototype.formatNumber = function (value, digits) {
     if (value == null || !Number.isFinite(Number(value))) return this.copy.missing;
+    if (digits >= 3 && window.JabbarOrderVolume?.metric) return window.JabbarOrderVolume.metric(Number(value), this.locale, digits);
     return Number(value).toLocaleString(this.locale, { maximumFractionDigits: digits == null ? 2 : digits, minimumFractionDigits: 0 });
   };
 
@@ -2255,7 +2421,27 @@
 
   Analyzer.prototype.metric = function (label, value, isolateLtr) {
     var card = element("div", "order-analyzer__metric");
-    card.appendChild(element("span", "", label));
+    // 小屏只缩短完整总量的标题；“已知小计 1/2”等范围限定必须原样保留。
+    var short = {
+      zh:["行数","商品种类","总数量","总箱数","总体积","总重量","总金额"],
+      en:["Rows","Products","Quantity","Cartons","Volume","Weight","Value"],
+      es:["Filas","Productos","Cantidad","Cajas","Volumen","Peso","Importe"],
+      ar:["الصفوف","المنتجات","الكمية","الكراتين","الحجم","الوزن","القيمة"],
+      fr:["Lignes","Produits","Quantité","Cartons","Volume","Poids","Montant"],
+      pt:["Linhas","Produtos","Quantidade","Caixas","Volume","Peso","Valor"],
+      ru:["Строки","Товары","Кол-во","Коробки","Объём","Вес","Сумма"],
+      de:["Zeilen","Artikel","Menge","Kartons","Volumen","Gewicht","Wert"],
+      it:["Righe","Prodotti","Quantità","Cartoni","Volume","Peso","Importo"],
+      tr:["Satır","Ürün","Miktar","Koli","Hacim","Ağırlık","Tutar"]
+    }[this.lang];
+    var index = ["productRows","uniqueProducts","quantity","cartons","volume","weight","amount"]
+      .findIndex(function (key) { return this.copy[key] === label; }, this);
+    var caption = element("span", "", label);
+    if (short && index >= 0 && short[index] !== label) {
+      caption.replaceChildren(element("span","order-label-long",label),element("abbr","order-label-short",short[index]));
+      caption.lastChild.title = label;
+    }
+    card.appendChild(caption);
     var output = element("strong", "");
     if (isolateLtr) output.appendChild(isolatedText(value));
     else output.textContent = value;
@@ -2511,14 +2697,17 @@
     this.picker.hidden = true;
     this.picker.replaceChildren();
     this.importOpen.setAttribute("aria-expanded","false");
-    this.importOpen.textContent = (IMPORT_COPY[this.lang] || IMPORT_COPY.en)[1];
+    this.importOpen.textContent = this.copy.tools[1];
   };
 
   // 只传经逐行确认的商品。选择部分商品时，不带整张表的估算或文件内容。
   Analyzer.prototype.previewItems = function () {
     if (this.busy || this.deliveryBlocked || !this.payload) return;
     var self = this, source = this.payload, t = IMPORT_COPY[this.lang] || IMPORT_COPY.en;
-    var files = source.files || [source], entries = [], chosen = new Set();
+    var files = source.files || [source], entries = [];
+    var previous = this.itemSelection;
+    var state = this.itemSelection = previous || {chosen:new Set(), page:0};
+    var chosen = state.chosen;
     files.forEach(function (file) {
       file.result.items.forEach(function (row) { entries.push({file:file.fileName,row:row}); });
     });
@@ -2567,9 +2756,9 @@
       return !self.busy && !self.deliveryBlocked && source === self.payload && !self.picker.hidden &&
         chosen.size > 0 && chosen.size <= 10;
     }
-    var page = 0, pageSize = 10;
-    if (entries.length <= 10) entries.forEach(function (entry,i) {
-      if (eligible(productLine(entry.row))) chosen.add(i);
+    var page = state.page, pageSize = 10;
+    if (!previous && entries.length <= 10) entries.forEach(function (entry,i) {
+      if (!entry.row.differentLink && eligible(productLine(entry.row))) chosen.add(i);
     });
     var picker = this.picker;
     var heading = element("h4","",t[1]);
@@ -2589,17 +2778,26 @@
     nav.append(back,number,forward);
     nav.hidden = entries.length <= pageSize;
     var actions = element("div","order-item-actions");
-    actions.append(apply,cancel);
+    var primary = element("div","order-item-primary");
+    var bottom = apply.cloneNode(true);
+    bottom.removeAttribute("data-order-import");
+    bottom.setAttribute("data-order-import-end","");
+    primary.append(counter,apply,message);
+    actions.append(bottom,cancel);
     function sync() {
       counter.textContent = replaceVars(t[3],{n:self.formatNumber(chosen.size,0),all:self.formatNumber(entries.length,0)});
       list.querySelectorAll("input").forEach(function (box) {
         box.disabled = box.dataset.invalid === "true" || !box.checked && chosen.size >= 10;
       });
-      if (valid()) apply.href = self.inquiryLink.href;
-      else apply.removeAttribute("href");
-      apply.setAttribute("aria-disabled",String(!valid()));
+      [apply,bottom].forEach(function (link) {
+        if (valid()) link.href = self.inquiryLink.href;
+        else link.removeAttribute("href");
+        link.setAttribute("aria-disabled",String(!valid()));
+        link.textContent = t[4] + " (" + self.formatNumber(chosen.size,0) + ")";
+      });
     }
     function render() {
+      state.page = page;
       list.replaceChildren();
       back.disabled = page === 0;
       forward.disabled = (page+1)*pageSize >= entries.length;
@@ -2621,6 +2819,11 @@
         var name = element("span","");
         name.appendChild(element("small","",(files.length > 1 ? entry.file + " · " : "") + "#" + self.formatNumber(entry.row.row,0)));
         name.appendChild(element("bdi","",line.product || "—"));
+        if (entry.row.differentLink) {
+          var warning = element("small","order-item-error",self.copy.needsReview + ": ");
+          warning.append(isolatedText(entry.row.differentLink), " →");
+          name.appendChild(warning);
+        }
         if (line.referenceUrl) name.appendChild(isolatedText(line.referenceUrl));
         if (!selectable) name.appendChild(element("small","order-item-error",validName(line) && linkHelp || t[5]));
         label.append(box,name,element("bdi","",line.quantity || "—"));
@@ -2631,7 +2834,7 @@
       heading.focus({preventScroll:true});
       heading.scrollIntoView({block:"start",behavior:"instant"});
     }
-    apply.addEventListener("click",function (event) {
+    function importChosen(event) {
       if (!valid() || !window.jabbarQuoteHandoff?.(event)) { event.preventDefault(); return; }
       var lines = Array.from(chosen).sort(function (a,b) { return a-b; }).map(function (i) { return productLine(entries[i].row); });
       var handoff = { savedAt:Date.now(), kind:"excel-items-v1", items:lines };
@@ -2642,18 +2845,21 @@
       } catch (_) {
         event.preventDefault();
         message.textContent = t[6];
+        message.scrollIntoView({block:"center"});
         return;
       }
       trackEvent("calculator_inquiry", { method:"excel_items", file_count:files.length });
-    });
-    picker.replaceChildren(heading,element("p","",t[2]),list,nav,counter,message,actions);
+    }
+    apply.addEventListener("click",importChosen);
+    bottom.addEventListener("click",importChosen);
+    picker.replaceChildren(heading,element("p","",t[2]),primary,list,nav,actions);
     picker.hidden = false;
     this.importOpen.setAttribute("aria-expanded","true");
     this.importOpen.textContent = t[11];
     render();
   };
 
-  Analyzer.prototype.storeInquiryResult = function () {
+  Analyzer.prototype.storeInquiryResult = function (event) {
     if (this.deliveryBlocked || this.busy) return false;
     var metrics = this.payload && this.payload.result && this.payload.result.metrics;
     if (!metrics) return false;
@@ -2666,7 +2872,7 @@
       totalCbm: metrics.volume, bufferedCbm: policy.buffer,
       container: this.containerEstimate(policy.buffer, this.payload.result.pending.volumeUnit).label
     };
-    try { window.sessionStorage.setItem("jabbarCalcResult", JSON.stringify(handoff)); } catch (_) {}
+    if (!window.jabbarCalculatorTransfer?.save(event, "jabbarCalcResult", handoff)) return false;
     trackEvent("calculator_inquiry", { method: "excel", file_count: this.fileResults.length || 1 });
     return true;
   };
@@ -2683,6 +2889,7 @@
 
   Analyzer.prototype.renderTable = function (items, fileName) {
     var t = this.copy;
+    this.visibleItems = items;
     this.tableWrap.innerHTML = "";
     var table = element("table", "order-analyzer__table");
     // 标题不随宽表横移，文件名按自身文字方向隔离，阿语中也不打乱列名和数量。
@@ -2729,6 +2936,13 @@
         var cell = element("td", "");
         if (index >= (hasPacking ? 8 : 7) && value !== "—") cell.appendChild(isolatedText(value));
         else cell.textContent = value;
+        if (index === 1) {
+          var toggle = element("button", "order-card-toggle");
+          toggle.type = "button";
+          toggle.setAttribute("aria-expanded", "false");
+          toggle.setAttribute("aria-label", t.tools[4] + ": " + (item.product || item.sku || item.row));
+          cell.appendChild(toggle);
+        } else cell.dataset.label = columns[index];
         row.appendChild(cell);
       });
       tbody.appendChild(row);

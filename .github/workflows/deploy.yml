@@ -469,6 +469,7 @@ jobs:
           test -s _site/assets/order-subtotals.js
           test -s _site/assets/calculator-language.js
           test -s _site/assets/estimate-report.js
+          test -s _site/assets/calculator-handoff.js
           test -s _site/assets/calculator-quote-choice.js
           test -f _site/assets/inquiry-form.js
           test -f _site/assets/jabbar-sourcing-mark-transparent-hd.webp

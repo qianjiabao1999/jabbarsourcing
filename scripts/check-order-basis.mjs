@@ -211,4 +211,50 @@ for (const sep of [",","\t"]) {
   priced(r,12);
   assert.equal(r.items[0].sku,"00013");
 }
+// 隐藏页在排除后不得经工作表选择器、默认项或重新计算带入。
+for (const hidden of [0,1,2]) {
+  const book = XLSX.utils.book_new();
+  for (const [name,n] of [["Archive",10800],["Confirmed",120]]) {
+    XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet([["Product","Quantity (pcs)"],["Cup",n]]),name);
+  }
+  XLSX.utils.book_set_sheet_visibility(book,0,hidden);
+  const session = self.JabbarOrderWorkerCore.createSession();
+  const initial = session.parse(XLSX.write(book,{type:"array"}),XLSX,"multi.xlsx");
+  if (hidden) {
+    assert.equal(initial.sheetNames.join(","),"Confirmed");
+    assert.equal(initial.result.metrics.quantity,120);
+    assert.throws(()=>session.selectSheet("Archive",XLSX),/sheet_not_available/);
+  } else {
+    assert(initial.result.pending.sheet);
+    const chosen = session.selectSheet("Confirmed",XLSX);
+    assert(!session.remap(chosen.mapping,{...chosen.overrides,confirmedSheet:chosen.sheetName}).result.pending.sheet);
+  }
+}
+const mixed = parse(["Product","Cartons","Quantity (pcs)","Total Weight (kg)","Total Volume (m3)"],
+  ["Cups",10,100,"12 kg/CTN","0.05 m³/CTN"]);
+assert(mixed.pending.measure && mixed.pending.volumeConflict && mixed.pending.weightConflict);
+assert.equal(mixed.metrics.volume,null);
+assert.equal(mixed.metrics.weight,null);
+assert(mixed.remap({},{}).pending.measure);
+for (const i of [0,1]) {
+  const measures = Object.fromEntries(mixed.basisChecks.map(c=>[c.id,c.fields[i]]));
+  const r = mixed.remap({},{measures});
+  assert.equal(r.metrics.weight,i ? 120 : 12);
+  assert.equal(r.metrics.volume,i ? .5 : .05);
+  assert(!Object.values(r.pending).some(Boolean));
+}
+const codes = parse(["Product","SKU","Quantity"],["Mug",{t:"n",v:13,z:"00000"},12],["Mug","13",15]);
+assert.equal(codes.items[0].sku,"00013");
+assert.equal(codes.metrics.uniqueProducts,2);
+const web = url => ({ t:"s",v:"Open item",l:{Target:url} });
+const itemURL="https://example.org/items?id=12&variant=blue";
+const linked=parse(["Product","Quantity","Product link"],
+  ["Cup",12,web(itemURL)],
+  ["Glass",3,{...web(itemURL),v:"https://example.org/other"}],
+  [web("https://example.org/not-a-product-link"),2,""]);
+assert.equal(linked.items[0].referenceUrl,itemURL);
+assert.equal(linked.items[0].differentLink,"");
+assert.equal(linked.items[1].referenceUrl,itemURL);
+assert.equal(linked.items[1].differentLink,"https://example.org/other");
+assert.equal(linked.items[2].referenceUrl,"");
 console.log("计价基数、装箱单位、整数件数、百分比、数字歧义、箱规区间、合计冲突、缺失币种和尺寸含义核对通过。");

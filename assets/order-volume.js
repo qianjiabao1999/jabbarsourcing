@@ -32,6 +32,13 @@
     if (value > 99) return ">99%";
     return Math.round(value) + "%";
   }
+  function metric(value, locale, digits) {
+    if (value > 0 && value < .001) {
+      return value < .000001 ? "< " + (.000001).toLocaleString(locale,{maximumFractionDigits:6})
+        : value.toLocaleString(locale,{maximumSignificantDigits:3});
+    }
+    return value.toLocaleString(locale,{maximumFractionDigits:digits});
+  }
   function loadVolume(value, locale) {
     const num = n => n.toLocaleString(locale, {maximumFractionDigits:3});
     return value > 0 && value < 0.001 ? "<" + num(0.001) : value > 67.999 && value < 68 ? "<" + num(68) : num(value);
@@ -51,7 +58,7 @@
     const finite = n => n === null || typeof n === "number" && Number.isFinite(n);
     if (typeof d.file !== "string" || !Array.isArray(d.values) || d.values.length !== 6 || !d.values.every(finite) ||
         !Array.isArray(d.amounts) || !d.amounts.every(a=>a && typeof a.currency === "string" && finite(a.value))) return "";
-    const num = (n,digits) => n === null ? t[10] : n.toLocaleString(locale,{maximumFractionDigits:digits});
+    const num = (n,digits) => n === null ? t[10] : digits === 3 ? metric(n,locale,digits) : n.toLocaleString(locale,{maximumFractionDigits:digits});
     const state = assess(locale, d.values[0], d.coveredRows, d.values[4]);
     const values = d.values.map((n,i)=>num(n,[0,0,2,2,3,2][i]) + (n === null ? "" : i === 4 ? " m³" : i === 5 ? " kg" : ""));
     const amount = d.amounts.map(a=>(a.currency ? a.currency+" " : "") + num(a.value,2) + (a.currency ? "" : " · "+t[11])).join(" / ");
@@ -70,5 +77,5 @@
     }
     return lines.join("\n");
   }
-  window.JabbarOrderVolume = { assess, format, percentText, loadVolume, templates:orderLabels, terms };
+  window.JabbarOrderVolume = { assess, format, percentText, loadVolume, metric, templates:orderLabels, terms };
 }());

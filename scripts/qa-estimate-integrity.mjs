@@ -38,10 +38,35 @@ async function check(browser,lang,next,width) {
       if(product==="Bowl B") await p.locator("#note").fill("分箱明细".repeat(900)+"END");
       await p.locator("#cbm-calculator button[type=submit]").click();
       const nav=p.locator("header.site-nav .site-nav-quote:visible");
+      if (l === "zh" && qty === "10") {
+        await p.evaluate(()=>{window.__denyTransfer=true;});
+        await p.locator(".calculator-results .calculator-inquiry-cta").click();
+        assert(await p.locator("#calculator-transfer-warning").isVisible());
+        assert.equal(await p.locator("#qty").inputValue(),qty);
+        assert.equal(p.url(),root(l)+"calculator/");
+        await p.evaluate(()=>{window.__denyTransfer=false;});
+      }
       await nav.click();await p.locator("[data-quote-"+action+"]").click();
       await p.waitForURL(root(l)+"inquiry/");await ready.waitFor();
     }
     const a="Cup A",b="Bowl B";
+    if (lang === "zh") {
+      await p.addInitScript(() => {
+        const put = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (key,value) {
+          if (key === "jabbarCalcResult" && window.__denyTransfer) throw new DOMException("Quota","QuotaExceededError");
+          return put.call(this,key,value);
+        };
+      });
+    }
+    await calc(lang,a,"10","attach");
+    assert.match(await p.locator(".inquiry-review-estimate").innerText(),/10|١٠/);
+    await calc(lang,b,"40","plain");
+    assert.equal(await name.inputValue(),a);
+    assert.equal(await report.count(),0);
+    assert.equal(await p.locator(".inquiry-review-estimate:visible").count(),0);
+    await p.reload({waitUntil:"domcontentloaded"});await ready.waitFor();
+    assert.equal(await report.count(),0);
     await calc(lang,a,"10","attach");
     const old=await report.textContent();assert(old.includes(a));
     await p.locator("[name=contact]").fill("buyer@example.invalid");
@@ -53,9 +78,9 @@ async function check(browser,lang,next,width) {
     await calc(lang,b,"100","attach");
     await keep.waitFor();
     assert.equal(await report.textContent(),old);
-    // 返回计算器，再选择不附本次估算，必须真正取消候选。
+    // 明确保留原估算时，仍须取消尚未接受的候选。
     await p.locator("a.site-nav-mobile-return-home:visible").click();await p.waitForURL(root(lang)+"calculator/");
-    await calc(lang,b,"100","plain");
+    await calc(lang,b,"100","keep");
     assert.equal(await keep.count(),0);assert.equal(await report.textContent(),old);
     assert.equal(await note.inputValue(),buyerNote);assert.equal(await name.inputValue(),a);
     await calc(lang,b,"100","attach");

@@ -430,8 +430,7 @@
         return;
       }
       if (!window.jabbarQuoteHandoff?.(event)) return;
-      try {
-        window.sessionStorage.setItem("jabbarCalcResult", JSON.stringify({
+      if (!window.jabbarCalculatorTransfer?.save(event, "jabbarCalcResult", {
           savedAt: Date.now(),
           message: lastResult.message,
           report: lastResult.report,
@@ -440,8 +439,10 @@
           totalCbm: Number(lastResult.totalCbm) || 0,
           bufferedCbm: Number(lastResult.bufferedCbm) || 0,
           container: lastResult.container || ""
-        }));
-      } catch (error) {}
+        })) {
+        event.preventDefault();
+        return;
+      }
       window.jabbarTrack("calculator_inquiry", {
         page_type: "calculator",
         locale: document.documentElement.lang || lang

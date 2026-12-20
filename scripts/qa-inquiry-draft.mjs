@@ -229,7 +229,9 @@ for (const [engineName, engine] of [["Chromium", chromium], ["WebKit", webkit]])
           dispatchEvent(new PageTransitionEvent("pageshow", {persisted:true}));
         });
         const choice=page.locator(".inquiry-estimate-choice");
-        assert.deepEqual(await choice.locator("bdi").allTextContents(),[FIXTURE.product,"Ceramic mugs"]);
+        assert.deepEqual(await choice.locator("p > bdi").allTextContents(),[FIXTURE.product,"Ceramic mugs"]);
+        assert.deepEqual(await choice.locator(".inquiry-reuse-product small bdi").allTextContents(),[FIXTURE.quantity,FIXTURE.referenceUrl]);
+        assert.equal(await choice.locator(".inquiry-reuse-product input").isChecked(),false);
         assert.equal(await page.locator(".inquiry-estimate").count(),0);
         assert(await choice.evaluate(el=>el.scrollWidth<=el.clientWidth+1),locale+": 冲突提示不可横向溢出");
         const destination = LOCALES[(index + 1) % LOCALES.length];
@@ -238,7 +240,9 @@ for (const [engineName, engine] of [["Chromium", chromium], ["WebKit", webkit]])
         await page.waitForURL(`${BASE_URL}${pathFor(destination)}`);
         await page.waitForLoadState("networkidle");
         const translatedCategory = await page.locator('[name="category"] option[data-draft-value="kitchenware"]').getAttribute("value");
-        assert.deepEqual(await choice.locator("bdi").allTextContents(),[FIXTURE.product,"Ceramic mugs"]);
+        assert.deepEqual(await choice.locator("p > bdi").allTextContents(),[FIXTURE.product,"Ceramic mugs"]);
+        assert.deepEqual(await choice.locator(".inquiry-reuse-product small bdi").allTextContents(),[FIXTURE.quantity,FIXTURE.referenceUrl]);
+        assert.equal(await choice.locator(".inquiry-reuse-product input").isChecked(),false);
         await choice.locator(".inquiry-estimate-keep").click();
         assert.equal((await readStored(page)).estimate,undefined);
         assert.equal((await readStored(page)).pendingEstimate,undefined);
@@ -317,7 +321,7 @@ for (const [engineName, engine] of [["Chromium", chromium], ["WebKit", webkit]])
       assert.deepEqual(await readValues(page), FIXTURE, "导入时必须保留九项已有草稿");
       assert.equal(await page.locator(".inquiry-additional-details").evaluate(node => node.open), false);
       assert.equal(await page.locator(".inquiry-estimate-text").count(), 0);
-      assert.deepEqual(await page.locator(".inquiry-estimate-choice bdi").allTextContents(),[FIXTURE.product,"New calculator product"]);
+      assert.deepEqual(await page.locator(".inquiry-estimate-choice p > bdi").allTextContents(),[FIXTURE.product,"New calculator product"]);
       assert.equal(await page.evaluate(() => sessionStorage.getItem("jabbarCalcResult")), null);
       assert.equal((await readStored(page)).fields.product, FIXTURE.product);
       assert.equal((await readStored(page)).pendingEstimate.text, "New calculator notes");
@@ -331,6 +335,9 @@ for (const [engineName, engine] of [["Chromium", chromium], ["WebKit", webkit]])
       await page.locator(".inquiry-estimate-use").click();
       assert.equal(await page.locator(".inquiry-estimate-text").textContent(),"New calculator notes");
       assert.equal((await readStored(page)).fields.product,"New calculator product");
+      assert.equal(await page.locator("[name=referenceUrl]").inputValue(),"");
+      assert.equal(await page.locator("[name=quantity]").inputValue(),"");
+      assert(!(await readStored(page)).fields.referenceUrl && !(await readStored(page)).fields.quantity);
       assert.equal((await readStored(page)).fields.contact,FIXTURE.contact);
       assert.equal((await readStored(page)).fields.note,FIXTURE.note);
       await page.evaluate(()=>window.__draftQaTurnstile["error-callback"]("300001"));

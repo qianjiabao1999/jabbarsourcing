@@ -6,7 +6,7 @@
 (function (scope) {
   "use strict";
 
-  var VERSION = "order-20261220a";
+  var VERSION = "order-20261220b";
   var MAX_ROWS = 10000;
   var MAX_COLUMNS = 100;
   var XLSX_URL = "/assets/vendor/xlsx.full.min.js?v=0.20.3";
@@ -460,9 +460,9 @@
 
   // 先确定这行实际使用哪一列，再从该单元格、该列表头或同行的单位列读取。
   // 合计与单件列不共享默认单位。显式的单位无法辨认时，不套用 kg 或 m³。
-  function measureUnit(row, mapping, field, headers, kind, fallback) {
+  function measureUnit(row, mapping, field, headers, kind, fallback, display) {
     var detect = kind === "weight" ? detectWeightUnit : detectVolumeUnit;
-    var raw = valueAt(row, mapping, field);
+    var raw = display || valueAt(row, mapping, field);
     var label = headers[field];
     var inline = typeof raw === "string" && detect(raw);
     if (inline) return inline;
@@ -623,12 +623,16 @@
     var rows = matrix.slice(headerRow + 1, headerRow + 1 + MAX_ROWS).map(function (row, rowOffset) {
       var cells = (row || []).slice(0, lastColumn + 1);
       var sheetRowIndex = range.s.r + headerRow + rowOffset + 1;
-      var formulaColumns = {}, currencies = {}, percentages = {}, dates = {};
+      var formulaColumns = {}, currencies = {}, percentages = {}, dates = {}, displays = {}, links = {};
       for (var formulaColumn = 0; formulaColumn <= lastColumn; formulaColumn += 1) {
         var formulaCell = worksheetCell(sheet, XLSX, sheetRowIndex, range.s.c + formulaColumn);
+        if (!ignoredImageColumns[formulaColumn] && !formulaCell?.f && typeof formulaCell?.l?.Target === "string") {
+          links[formulaColumn] = formulaCell.l.Target.trim();
+        }
         var currency = numericCurrency(formulaCell);
         if (currency) currencies[formulaColumn] = currency;
         if (formulaCell && formulaCell.t === "n") {
+          if (formulaCell.w && formulaCell.z && formulaCell.z !== "General") displays[formulaColumn] = formulaCell.w;
           if (/[%％٪‰]/.test(formulaCell.w || "")) percentages[formulaColumn] = true;
           if (formulaCell.z && formulaCell.z !== "General" && XLSX.SSF.is_date(formulaCell.z)) dates[formulaColumn] = true;
         }
@@ -638,6 +642,8 @@
       return {
         sourceRow: range.s.r + headerRow + rowOffset + 2,
         cells: cells,
+        displays: displays,
+        links: links,
         currencies: currencies,
         percentages: percentages,
         dates: dates,
@@ -1038,6 +1044,7 @@
       dimensionValue: [], dimensionBasis: [], priceBasis: [], total: [], percent: [], format: [], numeric: [] };
     var numericExamples = [];
     var comparisons = [];
+    var basisChecks = {};
     var items = [];
     var summaryAnalysis = analyzeSummaryRows(table, mapping);
     var reconciledSummaryRows = summaryAnalysis.reconciled;
@@ -1052,7 +1059,12 @@
         : table.headerRow + rowOffset + 1;
       if (!hasAnyMappedValue(row, mapping)) return;
       var product = textValue(valueAt(row, mapping, "product"));
-      var sku = textValue(valueAt(row, mapping, "sku"));
+      // 货号是标识符；只对这列保留 Excel 的补零等格式，避免影响数值计算。
+      var skuValue = valueAt(row, mapping, "sku");
+      var skuDisplay = rowEntry.displays?.[mapping.sku];
+      var sku = textValue(skuDisplay && Number.isSafeInteger(skuValue) &&
+        !rowEntry.dates[mapping.sku] && !rowEntry.percentages[mapping.sku] &&
+        /0\d/.test(skuDisplay) && Number(skuDisplay.replace(/\D/g,"")) === skuValue ? skuDisplay : skuValue);
       var rawUnitPrice = valueAt(row, mapping, "unitPrice");
       var priceUnit = headerBasis;
       var inline = inlinePrice(rawUnitPrice);
@@ -1203,14 +1215,52 @@
         pending.measure = true;
         issues.measure.push(columnName(mapping[key.replace(/^direct/, "total")]) + sourceRow);
       });
-      var rowWeightUnit = measureUnit(row, mapping, weightField, measureHeaders, "weight", overrideWeight);
-      var rowVolumeUnit = measureUnit(row, mapping, volumeField, measureHeaders, "volume", overrideVolume);
+      // 按“列 + 表头含义 + 单元格含义”确认，只对相互冲突的单元格生效。
+      var factors = {}, measuredUnits = {};
+      function resolveMeasure(field, kind) {
+        var key = field.replace(/^total/, "direct");
+        var value = numericFields[key].value;
+        if (value == null) return;
+        var column = mapping[field], raw = row[column];
+        var formatted = rowEntry.displays?.[column];
+        var label = typeof raw === "string" ? raw : formatted;
+        var suffix = kind === "weight" ? "Weight" : "Volume";
+        var per = label && dimensionBasis(label);
+        var inline = per === "cartons" ? "carton" : per === "quantity" ? "unit" :
+          label && /\b(?:total|gesamt|totale|toplam)\b|合计|总计|整单|总重|总体积/i.test(label) ? "total" : "";
+        var declared = field.slice(0, -suffix.length);
+        var unit = measuredUnits[field] = measureUnit(row, mapping, field, measureHeaders, kind,
+          kind === "weight" ? overrideWeight : overrideVolume, inline && formatted);
+        if (!inline || inline === declared || unit === "UNKNOWN") return;
+        var count = {total:1, carton:validCartonCount ? cartons : null, unit:invalidQuantity ? null : quantity};
+        var id = column + ":" + field + ":" + inline;
+        var address = columnName(column) + sourceRow, choice = overrides.measures?.[id];
+        var check = basisChecks[id] ||= { id:id, column:column, fields:[field, inline + suffix],
+          cells:[], count:0, unit:unit, totals:[declared, inline].map(function (basis) {
+            return count[basis] > 0 ? value * count[basis] : null;
+          }) };
+        check.count++;
+        if (check.cells.length < 4) check.cells.push(address);
+        if ((choice === field || choice === inline + suffix) && count[choice === field ? declared : inline] > 0) {
+          factors[field] = count[choice === field ? declared : inline];
+          return;
+        }
+        pending.measure = pending[kind + "Conflict"] = uncertain[kind] = true;
+        issues.measure.push(address);
+        if (kind === "weight") invalidWeight = true;
+      }
+      ["totalWeight","cartonWeight","unitWeight"].forEach(function (field) { resolveMeasure(field,"weight"); });
+      ["totalVolume","cartonVolume","unitVolume"].forEach(function (field) { resolveMeasure(field,"volume"); });
+      var rowWeightUnit = measuredUnits[weightField];
+      var rowVolumeUnit = measuredUnits[volumeField];
       var rowCurrency = explicitRowCurrency;
       var computedWeight = null;
       var computedVolume = null;
       var computedAmount = null;
 
-      if ((directWeight != null || cartonWeight != null || unitWeight != null) && rowWeightUnit === "UNKNOWN") {
+      if (uncertain.weight) computedWeight = null;
+      else if (factors[weightField]) computedWeight = (directWeight ?? cartonWeight ?? unitWeight) * factors[weightField] * weightMultiplier(rowWeightUnit);
+      else if ((directWeight != null || cartonWeight != null || unitWeight != null) && rowWeightUnit === "UNKNOWN") {
         invalidWeight = true;
         pending.measure = true;
         issues.measure.push(columnName(mapping[weightField]) + sourceRow);
@@ -1235,7 +1285,9 @@
           issues.dimensionValue.push(columnName(mapping[axis]) + sourceRow);
         }
       });
-      if ((directVolume != null || cartonVolume != null || unitVolume != null) && rowVolumeUnit === "UNKNOWN") {
+      if (uncertain.volume) computedVolume = null;
+      else if (factors[volumeField]) computedVolume = (directVolume ?? cartonVolume ?? unitVolume) * factors[volumeField] * volumeMultiplier(rowVolumeUnit);
+      else if ((directVolume != null || cartonVolume != null || unitVolume != null) && rowVolumeUnit === "UNKNOWN") {
         pending.measure = true;
         issues.measure.push(columnName(mapping[volumeField]) + sourceRow);
       } else if (directVolume != null) computedVolume = directVolume * volumeMultiplier(rowVolumeUnit || "m3");
@@ -1299,10 +1351,10 @@
           var other = prefix + suffix;
           if (other === selected) return;
           var entry = numericFields[other].value;
-          var count = prefix === "carton" ? validCartonCount && cartons : !invalidQuantity && quantity;
+          var count = factors[other] || (prefix === "carton" ? validCartonCount && cartons : !invalidQuantity && quantity);
           if (entry == null || !count) return;
           var kind = suffix.toLowerCase();
-          var unit = measureUnit(row, mapping, other, measureHeaders, kind, kind === "weight" ? overrideWeight : overrideVolume);
+          var unit = measuredUnits[other];
           var expected = unit && unit !== "UNKNOWN" ? entry * count * scale(unit) : null;
           if (!nearlyEqual(expected, total)) {
             mismatch = pending.total = pending[kind + "Conflict"] = true;
@@ -1327,7 +1379,7 @@
         uncertain.weight = true;
         computedWeight = null;
       } else if (conflicts("Weight", weightField, computedWeight, weightMultiplier)) computedWeight = null;
-      if (uncertain.directVolume || uncertain.cartonVolume || uncertain.unitVolume || uncertain.length || uncertain.width ||
+      if (uncertain.volume || uncertain.directVolume || uncertain.cartonVolume || uncertain.unitVolume || uncertain.length || uncertain.width ||
           uncertain.height || (unclearCount && directVolume == null && computedVolume != null)) {
         uncertain.volume = true;
         computedVolume = null;
@@ -1388,6 +1440,10 @@
         present.amount = true;
         amountRows++;
       }
+      // 只提取商品网址列的链接元数据，不访问目标，也不执行工作表函数。
+      var caption = linkColumn ? textValue(row[linkColumn.index]) : "";
+      var target = linkColumn && rowEntry.links?.[linkColumn.index];
+      var differentLink = target && target !== caption && /^(?:https?:\/\/|www\.|[^\s/]+\.[^\s/]+(?:\/|$))/i.test(caption);
       var uniqueKey = normalizeProductKey(sku || product);
       if (uniqueKey) unique[uniqueKey] = true;
       items.push({
@@ -1395,7 +1451,8 @@
         uncertain: uncertain,
         product: product,
         sku: sku,
-        referenceUrl: linkColumn ? textValue(row[linkColumn.index]) : "",
+        referenceUrl: target || caption,
+        differentLink: differentLink ? caption : "",
         pieceUnit: !!(quantityUnit || countSuffix(rawQty) || (isBlank(rawQty) && piecesPerCarton != null)),
         quantity: quantity,
         cartons: cartons,
@@ -1483,6 +1540,7 @@
       },
       pending: pending,
       needsDimensionBasis: needsDimensionBasis,
+      basisChecks: Object.values(basisChecks),
       comparisons: comparisons,
       numericExamples: numericExamples,
       issueCells: {
@@ -1517,16 +1575,18 @@
   }
 
   function publicPayload(session, mapping, overrides) {
+    var result = aggregate(session.table, mapping, overrides || {});
+    if (session.reviewSheet && overrides.confirmedSheet !== session.sheetName) result.pending.sheet = true;
     return {
       version: VERSION,
       fileName: session.fileName,
       sheetName: session.sheetName,
-      sheetNames: session.workbook ? session.workbook.SheetNames.slice() : [],
+      sheetNames: session.visibleSheets.slice(),
       headerRow: session.table.headerRow,
       headers: session.table.headers,
       mapping: mapping,
       overrides: overrides || {},
-      result: aggregate(session.table, mapping, overrides || {})
+      result: result
     };
   }
 
@@ -1534,10 +1594,11 @@
     var session = { workbook: null, table: null, sheetName: "", fileName: "", mapping: {}, overrides: {} };
     function selectSheet(sheetName, XLSX) {
       if (!session.workbook) throw new Error("workbook_not_loaded");
-      var selected = sheetName && session.workbook.Sheets[sheetName] ? sheetName : session.workbook.SheetNames.find(function (name) {
+      if (sheetName && !session.visibleSheets.includes(sheetName)) throw new Error("sheet_not_available");
+      var selected = sheetName || session.visibleSheets.find(function (name) {
         var sheet = session.workbook.Sheets[name];
         return sheet && sheet["!ref"];
-      }) || session.workbook.SheetNames[0];
+      }) || session.visibleSheets[0];
       session.sheetName = selected;
       session.table = buildTable(session.workbook.Sheets[selected], XLSX);
       session.mapping = refineMapping(session.table, createMapping(session.table.headers));
@@ -1564,7 +1625,20 @@
           bookVBA: false,
           dense: true
         });
-        if (!session.workbook.SheetNames.length) throw new Error("workbook_has_no_sheets");
+        var book = session.workbook;
+        session.visibleSheets = book.SheetNames.filter(function (name, index) {
+          return !book.Workbook?.Sheets?.[index]?.Hidden && book.Sheets[name];
+        });
+        if (!session.visibleSheets.length) throw new Error("workbook_has_no_sheets");
+        // 模板把示例说明纵向列在第二页。它不是第二张采购单。
+        var populated = session.visibleSheets.filter(function (name) { return book.Sheets[name]["!ref"]; });
+        var guide = populated.length === 2 && book.Sheets[populated[1]];
+        session.reviewSheet = populated.length > 1 && !(guide &&
+          worksheetCell(guide, XLSX, 0, 0)?.v === populated[1] &&
+          [0,1,2,3].every(function (i) {
+            var key = worksheetCell(book.Sheets[populated[0]], XLSX, 0, i)?.v;
+            return key && key === worksheetCell(guide, XLSX, i + 1, 0)?.v;
+          }));
         return selectSheet(sheetName, XLSX);
       },
       selectSheet: function (sheetName, XLSX) { return selectSheet(sheetName, XLSX); },

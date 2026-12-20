@@ -48,9 +48,9 @@
     <link rel="shortcut icon" href="../../favicon.ico?v=jabbar-6" />
     <link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png?v=jabbar-6" sizes="180x180" />
     <link rel="manifest" href="../../site.webmanifest?v=jabbar-6" />
-    <link rel="stylesheet" href="../../styles.min.css?v=apple-216" />
+    <link rel="stylesheet" href="../../styles.min.css?v=apple-217" />
     <script src="/assets/analytics-consent.js?v=consent-20261215a" defer></script>
-    <script src="/assets/quote-return.js?v=return-20261201c" defer></script>
+    <script src="/assets/quote-return.js?v=return-20261220a" defer></script>
     <script type="application/ld+json" data-schema="organization">
 {
   "@context": "https://schema.org",
@@ -225,10 +225,12 @@
           </aside>
         </div>
       </div>
+      <p id="calculator-load-error" role="alert" tabindex="-1" hidden>L’outil de devis n’a pas été chargé. Copiez les résultats, puis rechargez la page.</p>
       <dialog class="calculator-quote-choice" aria-labelledby="calculator-quote-question">
         <h2 id="calculator-quote-question">Joindre cette estimation à votre demande de devis ?</h2>
         <div class="calculator-quote-options">
           <button class="calculator-button" type="button" data-quote-attach>Joindre cette estimation</button>
+          <a class="calculator-secondary-button" href="../inquiry/" data-quote-keep hidden>Conserver l’estimation précédente<bdi></bdi></a>
           <a class="calculator-secondary-button" href="../inquiry/" data-quote-plain>Continuer sans estimation</a>
           <button class="calculator-secondary-button" type="button" data-quote-cancel>Rester sur le calculateur</button>
         </div>
@@ -544,13 +546,14 @@
       })();
     </script>
   <script src="/assets/order-subtotals.js?v=subtotals-20261212b" defer></script>
-  <script src="/assets/order-volume.js?v=volume-20261212b" defer></script>
-  <script src="/assets/site-enhancements.js?v=ui-20261214a" defer></script>
-  <script src="/assets/container-visual.js?v=container-20261214a" defer></script>
-  <script src="/assets/calculator-order-loader.js?v=order-20261220a" defer></script>
+  <script src="/assets/order-volume.js?v=volume-20261220a" defer></script>
+  <script src="/assets/site-enhancements.js?v=ui-20261220a" defer></script>
+  <script src="/assets/container-visual.js?v=container-20261220a" defer></script>
+  <script src="/assets/calculator-order-loader.js?v=order-20261220b" defer></script>
   <script src="/assets/calculator-numbers.js?v=numbers-20261220a" defer></script>
   <script src="/assets/calculator-language.js?v=calc-lang-20261220a" defer></script>
   <script src="/assets/calculator-controls.js?v=calc-20261220a" defer></script>
-  <script src="/assets/calculator-quote-choice.js?v=choice-20261215b" defer></script>
+  <script src="/assets/calculator-handoff.js?v=transfer-20261220a" defer></script>
+  <script src="/assets/calculator-quote-choice.js?v=choice-20261220a" defer></script>
   </body>
 </html>

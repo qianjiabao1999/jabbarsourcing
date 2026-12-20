@@ -11,6 +11,7 @@
   box.querySelector("h2").after(summary);
   function describe(result) {
     const get = selector => document.querySelector(selector);
+    window.jabbarCalculatorTransfer?.describe(box);
     const order = result.closest("[data-order-analyzer]")?.__jabbarOrderAnalyzer;
     box.querySelector("[data-order-choice]")?.toggleAttribute("hidden", !order);
     const details = order ? order.quotePreview() :
@@ -24,6 +25,17 @@
   }
   const ordinary = (e,a) => !e.defaultPrevented && e.button === 0 && !e.ctrlKey && !e.metaKey &&
     !e.shiftKey && !e.altKey && (!a.target || a.target === "_self") && !a.hasAttribute("download");
+  if (!window.jabbarCalculatorTransfer || !window.jabbarQuoteHandoff) {
+    document.addEventListener("click", e => {
+      const a = e.target.closest?.("a.calculator-inquiry-cta,[data-quote-plain],[data-quote-keep],[data-order-plain]");
+      if (!a || !ordinary(e,a)) return;
+      e.preventDefault();
+      close();
+      const alert = document.getElementById("calculator-load-error");
+      alert.hidden = false;
+      alert.focus();
+    },true);
+  }
   function current() {
     const quick = document.querySelector('.calculator-results:not([hidden])[data-result-state="ready"] .calculator-inquiry-cta:not([hidden])');
     if (quick) return quick;
@@ -74,17 +86,14 @@
     if (result) result.click();
   });
   document.addEventListener("click", e => {
-    const link=e.target.closest?.("[data-quote-plain],[data-order-plain]");
+    const link=e.target.closest?.("[data-quote-plain],[data-order-plain],[data-quote-keep]");
     if (!link || !ordinary(e,link)) return;
     close();
-    // 明确拒绝尚未确认的替换；占位交接仅在这次同标签页导航有效。
-    try {
-      const raw=JSON.stringify({ savedAt:Date.now(), withoutEstimate:true });
-      sessionStorage.setItem("jabbarCalcResult",raw);
-      setTimeout(()=>{try {
-        if (e.defaultPrevented && sessionStorage.getItem("jabbarCalcResult")===raw) sessionStorage.removeItem("jabbarCalcResult");
-      } catch (_) {}},0);
-    } catch (_) {}
+    const inDialog = box.contains(link);
+    const saved = window.jabbarCalculatorTransfer?.save(e,"jabbarCalcResult",{
+      savedAt: Date.now(), withoutEstimate: true, keepPrevious: link.hasAttribute("data-quote-keep")
+    },inDialog ? current() || link : link);
+    if (!saved) e.preventDefault();
   });
   box.querySelector("[data-quote-cancel]").addEventListener("click", close);
   box.addEventListener("keydown", e => {

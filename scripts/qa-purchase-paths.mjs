@@ -271,6 +271,16 @@ async function checkItemBridge(p,lang) {
   const table = p.locator(".order-analyzer__table-wrap");
   const hint = p.locator(".order-table-hint");
   const title = p.locator(".order-table-heading h4");
+  const switcher = p.locator(".order-view-toggle");
+  if (p.viewportSize().width < 768) {
+    const first = table.locator("tbody tr").first();
+    assert(await first.locator(".order-card-toggle").isVisible());
+    await first.locator(".order-card-toggle").click();
+    assert.equal(await first.locator(".order-card-url").textContent(),"https://example.org/sku/1");
+    await first.locator(".order-card-toggle").click();
+    await switcher.click();
+    assert(await table.evaluate(el => el.classList.contains("is-full")));
+  } else assert(await switcher.isHidden());
   const horizontal = await table.evaluate(el => el.scrollWidth > el.clientWidth + 1);
   assert.equal(await hint.isVisible(), horizontal, lang + "：只在宽表溢出时显示滚动提示");
   assert(await title.evaluate(el => el.textContent.includes("items-11.xlsx") && el.scrollWidth <= el.clientWidth + 1),
@@ -283,6 +293,10 @@ async function checkItemBridge(p,lang) {
     await table.press(lang === "ar" ? "ArrowRight" : "ArrowLeft");
     assert(await table.evaluate(el => Math.abs(el.scrollLeft) <= 1), lang + "：方向键无法返回首列");
   }
+  if (await switcher.isVisible()) {
+    await switcher.click();
+    assert(await table.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  }
   const label = await preview.innerText();
   await preview.click();
   assert.equal(await preview.innerText(), await p.locator(".order-item-actions button").innerText(), lang + "：预览展开后应提示关闭");
@@ -294,6 +308,13 @@ async function checkItemBridge(p,lang) {
   await checks.nth(1).check();
   await p.locator(".order-item-pages button").last().click();
   await checks.first().check();
+  const countText = await action.innerText();
+  assert.match(countText,/2|٢/);
+  await preview.click();
+  await preview.click();
+  assert.equal(await checks.count(),1);
+  assert(await checks.first().isChecked());
+  assert.equal(await p.locator("[data-order-import-end]").innerText(),countText);
   await fits(p,lang);
   await action.click();
   await p.waitForURL(pathFor(lang)+"/inquiry/");
@@ -309,8 +330,19 @@ async function checkItemBridge(p,lang) {
   await form.locator(".inquiry-row-fields .item-product input").fill("Cup Eleven");
   await form.locator(".inquiry-product-row summary").click();
   assert((await form.locator(".inquiry-row-brief").innerText()).includes("Cup Eleven"));
-  await form.locator(".inquiry-review summary").click();
-  assert.equal(await form.locator(".inquiry-review li").count(),2);
+  const review = p.locator(".inquiry-review");
+  assert.equal(await review.count(),1);
+  assert(await review.evaluate(el=>el.open && (innerWidth>=1024 ? el.closest(".inquiry-copy") : el.closest("form")) !== null));
+  assert.match(await review.innerText(),/Cup Eleven/);
+  const heading = review.locator(":scope > summary");
+  await heading.click();
+  assert.equal(await review.evaluate(el=>el.open),false);
+  await heading.click();
+  assert.equal(await review.locator("li").count(),2);
+  await review.locator(".inquiry-review-url summary").first().click();
+  assert.equal(await review.locator(".inquiry-review-url[open] > bdi").textContent(),"https://example.org/sku/2");
+  await review.locator(".inquiry-review-edit").last().click();
+  assert(await form.locator("[data-item-field=product]").evaluate(el=>document.activeElement===el));
   await form.locator("[name=contact]").fill("buyer@example.org");
   await p.reload();
   await form.waitFor();

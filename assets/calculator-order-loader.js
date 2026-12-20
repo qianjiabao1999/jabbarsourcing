@@ -2,7 +2,7 @@
   var root = document.querySelector("[data-order-analyzer]");
   if (!root || root.getAttribute("data-order-loader-bound") === "true") return;
 
-  var VERSION = "order-20261220a";
+  var VERSION = "order-20261220b";
   var SCRIPT_URL = "/assets/calculator-order-analyzer.js?v=" + VERSION;
   var language = (document.documentElement.lang || "en").slice(0, 2).toLowerCase();
   var labels = {
@@ -197,7 +197,7 @@
     }
     var dependency = document.createElement("script");
     failedScript = dependency;
-    dependency.src = "/assets/order-volume.js?v=volume-20261212b";
+    dependency.src = "/assets/order-volume.js?v=volume-20261220a";
     dependency.onload = function () {
       if (window.JabbarOrderVolume && window.JabbarOrderVolume.percentText) startRuntime();
       else showLoadError();

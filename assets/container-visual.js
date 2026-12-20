@@ -133,7 +133,7 @@
     if (window.JabbarOrderVolume && window.JabbarOrderVolume.percentText) return Promise.resolve();
     if (!policyRequest) policyRequest = new Promise(function (resolve, reject) {
       var dependency = document.createElement("script");
-      dependency.src = "/assets/order-volume.js?v=volume-20261212b";
+      dependency.src = "/assets/order-volume.js?v=volume-20261220a";
       dependency.onload = function () {
         if (window.JabbarOrderVolume && window.JabbarOrderVolume.percentText) resolve();
         else reject(new Error("volume_policy_unavailable"));
@@ -194,7 +194,7 @@
     createCard: createCard,
     ensureVolumePolicy: ensureVolumePolicy,
     renderCards: renderCards,
-    version: "container-20261214a"
+    version: "container-20261220a"
   };
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initQuickCalculator, { once: true });

@@ -30,7 +30,8 @@
     !e.shiftKey && !e.altKey && (!a.target || a.target === "_self") && !a.hasAttribute("download") && a.origin === location.origin;
   function numeric(d, at) {
     const list = (xs, n) => Array.isArray(xs) && xs.length === n && xs.every(x =>
-      x === null || typeof x === "string" && x.length <= 320 && (x === "" || /^-?[\d.e+-]+$/i.test(x) && Number.isFinite(Number(x))));
+      x === null || typeof x === "string" && x.length <= 320 && (x === "" || /^-?[\d.e+-]+$/i.test(x) && Number.isFinite(Number(x)) ||
+        n === 5 && /^\+?[\d٠-٩۰-۹０-９]+[.,٫，。．][\d٠-٩۰-۹０-９]+$/.test(x.trim())));
     if (!d || !Number.isFinite(at) || at > Date.now() || Date.now()-at >= 1800000 || !["cm","in"].includes(d.unit) ||
         !list(d.values,5) || (d.originals && !list(d.originals,3))) return null;
     return {at,unit:d.unit,values:d.values,originals:d.originals};

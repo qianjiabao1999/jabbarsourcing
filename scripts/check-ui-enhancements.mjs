@@ -7,10 +7,10 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const CSS_VERSION = "apple-216";
-const UI_VERSION = "ui-20261214a";
-const ORDER_VERSION = "order-20261220a";
-const CONTAINER_VERSION = "container-20261214a";
+const CSS_VERSION = "apple-217";
+const UI_VERSION = "ui-20261220a";
+const ORDER_VERSION = "order-20261220b";
+const CONTAINER_VERSION = "container-20261220a";
 const LOCALES = ["zh", "en", "es", "ar", "fr", "pt", "ru", "de", "it", "tr"];
 const SOCIAL_ACCOUNT_NAV_LABELS = {
   zh: "社媒账号",
@@ -629,7 +629,7 @@ assert.doesNotMatch(inquiryFormJavascript, /trackEvent\(["']channel_fallback["']
   const EXPECTED_LANGUAGE_MATRIX_LASTMOD = {
     home: "2026-12-02",
     calculator: "2026-12-20",
-    inquiry: "2026-12-02"
+    inquiry: "2026-12-20"
   };
   const EXPECTED_LEGAL_LASTMOD = {
     [`${PUBLIC_ORIGIN}/privacy-policy.html`]: "2026-08-14",
