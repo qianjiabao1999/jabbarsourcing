@@ -3,12 +3,20 @@ import {FIXTURES} from './fixtures.js';
 import {SHELVES} from './models.js';
 import {CATS,footprint,plus,minus,mul,perpendicular,dist,clamp} from './plan.js';
 import {drawPlan,fitView,poly,tag} from './draw.js';
-import {adjustRack,createRack,obstruction} from './arrange.js';
+import {adjustRack,createRack,obstruction,canReachAll} from './arrange.js';
 
 const $=id=>document.getElementById(id);
 const orientation=r=>Math.atan2(r.U[1],r.U[0]);
-function suggest(m,r,origin){
- const valid=p=>!obstruction(m,{...r,c:p});
+function suggest(m,r,origin,reachable){
+ // 优先推荐既不相撞又不封路的位置。限制大型门店的自动寻位耗时。
+ let fallback,checked=0;
+ function valid(p){
+  if(checked>=6)return false;
+  const candidate={...r,c:p};
+  if(obstruction(m,candidate))return false;
+  fallback??=p;checked++;
+  return reachable(candidate);
+ }
  if(origin){
   for(const dir of [1,-1]){
    const p=plus(origin.c,mul(origin.U,r.w*dir));
@@ -23,19 +31,28 @@ function suggest(m,r,origin){
    if(valid(p))return p;
   }
  }
- return [...b.c];
+ return fallback||[...b.c];
 }
 
 export function placementTool(commit){
  const dialog=$('position'),c=$('position-map'),g=c.getContext('2d');
  const kind=$('position-model'),section=$('position-cat'),submit=$('place-rack'),note=$('position-note');
- let m,r,origin,zoom,center,map,drag;
+ let m,r,origin,zoom,center,map,drag,checked;
+ // 复用上次位置的可达性结果。移动、旋转都会替换坐标或方向数组。
+ function reachable(row){
+  if(checked?.c===row.c&&checked.U===row.U)return checked.ok;
+  const others=m.units.filter(t=>t.id!==row.id);
+  const ok=canReachAll(m,others.concat(row));
+  checked={c:row.c,U:row.U,ok};
+  return ok;
+ }
  for(const [i,k] of CATS.entries())section.add(new Option(k.name,String(i)));
 
  function paint(){
   const w=c.clientWidth,h=c.clientHeight;
   if(!dialog.open||!w||!h||!r)return;
-  const error=obstruction(m,r);
+  // 拖动时仅做即时碰撞检测，松手、微调或旋转后再查完整通道。
+  const error=obstruction(m,r)||(!drag&&!reachable(r)?uiText.noAccess:'');
   fitView(g,w,h);
   map=drawPlan(g,{...m,units:m.units.filter(x=>x.id!==r.id)},w,h,{zoom,center,route:false,compact:true});
   const color=error?'#ab3019':'#00695d';
@@ -43,7 +60,7 @@ export function placementTool(commit){
   const p=map.to(r.c),face=map.to(plus(r.c,mul(perpendicular(r.U),r.d/2)));
   poly(g,[p,face],null,'#ffffff',2,false);
   tag(g,...face,5,color,'#fff',2);
-  submit.disabled=!!error;note.textContent=error||uiText.placeHint;
+  submit.disabled=!!error||!!drag;note.textContent=error||uiText.placeHint;
   note.classList.toggle('warn',!!error);
   $('position-minus').disabled=zoom===1;$('position-plus').disabled=zoom>=12;
   const angle=(Math.round(orientation(r)*180/Math.PI)+360)%360;
@@ -80,7 +97,7 @@ export function placementTool(commit){
  };
  c.onpointermove=e=>{if(e.pointerId===drag?.id)point(e)};
  c.onpointercancel=c.onlostpointercapture=c.onpointerup=e=>{
-  if(e.pointerId===drag?.id)drag=null;
+  if(e.pointerId===drag?.id){drag=null;paint()}
  };
  c.onkeydown=e=>{
   const steps={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
@@ -94,7 +111,7 @@ export function placementTool(commit){
  kind.onchange=()=>{
   r=createRack(m,kind.value,+section.value);
   if(origin)r.U=[...origin.U];
-  r.c=suggest(m,r,origin);recenter(1);
+  r.c=suggest(m,r,origin,reachable);recenter(1);
  };
  section.onchange=()=>{r.cat=+section.value;paint()};
  submit.onclick=()=>{
@@ -104,9 +121,9 @@ export function placementTool(commit){
   }catch(e){note.classList.add('warn');note.textContent=e.message}
  };
  new ResizeObserver(paint).observe(c);
- dialog.addEventListener('close',()=>{if(!dialog.open)m=r=origin=drag=map=null});
+ dialog.addEventListener('close',()=>{if(!dialog.open)m=r=origin=drag=map=checked=null});
  return (model,row,duplicate=false)=>{
-  m=model;origin=row;drag=null;
+  m=model;origin=row;drag=checked=null;
   const isMove=!!row&&!duplicate;
   $('position-title').textContent=isMove?uiText.moveRack:duplicate?uiText.copyRack:uiText.addRack;
   const list=m.config.series==='classic'?Object.values(SHELVES):FIXTURES;

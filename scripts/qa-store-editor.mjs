@@ -56,7 +56,13 @@ export async function adjustJourney(p,{via,fit,has3d,messages}){
  const inspect=async()=>{await p.click('#locate-gap');await p.press('#flat','Enter');await p.locator('#shelf').waitFor()};
  try{
   await p.click('#samples');await p.locator('#sample-list button').first().click();
-  await p.selectOption('#series','real');await p.click('#add-rack');await fit();
+  await p.selectOption('#series','real');
+  await inspect();await p.click('#copy-rack');
+  assert(await p.isEnabled('#place-rack'),'默认副本应避开封路的空位');
+  await p.click('#place-rack');await p.locator('#position').waitFor({state:'hidden'});
+  assert.equal(await p.textContent('#isle-n'),'10');
+  await p.click('#undo-placement');assert.equal(await p.textContent('#isle-n'),'9');
+  await p.click('#add-rack');await fit();
   assert.equal(await p.locator('#position-model option').count(),7);
   await p.click('#rotate-rack');await p.selectOption('#move-step','.01');
   await p.press('#position-map','ArrowRight');await p.selectOption('#position-cat','3');

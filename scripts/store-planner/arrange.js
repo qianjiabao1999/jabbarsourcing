@@ -29,10 +29,13 @@ export function obstruction(m,r){
  return '';
 }
 
+export function canReachAll(model,units){
+ return units.every(routeMap({...model,units},true));
+}
+
 function revise(model,units,dropped){
  const result={...model,units:units.map(r=>({...r})),dropped};
- const reachable=routeMap(result,true);
- if(units.some(r=>!reachable(r)))throw Error(uiText.noAccess);
+ if(!canReachAll(result,units))throw Error(uiText.noAccess);
  // 旧路径、几何选区和明细不能进入新方案。
  delete result.tour;delete result.inventory;
  return summarize(result);
