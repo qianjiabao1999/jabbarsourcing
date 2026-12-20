@@ -300,11 +300,19 @@ function copyCats(before,after){
 area.oninput=()=>{
  clearTimeout(fieldTimer);
  warning(readArea(area.value)?'':areaError);
- if(readArea(area.value))fieldTimer=setTimeout(()=>update({}),480);
+ if(readArea(area.value))fieldTimer=setTimeout(commitArea,480);
 };
-area.onchange=()=>{if(readArea(area.value))update({});else warning(areaError)};
+// 回车、失焦与延时校验共用一个入口。排架失败已恢复原面积，失焦时须保留具体原因。
+function commitArea(){
+ clearTimeout(fieldTimer);
+ const value=readArea(area.value);
+ if(!value)warning(areaError);
+ else if(value!==state.config.area)update({});
+}
+area.onchange=commitArea;
 area.onkeydown=e=>{
- if(e.key==='Enter'){e.preventDefault();area.blur();if(readArea(area.value))update({})}
+ if(e.isComposing)return;
+ if(e.key==='Enter'){e.preventDefault();commitArea();area.blur()}
  if(e.key==='Escape'){clearTimeout(fieldTimer);area.value=String(state.config.area);warning()}
 };
 for(const k of ['cash','walls','exhibits'])$(k).onchange=()=>update({[k]:$(k).checked});

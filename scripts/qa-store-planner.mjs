@@ -76,6 +76,15 @@ async function exercise(locale,width,height){
   assert.equal(await read('wall-n'),'27');
   assert.equal(await read('isle-n'),'9');
   assert.equal(await read('cash-n'),'1');
+  // 有柱示例缩至 8 ㎡ 会阻挡入口；回车触发失焦时不能吞掉警告或覆盖旧方案。
+  const messages=JSON.parse(await read('messages'));
+  await $('area').fill('8');await $('area').press('Enter');
+  assert.equal(await $('area').inputValue(),'120');
+  assert.equal(await read('area-info'),messages.obstruction);
+  assert.equal(await read('wall-n'),'27');
+  assert.equal(await read('isle-n'),'9');
+  await $('area').press('Escape');
+  assert.equal(await read('area-info'),'');
   const has3d=await $('view').isVisible();
   if(!has3d)assert(await $('fallback').isVisible());
   await click('details-button');
@@ -111,6 +120,11 @@ async function exercise(locale,width,height){
   assert(saved.assignments.some(v=>v[2]==='real_hook'));
   await click('samples');await p.locator('#sample-list button').last().click();
   assert.equal(await $('area').inputValue(),'54');
+  // 无柱店型可用相同面积，验证正常改动和下限。
+  await $('area').fill('８．００');await $('area').press('Enter');
+  assert.equal(await read('area-info'),'');
+  assert.equal(await read('wall-n'),'5');
+  assert.equal(await read('isle-n'),'0');
   await $('project-file').setInputFiles({name:'project.json',mimeType:'application/json',buffer:data});
   await p.waitForFunction(()=>document.getElementById('area').value==='128.5');
   const after=JSON.parse((await via('project')).toString());

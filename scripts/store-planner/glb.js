@@ -11,7 +11,8 @@ const MB=1024*1024;
 export const maxAssets=12*MB;
 function inspect(data,id){
  const error=(s=uiText.glbFormat)=>{throw Error(s)};
- if(!base(id)||data.byteLength<32||data.byteLength>3*MB)error(uiText.glbSize);
+ if(!base(id)||data.byteLength<32)error();
+ if(data.byteLength>3*MB)error(uiText.glbSize);
  const d=new DataView(data);
  if(d.getUint32(0,true)!==0x46546c67||d.getUint32(4,true)!==2||d.getUint32(8,true)!==data.byteLength||d.getUint32(16,true)!==0x4e4f534a)error();
  const header=d.getUint32(12,true);
