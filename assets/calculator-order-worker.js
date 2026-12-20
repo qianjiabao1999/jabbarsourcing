@@ -6,7 +6,7 @@
 (function (scope) {
   "use strict";
 
-  var VERSION = "order-20261220b";
+  var VERSION = "order-20261220c";
   var MAX_ROWS = 10000;
   var MAX_COLUMNS = 100;
   var XLSX_URL = "/assets/vendor/xlsx.full.min.js?v=0.20.3";
@@ -1236,7 +1236,8 @@
         var id = column + ":" + field + ":" + inline;
         var address = columnName(column) + sourceRow, choice = overrides.measures?.[id];
         var check = basisChecks[id] ||= { id:id, column:column, fields:[field, inline + suffix],
-          cells:[], count:0, unit:unit, totals:[declared, inline].map(function (basis) {
+          cells:[], count:0, unit:unit, value:value, factors:[count[declared], count[inline]],
+          totals:[declared, inline].map(function (basis) {
             return count[basis] > 0 ? value * count[basis] : null;
           }) };
         check.count++;

@@ -236,6 +236,11 @@ assert(mixed.pending.measure && mixed.pending.volumeConflict && mixed.pending.we
 assert.equal(mixed.metrics.volume,null);
 assert.equal(mixed.metrics.weight,null);
 assert(mixed.remap({},{}).pending.measure);
+for (const check of mixed.basisChecks) {
+  assert.equal(check.value,check.fields[0] === "totalWeight" ? 12 : 0.05);
+  assert.equal(check.factors.join(","),"1,10");
+  assert.equal(check.totals[1],check.value * 10);
+}
 for (const i of [0,1]) {
   const measures = Object.fromEntries(mixed.basisChecks.map(c=>[c.id,c.fields[i]]));
   const r = mixed.remap({},{measures});

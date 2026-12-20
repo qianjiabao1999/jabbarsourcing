@@ -195,6 +195,29 @@ async function verify(browser, width, lang) {
     const link=p.locator("[data-order-inquiry]");
     const plain=p.locator("[data-order-plain]");
     const topQuote = p.locator("header.site-nav .site-nav-quote:visible").first();
+    // 冲突预览必须把每箱原值、箱数与合计分开；下拉选项和页面显示一致。
+    await upload(fixture("conflict.xlsx", [
+      ["Product","Cartons","Quantity (pcs)","Total Weight (kg)","Total Volume (m3)"],
+      ["Cup",10,100,"12 kg/CTN","0.05 m³/CTN"]
+    ]));
+    assert(await link.isHidden());
+    assert(await p.locator("[data-order-export]").isDisabled());
+    const checks=p.locator("[data-measure-check]");
+    assert.equal(await checks.count(),2);
+    const observed=await p.locator(".order-basis-preview").evaluateAll(nodes=>nodes.map(n=>
+      [...n.querySelectorAll("bdi")].map(v=>v.textContent)));
+    const examples=await p.evaluate(()=>{
+      const n=value=>value.toLocaleString(document.documentElement.lang);
+      return [[12,120,"kg"],[.05,.5,"m³"]].map(([a,b,u])=>[
+        n(a)+" "+u,n(a)+" "+u+" × "+n(10)+" = "+n(b)+" "+u
+      ]);
+    });
+    assert.deepEqual(observed,examples);
+    for(const [i,formula] of examples.entries()) {
+      const options=await checks.nth(i).locator("option").allTextContents();
+      assert(options[1].includes(formula[0]) && options[2].includes(formula[1]));
+    }
+    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     for (const [name, rows, amount] of [
       ["per100", [["Product","Quantity (pcs)","Unit Price (USD/100 pcs)"],["Cup",200,5]], 10],
       ["inlineKg", [["Product","Qty","Total Weight (kg)","Unit Price"],["Rope",10,54,"USD 3 per kg"]], 162],

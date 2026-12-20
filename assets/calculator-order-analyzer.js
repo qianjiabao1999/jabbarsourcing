@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "order-20261220b";
+  var VERSION = "order-20261220c";
   var MAX_FILE_BYTES = 50 * 1024 * 1024;
   // Main-thread parsing is an emergency compatibility path. Keep its memory
   // ceiling well below the Worker limit so older mobile browsers stay usable.
@@ -2360,16 +2360,21 @@
       select.appendChild(option("", self.copy.needsReview));
       check.fields.forEach(function (field, index) {
         var total = check.totals[index];
-        var example = total == null ? "" : " · " + check.cells[0] + " → " + self.formatNumber(total, 6) + " " + check.unit;
-        if (total != null) {
-          var line = element("span","",self.copy.fields[field] + ": ");
-          line.appendChild(isolatedText(self.formatNumber(total, 6) + " " + check.unit));
-          exampleBox.appendChild(line);
+        var unit = check.unit.replace(/3$/, "³");
+        var numeric = function (number) { return self.formatNumber(number, 6) + " " + unit; };
+        // 左侧永远给原单元格的数值。只在按箱或按件时列出乘数与计算后的行合计。
+        var formula = numeric(check.value);
+        if (!field.startsWith("total")) {
+          formula += total == null ? " × ?" : " × " + self.formatNumber(check.factors[index], 3) + " = " + numeric(total);
         }
-        select.appendChild(option(field, self.copy.fields[field] + example));
+        var line = element("span","",self.copy.fields[field] + ": ");
+        if (check.count > 1) line.prepend(isolatedText(check.cells[0])," · ");
+        line.appendChild(isolatedText(formula));
+        exampleBox.appendChild(line);
+        select.appendChild(option(field, self.copy.fields[field] + " · " + "\u2066" + formula + "\u2069"));
       });
       select.value = payload.overrides.measures?.[check.id] || "";
-      if (exampleBox.childElementCount && check.count === 1) label.appendChild(exampleBox);
+      label.appendChild(exampleBox);
       label.appendChild(select);
       self.mappingGrid.appendChild(label);
     });
