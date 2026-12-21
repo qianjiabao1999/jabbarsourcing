@@ -48,6 +48,18 @@ export async function quoteHandoff(p,{base,prefix,messages,fit,label}){
  await dlg.locator('[data-close]').click();
  assert.equal(ctx.pages().length,1);
  await button.click();
+ if(await p.isVisible('#review-scope')){
+  // 外部工程不应默认沿用本机报价选择。先取消一次，再明确确认界面上的范围。
+  const cancel=p.waitForEvent('dialog');
+  const action=p.click('#quote-next');
+  const prompt=await cancel;
+  assert.equal(prompt.type(),'confirm');
+  assert(prompt.message().includes(messages.confirmScope));
+  await prompt.dismiss();await action;
+  assert.equal(ctx.pages().length,1);
+  assert(await dlg.isVisible());
+  p.once('dialog',d=>d.accept());
+ }
  const [q]=await Promise.all([ctx.waitForEvent('page',{timeout:18000}),p.click('#quote-next')]);
  try{
   q.on('pageerror',e=>errors.push(e.message.slice(0,140)));
@@ -388,7 +400,7 @@ async function placementChecks(p){
 }
 
 export async function geometryCases(browser){
- const files=['scan','plan','models','fixtures','fixture-stock','arrange'];
+ const files=['scan','plan','models','fixtures','fixture-stock','arrange','drawn-layout'];
  const source=files.map(x=>"export * from './scripts/store-planner/"+x+".js';").join('\n');
  const built=await build({stdin:{contents:source,resolveDir:process.cwd()},platform:'browser',bundle:true,format:'iife',globalName:'plannerCheck',write:false});
  const p=await browser.newPage();
@@ -398,6 +410,16 @@ export async function geometryCases(browser){
   await p.addScriptTag({content:built.outputFiles[0].text});
   await regressionPlans(p);
   await placementChecks(p);
+  // 区分独立新增、接在原排末端、删除中段、转向和展台，不依赖来源标记计数。
+  const rows=await p.evaluate(()=>{
+   const G=window.plannerCheck,room={outline:[[0,0],[9,0],[9,7],[0,7]],blocks:[],openings:[]};
+   const rack=(id,x,y,drawing)=>({id,w:1,d:.75,type:'island',c:[x,y],U:[1,0],drawing});
+   const a=rack('a',2,2,'island'),b=rack('b',3,2),c=rack('c',4,2,'acrylic');
+   const extra=rack('d',3,5),table=rack('t',6,2,'table'),turn={...b,U:[0,1]};
+   const count=(...units)=>G.reviewDrawing({...room,units}).rows;
+   return [count(a,b),count(a,b,c,extra),count(a,c),count(a,turn,c),count(a,table),G.sameRun([a,b,c,extra],c).length];
+  });
+  assert.deepEqual(rows,[1,2,2,3,1,3]);
   const cases=['clean','border','frame','two','L','U','skew','square','outline','narrow','wide','many','wall','partition','storefront','title'];
   for(const kind of cases){
    const row=await sketch(p,kind,true);
@@ -419,7 +441,10 @@ export async function geometryCases(browser){
    const closed=G.layout({...G.SAMPLES[0],blocks:[[.1,3.8,11.9,4.2]]},{series:'real'});
    const errors=[];
    let combinations=0;
-   for(const f of G.FIXTURES)for(let k=0;k<6;k++)for(let d=0;d<3;d++){
+   for(const f of G.FIXTURES){
+    if(G.positions(f.id,G.UNASSIGNED,G.PRODUCTS,2).output.length)errors.push([f.key,'待确认不应自动铺货']);
+   }
+   for(const f of G.FIXTURES)for(let k=0;k<G.UNASSIGNED;k++)for(let d=0;d<3;d++){
     const {output,misses}=G.positions(f.id,k,G.PRODUCTS,d);
     if(!output.length||misses)errors.push([f.key,k,d,misses]);
     combinations++;
@@ -433,9 +458,9 @@ export async function geometryCases(browser){
    return {removed:closed.removed.length,count:closed.info.count,behind:closed.units.filter(r=>r.c[1]<closed.blocks[0].c[1]).length,combinations,errors:errors.slice(0,5)};
   });
   assert(checks.removed>0&&checks.count>0&&checks.behind===0,JSON.stringify(checks));
-  assert.equal(checks.combinations,126);
+  assert.equal(checks.combinations,147);
   assert.deepEqual(checks.errors,[]);
-  console.log('16 种图纸、圆架测距、封闭区域过滤和 126 组货架陈列检查通过。');
+  console.log('16 种图纸、圆架测距、中岛排数、封闭区域过滤和 147 组货架陈列检查通过。');
  }finally{await p.close()}
 }
 
@@ -501,6 +526,8 @@ export async function rackCases(p,via){
   assert(await p.isDisabled('[data-out=store]'));
   assert(await p.isVisible('#export-limit'));
   assert(await p.isEnabled('[data-out=project]')&&await p.isEnabled('[data-out=plan]'));
+  assert(await p.isVisible('[data-out=shell]')&&await p.isVisible('[data-out=portion]'));
+  assert(await p.locator('#export-batch option').count()>1);
   await p.locator('#output [data-close]').click();
  }finally{p.off('dialog',accept)}
 }

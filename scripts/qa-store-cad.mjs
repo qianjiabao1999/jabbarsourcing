@@ -72,6 +72,47 @@ function vectorPDF({rotate=0,scale=25,dimensions=true,conflict=false,empty=false
  return Buffer.from(pdf,'ascii');
 }
 
+// 用迟到的同源接收端复现旧交接错误。只代替新窗口，不改计时器和消息通道。
+async function expiredQuote(p){
+ const channel=await p.evaluate(()=>{
+  const open=window.open;
+  let id='';
+  window.open=href=>{id=new URL(href,location.href).hash.slice(6);return null};
+  try{document.getElementById('quote-next').click()}finally{window.open=open}
+  return id;
+ });
+ assert.match(channel,/^[0-9a-f]{32}$/);
+ assert(await p.isDisabled('#only-racks'));
+ await p.locator('#quote-manual').waitFor({timeout:16000});
+ await p.check('#include-goods');
+ const sent=await p.evaluate(id=>new Promise(resolve=>{
+  const link=new BroadcastChannel('jabbar-plan-'+id);
+  const timer=setTimeout(()=>{link.close();resolve(false)},350);
+  link.onmessage=()=>{clearTimeout(timer);link.close();resolve(true)};
+  link.postMessage('ready');
+ }),channel);
+ assert.equal(sent,false,'旧接收端不能拿到已失效或之后修改的摘要');
+ await p.check('#only-racks');
+}
+
+async function sheetLabels(p,msg){
+ if(!await p.isVisible('#view'))return;
+ await p.click('#export');
+ await p.evaluate(()=>{
+  const ctx=CanvasRenderingContext2D.prototype,print=ctx.fillText,lines=[];
+  ctx.fillText=function(value,...args){
+   if(this.canvas.width===2260)lines.push(String(value));
+   return print.call(this,value,...args);
+  };
+  window.finishSheet=()=>{ctx.fillText=print;delete window.finishSheet;return lines};
+ });
+ const [file]=await Promise.all([p.waitForEvent('download'),p.click('[data-out=sheet]')]);
+ const lines=await p.evaluate(()=>window.finishSheet());
+ assert((await readFile(await file.path())).length>1000);
+ assert(lines.includes(msg.fixtureUnits),'原图必须按中柜与展台的统一口径输出');
+ assert(lines.some(t=>t.includes(msg.cadOriginal)),'方案图不能沿用上一方案的方向');
+}
+
 // 测试的是实际选择文件、浏览器中的 PDF.js、渲染和工程交接，不从页面直接调用识别函数。
 export async function recognitionCases(browser,base){
  const p=await browser.newPage({viewport:{width:390,height:844},acceptDownloads:true,serviceWorkers:'block',reducedMotion:'reduce'});
@@ -134,6 +175,12 @@ export async function recognitionCases(browser,base){
   assert.equal(await $('cad-part').locator('option').count(),2);
   assert.equal(await $('target').inputValue(),'56');
   assert.equal(await $('cad-mode').inputValue(),'original');
+  assert.equal(await $('zone-thumbs').locator('canvas').count(),2);
+  assert.equal(await $('apply-text').textContent(),msg.checkFirst);
+  assert(await $('verify-trace').evaluate(el=>{
+   const b=el.getBoundingClientRect();
+   return document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)===el;
+  }));
   await $('cad-part').selectOption('1');assert.equal(await $('target').inputValue(),'63');
   await apply();
   assert.equal(await $('wall-n').textContent(),'16');
@@ -145,16 +192,40 @@ export async function recognitionCases(browser,base){
   assert.equal(marks.filter(r=>Math.abs(r.u)>.99).length,3);
   assert.equal(marks.filter(r=>Math.abs(r.v)>.99).length,1);
   assert(requests.slice(n).every(x=>/^\/assets\/store-planner\/pdf-(?:worker-)?[\d.]+\.js$/.test(x)));
+  await sheetLabels(p,msg);
   await click('quote-plan');
   assert((await $('quote-summary').inputValue()).includes(msg.cadSection.replace('{0}','2').replace('{1}','2')));
+  assert(await $('quote-summary').evaluate(el=>el.scrollHeight<=el.clientHeight+3),'摘要不应再有内层滚动');
+  await $('only-racks').check();
+  assert.equal(await $('quote-next').textContent(),msg.racksCta);
+  await expiredQuote(p);
   await p.keyboard.press('Escape');
   await click('calibrate');await $('cad-mode').selectOption('auto');await apply();
   assert.equal((await read()).plan.cad.original,false);
+  // 首次进入另一区不能继承重排；返回时恢复各区自己的面积、模式和本机范围。
+  await click('calibrate');await $('zone-thumbs').locator('button').first().click();
+  assert.equal(await $('cad-mode').inputValue(),'original');
+  await $('sales-area').fill('51.5');await apply();
+  const linked=await read();
+  assert.equal(linked.options.sales,51.5);
+  assert.equal(linked.sections[0].index,1);assert.equal(linked.sections[0].original,false);
+  assert(!JSON.stringify(linked).includes('onlyRacks'));
+  await p.waitForFunction(t=>document.querySelector('#draft-open').textContent===t,msg.draftReady);
+  await p.reload();await ready();
+  await click('calibrate');await $('cad-part').selectOption('1');
+  assert.equal(await $('cad-mode').inputValue(),'auto');await apply();
+  await click('quote-plan');assert(await $('only-racks').isChecked());
+  await p.keyboard.press('Escape');
+  await click('start-over');
+  await p.waitForFunction(()=>document.querySelector('#cad-result').textContent.includes(JSON.parse(document.querySelector('#messages').textContent).cadOriginal));
+  const reset=await read();assert.equal(reset.sections[0].options.sales,51.5);
   await load(original);
   await p.waitForFunction(()=>document.querySelector('#source-name').textContent===JSON.parse(document.querySelector('#messages').textContent).savedPlan);
   const opened=await read();
   assert.deepEqual(opened.assignments,original.assignments);
   assert.deepEqual(opened.plan.cad,original.plan.cad);
+  await click('quote-plan');assert(await $('review-scope').isVisible());
+  assert(!await $('only-racks').isChecked());await p.keyboard.press('Escape');
   await click('calibrate');await $('cad-part').selectOption('0');await apply();
   assert.equal(await $('area').inputValue(),'56');
   assert.equal(await $('wall-n').textContent(),'16');
@@ -165,6 +236,17 @@ export async function recognitionCases(browser,base){
   const rotated=await read();
   assert.equal(rotated.assignments.length,19);
   assert(rotated.plan.cad.parts[0].marks.filter(r=>r.kind==='island').every(r=>Math.abs(r.v)>.99));
+  for(const rotate of [180,270]){
+   await upload({rotate,scale:32});
+   assert.equal(await $('target').inputValue(),'56');
+   await apply();
+   const result=await read();
+   assert.deepEqual(result.plan.cad.parts.map(r=>[r.area,r.role,r.marks.length]),[[56,'leftZone',19],[63,'rightZone',20]]);
+   assert.deepEqual(result.assignments,rotated.assignments);
+   const middle=result.plan.cad.parts[0].marks.filter(r=>r.kind==='island');
+   assert.equal(middle.length,3);
+   assert(middle.every(r=>Math.abs(rotate===180?r.u:r.v)>.99));
+  }
   await upload({conflict:true});await apply();
   assert(await $('cad-locate').isVisible());
   await click('cad-locate');assert(await $('flat').isVisible());
