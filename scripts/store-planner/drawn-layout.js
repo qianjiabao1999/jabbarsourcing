@@ -4,6 +4,12 @@ import {UNASSIGNED} from './models.js';
 export const drawingType=r=>r.drawing==='table'&&r.use?'cad_'+r.use:'cad_'+r.drawing;
 export const drawnName=r=>uiText[names[drawingType(r)]];
 
+// 只换商品仍保留原图柜位。移动、删除、补柜或缩放后，不能再把当前布局标作原图。
+export function drawingBasis(m){
+ if(!m.drawn)return 'cadAuto';
+ return m.area!==m.paperArea||m.dropped?.length||m.units.some(r=>r.placed)?'revisedPlan':'cadOriginal';
+}
+
 // 图上原位方案使用图纸的米制规格，不拉伸实物网格、不自动补齐缺口。
 import {dot,minus,perpendicular,norm,dist,plus,mul,nearest,footprint,fits,placementOverlap,coversWindow} from './plan.js';
 

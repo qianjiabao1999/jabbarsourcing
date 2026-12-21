@@ -4,7 +4,7 @@ import {FIXTURES} from './fixtures.js';
 import {base,stock,UNASSIGNED} from './models.js';
 import {renderBill} from './bill-view.js';
 import {checkoutReserve} from './plan.js';
-import {drawingType,endList} from './drawn-layout.js';
+import {drawingType,endList,drawingBasis} from './drawn-layout.js';
 
 // 方案型号使用模型库的稳定标识；不冒充采购商的 SKU。按实际渲染尺寸合并同款。
 const types=[...FIXTURES.map(f=>f.id),'wall','island','beauty','toys','cad_wall','cad_island','cad_acrylic','cad_table','cad_round'];
@@ -45,7 +45,7 @@ function summary(m,items,only=false,attach=false){
  if(m.part){
   parts.push('\n',label('cadSection',m.part,m.parts));
   if(m.role)parts.push(' · ',label(m.role));
-  parts.push(' · ',label(!m.drawn?'cadAuto':m.area!==m.paperArea?'revisedPlan':'cadOriginal'));
+  parts.push(' · ',label(drawingBasis(m)));
   if(m.area!==m.paperArea)parts.push('\n',label('insideEstimate',m.paperArea));
   if(m.sales)parts.push('\n',label('salesReported',m.sales));
   if(m.drawn){

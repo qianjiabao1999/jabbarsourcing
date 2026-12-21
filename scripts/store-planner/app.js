@@ -10,7 +10,7 @@ import {CATS,SAMPLES,CONFIG,THEMES,layout,areaLabel,referenceLabel} from './plan
 import {placementTool} from './placement.js';
 import {adjustRack,placements,restorePlacements} from './arrange.js';
 import {auditProducts,displayCheck} from './display-check.js';
-import {drawnName,sameRun,endList} from './drawn-layout.js';
+import {drawnName,sameRun,endList,drawingBasis} from './drawn-layout.js';
 import {bill,setupQuote} from './quote.js';
 import {planView} from './plan-view.js';
 import {routeMap} from './route.js';
@@ -446,7 +446,7 @@ function sync(preserveArea=false){
  $('reset-text').textContent=source.cad?uiText.restoreZone:uiText.reset;
  $('cad-result').hidden=!source.cad;
  $('cad-result').textContent=source.cad?[areaLabel(source.cad,source.cad.active,m.role),
-  !drawn?uiText.cadAuto:m.area===m.paperArea?uiText.cadOriginal:uiText.revisedPlan,
+  uiText[drawingBasis(m)],
   format(uiText.insideEstimate,m.paperArea),referenceLabel(source.cad),m.sales&&format(uiText.salesReported,m.sales),
   drawn&&format(uiText.cadCounts,m.review.rows,m.review.ends)].filter(Boolean).join(' · '):'';
  $('cad-locate').hidden=!m.review?.bad.size;

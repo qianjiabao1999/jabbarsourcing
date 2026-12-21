@@ -2,6 +2,7 @@ import {uiText,format} from './uiText.js';
 import {$} from './editor.js';
 import {THEMES,clamp} from './plan.js';
 import {saveBlob} from './library.js';
+import {drawingBasis} from './drawn-layout.js';
 import {drawPlan,flatBackground,text,rounded} from './draw.js';
 import {drawFilm,labelZones,DURATION} from './film.js';
 
@@ -72,7 +73,7 @@ export function imageOutput(action,view,m,mode,overlay,showPath){
  panel(render(view,m,1210,1256,'orbit',true),66,199,uiText.overhead);
  panel(planar(m,891,626),1303,199,uiText.plan);
  panel(render(view,m,891,606,m.tour.spots.length?'inside':'orbit'),1303,849,m.tour.spots.length?uiText.insideView:uiText.farView);
- const orientation=m.drawn?(m.area===m.paperArea?uiText.cadOriginal:uiText.revisedPlan):m.config.direction==='along'?uiText.along:uiText.across;
+ const orientation=m.drawn?uiText[drawingBasis(m)]:m.config.direction==='along'?uiText.along:uiText.across;
  const section=m.part?[format(uiText.cadSection,m.part,m.parts),uiText[m.role]].filter(Boolean).join(' · ')+' · ':'';
  const target=uiText.spacing+': '+m.config.spacing.toFixed(2)+' m';
  const measured=m.facing?' · '+format(uiText.minFacing,m.facing.d.toFixed(3)):'';
