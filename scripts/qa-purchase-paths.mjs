@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { chromium, webkit } from "playwright";
+import { activateStableTarget } from "./qa-stable-target.mjs";
 
 const XLSX = createRequire(import.meta.url)("../assets/vendor/xlsx.full.min.js");
 const origin = new URL(process.env.BASE_URL || "http://127.0.0.1:4173").origin;
@@ -91,7 +92,8 @@ async function checkForm(p, lang, id) {
   assert.equal(await form.locator(".inquiry-product-row[open]").count(),0);
   await collapse.click();
   assert.equal(await form.locator(".inquiry-product-row[open]").count(),9);
-  await send.click();
+  // 九行重新展开会移动提交按钮。确认滚动停稳后只触发一次真实点击，并保持一次请求的断言。
+  await activateStableTarget(send, lang + "：整单确认", p.viewportSize().width < 600);
   const supplement = form.locator(".inquiry-receipt-photos");
   await supplement.waitFor();
   const [request] = await p.evaluate(() => window.localRequests);

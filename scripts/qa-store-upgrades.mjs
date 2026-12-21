@@ -54,7 +54,15 @@ export async function plannerUpgrades(p,{via,messages,fit,has3d}){
   assert.equal(await p.inputValue('#area'),'24');assert.equal(await readCount(),37);
   assert(await p.isDisabled('#quote-plan'));
   await p.click('#restore-area');
-  await p.waitForFunction(text=>document.querySelector('#draft-open').textContent===text,messages.draftReady);
+  const saved=async()=>{
+   try{
+    await p.waitForFunction(text=>document.querySelector('#draft-open').textContent===text,messages.draftReady);
+   }catch(e){
+    const hint=await p.textContent('#draft-open');
+    throw Error('未确认写入草稿：'+hint,{cause:e});
+   }
+  };
+  await saved();
   await p.reload();
   await p.waitForFunction(()=>!document.querySelector('main').inert);
   assert.equal(await readCount(),37);
@@ -96,5 +104,12 @@ export async function plannerUpgrades(p,{via,messages,fit,has3d}){
   await p.uncheck('#draft-enabled');await p.keyboard.press('Escape');
   await p.reload();await p.waitForFunction(()=>!document.querySelector('main').inert);
   assert.equal(await readCount(),36);assert(await p.isHidden('#draft-notice'));
+  // 在主存储不可用的独立环境重做一次保存与恢复，不能冒用前面的记录。
+  await p.addInitScript(()=>Object.defineProperty(window,'indexedDB',{configurable:true,get(){throw new DOMException('unavailable','SecurityError')}}));
+  await p.reload();await p.waitForFunction(()=>!document.querySelector('main').inert);
+  await p.click('#draft-open');await p.check('#draft-enabled');await p.keyboard.press('Escape');
+  await p.click('#add-rack');await p.click('#place-rack');await saved();
+  await p.reload();await p.waitForFunction(()=>!document.querySelector('main').inert);
+  assert.equal(await readCount(),37);
  }finally{p.off('dialog',ask)}
 }

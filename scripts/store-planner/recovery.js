@@ -1,3 +1,4 @@
+import {draftStore} from './draft-store.js';
 import {uiText,format} from './uiText.js';
 import {readProject,writeProject} from './project.js';
 import {bytesToText} from './glb.js';
@@ -6,24 +7,6 @@ import {nativePack} from '/assets/store-planner/products-v1.js';
 // 只保存可复算的几何参数。照片、图纸文件名、相机画面及询价内容不进入数据库。
 const $=id=>document.getElementById(id),life=24*3600*1000;
 const marker='jabbar.planner.current',preference='jabbar.planner.pause',switching='jabbar.planner.language';
-const stores=['summary','plans','libraries'];
-function openDB(){
- return new Promise((resolve,reject)=>{
-  const op=indexedDB.open('jabbar-store-drafts',1);
-  const timer=setTimeout(()=>reject(Error()),2500);
-  op.onupgradeneeded=()=>{for(const name of stores)op.result.createObjectStore(name)};
-  op.onerror=op.onblocked=()=>{clearTimeout(timer);reject(Error())};
-  op.onsuccess=()=>{clearTimeout(timer);resolve(op.result)};
- });
-}
-function request(db,write,action){
- return new Promise((resolve,reject)=>{
-  const tx=db.transaction(stores,write?'readwrite':'readonly');
-  tx.onabort=()=>reject(tx.error);
-  const result=action(...stores.map(name=>tx.objectStore(name)));
-  tx.oncomplete=()=>resolve(result?.map(r=>r.result));
- });
-}
 const token=()=>Array.from(crypto.getRandomValues(new Uint32Array(4)),n=>n.toString(36)).join('-');
 const fresh=row=>row&&row.time<=Date.now()+60000&&Date.now()-row.time<life;
 const title=row=>row.area+' m² · '+format(uiText.totalCount,row.count)+' · '+new Date(row.time).toLocaleString(document.documentElement.lang,{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
@@ -54,13 +37,11 @@ export function recovery(get,accept,notify,fail){
    const summary={id,time:Date.now(),area:model.area,count:model.info.count};
    const pack=model.config.assets;
    // 默认模型只记内置编号；换库时才写自建 GLB。三个对象仓库同一事务提交。
-   const library=active&&assets===pack?null:Object.fromEntries(Object.entries(pack||{}).map(([key,v])=>
+   const keep=!!active&&assets===pack;
+   const library=()=>Object.fromEntries(Object.entries(pack||{}).map(([key,v])=>
     [key,v===bundled?.[key]?null:bytesToText(v.data)]));
    active=id;
-   last=request(db,true,(index,plans,libraries)=>{
-    index.put(summary,id);plans.put(data,id);
-    if(library)libraries.put(library,id);
-   }).then(()=>{
+   last=db.write(summary,data,library,keep,()=>serial===seq).then(()=>{
     if(serial!==seq)return false;
     assets=pack;
     sessionStorage.setItem(marker,id);
@@ -69,12 +50,12 @@ export function recovery(get,accept,notify,fail){
   }catch{error();last=null}
  }
  async function remove(id){
-  await request(db,true,(...tables)=>{for(const table of tables)table.delete(id)});
+  await db.remove(id);
   if(id===active)reset();
   if(id===previous)hide();
  }
  async function rows(){
-  const [all]=await request(db,false,table=>[table.getAll()]);
+  const all=await db.all();
   for(const row of all)if(!fresh(row))await remove(row.id);
   return all.filter(fresh).sort((a,b)=>b.time-a.time);
  }
@@ -82,7 +63,7 @@ export function recovery(get,accept,notify,fail){
   if(busy)return;
   busy=true;
   try{
-   const [row,data,library]=await request(db,false,(...tables)=>tables.map(t=>t.get(id)));
+   const [row,data,library]=await db.read(id);
    if(!fresh(row)||!library||typeof data!=='string')throw Error();
    const meshes=Object.fromEntries(Object.entries(library).map(([key,value])=>[key,value===null?nativePack[key]:value]));
    const project=await readProject(data,meshes);
@@ -131,8 +112,7 @@ export function recovery(get,accept,notify,fail){
  async function init(native){
   bundled=native;
   try{
-   db=await openDB();
-   db.onversionchange=()=>{db.close();db=null;error()};
+   db=await draftStore();
    toggle.checked=!localStorage.getItem(preference);
    const id=sessionStorage.getItem(marker),next=sessionStorage.getItem(switching);
    sessionStorage.removeItem(switching);
@@ -159,7 +139,7 @@ export function recovery(get,accept,notify,fail){
   if(!active||!last||!toggle.checked)return false;
   try{
    if(!await last||!active)return false;
-   const [row]=await request(db,false,t=>[t.get(active)]);
+   const [row]=await db.read(active,true);
    if(!fresh(row))return false;
    sessionStorage.setItem(switching,next);
    return true;
