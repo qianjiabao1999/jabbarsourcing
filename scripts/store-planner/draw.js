@@ -36,15 +36,26 @@ export function inkPlan(g,draft,view,editing){
  g.drawImage(image,x,z,image.width*factor,image.height*factor);
  const closed=P.length>=3;
  poly(g,P.map(to),closed?'#14ac9220':null,teal,editing?2.3:1.5,closed);
+ if(editing&&view.blocked){
+  g.save();g.setLineDash([6,4]);
+  poly(g,view.blocked.entry.map(to),'#f8a33226','#975000',2.5);
+  g.restore();
+ }
  for(const b of blocks){
   poly(g,footprint(rectOf(b)).map(to),'#c74636a8','#9d3928',1.4);
   if(editing&&b===view.guide)poly(g,footprint(rectOf(b)).map(to),null,'#a25000',4);
+  if(editing&&view.blocked?.marks.includes(b)){
+   const [xx,zz]=to(rectOf(b).c),points=footprint(rectOf(b)).map(to);
+   poly(g,points,null,'#fff',7);poly(g,points,null,'#a92316',4);
+   tag(g,xx,zz,13,'#a92316','#fff',2);
+   if(view.mode!=='block')text(g,'!',xx,zz,18,'#a92316','center',700);
+  }
   if(editing&&view.mode==='block'){
    const [xx,zz]=to(rectOf(b).c);
    tag(g,xx,zz,9,null,'#b23528');text(g,'×',xx,zz,17,'white');
   }
  }
- if(editing)for(const [i,d] of (draft.windows||[]).entries()){
+ for(const [i,d] of (draft.windows||[]).entries()){
   if(!closed||!P[d.edge]||Math.abs(signed(P))<=.001||dist(...edges(P)[d.edge])<=.001)continue;
   const [a,b]=edges(P)[d.edge];
   const {t,fraction}=doorInfo(P,d,view.area||120);
@@ -158,6 +169,11 @@ export function drawPlan(g,m,w,h,options={}){
   const p=to(d.center),edge=mul(d.pad.U,d.width*s/2);
   poly(g,[minus(p,edge),plus(p,edge)],null,coral,Math.max(4,s*.11),false);
   if(!technical)text(g,uiText.exitLabel,p[0],p[1]-font,font,coral,'center',700,font*5);
+ }
+ for(const win of m.windows||[]){
+  const p=to(win.center),edge=mul(win.pad.U,win.width*s/2),line=[minus(p,edge),plus(p,edge)];
+  poly(g,line,null,'#12709b',Math.max(5,s*.13),false);
+  poly(g,line,null,'#d6f7ff',Math.max(1.7,s*.055),false);
  }
  const door=to([0,0]);
  if(m.tour&&route)routeLine(g,m.tour.path.map(to),s,fraction,dark);

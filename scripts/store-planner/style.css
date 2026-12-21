@@ -932,3 +932,98 @@ body.wide .placement-row{display:flex}
 }
 #loading{padding-top:clamp(20px,5dvh,64px);text-align:center;font-weight:650}
 #building-progress{display:block;width:min(340px,88%);height:10px;margin:12px auto;accent-color:#0b6961}
+/* 询价前先读会传送的文字，型号缩略清单按需展开。 */
+#quote-review #quote-privacy{margin:8px 0 0;line-height:1.4;min-height:0;overflow:auto;flex-shrink:0}
+@media(min-width:520px) and (max-height:450px){
+ #quote-review #quote-privacy{grid-area:3/2;font-size:14px;line-height:1.3;overflow:auto;align-self:stretch;min-height:0}
+ #quote-review:has(#handoff-status:not(:empty)) #quote-privacy{display:none}
+ #quote-review #quote-overview{margin-bottom:5px;font-size:15px}
+ #quote-review .stock-filter{margin-bottom:4px}
+}
+#quote-breakdown{margin-top:10px;border-top:1px solid var(--line)}
+#quote-breakdown summary{cursor:pointer;font-size:16px;font-weight:700;color:var(--brand-teal);padding:12px 3px;min-height:48px}
+#quote-types{font-weight:600;color:var(--muted);font-size:14px;margin-inline-start:6px}
+#quote-review .stock-filter{border-radius:10px;background:#f2f8f6;padding:6px 10px;margin-bottom:8px}
+#quick-edit,#quick-stock{display:none}
+#loading a{display:inline-flex;align-items:center;min-height:48px;font-size:16px;text-decoration:underline}
+/* 画布旁就能改面积、加货架和查看层位；全屏保留独立漫游控件。 */
+#quick-panel{width:min(540px,calc(100% - 18px));padding:14px 18px;max-height:calc(100dvh - 20px)}
+#quick-panel[open]{display:flex;flex-direction:column;gap:10px}
+#quick-panel .modal-title{margin:0;flex:none}
+#quick-fields{display:grid;gap:12px;overflow:auto;overscroll-behavior:contain;padding:3px}
+#quick-fields :is(#apply-area,#restore-area,#area-info){order:0;margin:0}
+#quick-panel>button{flex:none;min-height:48px;line-height:1.35;white-space:normal}
+#glass-policy,#sill-box{grid-column:1/-1;min-width:0}
+#locate-block,#crop.suggested[aria-pressed="false"]{background:#fff4df;color:#79380d;border:1px solid #eac897;border-radius:9px;min-height:44px;padding:6px 10px;white-space:normal}
+#locate-block{font-size:16px;min-height:48px;line-height:1.35}
+@media(max-width:860px){
+ body:not(.wide) #preview .placement-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:8px}
+ body:not(.wide) .placement-row #plan-label{grid-column:1/-1;grid-row:2;padding:3px 4px;text-align:center}
+ body:not(.wide) .placement-row:has(#undo-placement:not([hidden])) #plan-label{grid-column:1/3;text-align:start}
+ body:not(.wide) #preview .placement-row .bare{display:inline-flex;justify-content:center;border:1px solid #cce2df;background:#f1f8f6;font-size:15px;padding:6px;min-height:48px;height:100%;text-wrap:balance}
+ body:not(.wide) #preview .placement-row .pending{color:#783b14;background:#fff4df;border-color:#ebcd9e}
+ body:not(.wide) #add-rack svg{display:none}
+ .placement-row #undo-placement{font-size:14px;min-height:44px}
+ #quick-panel{margin:auto auto 0;border-radius:18px 18px 0 0;padding-bottom:max(12px,env(safe-area-inset-bottom))}
+}
+@media(max-width:600px){
+ .local-info{align-items:center;gap:6px;margin-bottom:6px}
+ .local-info span{flex:1 1 170px;line-height:1.35}
+ #draft-open{max-width:36%;padding-inline:3px}
+ body:not(.wide) #preview .toolbar{padding:6px;gap:4px}
+ body:not(.wide) #preview #feedback{order:1}
+ body:not(.wide) #preview .placement-row{order:1}
+ body:not(.wide) #preview :is(.guide,.meter){order:2}
+ body:not(.wide) #preview #stage{height:clamp(242px,min(82vw,41dvh),354px)}
+}
+@media(max-width:420px) and (max-height:655px) and (orientation:portrait){
+ body:not(.wide) .intro{padding-block:5px 3px}
+ body:not(.wide) .intro-actions{margin-top:4px;gap:4px}
+ body:not(.wide) .local-info{margin-bottom:3px}
+ body:not(.wide) #preview .toolbar{padding-block:3px}
+ body:not(.wide) #preview #stage{height:clamp(184px,calc(100dvh - 370px),min(82vw,41dvh));min-height:0}
+}
+@media(min-width:861px) and (min-height:541px) and (max-height:960px){
+ .intro{padding-block:10px 4px}
+ .intro small{display:none}
+ .intro h1{font-size:26px}
+ .local-info{margin-bottom:4px}
+ body:not(.wide) .workspace{align-items:start}
+ body:not(.wide) .workspace aside{max-height:calc(100dvh - 164px);overflow-y:auto;scroll-padding-block:16px}
+ body:not(.wide) .workspace aside>*{flex-shrink:0}
+ body:not(.wide) #preview .toolbar{padding-block:6px}
+ body:not(.wide) #preview #stage{min-height:220px;flex:none;height:clamp(220px,calc(100dvh - 315px),560px)}
+}
+/* 在工具分两排的窄桌面上给第二行单独留出高度。 */
+@media(min-width:861px) and (max-width:1050px) and (min-height:541px) and (max-height:960px){
+ body:not(.wide) .workspace aside{max-height:calc(100dvh - 239px)}
+ body:not(.wide) #preview #stage{min-height:180px;height:clamp(180px,calc(100dvh - 369px),560px)}
+}
+@media(min-width:520px) and (max-width:1050px) and (orientation:landscape) and (max-height:540px){
+ body:not(.wide) main.container-wide{width:calc(100% - 24px);display:grid;grid-template-columns:clamp(144px,23vw,185px) minmax(0,1fr);gap:6px 10px;align-items:start;padding-top:7px}
+ body:not(.wide) main>.intro{grid-column:1;grid-row:1;display:block;padding:0;min-width:0}
+ body:not(.wide) main .intro h1{font-size:18px;letter-spacing:-.02em}
+ body:not(.wide) main .intro small,body:not(.wide) main .intro-actions svg{display:none}
+ body:not(.wide) main .intro-actions{display:flex;flex-direction:column;align-items:stretch;gap:4px;margin-top:5px}
+ body:not(.wide) main .intro-actions button{white-space:normal;padding:5px;min-height:46px;line-height:1.25}
+ body:not(.wide) main .intro-actions #quote-plan{order:-2;min-height:48px}
+ body:not(.wide) main .intro-actions #upload{order:-1;min-height:48px}
+ body:not(.wide) main .local-info{grid-column:1;grid-row:2;align-self:start;font-size:13px;overflow-wrap:anywhere}
+ body:not(.wide) main .local-info span{flex:1 1 100%}
+ body:not(.wide) main #draft-open{max-width:none}
+ body:not(.wide) main .workspace{display:contents}
+ body:not(.wide) main #preview{grid-column:2;grid-row:1/4;align-self:start}
+ body:not(.wide) main #preview .toolbar{padding:3px;gap:3px}
+ body:not(.wide) #preview #views{min-width:0;flex:1}
+ body:not(.wide) #preview #views button{padding-inline:3px;font-size:14px}
+ body:not(.wide) main #preview #views svg{display:none}
+ body:not(.wide) #preview #stage{height:clamp(145px,calc(100dvh - 156px),365px);min-height:0;flex:none}
+ body:not(.wide) #preview #feedback{order:1}
+ body:not(.wide) #preview .placement-row{order:1}
+ body:not(.wide) #preview :is(.guide,.meter){order:2}
+ body:not(.wide) main :is(.workspace>aside,.inventory,.footnote,.fallback-note,.plan-notice){grid-column:1/-1;grid-row:auto}
+ body:not(.wide) main .workspace>aside{grid-row:4}
+ body:not(.wide) main .notices{grid-column:1;grid-row:3;min-width:0;overflow-wrap:anywhere}
+ body:not(.wide) main .plan-notice{padding:6px;gap:4px;font-size:14px}
+ body:not(.wide) main .plan-notice :is(button,div){min-width:0;white-space:normal;overflow-wrap:anywhere}
+}

@@ -51,15 +51,22 @@
  <div class="local-info"><span><i data-ic="lock"></i> {{t.uploadHint}}</span>
   <button id="draft-open" aria-haspopup="dialog" class="link">{{t.drafts}}</button>
  </div>
+ <div class="notices">
  <div id="draft-notice" class="plan-notice" hidden>
   <div id="draft-info" role="status"></div>
   <button id="draft-resume" class="bare">{{t.resumeDraft}}</button>
   <button id="draft-dismiss" class="action">{{t.close}}</button>
  </div>
+ <div id="save-choice" class="plan-notice" hidden>
+  <div role="status">{{t.askResume}}</div>
+  <button id="resume-copy" class="bare">{{t.resumeCopy}}</button>
+  <button id="stay-paused" class="action">{{t.stayPaused}}</button>
+ </div>
  <div id="file-alert" class="plan-notice" hidden tabindex="-1">
   <div role="alert"><strong id="file-active"></strong><div id="file-error"></div></div>
   <button id="retry-file" class="bare">{{t.pickAgain}}</button>
   <button id="keep-plan" class="action">{{t.useCurrent}}</button>
+ </div>
  </div>
  <div class="workspace">
   <section class="drawing" id="preview" tabindex="-1" aria-label="{{t.preview}}">
@@ -110,7 +117,9 @@
    </div>
    <div class="placement-row">
     <span id="plan-label"></span>
+    <button id="quick-edit" class="bare" aria-controls="quick-panel" aria-haspopup="dialog">{{t.area}}</button>
     <button id="add-rack" class="bare" aria-haspopup="dialog"><i data-ic="plus"></i>{{t.addRack}}</button>
+    <button id="quick-stock" class="bare" aria-controls="stock-check" aria-haspopup="dialog">{{t.stockCheck}}</button>
     <button id="undo-placement" class="action" hidden><i data-ic="reset"></i>{{t.undo}}</button>
    </div>
    <div class="meter" aria-label="{{t.estimates}}">
@@ -181,6 +190,11 @@
  <a href="{{HOME}}inquiry/" target="_blank" rel="noopener noreferrer" class="link main">{{t.quote}}</a>
 </footer>
 
+<dialog id="quick-panel" aria-labelledby="quick-title">
+ <div class="modal-title"><h2 id="quick-title">{{t.settings}}</h2><button data-close class="icon" aria-label="{{t.close}}"><i data-ic="close"></i></button></div>
+ <div id="quick-fields"></div>
+ <button class="bare" data-close>{{t.preview}}</button>
+</dialog>
 <dialog id="draft-manager" aria-labelledby="draft-title">
  <div class="modal-title"><h2 id="draft-title">{{t.drafts}}</h2><button data-close class="icon" aria-label="{{t.close}}"><i data-ic="close"></i></button></div>
  <label class="stock-filter"><input type="checkbox" id="draft-enabled">{{t.autoSave}}</label>
@@ -232,10 +246,17 @@
     <button id="main-entry" class="bare" hidden>{{t.makeEntrance}}</button>
     <button id="window-role" class="bare" hidden>{{t.markWindow}}</button>
     <button id="remove-exit" class="action" hidden>{{t.removeExit}}</button>
+    <label id="glass-policy" hidden>{{t.frontageRule}}<select id="glass-use">
+     <option value="clear">{{t.storefront}}</option>
+     <option value="low">{{t.lowWindow}}</option>
+     <option value="free">{{t.coverAllowed}}</option>
+    </select></label>
+    <label id="sill-box" hidden>{{t.sillHeight}}<span class="input-unit"><input id="sill" type="text" inputmode="decimal" aria-describedby="edit-msg" autocomplete="off"><span>m</span></span></label>
    </div>
    <p id="extent"></p>
    <div id="verify-box" hidden><label><input id="verify-trace" type="checkbox"> {{t.confirmContour}}</label></div>
    <p class="warn" id="edit-msg" role="alert"></p>
+   <button id="locate-block" class="action" hidden>{{t.locateBlock}}</button>
   </div>
  </div>
  <div class="edit-commit">
@@ -271,10 +292,13 @@
   <p id="quote-overview"></p>
   <button id="quote-stock" class="action" hidden></button>
   <label class="stock-filter" hidden><input type="checkbox" id="only-racks">{{t.racksOnly}}</label>
-  <ul id="quote-items"></ul>
-  <p id="quote-privacy">{{t.quotePrivacy}}</p>
-  <textarea id="quote-summary" aria-labelledby="quote-title" rows="9" readonly></textarea>
+  <textarea id="quote-summary" aria-labelledby="quote-title" aria-describedby="quote-privacy" rows="7" readonly></textarea>
+  <details id="quote-breakdown">
+   <summary>{{t.details}} <bdi id="quote-types"></bdi></summary>
+   <ul id="quote-items"></ul>
+  </details>
  </div>
+ <p id="quote-privacy">{{t.quotePrivacy}}</p>
  <div class="quote-actions">
   <button id="quote-next" class="main">{{t.quoteGo}}</button>
   <button id="quote-copy" class="action"><i data-ic="copy"></i>{{t.quoteCopy}}</button>

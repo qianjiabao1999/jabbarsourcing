@@ -1,6 +1,5 @@
 import {uiText,format} from './uiText.js';
-import {nativePack} from '/assets/store-planner/products-v1.js';
-import {compactPack} from '/assets/store-planner/lite-v1.js';
+import {nativePack,compactPack} from './packs.js';
 import * as T from 'three';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';

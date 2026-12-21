@@ -111,7 +111,7 @@ function guessDoor(P,bits,w,h,thickness,grey,review,windows){
   if(grey)mergeLeaves(runs,at,thickness,review);
   for(const {lo,hi,window} of runs){
    const opening={edge:i,t:(lo+hi-.5)/2/l,ratio:(hi-lo)/l};
-   if(window)windows.push(opening);else openings.push(opening);
+   if(window)windows.push({...opening,sill:0});else openings.push(opening);
   }
  });
  // 保留门洞占墙长的比例，填写面积后再按米换算；同宽时优先下侧入口。
@@ -151,6 +151,20 @@ export function trace(source,correct=true){
   const components=groups(bits,w,h,9);
   for(const {part,weight} of contours(components,w,h)){
    if(!part.pixels||part.fill>.48||part.width*part.height<w*h*.066)continue;
+   // 细图签恰好接触墙角时，高阈值会把纸框和店铺并成一块。
+   // 仅在较深阈值已有完整内墙、外侧四条纸边都连续时保留内墙，并要求复核。
+   if(choice&&part.width>w*.88&&part.height>h*.88&&choice.width>w*.5&&choice.height>h*.5&&
+      choice.x0>part.x0+6&&choice.y0>part.y0+6&&choice.x1<part.x1-6&&choice.y1<part.y1-6){
+    const continuous=(x,y,step,len)=>{
+     let ink=0;
+     for(let k=0;k<len;k++)ink+=bits[y*w+x+step*k];
+     return ink>len*.96;
+    };
+    if(continuous(part.x0,part.y0,1,part.width)&&continuous(part.x0,part.y1,1,part.width)&&
+       continuous(part.x0,part.y0,w,part.height)&&continuous(part.x1,part.y0,w,part.height)){
+     review.axes=true;continue;
+    }
+   }
    const thickness=part.count/(2*(part.width+part.height));
    const margin=part.width>w*.95&&part.height>h*.91?.44:1;
    const score=weight*part.width*part.height*Math.min(2.4,Math.sqrt(thickness))*margin*(threshold===110?1.09:1);

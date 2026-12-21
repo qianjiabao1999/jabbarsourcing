@@ -1,5 +1,5 @@
 import {uiText,format} from './uiText.js';
-import {nativePack} from '/assets/store-planner/products-v1.js';
+import {nativePack} from './packs.js';
 import * as T from 'three';
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
 import {FIXTURES,realMeshes} from './fixtures.js';

@@ -59,7 +59,8 @@ export function contours(parts,w,h){
   if(nearPage)for(const k of a.pixels){
    const x=k%w,y=Math.floor(k/w);
    if(Math.min(x-a.x0,a.x1-x,y-a.y0,a.y1-y)<Math.ceil(thickness+1))edgeCount++;
-   else if(y>a.y1-a.height*.095)caption++;
+   // 右下角图签常占纸高约 1/8；仍要求四周边框以及独立的内层店铺墙体。
+   else if(y>a.y1-a.height*.095||y>a.y1-a.height*.16&&x>a.x0+a.width*.54)caption++;
   }
   // 带标题栏的图框多出底部横线和表格，须同时有独立、足够大的内侧墙体才降权。
   const paper=edgeCount>a.count*.96||edgeCount>a.count*.62&&edgeCount+caption>a.count*.97;
@@ -231,7 +232,20 @@ export function obstacles(P,mask,w,h,choice,thick,openings,groups,review){
   }
   if(n>=t.count*.87)return true;
   // 封闭外框内有交叉线或排线时，边框像素占比会降低。不能把文字外接框当柱子。
-  if(t.fill<.18||Math.min(t.width,t.height)<10||Math.max(t.width/t.height,t.height/t.width)>2)return false;
+  if(Math.min(t.width,t.height)<10||Math.max(t.width/t.height,t.height/t.width)>2)return false;
+  // 也接受方框内的单条斜线。先验证四边，再沿一个固定方向采样，
+  // 允许一像素的缩放误差，但不拼接两条不相干的笔画。
+  const along=flip=>{
+   let hits=0;
+   for(let i=2;i<=10;i++){
+    const x=t.x0+Math.round((flip?12-i:i)*(t.width-1)/12);
+    const y=t.y0+Math.round(i*(t.height-1)/12),k=y*w+x;
+    if(mask[k]||mask[k-1]||mask[k+1]||mask[k-w]||mask[k+w])hits++;
+   }
+   return hits>=8;
+  };
+  if(along(false)||along(true))return true;
+  if(t.fill<.18)return false;
   const sample=(u,v)=>mask[(t.y0+Math.round(v*(t.height-1)))*w+t.x0+Math.round(u*(t.width-1))];
   let matches=0;
   for(let i=2;i<=8;i++)if(sample(i/10,i/10)&&sample(1-i/10,i/10))matches++;

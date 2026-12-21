@@ -1,7 +1,7 @@
 import {uiText,format} from './uiText.js';
 import {FIXTURES} from './fixtures.js';
 import {SHELVES} from './models.js';
-import {CATS,footprint,plus,minus,mul,perpendicular,dist,clamp,facingGap,roundGap,mix} from './plan.js';
+import {CATS,footprint,plus,minus,mul,perpendicular,dist,clamp,facingGap,roundGap,checkoutGap,checkoutReserve,mix} from './plan.js';
 import {drawPlan,fitView,poly,tag} from './draw.js';
 import {adjustRack,createRack,obstruction,canReachAll} from './arrange.js';
 
@@ -12,7 +12,10 @@ function localGap(m,r,limit=Infinity){
  const units=m.units.filter(u=>u.id!==r.id&&dist(u.c,r.c)<=limit+(u.w+u.d+r.w+r.d)/2);
  units.push(r);
  const face=facingGap(units,m.blocks,m.outline,r),radial=roundGap(units,r);
- return !face||radial&&radial.d<face.d?radial:face;
+ const shelving=!face||radial&&radial.d<face.d?radial:face;
+ const checkout=checkoutGap(units,r);
+ if(checkout&&checkout.d<checkoutReserve-1e-5)return {...checkout,cash:true,shelving};
+ return shelving;
 }
 function suggest(m,r,origin,reachable,refine=false){
  const goal=m.config.spacing,b=m.box,valid=[],seen=new Set();
@@ -22,7 +25,7 @@ function suggest(m,r,origin,reachable,refine=false){
   if(seen.has(key))return;
   seen.add(key);
   const candidate={...r,c:p};
-  if(obstruction(m,candidate))return;
+  if(obstruction(m,candidate)||(checkoutGap(m.units,candidate)?.d??Infinity)<checkoutReserve-1e-5)return;
   const d=localGap(m,candidate,goal+.025)?.d??Infinity;
   valid.push({candidate,d});
   if(d>=goal-1e-5&&tried++<10&&reachable(candidate))return p;
@@ -110,7 +113,15 @@ export function placementTool(commit,inspect){
   poly(g,[p,face],null,'#ffffff',2,false);
   tag(g,...face,5,color,'#fff',2);
   submit.disabled=!!error||!!drag||!!pinch;
-  note.textContent=error||(gap?format(uiText.projected,gap.d.toFixed(3),m.config.spacing.toFixed(2)):uiText.placeHint);
+  const shelving=gap?.cash?gap.shelving:gap;
+  const readings=[];
+  if(gap?.cash)readings.push(format(uiText.cashTight,gap.d.toFixed(3),checkoutReserve.toFixed(2)));
+  if(shelving)readings.push(format(uiText.rackClearance,shelving.d.toFixed(3),m.config.spacing.toFixed(2)));
+  if(!gap?.cash&&!error&&!drag&&!pinch){
+   const nearby=checkoutGap(m.units,r);
+   if(nearby)readings.push(format(uiText.cashDistance,nearby.d.toFixed(3),checkoutReserve.toFixed(2)));
+  }
+  note.textContent=error||readings.join(' · ')||uiText.placeHint;
   // 结果是当前姿态的状态，不是一次性的文案，旋屏和画布重绘后仍要可见。
   const limited=noBetter&&unchanged(noBetter);
   if(limited)note.textContent=uiText.noBetter+' · '+note.textContent;

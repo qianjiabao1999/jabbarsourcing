@@ -51,12 +51,14 @@ export function writeProject(source,model,local=false){
  const {outline,blocks,door}=source;
  const opening=({edge,t,ratio,fixed})=>({edge,t,ratio,fixed});
  const plan={outline,blocks,door:{...opening(door),extra:(door.extra||[]).map(opening)}};
- if(source.windows?.length)plan.windows=source.windows.map(opening);
+ if(source.windows?.length)plan.windows=source.windows.map(d=>({...opening(d),sill:d.sill}));
  const assignments=model.units.filter(r=>r.type!=='counter').map(({id,cat,fixture})=>fixture?[id,cat,fixture]:[id,cat]);
  const meshes=local?undefined:Object.fromEntries(Object.entries(model.config.assets||{}).map(([k,v])=>[k,bytesToText(v.data)]));
  const options=Object.fromEntries(Object.keys(CONFIG).map(k=>[k,model.config[k]]));
  // 不给历史方案增加默认字段；只有明确关闭时才记录。
  if(model.config.showPegs===false)options.showPegs=false;
+ // 只在本机草稿保留布尔选项。外部方案不能预选用户的询价范围。
+ if(local&&source.onlyRacks===true)options.onlyRacks=true;
  const manual=model.units.filter(r=>r.manual).map(r=>r.id);
  return JSON.stringify({format:FORMAT,version:REVISION,plan,options,assignments,manual,placements:placements(model),meshes,custom:model.config.custom||{}},null,2);
 }
@@ -92,12 +94,13 @@ export async function readProject(text,meshes){
  const {x,z,w,d}=bounds(plan.outline);
  const rel=p=>p.map((n,i)=>(n-(i%2?z:x))*spec.scale);
  const source=sampleSource({outline:plan.outline.map(rel),blocks:plan.blocks.map(rel),door:spec.door,area:opts.area,name:uiText.savedPlan,precise:true});
+ if(meshes&&o.onlyRacks===true)source.onlyRacks=true;
  // 只缩放重建的示意底图。几何运算始终沿用存档原坐标，否则临界墙长
  // 在二次缩放后可能从恰好六节变成 5.999999… 节，改变原有节号。
  const scale=920/Math.max(w,d);
  const opening=({edge,t,ratio,fixed})=>({edge,t,ratio,fixed});
  Object.assign(source,{isSample:false,saved:true,paper:{scale,origin:[x-105/scale,z-105/scale]},
-  outline:plan.outline,blocks:plan.blocks,windows:windows.map(opening),
+  outline:plan.outline,blocks:plan.blocks,windows:windows.map(d=>({...opening(d),sill:d.sill})),
   door:{...opening(plan.door),extra:(plan.door.extra||[]).map(opening)}});
  const model=restorePlacements(layout(source,opts),data.placements);
  if(!Array.isArray(assignments)||assignments.length>3000||assignments.some(a=>!Array.isArray(a)))throw Error(uiText.mismatchCount);

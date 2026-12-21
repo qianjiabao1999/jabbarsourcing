@@ -19,13 +19,20 @@ export function stripAxes(grey,w,h){
    }
   }
   for(const {start,end,from,to} of axis){
-   if(to-from>3)continue;
+   if(to-from>4)continue;
+   // 三像素轴线在半像素边界上会栅格化为四行。只放宽外侧两行均较浅的情形。
+   const fringe=to-from===4;
+   if(fringe){
+    let soft=0;
+    for(let i=start;i<end;i++)if(grey[index(i,from)]>=160&&grey[index(i,to-1)]>=160)soft++;
+    if(soft<(end-start)*.72)continue;
+   }
    // 厚横墙在轴线两侧均有贯通墨迹，标注只保留交点处的墙、柱。
    const crosses=x=>ink(x,from-4)&&ink(x,to+3);
    let left=end,right=start,n=0;
    for(let i=start;i<end;i++){
     n=crosses(i)?n+1:0;
-    if(n>=4){left=Math.min(left,i-3);right=i}
+    if(n>=(fringe?5:4)){left=Math.min(left,i-n+1);right=i}
    }
    if(right-left<(end-start)*.58||left-start<10||end-right<10)continue;
    bands.push({start,end,from,to,index,crosses,vertical});

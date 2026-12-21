@@ -3,6 +3,7 @@ import {themes,departments,names} from './quote-terms.mjs';
 import {FIXTURES} from './fixtures.js';
 import {base,stock} from './models.js';
 import {renderBill} from './bill-view.js';
+import {checkoutReserve} from './plan.js';
 
 // 方案型号使用模型库的稳定标识；不冒充采购商的 SKU。按实际渲染尺寸合并同款。
 const types=[...FIXTURES.map(f=>f.id),'wall','island','beauty','toys'];
@@ -46,9 +47,11 @@ function summary(m,items,only=false){
  if(m.radial)parts.push('\n',m.radial.d<m.config.spacing-1e-5?
   label('roundTight',m.radial.d.toFixed(3),m.config.spacing.toFixed(2)):label('roundGap',m.radial.d.toFixed(3)));
  if(!n)parts.push('\n',label('manualNote'));
+ if(m.cashTight)parts.push('\n',label('cashTight',m.checkout.d.toFixed(3),checkoutReserve.toFixed(2)));
  if(only)parts.push('\n',label('racksOnly'));
  if(m.inventory?.misses)parts.push('\n',label('noStock',m.inventory.misses));
  if(m.inventory?.ends)parts.push(' · ',label('endOnly',m.inventory.ends));
+ if(!only&&m.inventory?.audit?.blocked)parts.push('\n',label('noFitCount',m.inventory.audit.blocked));
  parts.push('\n',label('plannedQty'),': ',...amount,'\n',label('wallUnits'),': '+m.info.wall+' · ',label('fixtureUnits'),': '+m.info.island+' · ',label('checkout'),': '+m.info.cash);
  for(const item of items){
   const {id,code,dims,qty}=item,spec=options(m,id);
@@ -69,10 +72,10 @@ function summary(m,items,only=false){
 }
 
 // 仅在买家确认后使用同源、一次性的标签页通道。地址、持久存储和消息均不含图纸或文件名。
-export function setupQuote(read,graphics,source){
+export function setupQuote(read,graphics,source,saveScope){
  const $=id=>document.getElementById(id),dialog=$('quote-review'),note=$('quote-summary'),msg=$('handoff-status');
  const manual=$('quote-manual'),next=$('quote-next');
- let data,channel,timer,feedback,scopeSource,racksOnly=false;
+ let data,channel,timer,feedback;
  function retry(){
   $('only-racks').disabled=false;next.disabled=false;manual.hidden=false;msg.textContent=uiText.quoteRetry;
   if(dialog.open)manual.scrollIntoView({block:'nearest'});
@@ -84,22 +87,27 @@ export function setupQuote(read,graphics,source){
   event?.preventDefault();
   const model=read();if(!model)return;
   const list=dialog.querySelector('.list-scroll');
-  if(scopeSource!==source()||!model.info.count){scopeSource=source();racksOnly=false}
+  const design=source();
   $('details').close();
   // 先结束上次交接，避免延迟送达的 close 或回执清空刚重开的方案。
   const items=bill(model);
   stop();msg.textContent='';
   const only=$('only-racks'),warning=$('quote-stock');
-  warning.hidden=!model.inventory?.misses;
-  warning.textContent=warning.hidden?'':[format(uiText.noStock,model.inventory.misses),
-   model.inventory.ends&&format(uiText.endOnly,model.inventory.ends),uiText.stockCheck].filter(Boolean).join(' · ');
   only.closest('label').hidden=!model.info.count;
-  only.checked=racksOnly;
-  only.onchange=()=>{
-   racksOnly=only.checked;
-   data=summary(model,items,racksOnly);note.value=data.note;msg.textContent='';
+  only.checked=!!model.info.count&&design.onlyRacks===true;
+  const refresh=()=>{
+   const {misses,ends,audit}=model.inventory;
+   const blocked=!only.checked&&audit.blocked;
+   warning.hidden=!misses&&!blocked;
+   warning.textContent=warning.hidden?'':[misses&&format(uiText.noStock,misses),ends&&format(uiText.endOnly,ends),
+    blocked&&format(uiText.noFitCount,blocked),uiText.stockCheck].filter(Boolean).join(' · ');
+   data=summary(model,items,only.checked);note.value=data.note;msg.textContent='';
   };
-  only.onchange();
+  only.onchange=()=>{
+   design.onlyRacks=only.checked;
+   refresh();saveScope();
+  };
+  refresh();
   $('quote-title').textContent=model.info.count?uiText.quotePreview:uiText.manualPlan;
   const overview=$('quote-overview');
   if(model.info.count){
@@ -109,6 +117,10 @@ export function setupQuote(read,graphics,source){
    overview.replaceChildren(area,' · '+data.quantity);
   }else overview.textContent=uiText.manualNote;
   renderBill($('quote-items'),model,items,graphics());
+  const breakdown=$('quote-breakdown');
+  breakdown.hidden=!items.length;
+  if(!restore)breakdown.open=false;
+  $('quote-types').textContent=items.length?format(uiText.types,items.length):'';
   dialog.showModal();
   if(restore)(warning.hidden?only:warning).focus({preventScroll:true});
   list.scrollTop=scroll;note.scrollTop=0;

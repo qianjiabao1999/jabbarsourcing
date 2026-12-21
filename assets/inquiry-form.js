@@ -1202,6 +1202,23 @@
     var planDelta = form.querySelector("#inquiry-plan-delta");
     var planTerms, storePlan = null;
     try { planTerms = JSON.parse(planDelta.getAttribute("data-plan-terms")); } catch (_) { planTerms = null; }
+    // 方案关联属于这张询价，而不是一个必须原样保留的商品标题。
+    var unlinkPlan = document.createElement("button");
+    unlinkPlan.type = "button";
+    unlinkPlan.id = "inquiry-plan-unlink";
+    unlinkPlan.className = "calculator-secondary-button";
+    unlinkPlan.hidden = true;
+    if (draftPanel && planTerms && planTerms.unlinkPlan) {
+      unlinkPlan.textContent = planTerms.unlinkPlan;
+      draftPanel.appendChild(unlinkPlan);
+      unlinkPlan.addEventListener("click", function () {
+        if (submitting) return;
+        storePlan = null;
+        draftLastSignature = "";
+        saveDraft();
+        form.elements.product.focus();
+      });
+    }
     function localizedPlan(plan) {
       if (!planTerms || !plan || !plan.tokens || !Number.isInteger(plan.count) || plan.count < 0 || plan.count > 3000) return null;
       var result = { count: plan.count, tokens: plan.tokens };
@@ -1228,6 +1245,13 @@
       var fields = record.fields;
       if (fields.product === previous.product) fields.product = next.product;
       if (fields.quantity === previous.quantity) fields.quantity = next.quantity;
+      else if (previous.count && previous.tokens.quantity.length === 1 && previous.tokens.quantity[0][0] === "rackTotal") {
+        // 只替换内置数量模板的单位。客户另填的公斤、箱数、混合文本等逐字保留。
+        var edited = String(fields.quantity || "").match(/[0-9０-９٠-٩۰-۹]{1,6}/);
+        if (edited && previous.quantity.replace(String(previous.count), edited[0]) === fields.quantity) {
+          fields.quantity = planTerms.rackTotal.replace("{0}", edited[0]);
+        }
+      }
       var note = fields.note, at = note.indexOf(previous.note);
       if (at !== -1 && at === note.lastIndexOf(previous.note)) {
         var translated = note.slice(0, at) + next.note + note.slice(at + previous.note.length);
@@ -1249,9 +1273,9 @@
       planDelta.hidden = true;
       planDelta.textContent = "";
       // 删除最后一条附加商品后，数量仍属于商品 1；只要回到单款方案就重新核对。
-      if (!storePlan || !storePlan.count || !planTerms ||
-          (hint && hint.closest(".inquiry-item-counts")) ||
-          readValue("product") !== storePlan.product) return;
+      unlinkPlan.hidden = !storePlan || !storePlan.count;
+      if (!storePlan || !storePlan.count || !planTerms || !readValue("product") ||
+          (hint && hint.closest(".inquiry-item-counts"))) return;
       if (actual === storePlan.quantity) return;
       var normalized = actual.normalize("NFKC").replace(/[٠-٩۰-۹]/g, function (c) { return c.charCodeAt(0) & 15; });
       // 仅接受纯整数、明确的货架单位或原摘要中的数量模板。不能把箱、重量、百分比当成节。
@@ -1497,6 +1521,7 @@
         }
         items.restore(extra.concat(lines),total,true);
       } else {
+        storePlan = null;
         form.elements.product.value = lines[0].product;
         referenceField.value = lines[0].referenceUrl;
         form.elements.quantity.value = lines[0].quantity;
@@ -1746,6 +1771,7 @@
         button.addEventListener("click", function () {
           if (use) {
             var chosen = pendingEstimate || result;
+            storePlan = null;
             field.value = chosen.product;
             if (!reuse.checked) {
               items.clearFirstDetails();
@@ -1905,6 +1931,7 @@
       draftLastSignature = signature;
       if (!estimateText && !pendingEstimate && !hasDraftContent(fields)) {
         storePlan = null;
+        comparePlanQuantity();
         removeDraft();
         form.removeAttribute("data-calculator-prefill");
         draftLastSavedAt = 0;

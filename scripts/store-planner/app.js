@@ -1,6 +1,5 @@
 import {uiText,format} from './uiText.js';
-import {realPack,specialPack} from '/assets/store-planner/display-v1.js';
-import {nativePack} from '/assets/store-planner/products-v1.js';
+import {loadPacks,nativePack} from './packs.js';
 import {FIXTURES,fixtures,realMeshes,faceSpan} from './fixtures.js';
 import {displays,classify} from './feature.js';
 import {importItem,textToBytes} from './glb.js';
@@ -10,7 +9,7 @@ import {classicInventory} from './classic-stock.js';
 import {CATS,SAMPLES,CONFIG,THEMES,layout} from './plan.js';
 import {placementTool} from './placement.js';
 import {adjustRack,placements,restorePlacements} from './arrange.js';
-import {displayCheck} from './display-check.js';
+import {auditProducts,displayCheck} from './display-check.js';
 import {setupQuote} from './quote.js';
 import {planView} from './plan-view.js';
 import {routeMap} from './route.js';
@@ -158,6 +157,15 @@ const syncCheck=displayCheck(()=>state.model,rack=>{
  mode('plan');chart.focusRack(rack);previewTop();flat.focus({preventScroll:true});
 },inspectShelf,()=>state.source,scroll=>resumeQuote(scroll));
 $('add-rack').onclick=()=>{if(currentPlan())place(state.model)};
+// 小屏底部编辑面板借用同一组输入控件。关闭面板也保留待确认的面积。
+const quickPanel=$('quick-panel'),quickFields=$('quick-fields');
+const quickInputs=[area.closest('.field-pair'),$('area-info'),$('apply-area'),$('restore-area'),$('series').closest('label'),$('fronts-box')];
+$('quick-edit').onclick=()=>{
+ quickFields.append(...quickInputs);
+ quickPanel.showModal();quickFields.scrollTop=0;
+};
+quickPanel.addEventListener('close',()=>{if(!quickPanel.open)$('calibrate').after(...quickInputs)});
+$('quick-stock').onclick=()=>$('check-stock').click();
 function selected(){
  if(!chosen)return null;
  const key=$('same-size').hidden?chosen.fixture:$('same-id').value;
@@ -228,19 +236,20 @@ $('save-shelf').onclick=()=>{
 };
 $('review-plan').onclick=()=>{previewTop();$('preview').focus({preventScroll:true})};
 $('locate-gap').onclick=()=>{
- mode('plan');chart.locate();previewTop();
+ mode('plan');chart.locate(state.model.cashTight?'checkout':'closest');previewTop();
 };
 $('gap-measured').onclick=$('locate-aisle').onclick=()=>{
  mode('plan');chart.locate('facing');previewTop();flat.focus({preventScroll:true});
 };
 function narrowest(m){
+ if(m.cashTight)return m.checkout;
  return [m.facing,m.radial].filter(g=>g&&g.d<m.config.spacing-1e-5).sort((a,b)=>a.d-b.d)[0];
 }
 $('fix-gap').onclick=()=>{
  if(!currentPlan())return;
  const m=state.model,g=narrowest(m);
  if(!g)return;
- const pair=m.units.filter(u=>u.id===g.rack||u.id===g.opposite);
+ const pair=m.units.filter(u=>u.type!=='counter'&&(u.id===g.rack||u.id===g.opposite));
  // 优先调整手放架或中岛，不在后台挪动另一节，更不覆盖确认前的布局。
  const row=pair.find(u=>u.placed)||pair.find(u=>u.type==='island')||pair[0];
  if(row)place(m,row,false,true);
@@ -250,7 +259,9 @@ $('gap-round').onclick=()=>{
 };
 
 function warning(msg=''){
- $('area-info').textContent=msg;area.setAttribute('aria-invalid',String(!!msg));
+ const pending=readArea(area.value)!==state.config.area;
+ $('area-info').textContent=msg||(pending?format(uiText.pendingArea,state.config.area):'');
+ area.setAttribute('aria-invalid',String(!!msg));
  $('restore-area').hidden=!msg;
  updateActions();
 }
@@ -277,6 +288,9 @@ $('retry-file').onclick=()=>{if(failedFile&&!reading)$(failedFile).click()};
 function updateActions(){
  const stale=!state.config||area.getAttribute('aria-invalid')==='true'||readArea(area.value)!==state.config.area;
  const different=!!state.config&&readArea(area.value)!==state.config.area;
+ $('quick-edit').classList.toggle('pending',different);
+ if(state.model)$('plan-label').textContent=stale?$('area-info').textContent:
+  sourceType()+' · '+state.config.area+' m² · '+format(uiText.totalCount,state.model.info.count);
  $('apply-area').hidden=!different||!readArea(area.value);
  if(different)$('restore-area').hidden=false;
  if(failedFile&&state.model)$('file-active').textContent=format(uiText.openFailed,sourceType()+' · '+state.config.area+' m² · '+format(uiText.totalCount,state.model.info.count));
@@ -287,15 +301,15 @@ function updateActions(){
  $('quote-plan').disabled=$('quote-details').disabled=$('quote-list').disabled=locked;
  document.querySelector('.planner-footer .main').setAttribute('aria-disabled',String(locked));
 }
-function sync(){
+function sync(preserveArea=false){
  const {source,config:o,model:m}=state,{info}=m;
  syncCheck();
  $('source-name').textContent=source.name;
  $('source-name').title=source.name;
  $('source-type').textContent=sourceType();
  thumbnail($('thumb'),source,o.area);
- if(readArea(area.value)!==o.area)area.value=String(o.area);
- warning();
+ if(!preserveArea&&readArea(area.value)!==o.area)area.value=String(o.area);
+ warning(preserveArea&&!readArea(area.value)?areaError:'');
  $('theme').value=String(o.theme);
  $('gap').value=String(Math.round(o.spacing*100));showGap();
  for(const k of ['cash','walls','exhibits'])$(k).checked=o[k];
@@ -316,7 +330,6 @@ function sync(){
  $('quote-plan').setAttribute('aria-label',label);
  $('quote-list').textContent=$('quote-details').textContent=label;
  document.querySelector('.planner-footer .main').textContent=$('quote-plan').textContent;
- $('plan-label').textContent=sourceType()+' · '+o.area+' m² · '+format(uiText.totalCount,info.count);
  $('fix-gap').hidden=!narrowest(m);
  $('gap-measured').hidden=!m.facing;
  $('gap-measured').textContent=m.facing?format(uiText.minFacing,m.facing.d.toFixed(3)):'';
@@ -339,13 +352,16 @@ function sync(){
   }
  }
  if(!m.tour.spots.length)notes.push(uiText.noEntry);
- $('check-stock').textContent=uiText.stockCheck+(inventory?.misses?' · '+inventory.misses:'');
- $('check-stock').classList.toggle('missing',!!inventory?.misses);
+ const blocked=inventory.audit.blocked;
+ $('check-stock').textContent=[uiText.stockCheck,inventory.misses&&format(uiText.emptyLevelCount,inventory.misses),blocked&&format(uiText.noFitCount,blocked)].filter(Boolean).join(' · ');
+ $('check-stock').classList.toggle('missing',!!(inventory.misses||blocked));
  $('check-stock').disabled=!info.count;
+ $('quick-stock').disabled=!info.count;
+ $('quick-stock').classList.toggle('pending',!!(inventory.misses||blocked));
  const emptyLabel=inventory?.misses?format(uiText.noStock,inventory.misses)+(inventory.ends?' · '+format(uiText.endOnly,inventory.ends):''):'';
  if(emptyLabel)notes.push(emptyLabel);
  $('notes').hidden=!notes.length;$('notes').textContent=notes.join(' ');
- $('feedback').hidden=!notes.length;$('locate-gap').hidden=!m.closest;
+ $('feedback').hidden=!notes.length;$('locate-gap').hidden=!m.closest&&!m.cashTight;
  $('mini-stats').textContent=o.area+' m² · '+format(uiText.totalCount,info.count);
  const mini=$('mini-map');drawPlan(mini.getContext('2d'),m,mini.width,mini.height,{compact:true,route:false});
  const oversized=info.count>220;
@@ -418,8 +434,11 @@ function sync(){
  addSpots();
 }
 function apply(source,config,model=null,keep=false,record=true){
+ // 局部编辑只更新已应用的布局，不能把输入中的新面积回写为旧值并解锁报价。
+ const preserveArea=source===state.source&&config.area===state.config?.area&&readArea(area.value)!==config.area;
  const next=classify(model||layout(source,config));next.tour=routeMap(next);
  next.inventory=next.config.series==='classic'?classicInventory(next):fixtureInventory(next);
+ next.inventory.audit=auditProducts(next);
  const before=keep&&view?view.pose():null;
  if(view)view.setModel(next);
  if(state.model&&record){
@@ -433,7 +452,7 @@ function apply(source,config,model=null,keep=false,record=true){
  $('undo-placement').hidden=$('undo-design').hidden=!historyPlans.length;
  if(!keep)chart.reset(false);
  state.source=source;state.config=config;state.model=next;
- sync();
+ sync(preserveArea);
  const current=state.mode==='inside'&&!next.tour.spots.length?'orbit':state.mode;
  const restore=before&&current===state.mode&&(current!=='inside'||next.tour.canStand?.(before.eye));
  mode(current,!!restore);
@@ -462,20 +481,22 @@ function sample(i){
 }
 function showGap(){$('gap-n').value=(+$('gap').value/100).toFixed(2)+' m'}
 function update(change){
- const a=readArea(area.value);
- if(!a){sync();warning(uiText.keptArea);return}
+ // 切换品类、系列或样式不会替用户按下“应用面积”，也不会丢掉尚未输入完的数字。
+ const explicit=!Object.keys(change).length;
+ const a=explicit?readArea(area.value):state.config.area;
+ if(!a){warning(areaError);return}
  const next={...state.config,...change,area:a};
  try{
   if(next.area===state.config.area&&Object.keys(change).every(k=>next[k]===state.config[k])){warning();return}
   const preserve=next.area===state.config.area&&Object.keys(change).every(k=>k==='style'||k==='exhibits'||k==='showPegs');
   const m=layout(state.source,next);
   if(!carryChanges(state.model,m)){
-   const draft=area.value;sync();
-   if(next.area!==state.config.area){area.value=draft;warning();area.focus()}
+   sync(readArea(area.value)!==state.config.area);
+   if(explicit)area.focus();
    return;
   }
   apply(state.source,next,m,preserve);
- }catch(e){sync();warning(e.message)}
+ }catch(e){sync(!explicit&&readArea(area.value)!==state.config.area);warning(e.message)}
 }
 function carryChanges(before,after){
  const prompt=msg=>confirm((before.area===after.area?'':format(uiText.areaChange,before.area,after.area)+'\n')+msg);
@@ -485,6 +506,7 @@ function carryChanges(before,after){
   const same=['area','spacing','direction','series','walls','cash'].every(k=>before.config[k]===after.config[k])&&
    JSON.stringify(before.outline)===JSON.stringify(after.outline)&&
    JSON.stringify(before.blocks)===JSON.stringify(after.blocks)&&
+   JSON.stringify(before.windows)===JSON.stringify(after.windows)&&
    JSON.stringify(before.openings)===JSON.stringify(after.openings);
   let restored=false;
   if(same){
@@ -564,7 +586,7 @@ const edit=editor((source,changes)=>{
  if(freshDrawing)fileAlert();
  requestAnimationFrame(previewTop);
 });
-$('calibrate').onclick=()=>edit(state.source,state.config);
+$('calibrate').onclick=()=>{if(currentPlan())edit(state.source,state.config)};
 $('upload').onclick=()=>$('file').click();
 $('open-project').onclick=()=>$('project-file').click();
 for(const id of ['file','project-file']){
@@ -601,13 +623,13 @@ $('models').onclick=modelStudio(()=>state.config,(custom,assets)=>{
  apply(state.source,o,next,keep);
 },notify);
 
-$('samples').onclick=()=>$('samples-dlg').showModal();
+$('samples').onclick=()=>{if(currentPlan())$('samples-dlg').showModal()};
 SAMPLES.forEach((s,i)=>{
  const b=make('button'),img=make('canvas'),label=make('span');
  img.width=216;img.height=152;thumbnail(img,sampleSource(s),s.area);
  label.append(make('b',s.area+' m² · '+s.name),make('small',[uiText.sample120,uiText.sample360,uiText.sample88,uiText.sample54][i]));
  b.append(img,label);
- b.onclick=()=>{if(!replaceOK())return;revision++;reading=false;$('samples-dlg').close();sample(i);fileAlert();previewTop()};
+ b.onclick=()=>{if(!drafts.saved&&!replaceOK())return;revision++;reading=false;$('samples-dlg').close();sample(i);fileAlert();previewTop()};
  $('sample-list').append(b);
 });
 $('sample-download').onclick=async()=>{
@@ -663,8 +685,8 @@ document.querySelectorAll('[data-walk]').forEach(b=>{
 const cinema=filmController(view,notify,resize,icon);
 $('movie').onclick=()=>{if(currentPlan())cinema(state.model)};
 function currentPlan(){
- commitArea();
  if(readArea(area.value)===state.config.area&&!$('area-info').textContent)return true;
+ if(!quickPanel.open&&$('quick-edit').getClientRects().length)$('quick-edit').click();
  area.focus();return false;
 }
 const resumeQuote=setupQuote(()=>{
@@ -672,7 +694,7 @@ const resumeQuote=setupQuote(()=>{
  if(reading||$('quote-plan').disabled){area.focus();return null}
  $('quote-source').textContent=sourceType();
  return currentPlan()?state.model:null;
-},()=>!failed,()=>state.source);
+},()=>!failed,()=>state.source,()=>drafts.save());
 $('export').onclick=()=>{if(currentPlan())$('output').showModal()};
 for(const b of document.querySelectorAll('[data-out]')){
  const k=b.dataset.out;
@@ -703,7 +725,7 @@ const drafts=recovery(()=>state,({source,opts,model},auto)=>{
  changed=false;if(!auto)fileAlert();return true;
 },notify,message=>fileAlert('project-file',message));
 async function boot(){
- const realData=realPack;
+ const {realPack:realData,specialPack}=await loadPacks();
  const progress=$('building-progress');
  progress.max=FIXTURES.length+Object.keys(specialPack).length+Object.keys(nativePack).length+1;progress.value=0;
  let stamp=performance.now();

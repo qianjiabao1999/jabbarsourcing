@@ -2,7 +2,7 @@ import {draftStore,revisionOf} from './draft-store.js';
 import {uiText,format} from './uiText.js';
 import {readProject,writeProject} from './project.js';
 import {bytesToText} from './glb.js';
-import {nativePack} from '/assets/store-planner/products-v1.js';
+import {nativePack} from './packs.js';
 
 // 只保存可复算的几何参数。照片、图纸文件名、相机画面及询价内容不进入数据库。
 const $=id=>document.getElementById(id),life=24*3600*1000;
@@ -14,14 +14,15 @@ const title=row=>row.area+' m² · '+format(uiText.totalCount,row.count)+' · '+
 
 export function recovery(get,accept,notify,fail){
  const manager=$('draft-manager'),toggle=$('draft-enabled'),label=$('draft-open'),panel=$('draft-notice');
+ const choice=$('save-choice'),pausedHere='jabbar.planner.pauseHere';
  let db,bundled,active,previous,assets,last=null,busy=false,seq=0,ready=false;
- let committed=false,fork=false,revision=null,generation=0;
+ let committed=false,fork=false,revision=null,generation=0,activeImage=null;
  const display=text=>{label.textContent=text;$('draft-status').textContent=text};
  const status=()=>display(!db?uiText.draftError:!toggle.checked?uiText.draftPaused:active?uiText.draftReady:uiText.drafts);
  const hide=()=>{panel.hidden=true;previous=null};
  const error=()=>display(uiText.draftError);
  function reset(){
-  seq++;generation++;active=assets=last=revision=null;committed=fork=false;
+  seq++;generation++;active=assets=last=revision=activeImage=null;committed=fork=false;
   try{sessionStorage.removeItem(marker);sessionStorage.removeItem(copyMarker)}catch{}
   status();
  }
@@ -44,7 +45,9 @@ export function recovery(get,accept,notify,fail){
    // 连续调整只排队写最新版本。首次编辑恢复副本时始终另存，包括换语、刷新之后。
    last=Promise.resolve(last).then(async()=>{
     if(!same())return false;
-    const update=active&&!fork;
+    // 换示例、导入另一张图或打开其他工程时另存；原图上重新校准仍写回同一份。
+    const update=active&&!fork&&source.image===activeImage;
+    const separate=active&&!update;
     const row={id:update?active:token(),time:Date.now(),revision:token(),area:model.area,count:model.info.count};
     const written=await db.write(row,data,library,!!update&&assets===pack,update?revision:null,same);
     if(!written){
@@ -54,14 +57,14 @@ export function recovery(get,accept,notify,fail){
      if(!await db.write(row,data,library,false,null,same))throw Error();
     }
     if(generation!==epoch)return false;
-    active=row.id;revision=row.revision;fork=false;
+    active=row.id;activeImage=source.image;revision=row.revision;fork=false;
     assets=pack;
     if(!same())return false;
     if(!await db.verified(row))throw Error();
     if(!same())return false;
     sessionStorage.setItem(marker,row.id);
     sessionStorage.removeItem(copyMarker);
-    if(!written)notify(uiText.draftCopy);
+    if(!written||separate)notify(uiText.draftCopy);
     committed=true;status();return true;
    }).catch(()=>{if(serial===seq){assets=null;error()}return false});
   }catch{error();last=null}
@@ -91,7 +94,7 @@ export function recovery(get,accept,notify,fail){
    revision=revisionOf(row);
    committed=toggle.checked;
    manager.close();hide();
-   active=id;assets=project.opts.assets;last=Promise.resolve(true);
+   active=id;activeImage=project.source.image;assets=project.opts.assets;last=Promise.resolve(true);
    if(toggle.checked){
     sessionStorage.setItem(marker,id);
     if(fork)sessionStorage.setItem(copyMarker,id);
@@ -122,14 +125,29 @@ export function recovery(get,accept,notify,fail){
   }catch{error()}
  }
  label.onclick=()=>{manager.showModal();list()};
+ $('resume-copy').onclick=()=>{toggle.checked=true;toggle.onchange()};
+ $('stay-paused').onclick=()=>{
+  choice.hidden=true;
+  try{sessionStorage.setItem(pausedHere,'1')}catch{error()}
+ };
  toggle.onchange=()=>{
   try{
+   choice.hidden=true;
+   sessionStorage.removeItem(pausedHere);
    if(!toggle.checked){localStorage.setItem(preference,'1');reset();hide()}
    else{localStorage.removeItem(preference);save()}
   }catch{error()}
  };
  window.addEventListener('storage',e=>{
-  if(e.key===preference&&e.newValue){toggle.checked=false;reset();hide()}
+  if(e.key===preference&&db){
+   if(e.newValue){choice.hidden=true;toggle.checked=false;reset();hide()}
+   else if(!toggle.checked){
+    // 另一页只能邀请继续保存，不替本页做选择，也不写回关闭前的草稿。
+    choice.hidden=false;status();
+    if(manager.open)$('draft-status').textContent=uiText.askResume;
+    else notify(uiText.askResume);
+   }
+  }
   if(e.key===deleted&&e.newValue){
    if(previous===e.newValue)hide();
    if(active===e.newValue){
@@ -146,7 +164,7 @@ export function recovery(get,accept,notify,fail){
   bundled=native;
   try{
    db=await draftStore();
-   toggle.checked=!localStorage.getItem(preference);
+   toggle.checked=!localStorage.getItem(preference)&&!sessionStorage.getItem(pausedHere);
    const id=sessionStorage.getItem(marker),next=sessionStorage.getItem(switching);
    sessionStorage.removeItem(switching);
    const entries=await rows();

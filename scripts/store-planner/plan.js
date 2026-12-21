@@ -170,14 +170,30 @@ export function site(plan,options){
   if(!Number.isFinite(d.width)||d.width<.65||d.width>110||d.width>dist(a,b)+1e-6)throw Error(uiText.doorRange);
   const center=mix(a,b,d.t);
   const pad={c:plus(center,mul(perpendicular(U),.72)),w:d.width,d:1.44,U,type:'entry'};
-  if(blocks.some(r=>overlap(r,pad,.025)))throw Error(uiText.obstruction);
+  const marks=plan.blocks.filter((_,i)=>overlap(blocks[i],pad,.025));
+  if(marks.length)throw Object.assign(Error(uiText.obstruction),{
+   blocked:{marks,entry:footprint(pad).map(m.toScreen)}
+  });
   return {...d,center,pad};
  });
  for(const [i,d] of openings.entries())for(const q of openings.slice(i+1)){
   if(q.edge===d.edge&&dist(q.center,d.center)<(d.width+q.width)/2)throw Error(uiText.doorOverlap);
  }
  door.extra=extra;
- return {...m,door,blocks,area,openings,apron:openings[0].pad};
+ const windows=(plan.windows||[]).map(d=>{
+  const edge=edges(m.outline)[d.edge];
+  if(!edge||d.sill!==undefined&&d.sill!==0&&(!Number.isFinite(d.sill)||d.sill<.1||d.sill>3))throw Error(uiText.sillRange);
+  const [a,b]=edge,U=mul(norm(minus(b,a)),Math.sign(signed(m.outline)));
+  const info=doorInfo(plan.outline,d,area);
+  const center=mix(a,b,info.t),width=Math.min(info.width,dist(a,b));
+  const pad={c:plus(center,mul(perpendicular(U),.25)),w:width,d:.5,U};
+  return {edge:d.edge,center,pad,width,sill:d.sill};
+ });
+ return {...m,door,blocks,area,openings,windows,apron:openings[0].pad};
+}
+// 旧版门窗只记位置和宽度，不改变历史排架；新窗默认留空，实测窗台以下可以摆放。
+export function coversWindow(m,r,height=r.size){
+ return m.windows?.some(d=>d.sill!==undefined&&height>d.sill+1e-6&&placementOverlap(d.pad,r,.02));
 }
 // 只量相向、正面有重叠且中间没有第三组设施的架面；不把转角或并排接缝当过道。
 export function facingGap(groups,blocks,P,focus=null){
@@ -244,6 +260,28 @@ export function roundGap(groups,focus=null){
  }
  return best;
 }
+// 收银区与过道是两种不同的距离。矩形按角点到对边、圆架按真实半径计算。
+export const checkoutReserve=.84;
+export function checkoutGap(units,focus=null){
+ const counter=units.find(u=>u.type==='counter');
+ if(!counter)return null;
+ let best=null;
+ const B=footprint(counter);
+ for(const rack of focus?[focus]:units){
+  if(rack===counter||best&&!placementOverlap(rack,counter,best.d))continue;
+  if(rack.fixture==='real_round'){
+   const hit=rim(rack,counter);
+   if(!best||hit.d<best.d)best=hit;
+   continue;
+  }
+  const A=footprint(rack);
+  for(const [corners,other] of [[A,B],[B,A]])for(const p of corners){
+   const {d,point}=nearest(other,p);
+   if(!best||d<best.d)best={d,p,point,rack:rack.id,opposite:counter.id};
+  }
+ }
+ return best;
+}
 export function layout(plan,opts={}){
  const o={...CONFIG,...opts};
  const m=site(plan,o),{outline:P,box,door,blocks}=m;
@@ -264,14 +302,14 @@ export function layout(plan,opts={}){
    for(const side of [1,-1])for(const dx of [.92,.36,1.36,1.92,.14]){
     const c=[side*(door.width/2+dx+w/2),-1.18];
     const r={type:'counter',c,w,d:.69,U:[1,0]};
-    if(fits(P,r,.14)&&clear(r,.17)){
+    if(fits(P,r,.14)&&clear(r,.17)&&!coversWindow(m,r,1)){
      counter=r;registered(r,0);break search;
     }
    }
   }
   if(!counter)notes.push(uiText.noCash);
  }
- const collidesFront=r=>counter&&overlap(r,counter,.84);
+ const collidesFront=r=>counter&&overlap(r,counter,checkoutReserve);
  if(o.walls){
   const W=wallSpec.w;
   edges(P).forEach(([a,b],i)=>{
@@ -281,7 +319,7 @@ export function layout(plan,opts={}){
    for(let j=0;j<n;j++){
     const c=plus(mix(a,b,((L-W*n)/2+(j+.5)*W)/L),mul(V,wallDepth*.5+.048));
     const r={type:'wall',U,c,w:W,d:wallDepth,cat:cat(i*2+Math.floor(j/3)),edge:i};
-    if(!fits(P,r,.025)||!clear(r,.1)||collidesFront(r))continue;
+    if(!fits(P,r,.025)||!clear(r,.1)||collidesFront(r)||coversWindow(m,r,wallSpec.h))continue;
     if(units.some(t=>t.edge!==i&&overlap(t,r,.09)))continue;
     if(real)r.fixture=(o.fronts==='hook'||o.fronts==='mix'&&(j+2*i)%4===1)?'real_hook':'real_display';
     registered(r,i+'-'+j);
@@ -428,5 +466,8 @@ export function summarize(m){
  const facing=facingGap(units,blocks,P),radial=roundGap(units);
  if(radial&&radial.d<gap-1e-5)notes.unshift(format(uiText.roundTight,radial.d.toFixed(3),gap.toFixed(2)));
  if(facing&&facing.d<gap-1e-5)notes.unshift(format(uiText.tightAisle,facing.d.toFixed(3),gap.toFixed(2)));
- return classify({...m,notes,info,closest,facing,radial});
+ const checkout=checkoutGap(units);
+ const cashTight=!!checkout&&checkout.d<checkoutReserve-1e-5;
+ if(cashTight)notes.unshift(format(uiText.cashTight,checkout.d.toFixed(3),checkoutReserve.toFixed(2)));
+ return classify({...m,notes,info,closest,facing,radial,checkout,cashTight});
 }

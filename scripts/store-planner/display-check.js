@@ -61,35 +61,51 @@ function trialSKU(m,units,item){
    const d=c.round?0:Math.max(0,item.d-c.d),h=Math.max(0,item.h-c.h);
    const reason=[d&&format(uiText.depthShort,d),h&&format(uiText.heightShort,h)].filter(Boolean).join(' / ');
    const face=c.end?uiText.endFace+' · ':'';
-   gaps.push({score:d+h+(reason?0:1000),text:name+' · '+face+uiText.levels+' '+c.level+' — '+(reason||uiText.checkSpace)});
+   gaps.push({rack:r,score:d+h+(reason?0:1000),text:name+' · '+face+uiText.levels+' '+c.level+' — '+(reason||uiText.checkSpace)});
   }
  }
- if(fits.length)return [uiText.replacedSKU,...fits.slice(0,3)];
+ if(fits.length)return {item,lines:fits.slice(0,3),fits:true};
  const closest=gaps.sort((a,b)=>a.score-b.score)[0];
- return [uiText.noFitSKU,closest?.text||uiText.checkSpace];
+ return {item,lines:[closest?.text||uiText.checkSpace],rack:closest?.rack,fits:false};
+}
+// 各款单独试放一次，主界面、核对框与询价共用同一结果。没有空层不等于所有款都可上架。
+export function auditProducts(m){
+ const units=m.units.filter(r=>r.type!=='counter'),active=new Set(units.map(r=>r.cat));
+ const absent=PRODUCTS.filter(p=>active.has(p.cat)&&!m.inventory.counts.get(p.id))
+  .map(p=>trialSKU(m,units,stock(m.config.custom,p.id))).sort((a,b)=>Number(a.fits)-Number(b.fits));
+ const blocked=absent.filter(p=>!p.fits).length;
+ return {absent,blocked,rotated:absent.length-blocked,dormant:CATS.filter((_,k)=>!active.has(k))};
 }
 export function displayCheck(read,locate,inspect,source,resumeQuote){
  const dlg=$('stock-check'),list=$('stock-list'),filter=$('issues-only');
  const back=$('stock-return'),next=$('stock-next');
  let current,selected,preference,fromQuote=false,quoteScroll=0,reviewed;
  const make=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el};
- function products(m,units){
+ function products(m,missingCount){
   const button=$('stock-products'),panel=$('unshown'),tools=filter.closest('.stock-tools');
-  const active=new Set(units.map(r=>r.cat)),dormant=CATS.filter((_,k)=>!active.has(k));
-  const absent=PRODUCTS.filter(p=>active.has(p.cat)&&!m.inventory.counts.get(p.id));
-  const caption=absent.length?format(uiText.notDisplayed,absent.length):uiText.noDepartment;
+  const {absent,blocked,rotated,dormant}=m.inventory.audit;
+  const caption=[blocked&&format(uiText.noFitCount,blocked),rotated&&format(uiText.rotationCount,rotated)].filter(Boolean).join(' · ')||uiText.noDepartment;
   button.hidden=!absent.length&&!dormant.length;
   function toggle(open){
    list.hidden=tools.hidden=open;panel.hidden=!open;
    button.setAttribute('aria-expanded',String(open));
    button.textContent=open?uiText.returnCheck:caption;
+   // 层位可由其他款补满，不能用“0 节需调整”表示所有商品都能摆下。
+   $('stock-result').textContent=open&&absent.length?caption:blocked?
+    format(uiText.stockLevels,m.info.count,m.inventory.misses):
+    format(uiText.stockResult,m.info.count,missingCount);
    if(!open||panel.childElementCount)return;
-   for(const {id} of absent){
-    const p=stock(m.config.custom,id),row=make('details','');
+   for(const {item:p,lines,fits,rack} of absent){
+    const row=make('details','');
     const title=p.name+' · \u2066'+[p.w,p.d,p.h].join(' × ')+' mm\u2069';
-    const [status,...lines]=trialSKU(m,units,p);
-    row.classList.toggle('missing',status===uiText.noFitSKU);
+    const status=fits?uiText.replacedSKU:uiText.noFitSKU;
+    row.classList.toggle('missing',!fits);
     row.append(make('summary',title+' — '+status),make('p',lines.join('\n')));
+    if(rack){
+     const go=make('button',uiText.locate);go.className='bare';
+     go.onclick=()=>{selected=rack.id;back.hidden=false;dlg.close('locate');locate(rack)};
+     row.append(go);
+    }
     panel.append(row);
    }
    if(dormant.length){
@@ -116,8 +132,7 @@ export function displayCheck(read,locate,inspect,source,resumeQuote){
   const missing=new Set(m.inventory.shortages.map(s=>s.rack.id));
   filter.disabled=!missing.size;filter.checked=!!missing.size&&(preference??true);
   next.hidden=missing.size<2;
-  $('stock-result').textContent=format(uiText.stockResult,units.length,missing.size);
-  products(m,units);
+  products(m,missing.size);
   const rows=units.map((r,i)=>({r,i})).filter(({r})=>!filter.checked||missing.has(r.id));
   list.replaceChildren();list.scrollTop=0;
   let cursor=0;
@@ -171,7 +186,15 @@ export function displayCheck(read,locate,inspect,source,resumeQuote){
  }
  filter.onchange=()=>{preference=filter.checked;draw()};
  $('check-stock').onclick=()=>open(!back.hidden&&fromQuote);
- $('quote-stock').onclick=()=>open(true);
+ $('quote-stock').onclick=()=>{
+  open(true);
+  const {misses,audit}=read().inventory;
+  if(!misses&&audit.blocked){
+   $('stock-products').click();
+   const first=$('unshown').querySelector('details.missing');
+   if(first){first.open=true;first.querySelector('summary').focus()}
+  }
+ };
  back.onclick=()=>open(fromQuote);
  $('shelf').addEventListener('close',()=>{
   if(dlg.open&&!$('shelf').open&&reviewed!==read()){

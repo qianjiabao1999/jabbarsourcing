@@ -1,5 +1,5 @@
 import {uiText,format} from './uiText.js';
-import {plus,minus,mul,mix,dist,clamp,nearest,validate,defaultDoor,site,doorInfo,rectOf,edges,remapDoors,mergeStraight} from './plan.js';
+import {plus,minus,mul,mix,dist,clamp,nearest,validate,defaultDoor,site,doorInfo,rectOf,edges,bounds,footprint,remapDoors,mergeStraight} from './plan.js';
 import {trace} from './scan.js';
 import {fitView,inkPlan} from './draw.js';
 
@@ -37,7 +37,7 @@ const copy=({outline,blocks,door,confident,found,skipped,ambiguous,initialBlocks
  structuredClone({outline,blocks,door,confident,found,skipped,ambiguous,initialBlocks,isSample,saved,review,windows});
 export function editor(commit){
  const dlg=$('edit'),c=$('map'),g=c.getContext('2d'),area=$('target');
- let draft,zoom=1,mode,pan,transform,redrawing,box,invalid,action;
+ let draft,zoom=1,mode,pan,transform,redrawing,box,invalid,action,blocked;
  const changes=[],touches=new Map(),pick=$('entry-pick'),width=$('door-width'),verified=$('verify-trace');
  let selected=0;
  const opening=()=>selected===0?draft.door:draft.door?.extra?.[selected-1];
@@ -58,7 +58,25 @@ export function editor(commit){
   $('window-role').textContent=selected<-1?uiText.turnToDoor:uiText.markWindow;
   $('remove-exit').hidden=selected===0||selected===-1;
   $('remove-exit').textContent=selected<-1?uiText.markWall:uiText.removeExit;
+  const glass=draft.windows[-selected-2];
+  $('glass-policy').hidden=!glass;
+  $('glass-use').value=glass?.sill===undefined?'free':glass.sill===0?'clear':'low';
+  $('sill-box').hidden=!glass||$('glass-use').value!=='low';
+  $('sill').value=glass?.invalidSill??glass?.sill??'';
  }
+ $('glass-use').onchange=()=>{
+  const d=draft.windows[-selected-2];if(!d)return;
+  save();delete d.invalidSill;
+  d.sill=({free:undefined,clear:0,low:1.2})[$('glass-use').value];refresh();
+ };
+ $('sill').onfocus=()=>save();
+ $('sill').oninput=()=>{
+  const d=draft.windows[-selected-2];if(!d)return;
+  d.sill=measurement($('sill').value,.1,3);
+  if(Number.isNaN(d.sill))d.invalidSill=$('sill').value;
+  else delete d.invalidSill;
+  verified.checked=false;check();paint();
+ };
  pick.onchange=()=>{selected=+pick.value;setMode('door');entryForm();check();if(selected===-1)c.focus()};
  $('main-entry').onclick=()=>{
   if(selected<=0)return;
@@ -74,10 +92,11 @@ export function editor(commit){
   if(selected>0){
    const d=extra.splice(selected-1,1)[0];
    const info=doorInfo(draft.outline,d,read()||120);
-   draft.windows.push({edge:d.edge,t:info.t,ratio:info.fraction*2,fixed:d.fixed});
+   draft.windows.push({edge:d.edge,t:info.t,ratio:info.fraction*2,fixed:d.fixed,sill:d.wasWindow?d.sill:0});
    selected=-1-draft.windows.length;
   }else{
    const d=draft.windows.splice(-selected-2,1)[0];
+   d.wasWindow=true;delete d.invalidSill;
    if(!draft.found&&!draft.isSample&&!draft.saved){draft.door={...d,extra};draft.found=true;selected=0}
    else selected=extra.push(d);
   }
@@ -95,7 +114,7 @@ export function editor(commit){
   const v=width.value.trim();d.fixed=v?measurement(v,.65,110):undefined;
   if(Number.isNaN(d.fixed))d.invalidWidth=v;
   else delete d.invalidWidth;
-  verified.checked=false;scanInfo();paint();check();
+  verified.checked=false;scanInfo();check();paint();
  };
  width.onfocus=()=>{if(opening())save()};
  verified.onchange=()=>check();
@@ -105,7 +124,7 @@ export function editor(commit){
 
  function check(show=false){
   const value=read(),P=draft.outline;
-  invalid='';$('extent').textContent='';
+  invalid='';blocked=null;$('extent').textContent='';
   area.setAttribute('aria-invalid',String(!value&&(show||!!area.value)));
   const d=opening();
   width.placeholder='';
@@ -119,6 +138,7 @@ export function editor(commit){
    if(Number.isFinite(guess.width))width.placeholder=guess.width.toFixed(2);
   }
   width.setAttribute('aria-invalid',String(!!d?.invalidWidth));
+  $('sill').setAttribute('aria-invalid',String(glass?.invalidSill!==undefined));
   if(!value)invalid=areaError;
   else if(validate(P))invalid=validate(P);
   else if(mode==='crop')invalid=uiText.cropHelp;
@@ -127,7 +147,9 @@ export function editor(commit){
   else try{
    const r=site(draft,{area:value});
    $('extent').textContent=format(uiText.extent,r.box.w.toFixed(2),r.box.d.toFixed(2),r.door.width.toFixed(2));
-  }catch(e){invalid=e.message}
+  }catch(e){invalid=e.message;blocked=e.blocked}
+  $('locate-block').hidden=!blocked;
+  $('crop').classList.toggle('suggested',!!blocked||!!draft.ambiguous);
   if(!invalid&&!$('verify-box').hidden&&!verified.checked)invalid=uiText.confirmContour;
   error(show||area.value&&(P.length>=3||!value)?invalid:'');
  }
@@ -135,7 +157,7 @@ export function editor(commit){
   const w=c.clientWidth,h=c.clientHeight;if(!dlg.open||!w||!h||!draft)return;
   transform=viewport(draft,w,h,18,zoom,pan);
   fitView(g,w,h);
-  inkPlan(g,draft,{...transform,mode,area:read()||120,box,guide:guide(),selected},true);
+  inkPlan(g,draft,{...transform,mode,area:read()||120,box,guide:guide(),selected,blocked},true);
   $('clear-blocks').disabled=!draft.blocks.length;
   $('undo').disabled=!changes.length&&!box;
   $('blue-plus').disabled=zoom>=9;$('blue-minus').disabled=zoom<=1;
@@ -153,7 +175,7 @@ export function editor(commit){
   $('undo').title=box?uiText.cancelBlock:uiText.undoEdit;
   $('redraw').textContent=redrawing&&P.length>=3?uiText.closeOutline:uiText.redraw;
   dlg.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
-  entryForm();scanInfo();paint();check();
+  entryForm();scanInfo();check();paint();
  }
  function setMode(m){
   if(m!=='edge'&&m!=='crop'&&validate(draft.outline)){error(validate(draft.outline));return}
@@ -240,6 +262,16 @@ export function editor(commit){
  $('blue-plus').onclick=()=>zoomAt(1.32);
  $('blue-minus').onclick=()=>zoomAt(1/1.32);
  $('blue-reset').onclick=home;
+ $('locate-block').onclick=()=>{
+  if(!blocked)return;
+  // 只定位与入口缓冲带实际相交的标记；不代替买家删除柱子或线条。
+  const target=bounds([...blocked.entry,...blocked.marks.flatMap(b=>footprint(rectOf(b)))]);
+  home();
+  const w=c.clientWidth,h=c.clientHeight;
+  const scale=Math.min(w/target.w,h/target.d)/transform.factor;
+  zoomAt(clamp(scale*.68,1,4),[w/2,h/2],transform.to(target.c));
+  c.scrollIntoView({block:'center'});c.focus({preventScroll:true});
+ };
  c.addEventListener('wheel',e=>{if(!e.ctrlKey){e.preventDefault();zoomAt(Math.exp(-clamp(e.deltaY,-200,200)*.002),pt(e))}},{passive:false});
 
  function point(p){return transform.from(p).map((v,i)=>clamp(v,transform.origin[i],transform.limit[i]))}
@@ -335,7 +367,7 @@ export function editor(commit){
   if(action?.block)box=null;
   if(action?.changed)undo();action=null;paint();
  };
- area.oninput=()=>{verified.checked=false;paint();check()};
+ area.oninput=()=>{verified.checked=false;check();paint()};
  dlg.addEventListener('keydown',e=>{
   if(e.key.toLowerCase()==='z'&&(e.ctrlKey||e.metaKey)&&e.target!==area){e.preventDefault();undo()}
   if(e.key==='Enter'&&e.target===area){e.preventDefault();$('apply').click()}
@@ -344,6 +376,10 @@ export function editor(commit){
   check(true);
   if(invalid){
    if(!read())area.focus();
+   else if(invalid===uiText.sillRange&&draft.windows.some(d=>d.invalidSill!==undefined)){
+    selected=-2-draft.windows.findIndex(d=>d.invalidSill!==undefined);
+    entryForm();check(true);$('sill').focus();
+   }
    else if(invalid===uiText.confirmContour)verified.focus();
    else $('edit-msg').scrollIntoView({block:'nearest'});
    return;

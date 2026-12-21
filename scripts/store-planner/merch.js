@@ -276,6 +276,8 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
   const {a,b,c,i,U,V,L}=e;
   groupId="Wall-"+i;
   const doors=(model.openings||[]).filter(d=>d.edge===i).map(d=>({...d,x:dot(minus(d.center,c),U)})).sort((u,v)=>u.x-v.x);
+  const glass=(model.windows||[]).filter(d=>d.edge===i).map(d=>({...d,x:dot(minus(d.center,c),U)}))
+   .filter(d=>doors.every(q=>Math.abs(d.x-q.x)>=(d.width+q.width)/2-.001)).sort((a,b)=>a.x-b.x);
   const side=new T.Group();root.add(side);walls.push({group:side,V,c,entry:doors.length>0});sides[i]=side;
   origin(c,U);
   if(doors.length){
@@ -300,6 +302,16 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
    for(const d of doors)for(const p of [-1,1])cube(d.x+p*d.width/2,1.48,.008,.07,2.96,.09,INK);
    cube(0,2.93,0,L,.38,.12,INK);
    for(const d of doors)placard(d.center===model.openings[0].center?uiText.entrance:uiText.exitLabel,d.x,2.92,.064,Math.min(1.68,d.width),.32,INK,'caption');
+  }else if(glass.length){
+   // 分段砌墙，不把货架上方的装饰牌横穿橱窗。
+   let left=-L/2;
+   for(const w of glass){
+    const stop=w.x-w.width/2;
+    if(stop-left>.001)cube((stop+left)/2,1.56,-.044,stop-left,3.12,.122,WHITE);
+    left=Math.max(left,w.x+w.width/2);
+   }
+   if(L/2-left>.001)cube((L/2+left)/2,1.56,-.044,L/2-left,3.12,.122,WHITE);
+   cube(0,3.075,-.02,L+.06,.09,.18,INK);
   }else{
    cube(0,1.56,-.044,L+.09,3.12,.122,modern?'#fafafa':'#f6ecdc');
    cube(0,1.16,.026,L,.02,.02,'#ddbf9c');
@@ -347,6 +359,17 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
     tube(j-L/2,2.926,.438,.117,.168,.115,INK);
     tube(j-L/2,2.838,.438,.10,.012,.10,'#fff7c5','lit');
    }
+  }
+  for(const [j,w] of glass.entries()){
+   groupId='Window-'+i+'-'+j;
+   const sill=Math.max(.14,w.sill??.85),top=Math.min(3.06,Math.max(2.70,sill+.28)),h=top-sill;
+   if(w.width<.06)continue;
+   cube(w.x,sill/2,-.046,w.width,sill,.116,WHITE);
+   cube(w.x,(top+3.12)/2,-.046,w.width,3.12-top,.116,WHITE);
+   cube(w.x,sill+h/2,-.052,w.width,h,.023,modern?'#b5dbed':'#cadee4','lit');
+   for(const y of [sill,top])cube(w.x,y,-.008,w.width+.02,.043,.10,TEAL);
+   const panes=Math.max(1,Math.ceil(w.width/1.45));
+   for(let n=0;n<=panes;n++)cube(w.x+w.width*(n/panes-.5),sill+h/2,-.006,.041,h,.09,TEAL);
   }
  }
  groupId='Entrance';
