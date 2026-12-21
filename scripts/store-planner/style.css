@@ -152,6 +152,8 @@ button.film-recording{background:#9a3b2a}
 #edit .blueprint,.edit-side{min-width:0}
 .entries{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:6px 10px}
 .entries label{min-width:0;overflow-wrap:anywhere}
+.entries .input-unit:has(input:disabled){background:#f2f7fa}
+#door-width:disabled{opacity:1;color:#38566b;-webkit-text-fill-color:currentColor}
 #remove-exit{grid-column:1/-1}
 .entries button,#ignore-guide{white-space:normal;min-width:0;overflow-wrap:anywhere;min-height:44px;line-height:1.3;padding:6px 8px}
 #ignore-guide{color:#793e10;background:#fff2df;margin-block-end:8px}

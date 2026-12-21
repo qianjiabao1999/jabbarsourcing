@@ -40,7 +40,12 @@ export async function plannerUpgrades(p,{via,messages,fit,has3d}){
   storefront.plan.windows=[{edge:3,t:.53,ratio:.22}];
   await upload(storefront);
   await p.click('#calibrate');await p.selectOption('#entry-pick','-2');
+  assert.equal(await p.textContent('#width-name'),messages.windowWidth);
+  assert(await p.isDisabled('#door-width'));
+  assert(Math.abs(Number(await p.inputValue('#door-width'))-1.4)<.02);
   await p.click('#window-role');assert.equal(await p.inputValue('#entry-pick'),'1');
+  assert.equal(await p.textContent('#width-name'),messages.doorWidth);
+  assert(await p.isEnabled('#door-width'));
   await p.click('#window-role');assert.equal(await p.inputValue('#entry-pick'),'-2');
   await p.click('#apply');
   const again=JSON.parse((await via('project')).toString());

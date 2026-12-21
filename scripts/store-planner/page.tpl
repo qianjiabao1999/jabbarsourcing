@@ -228,7 +228,7 @@
    <label>{{t.theme}}<select id="edit-theme"></select></label>
    <div class="entries">
     <label>{{t.opening}}<select id="entry-pick"></select></label>
-    <label>{{t.doorWidth}}<span class="input-unit"><input id="door-width" type="text" inputmode="decimal" autocomplete="off" aria-describedby="extent edit-msg"><span>m</span></span></label>
+    <label><span id="width-name">{{t.doorWidth}}</span><span class="input-unit"><input id="door-width" type="text" inputmode="decimal" autocomplete="off" aria-describedby="extent edit-msg"><span>m</span></span></label>
     <button id="main-entry" class="bare" hidden>{{t.makeEntrance}}</button>
     <button id="window-role" class="bare" hidden>{{t.markWindow}}</button>
     <button id="remove-exit" class="action" hidden>{{t.removeExit}}</button>

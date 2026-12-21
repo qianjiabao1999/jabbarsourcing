@@ -51,6 +51,7 @@ export function editor(commit){
   if(extra.length<11)pick.add(new Option(uiText.newExit,-1));
   pick.value=String(selected);
   pick.disabled=!draft.door; width.disabled=!opening();
+  $('width-name').textContent=selected<-1?uiText.windowWidth:uiText.doorWidth;
   width.value=opening()?.invalidWidth??opening()?.fixed??'';
   $('main-entry').hidden=selected<=0;
   $('window-role').hidden=selected===0||selected===-1||selected<-1&&extra.length>=11||selected>0&&draft.windows.length>=64;
@@ -108,6 +109,11 @@ export function editor(commit){
   area.setAttribute('aria-invalid',String(!value&&(show||!!area.value)));
   const d=opening();
   width.placeholder='';
+  const glass=draft.windows[-selected-2];
+  if(glass){
+   const span=value&&P[glass.edge]&&dist(...edges(P)[glass.edge])>.001?doorInfo(P,glass,value).width:NaN;
+   width.value=Number.isFinite(span)?span.toFixed(2):'';
+  }
   if(d&&value&&P[d.edge]&&Math.abs(dist(...edges(P)[d.edge]))>.001){
    const guess=doorInfo(P,{...d,fixed:undefined},value);
    if(Number.isFinite(guess.width))width.placeholder=guess.width.toFixed(2);
@@ -140,7 +146,7 @@ export function editor(commit){
   else if(P.length<3)draft.door=null;
   $('crop').hidden=!!(draft.isSample||draft.saved);
   $('crop').setAttribute('aria-pressed',String(mode==='crop'));
-  $('tips').textContent=mode==='crop'?uiText.cropHelp:mode==='door'?uiText.pickDoor:
+  $('tips').textContent=mode==='crop'?uiText.cropHelp:mode==='door'?(selected<-1?uiText.reviewGlass:uiText.pickDoor):
    mode==='block'?uiText.markBlocks:
    redrawing?uiText.traceOutline:
    uiText.editCorners;
