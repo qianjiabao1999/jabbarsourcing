@@ -36,12 +36,32 @@ export async function plannerUpgrades(p,{via,messages,fit,has3d}){
    const restored=JSON.parse((await via('project')).toString());
    for(const key of ['plan','assignments','manual','placements','options'])assert.deepEqual(restored[key],original[key],key);
   }
+  const storefront=boundary(false);
+  storefront.plan.windows=[{edge:3,t:.53,ratio:.22}];
+  await upload(storefront);
+  await p.click('#calibrate');await p.selectOption('#entry-pick','-2');
+  await p.click('#window-role');assert.equal(await p.inputValue('#entry-pick'),'1');
+  await p.click('#window-role');assert.equal(await p.inputValue('#entry-pick'),'-2');
+  await p.click('#apply');
+  const again=JSON.parse((await via('project')).toString());
+  assert.equal(again.plan.windows[0].edge,3);
+  assert(Math.abs(again.plan.windows[0].ratio-.22)<1e-6);
+  assert.deepEqual(again.assignments,storefront.assignments);
   const invalid=boundary(false);invalid.assignments[1]=invalid.assignments[0];
   await upload(invalid);await p.locator('#file-alert').waitFor();
   for(const id of ['quote-plan','quote-list','quote-details'])assert(await p.isDisabled('#'+id));
   assert.equal(await p.getAttribute('footer .main','aria-disabled'),'true');
+  await p.reload();await p.waitForFunction(()=>!document.querySelector('main').inert);
+  await p.locator('#keep-plan').waitFor();
+  for(const id of ['quote-plan','quote-list','quote-details'])assert(await p.isDisabled('#'+id));
+  assert.equal(await p.getAttribute('footer .main','aria-disabled'),'true');
   await p.click('#keep-plan');assert(await p.isEnabled('#quote-plan'));
   await choose(0);
+  await p.uncheck('#show-pegs');
+  const hiddenPegs=JSON.parse((await via('project')).toString());
+  assert.equal(hiddenPegs.options.showPegs,false);
+  await p.check('#show-pegs');await upload(hiddenPegs);
+  assert(!await p.isChecked('#show-pegs'));await p.check('#show-pegs');
   await p.click('#add-rack');await p.click('#rotate-rack');
   await p.press('#position-map','ArrowRight');
   const coords=await p.textContent('#position-values');
@@ -96,7 +116,21 @@ export async function plannerUpgrades(p,{via,messages,fit,has3d}){
    await p.check('#only-racks');assert((await p.inputValue('#quote-summary')).includes(messages.racksOnly));
    await p.click('#quote-stock');await fit();
    assert(await p.isChecked('#issues-only'));assert.equal(await p.locator('#stock-list section.missing').count(),26);
+   await p.click('#stock-products');await fit();
+   assert.equal(await p.locator('#unshown details.missing').count(),4);
+   assert((await p.innerText('#unshown')).includes(messages.noFitSKU));
+   await p.click('#stock-products');await p.uncheck('#issues-only');
+   await p.click('#stock-next');await p.locator('#stock-list [aria-current] .bare').click();
+   await p.locator('#shelf').waitFor();await p.keyboard.press('Escape');
+   assert(await p.isVisible('#stock-check'));assert(!await p.isChecked('#issues-only'));
+   await p.click('#return-quote');await p.locator('#quote-review').waitFor();
+   assert(await p.isChecked('#only-racks'));
+   assert((await p.inputValue('#quote-summary')).includes(messages.racksOnly));
+   await p.click('#quote-stock');await p.check('#issues-only');
    await p.click('#stock-list section:first-child button:first-of-type');assert(await p.isVisible('#flat'));
+   await p.click('#stock-return');await p.keyboard.press('Escape');
+   await p.locator('#quote-review').waitFor();assert(await p.isChecked('#only-racks'));
+   await p.keyboard.press('Escape');
   }
   await p.click('#draft-open');
   await p.locator('#draft-list .action').first().click();
@@ -112,4 +146,56 @@ export async function plannerUpgrades(p,{via,messages,fit,has3d}){
   await p.reload();await p.waitForFunction(()=>!document.querySelector('main').inert);
   assert.equal(await readCount(),37);
  }finally{p.off('dialog',ask)}
+}
+
+// 只使用本测试新建的临时浏览器上下文，不与访问者数据或其他测试共享存储。
+export async function multiTabDrafts(browser,base){
+ const ctx=await browser.newContext({serviceWorkers:'block',reducedMotion:'reduce'});
+ const errors=[];
+ ctx.on('page',p=>{
+  p.on('pageerror',e=>errors.push(e.message));
+  p.on('dialog',d=>d.accept());
+ });
+ await ctx.route('**/*',r=>{
+  const url=new URL(r.request().url());
+  if(['blob:','data:'].includes(url.protocol))return r.continue();
+  if(url.origin!==base||r.request().method()!=='GET'||url.pathname.startsWith('/api/'))return r.abort();
+  return r.continue();
+ });
+ // 同时开两页只测试持久化，关闭硬件渲染以减少移动内存占用。
+ await ctx.addInitScript(()=>{
+  const get=HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext=function(type,...args){
+   return type.startsWith('webgl')?null:get.call(this,type,...args);
+  };
+ });
+ const ready=p=>p.waitForFunction(()=>document.querySelector('main')?.inert===false);
+ const visit=async()=>{
+  const page=await ctx.newPage();await page.goto(base+'/store-planner/');await ready(page);return page;
+ };
+ const add=async p=>{
+  await p.click('#add-rack');await p.click('#place-rack');
+  await p.waitForFunction(()=>document.querySelector('#draft-open').textContent===JSON.parse(document.querySelector('#messages').textContent).draftReady);
+ };
+ const count=p=>p.evaluate(()=>Number(document.querySelector('#isle-n').textContent)+Number(document.querySelector('#wall-n').textContent));
+ try{
+  const a=await visit();await add(a);assert.equal(await count(a),37);
+  const b=await visit();await b.click('#draft-resume');
+  await b.locator('#draft-notice').waitFor({state:'hidden'});assert.equal(await count(b),37);
+  await b.reload();await ready(b);
+  await Promise.all([b.waitForURL(base+'/en/store-planner/'),b.selectOption('header .locale','en')]);await ready(b);
+  await add(b);assert.equal(await count(b),38);
+  await b.click('#draft-open');
+  const old=b.locator('#draft-list>div').filter({hasText:'Total: 37'});
+  await old.waitFor();assert.equal(await b.locator('#draft-list>div').count(),2);
+  await old.locator('.action').click();await old.waitFor({state:'detached'});
+  await a.bringToFront();
+  await a.waitForFunction(()=>document.querySelector('#draft-open').textContent===JSON.parse(document.querySelector('#messages').textContent).draftDeleted);
+  await add(a);await a.reload();await ready(a);
+  assert.equal(await count(a),38);assert(await a.isEnabled('#quote-plan'));
+  await a.click('#draft-open');await a.locator('#draft-list strong').nth(1).waitFor();
+  assert.equal(new Set(await a.locator('#draft-list strong').allTextContents()).size,2);
+  assert.deepEqual(errors,[]);
+  console.log('跨页恢复、刷新、换语、删除后另存与重载通过。');
+ }finally{await ctx.close()}
 }

@@ -1,6 +1,6 @@
 // 仅使用本机绘制的样图和内存中的双页 PDF，不发送表单或读用户资料。
 import { chromium, webkit, firefox } from 'playwright';
-import { plannerUpgrades } from './qa-store-upgrades.mjs';
+import { plannerUpgrades, multiTabDrafts } from './qa-store-upgrades.mjs';
 import { quoteEntrances, repeatedQuotes, adjustJourney } from './qa-store-editor.mjs';
 import { quoteHandoff, openingCases, geometryCases, cropCase, rackCases } from './qa-store-journey.mjs';
 import assert from 'node:assert/strict';
@@ -168,6 +168,7 @@ async function exercise(locale,width,height){
 }
 try{
  await geometryCases(browser);
+ await multiTabDrafts(browser,base);
  let count=0;
  for(const size of [[390,844],[1440,900]]){
   for(const code of locales)if(await exercise(code,...size))count++;
