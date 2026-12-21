@@ -33,7 +33,10 @@ function render(v,m,w,h,mode,labels=false){
  try{
   const g=frame(w,h);
   flatBackground(g,w,h);
-  if(mode==='inside')v.spot(m.tour.spots[0]);
+  if(mode==='inside'){
+   if(m.tour.cover)v.place(structuredClone(m.tour.cover),false);
+   else v.spot(m.tour.spots[m.tour.featured||0]);
+  }
   else if(mode==='orbit')v.setMode('orbit');
   v.renderer.setSize(w,h,false);v.paint();
   g.drawImage(v.canvas,0,0,w,h);
@@ -54,7 +57,7 @@ export function imageOutput(action,view,m,mode,overlay,showPath){
  g.fillStyle='#f2f5f2';g.fillRect(0,0,w,h);
  text(g,'Jabbar Sourcing',74,59,33,'#08635f','left',700);
  text(g,THEMES[m.config.theme].name+(m.config.series!=='classic'?' · '+uiText.fixtureTrial:' · '+uiText.shopDesign),74,125,53,'#183639','left',700,875);
- const stats=[[uiText.shopArea,m.area+' m²'],[uiText.wallUnits,info.wall],[m.config.series!=='classic'?uiText.fixtureUnits:info.special?uiText.customUnits:uiText.gondolas,info.island],[uiText.checkout,info.cash],[uiText.frontage,info.length+' m']];
+ const stats=[[m.part?uiText.area:uiText.shopArea,m.area+' m²'],[uiText.wallUnits,info.wall],[m.drawn||m.config.series!=='classic'?uiText.fixtureUnits:info.special?uiText.customUnits:uiText.gondolas,info.island],[uiText.checkout,info.cash],[uiText.frontage,info.length+' m']];
  stats.forEach(([name,value],i)=>{
   const x=978+i*255;
   text(g,name,x,62,28,'#486069','left',500,234);
@@ -69,7 +72,15 @@ export function imageOutput(action,view,m,mode,overlay,showPath){
  panel(render(view,m,1210,1256,'orbit',true),66,199,uiText.overhead);
  panel(planar(m,891,626),1303,199,uiText.plan);
  panel(render(view,m,891,606,m.tour.spots.length?'inside':'orbit'),1303,849,m.tour.spots.length?uiText.insideView:uiText.farView);
- text(g,uiText.spacing+': '+m.config.spacing.toFixed(2)+' m  ·  '+(m.config.direction==='along'?uiText.along:uiText.across)+' · '+uiText.verifySite,71,1518,28,'#465f5e','left',500,1620);
+ const orientation=m.drawn?(m.area===m.paperArea?uiText.cadOriginal:uiText.revisedPlan):m.config.direction==='along'?uiText.along:uiText.across;
+ const section=m.part?[format(uiText.cadSection,m.part,m.parts),uiText[m.role]].filter(Boolean).join(' · ')+' · ':'';
+ const target=uiText.spacing+': '+m.config.spacing.toFixed(2)+' m';
+ const measured=m.facing?' · '+format(uiText.minFacing,m.facing.d.toFixed(3)):'';
+ text(g,section+orientation+' · '+target+measured+' · '+uiText.verifySite,71,m.drawn?1493:1518,28,'#465f5e','left',500,1620);
+ if(m.drawn){
+  const count=m.review.bad.size;
+  text(g,format(uiText.cadCounts,m.review.rows,m.review.ends)+(count?' · '+format(uiText.cadConflict,count):''),71,1542,28,count?'#a03419':'#08635f','left',600,1620);
+ }
  text(g,'JABBAR    /    STORE   STUDIO',w-66,1519,23,'#597172','right',700);
  return savePNG(g.canvas,prefix+'design');
 }

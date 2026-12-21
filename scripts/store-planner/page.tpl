@@ -19,6 +19,9 @@
 <link rel="stylesheet" href="/assets/store-planner/studio.min.css?v={{VERSION}}">
 <script id="messages" type="application/json">{{MESSAGES}}</script>
 <script type="module" src="/assets/store-planner/app.js?v={{VERSION}}"></script>
+<link rel="modulepreload" href="/assets/store-planner/display-v1.js" fetchpriority="low">
+<link rel="modulepreload" href="/assets/store-planner/lite-v1.js" fetchpriority="low">
+<link rel="modulepreload" href="/assets/store-planner/products-v1.js" fetchpriority="low">
 </head>
 <body>
 <header>
@@ -132,7 +135,7 @@
    </div>
   </section>
   <aside>
-   <div class="side-head"><h2>{{t.settings}}</h2><button id="undo-design" class="action" hidden>{{t.undo}}</button><button class="action" id="start-over"><i data-ic="reset"></i>{{t.reset}}</button></div>
+   <div class="side-head"><h2>{{t.settings}}</h2><button id="undo-design" class="action" hidden>{{t.undo}}</button><button class="action" id="start-over"><i data-ic="reset"></i><span id="reset-text">{{t.reset}}</span></button></div>
    <button id="calibrate" aria-label="{{t.calibrate}}">
     <canvas id="thumb" width="230" height="170"></canvas>
     <span class="source-label"><small id="source-type"></small><b id="source-name"></b><span class="edit-link">{{t.editPlan}}<i data-ic="edit"></i></span></span>
@@ -143,6 +146,8 @@
     <label>{{t.theme}}<select id="theme"></select></label>
    </div>
    <div id="area-info" aria-live="polite"></div>
+   <p id="area-change" class="warn" role="status" hidden></p>
+   <button id="reset-scale" class="action" hidden>{{t.resetScale}}</button>
    <button id="apply-area" class="main" hidden>{{t.applyArea}}</button>
    <button id="restore-area" class="quiet" hidden>{{t.restoreArea}}</button>
    <label>{{t.series}}<select id="series">
@@ -248,8 +253,17 @@
    <button id="toggle-tilt" hidden class="action">{{t.rawAngle}}</button>
    <button id="toggle-axes" hidden class="action">{{t.retainAxes}}</button>
    <button id="ignore-guide" hidden class="action">{{t.ignoreLine}}</button>
-   <label>{{t.area}} <span class="input-unit"><input id="target" inputmode="decimal" required autocomplete="off" type="text" placeholder="{{t.areaPlaceholder}}" aria-describedby="edit-msg"><span>m²</span></span></label>
+   <label><span id="area-title">{{t.area}}</span> <span class="input-unit"><input id="target" inputmode="decimal" required autocomplete="off" type="text" placeholder="{{t.areaPlaceholder}}" aria-describedby="edit-msg scale-risk"><span>m²</span></span></label>
    <label>{{t.theme}}<select id="edit-theme"></select></label>
+   <div id="area-extras" hidden>
+    <div id="zone-thumbs" role="group" aria-label="{{t.cadPart}}" hidden></div>
+    <p id="sheet-area" hidden></p>
+    <p id="scale-risk" class="warn" role="status" hidden></p>
+    <button id="original-area" class="action" hidden>{{t.resetScale}}</button>
+    <label>{{t.zoneRole}}<select id="zone-role"></select></label>
+    <label>{{t.tradingArea}}<span class="input-unit"><input id="sales-area" type="text" inputmode="decimal" autocomplete="off" aria-describedby="sales-help edit-msg"><span>m²</span></span></label>
+    <small id="sales-help">{{t.salesHelp}}</small>
+   </div>
    <div class="entries">
     <label>{{t.opening}}<select id="entry-pick"></select></label>
     <label><span id="width-name">{{t.doorWidth}}</span><span class="input-unit"><input id="door-width" type="text" inputmode="decimal" autocomplete="off" aria-describedby="extent edit-msg"><span>m</span></span></label>
@@ -264,7 +278,6 @@
     <label id="sill-box" hidden>{{t.sillHeight}}<span class="input-unit"><input id="sill" type="text" inputmode="decimal" aria-describedby="edit-msg" autocomplete="off"><span>m</span></span></label>
    </div>
    <p id="extent"></p>
-   <div id="verify-box" hidden><label><input id="verify-trace" type="checkbox"> {{t.confirmContour}}</label></div>
    <p class="warn" id="edit-msg" role="alert"></p>
    <button id="locate-block" class="action" hidden>{{t.locateBlock}}</button>
    <button id="split-window" class="bare" hidden>{{t.splitWindow}}</button>
@@ -272,8 +285,9 @@
   </div>
  </div>
  <div class="edit-commit">
+  <div id="verify-box" hidden><label><input id="verify-trace" type="checkbox"> {{t.confirmContour}}</label></div>
   <p class="quiet"><i data-ic="lock"></i>{{t.localDrawing}}</p>
-  <button id="apply" class="main"><i data-ic="cube"></i>{{t.generate}}</button>
+  <button id="apply" class="main"><i data-ic="cube"></i><span id="apply-text">{{t.generate}}</span></button>
  </div>
 </dialog>
 <dialog id="stock-check" aria-labelledby="stock-title">
@@ -299,19 +313,25 @@
 </dialog>
 <dialog id="quote-review" aria-labelledby="quote-title">
  <div class="modal-title"><h2 id="quote-title">{{t.quotePreview}}</h2><button data-close class="icon" aria-label="{{t.close}}"><i data-ic="close"></i></button></div>
+ <div id="quote-scope">
+  <p id="quote-overview"></p>
+  <div id="quote-options" role="radiogroup" aria-label="{{t.scope}}">
+   <label><input type="radio" id="include-goods" name="scope" value="all">{{t.stockScope}}</label>
+   <label><input type="radio" id="only-racks" name="scope" value="racks">{{t.racksOnly}}</label>
+  </div>
+ </div>
  <div class="list-scroll" tabindex="0">
   <small id="quote-source"></small>
-  <p id="quote-overview"></p>
+  <small id="review-scope" class="warn" hidden>{{t.confirmScope}}</small>
   <p id="quote-cad" class="warn" hidden></p>
   <button id="quote-stock" class="action" hidden></button>
-  <label class="stock-filter" hidden><input type="checkbox" id="only-racks">{{t.racksOnly}}</label>
   <label class="stock-filter" hidden><input type="checkbox" id="attach-fit">{{t.attachFit}}</label>
   <small id="fit-limit" class="warn" role="status" hidden></small>
-  <textarea id="quote-summary" aria-labelledby="quote-title" aria-describedby="quote-privacy" rows="7" readonly></textarea>
   <details id="quote-breakdown">
    <summary>{{t.details}} <bdi id="quote-types"></bdi></summary>
    <ul id="quote-items"></ul>
   </details>
+  <textarea id="quote-summary" aria-labelledby="quote-title" aria-describedby="quote-privacy" rows="7" readonly></textarea>
  </div>
  <p id="quote-privacy">{{t.quotePrivacy}}</p>
  <div class="quote-actions">
@@ -337,8 +357,10 @@
  </div>
  <label id="same-size" hidden>{{t.swapShelf}}<select id="same-id"></select></label>
  <label>{{t.productGroup}}<select id="shelf-cat"></select></label>
+ <label id="bulk-label">{{t.applyTo}}<select id="bulk-scope"></select></label>
+ <p id="stock-origin"></p>
  <button id="follow-theme" class="link" hidden>{{t.followTheme}}</button>
- <p>{{t.oneOnly}}</p>
+ <p id="one-only">{{t.oneOnly}}</p>
  </div>
  <button class="main" id="save-shelf">{{t.applyShelf}}</button>
 </dialog>
@@ -440,6 +462,9 @@
  <div id="exports" class="option-list">
   <button data-out="project"><i data-ic="copy"></i><span><b>{{t.projectJson}}</b><small>{{t.projectHelp}}</small></span></button>
   <button data-out="store"><i data-ic="cube"></i><span><b>{{t.shopGlb}}</b><small>{{t.shopHelp}}</small></span></button>
+  <button data-out="shell"><i data-ic="cube"></i><span><b>{{t.shellGlb}}</b><small>{{t.shellHelp}}</small></span></button>
+  <label id="batch-options" hidden>{{t.glbBatch}}<select id="export-batch"></select><small>{{t.batchHelp}}</small></label>
+  <button data-out="portion" hidden><i data-ic="download"></i><span><b>{{t.batchDownload}}</b></span></button>
   <button data-out="film"><i data-ic="play"></i><span><b>{{t.tourVideo}}</b><small>{{t.videoHelp}}</small></span></button>
   <button data-out="sheet"><i data-ic="paper"></i><span><b>{{t.summaryImage}}</b><small>{{t.summaryHelp}}</small></span></button>
   <button data-out="current"><i data-ic="eye"></i><span><b>{{t.snapshot}}</b><small>{{t.snapshotHelp}}</small></span></button>

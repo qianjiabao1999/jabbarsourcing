@@ -1,5 +1,5 @@
 import {fixtures} from './fixtures.js';
-import {PRODUCTS,stock,presentation,assortment} from './models.js';
+import {PRODUCTS,stock,presentation,assortment,UNASSIGNED} from './models.js';
 import {overlap,footprint} from './plan.js';
 // 以毫米记录各层可用范围及逐层立管坐标。坐标由校正后的实物网格截面复核，+Z 指向顾客。
 const cross=(xs,zs)=>xs.flatMap(x=>zs.map(z=>[x,z]));
@@ -98,6 +98,7 @@ function onTable(level,types,density,rule,i,f){
 }
 
 export function positions(id,category,catalog,density=2,variant=0){
+ if(category===UNASSIGNED)return {output:[],checks:[],empty:[],misses:0};
  const f=fixtures[id],output=[];
  const empty=[],checks=[];
  for(let i=0;i<f.decks.length;i++){

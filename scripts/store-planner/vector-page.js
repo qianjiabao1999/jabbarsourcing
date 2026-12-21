@@ -84,3 +84,42 @@ export function vectorPage(items,ops,viewport,OPS){
  if(!shape)return null;
  return {...shape,words,width:viewport.width,height:viewport.height};
 }
+
+// 用印刷文字的主阅读方向确定稳定坐标系，和 PDF 的显示旋转分离。
+// 文字横竖混排时优先使用标注数字；同分按原始坐标顺序决定，不依赖文件名或屏幕方向。
+export function readingAngle(items){
+ const votes=[0,0,0,0];
+ for(const {str,transform} of items){
+  if(!transform||!str?.trim()||str.length>320)continue;
+  const a=Math.atan2(transform[1],transform[0])*2/Math.PI;
+  const q=Math.round(a);
+  if(!Number.isFinite(a)||Math.abs(a-q)>.11)continue;
+  votes[(q+4)%4]+= /\d{3}/.test(str)?2:1;
+ }
+ return 90*votes.indexOf(Math.max(...votes));
+}
+// 输出仍与买家看到的原 PDF 重合，包括入口边号、楼梯线段、柱和端头。
+// 先在浮点纸面上旋转，再把每个分区单独向外取整裁切，避免亚像素偏移累积。
+export function displayDrawing(cad,rotation,width,height){
+ if(!cad||!rotation)return cad;
+ const turn=([x,y])=>rotation===90?[-y,x]:rotation===180?[-x,-y]:[y,-x];
+ const dx=rotation===90?height:rotation===180?width:0;
+ const dy=rotation===270?width:rotation===180?height:0;
+ const pair=(a,b)=>[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1])];
+ return {...cad,parts:cad.parts.map(p=>{
+  const [x,y,w,h]=p.rect;
+  const [ox,oy]=turn([x,y]);
+  const sheet=v=>{const [a,b]=turn(v);return [a+ox+dx,b+oy+dy]};
+  const [x1,y1,x2,y2]=pair(sheet([0,0]),sheet([w,h]));
+  const l=Math.max(0,Math.floor(x1)),t=Math.max(0,Math.floor(y1));
+  const rect=[l,t,Math.ceil(x2)-l,Math.ceil(y2)-t];
+  const local=v=>{const [a,b]=sheet(v);return [a-l,b-t]};
+  const door={...p.door};
+  if(door.landing)door.landing=[...local(door.landing),...local(door.landing.slice(2))];
+  const marks=p.marks.map(r=>{
+   const [x,y]=local([r.x,r.y]),[u,v]=turn([r.u,r.v]);
+   return {...r,x,y,u,v};
+  });
+  return {...p,rect,door,marks,outline:p.outline.map(local),blocks:p.blocks.map(b=>pair(local(b),local(b.slice(2))))};
+ })};
+}

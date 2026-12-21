@@ -3,6 +3,7 @@ import {uiText,format} from './uiText.js';
 import {readProject,writeProject} from './project.js';
 import {bytesToText} from './glb.js';
 import {nativePack} from './packs.js';
+import {areaRoles,bounds,footprint} from './plan.js';
 
 // 只保存可复算的几何参数。照片、图纸文件名、相机画面及询价内容不进入数据库。
 const $=id=>document.getElementById(id),life=24*3600*1000;
@@ -11,6 +12,41 @@ const copyMarker='jabbar.planner.copy',deleted='jabbar.planner.deleted';
 const token=()=>Array.from(crypto.getRandomValues(new Uint32Array(4)),n=>n.toString(36)).join('-');
 const fresh=row=>row&&row.time<=Date.now()+60000&&Date.now()-row.time<life;
 const title=row=>row.area+' m² · '+format(uiText.totalCount,row.count)+' · '+new Date(row.time).toLocaleString(document.documentElement.lang,{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
+
+// 列表只读摘要。存放约化轮廓而非截图、文件名或真实平面图，避免恢复列表加载整套模型。
+function digest(model,source){
+ const {x,z,w,d}=bounds(model.outline),s=96/Math.max(w,d);
+ const xy=([a,b])=>[Math.round(50+(a-x-w/2)*s),Math.round(50+(b-z-d/2)*s)];
+ const racks=model.units.filter((_,i)=>i%Math.ceil(model.units.length/200)===0);
+ return {part:model.part,parts:model.parts,role:model.role,conflicts:model.review?.bad.size||0,only:!!source.onlyRacks,review:!!source.reviewScope,
+  edited:!!(source.sales||source.role!=null||model.dropped?.length||model.units.some(r=>r.placed||r.manual||r.fixedFixture)||model.paperArea&&model.area!==model.paperArea),
+  outline:model.outline.map(xy),racks:racks.map(r=>footprint(r).map(xy))};
+}
+function tile(row,active){
+ const wrap=document.createElement('div'),info=document.createElement('span'),titleLine=document.createElement('strong');
+ wrap.className='draft-tile';
+ titleLine.textContent=title(row)+' · #'+row.id.slice(-5).toUpperCase();
+ info.append(titleLine);
+ const valid=(v,n)=>Array.isArray(v)&&v.length<=n&&v.every(p=>Array.isArray(p)&&p.length===2&&p.every(x=>Number.isInteger(x)&&Math.abs(x)<400));
+ if(valid(row.outline,64)&&Array.isArray(row.racks)&&row.racks.length<=200&&row.racks.every(v=>valid(v,4))){
+  const canvas=document.createElement('canvas'),g=canvas.getContext('2d');
+  canvas.width=canvas.height=200;canvas.setAttribute('aria-hidden','true');
+  const shape=(points,color)=>{
+   g.beginPath();for(const [x,y] of points)g.lineTo(2*x,2*y);
+   g.closePath();g.fillStyle=color;g.fill();g.strokeStyle='#397971';g.lineWidth=2;g.stroke();
+  };
+  shape(row.outline,'#f7fbfa');
+  for(const rack of row.racks)shape(rack,'#8dc9bd');
+  wrap.append(canvas);
+  const meta=document.createElement('small');
+  meta.textContent=[active&&uiText.draftActive,row.part&&format(uiText.cadSection,row.part,row.parts),
+   areaRoles.includes(row.role)&&uiText[row.role],row.edited&&uiText.draftEdited,
+   row.review?uiText.confirmScope:row.only?uiText.racksOnly:uiText.stockScope,row.conflicts&&format(uiText.cadConflict,row.conflicts)].filter(Boolean).join(' · ');
+  info.append(meta);
+ }
+ wrap.append(info);
+ return wrap;
+}
 
 export function recovery(get,accept,notify,fail){
  const manager=$('draft-manager'),toggle=$('draft-enabled'),label=$('draft-open'),panel=$('draft-notice');
@@ -56,9 +92,10 @@ export function recovery(get,accept,notify,fail){
    last=Promise.resolve(last).then(async()=>{
     if(!same())return false;
     // 换示例、导入另一张图或打开其他工程时另存；原图上重新校准仍写回同一份。
-    const update=active&&!fork&&source.image===activeImage;
+    const identity=source.cad?.parts||source.image;
+    const update=active&&!fork&&identity===activeImage;
     const separate=active&&!update;
-    const row={id:update?active:token(),time:Date.now(),revision:token(),area:model.area,count:model.info.count};
+    const row={id:update?active:token(),time:Date.now(),revision:token(),area:model.area,count:model.info.count,...digest(model,source)};
     const written=await db.write(row,data,library,!!update&&assets===pack,update?revision:null,same);
     if(!written){
      if(!same())return false;
@@ -67,7 +104,7 @@ export function recovery(get,accept,notify,fail){
      if(!await db.write(row,data,library,false,null,same))throw Error();
     }
     if(generation!==epoch)return false;
-    active=row.id;activeImage=source.image;revision=row.revision;fork=false;
+    active=row.id;activeImage=identity;revision=row.revision;fork=false;
     assets=pack;
     if(!same())return false;
     if(!await db.verified(row))throw Error();
@@ -104,7 +141,7 @@ export function recovery(get,accept,notify,fail){
    revision=revisionOf(row);
    committed=toggle.checked;
    manager.close();hide();
-   active=id;activeImage=project.source.image;assets=project.opts.assets;last=Promise.resolve(true);
+   active=id;activeImage=project.source.cad?.parts||project.source.image;assets=project.opts.assets;last=Promise.resolve(true);
    if(toggle.checked){
     sessionStorage.setItem(marker,id);
     if(fork)sessionStorage.setItem(copyMarker,id);
@@ -120,9 +157,8 @@ export function recovery(get,accept,notify,fail){
   if(!db)return;
   try{
    for(const row of await rows()){
-    const card=document.createElement('div'),heading=document.createElement('strong');
+    const card=document.createElement('div'),heading=tile(row,row.id===active);
     const open=document.createElement('button'),del=document.createElement('button');
-    heading.textContent=title(row)+' · #'+row.id.slice(-5).toUpperCase();
     open.className='bare';open.textContent=uiText.resumeDraft;
     open.onclick=()=>resume(row.id);
     del.className='action';del.textContent=uiText.draftDelete;

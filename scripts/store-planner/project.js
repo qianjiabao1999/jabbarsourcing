@@ -1,7 +1,7 @@
 import {uiText} from './uiText.js';
 import {series,fronts,fixtures} from './fixtures.js';
 import {classify} from './feature.js';
-import {layout,site,CONFIG,THEMES,CATS,bounds,inside,footprint,rectOf} from './plan.js';
+import {layout,site,CONFIG,THEMES,CATS,bounds,inside,footprint,rectOf,areaRoles} from './plan.js';
 import {checkSpec,REVISION,MODELS,base} from './models.js';
 import {textToBytes,bytesToText,importItem,assetBytes,maxAssets} from './glb.js';
 import {placements,restorePlacements} from './arrange.js';
@@ -48,13 +48,17 @@ export async function readLibrary(txt,previous={}){
  return restoreLibrary(data);
 }
 const opening=({edge,t,ratio,fixed,glazed,landing})=>({edge,t,ratio,fixed,...(landing?{landing}:{}),...(glazed===true?{glazed:true}:{})});
-export function writeProject(source,model,local=false){
+// 分区只保留已应用的设计。共享原始柜位、模型库，不嵌套其它分区的副本、图片或渲染缓存。
+export function sectionSnapshot(source,model){
+ const {outline,door,blocks,windows,initialArea,initialTheme,refine,onlyRacks,reviewScope,cad}=source;
+ const {tour,inventory,...layout}=model;
+ return {source:{outline,door,blocks,windows,initialArea,initialTheme,refine,onlyRacks,reviewScope,cad,sales:source.sales,role:source.role},model:layout};
+}
+function designData(source,model,local){
  const {outline,blocks,door}=source;
  const plan={outline,blocks,door:{...opening(door),extra:(door.extra||[]).map(opening)}};
- if(source.cad)plan.cad=source.cad;
  if(source.windows?.length)plan.windows=source.windows.map(d=>({...opening(d),sill:d.sill}));
  const assignments=model.units.filter(r=>r.type!=='counter').map(({id,cat,fixture})=>fixture?[id,cat,fixture]:[id,cat]);
- const meshes=local?undefined:Object.fromEntries(Object.entries(model.config.assets||{}).map(([k,v])=>[k,bytesToText(v.data)]));
  const options=Object.fromEntries(Object.keys(CONFIG).map(k=>[k,model.config[k]]));
  if(source.initialArea!=null&&source.initialTheme!=null&&
    (source.initialArea!==options.area||source.initialTheme!==options.theme))options.initial=[source.initialArea,source.initialTheme];
@@ -62,11 +66,25 @@ export function writeProject(source,model,local=false){
  if(model.config.showPegs===false)options.showPegs=false;
  // 旧工程继续用创建时的排架步长，防止恢复时节号或总数变化。
  if(source.refine)options.refine=true;
+ if(source.sales!=null)options.sales=source.sales;
+ if(source.role!=null)options.role=source.role;
  // 只在本机草稿保留布尔选项。外部方案不能预选用户的询价范围。
  if(local&&source.onlyRacks===true)options.onlyRacks=true;
+ if(local&&source.reviewScope===true)options.reviewScope=true;
  const manual=model.units.filter(r=>r.manual).map(r=>r.id);
  const fixed=model.units.filter(r=>r.fixedFixture&&!r.placed).map(r=>r.id);
- return JSON.stringify({format:FORMAT,version:REVISION,plan,options,assignments,manual,...(fixed.length?{fixed}:{}),placements:placements(model),meshes,custom:model.config.custom||{}},null,2);
+ return {plan,options,assignments,manual,...(fixed.length?{fixed}:{}),placements:placements(model)};
+}
+export function writeProject(source,model,local=false){
+ const data=designData(source,model,local);
+ if(source.cad)data.plan.cad=source.cad;
+ if(source.sections?.size){
+  data.sections=Array.from(source.sections,([index,entry])=>({
+   index,original:entry.source.cad.original,...designData(entry.source,entry.model,local)
+  }));
+ }
+ const meshes=local?undefined:Object.fromEntries(Object.entries(model.config.assets||{}).map(([k,v])=>[k,bytesToText(v.data)]));
+ return JSON.stringify({format:FORMAT,version:REVISION,...data,meshes,custom:model.config.custom||{}},null,2);
 }
 // 外部项目只接受可复算的数值与已知柜型。永不从项目加载图纸、网址或报价文案。
 function checkedDrawing(raw,ok){
@@ -97,17 +115,39 @@ function checkedDrawing(raw,ok){
      Math.abs(Math.hypot(u,v)-1)>.00001||w<.4||w>4.8||d<.11||d>1.8||d>w||
      h!==0&&(h<.5||h>3.4)||kind==='round'&&Math.abs(w-d)>.025||
      !inside(m.outline,m.toLocal([x,y])))invalid();
-   return {x,y,u,v,kind,w,d,h};
+   return {x,y,u,v,kind,w,d,h,...(['stationery','color'].includes(r.use)?{use:r.use}:{}),
+    ...(kind==='end'&&r.nominal===true?{nominal:true}:{})};
   });
-  return {area,rect,outline,blocks,door,marks};
+  return {area,rect,outline,blocks,door,marks,...(areaRoles.includes(p.role)?{role:p.role}:{})};
  });
- return {parts,active:raw.active,original:raw.original,dimensions:raw.dimensions,skipped:raw.skipped};
+ const refs=raw.references;
+ if(refs!==undefined&&(!Array.isArray(refs)||refs.length>4||!refs.every(x=>Number.isFinite(x)&&x>=8&&x<=9999&&Math.abs(x*100-Math.round(x*100))<1e-6)))invalid();
+ return {parts,active:raw.active,original:raw.original,dimensions:raw.dimensions,skipped:raw.skipped,references:refs};
 }
 export async function readProject(text,meshes){
  let data;
  try{data=JSON.parse(text)}catch{throw Error(uiText.badProject)}
  if(data?.format!==FORMAT||data?.version!==REVISION)throw Error(uiText.projectVersion);
- const {plan,options:o,assignments,custom}=data;
+ const library=await restoreLibrary(meshes?{...data,meshes}:data);
+ const project=restoreDesign(data,library,!!meshes);
+ if(data.sections!==undefined){
+  const {source}=project,{cad}=source;
+  if(!cad||!Array.isArray(data.sections)||data.sections.length>=cad.parts.length)throw Error(uiText.badPlan);
+  source.sections=new Map();
+  for(const saved of data.sections){
+   const {index,original}=saved||{};
+   if(!Number.isInteger(index)||!cad.parts[index]||index===cad.active||source.sections.has(index)||
+      typeof original!=='boolean'||original&&!cad.parts[index].marks.length||saved.plan?.cad||saved.sections)throw Error(uiText.badPlan);
+   const section={...cad,active:index,original};
+   const item=restoreDesign(saved,library,!!meshes,section);
+   source.sections.set(index,sectionSnapshot(item.source,item.model));
+  }
+ }
+ return project;
+}
+function restoreDesign(data,library,local,section){
+ const {plan,options:o,assignments}=data,{custom}=library;
+ if(section&&plan)plan.cad=section;
  if(o&&typeof o==='object'){
   o.exhibits??=false;o.series??='classic';o.fronts??='mix';
  }
@@ -133,19 +173,25 @@ export async function readProject(text,meshes){
  const opts=Object.fromEntries(Object.keys(CONFIG).map(k=>[k,o[k]]));
  if(o.showPegs!==undefined&&typeof o.showPegs!=='boolean')throw Error(uiText.badOptions);
  if(o.showPegs===false)opts.showPegs=false;
- Object.assign(opts,await restoreLibrary(meshes?{...data,meshes}:data));
+ Object.assign(opts,library);
  const spec=site(plan,opts);
  const {x,z,w,d}=bounds(plan.outline);
  const rel=p=>p.map((n,i)=>(n-(i%2?z:x))*spec.scale);
- const source=sampleSource({outline:plan.outline.map(rel),blocks:plan.blocks.map(rel),door:spec.door,area:opts.area,name:uiText.savedPlan,precise:true});
- if(plan.cad!==undefined)source.cad=checkedDrawing(plan.cad,ok);
+ const source=section?{}:sampleSource({outline:plan.outline.map(rel),blocks:plan.blocks.map(rel),door:spec.door,area:opts.area,name:uiText.savedPlan,precise:true});
+ if(plan.cad!==undefined)source.cad=section||checkedDrawing(plan.cad,ok);
  source.initialArea=opts.area;source.initialTheme=opts.theme;
  if(o.initial!==undefined){
   if(!ok(o.initial,2)||o.initial[0]<8||o.initial[0]>1500||
     !Number.isInteger(o.initial[1])||!THEMES[o.initial[1]])throw Error(uiText.badOptions);
   [source.initialArea,source.initialTheme]=o.initial;
  }
- if(meshes&&o.onlyRacks===true)source.onlyRacks=true;
+ if(local&&o.onlyRacks===true)source.onlyRacks=true;
+ if(!local||o.reviewScope===true)source.reviewScope=true;
+ if(source.cad&&(o.role===''||areaRoles.includes(o.role)))source.role=o.role;
+ if(o.sales!==undefined){
+  if(!source.cad||!Number.isFinite(o.sales)||o.sales<=0||o.sales>o.area||Math.abs(o.sales*100-Math.round(o.sales*100))>1e-6)throw Error(uiText.badOptions);
+  source.sales=o.sales;
+ }
  if(o.refine===true)source.refine=true;
  // 只缩放重建的示意底图。几何运算始终沿用存档原坐标，否则临界墙长
  // 在二次缩放后可能从恰好六节变成 5.999999… 节，改变原有节号。

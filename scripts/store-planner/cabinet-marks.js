@@ -3,7 +3,7 @@
 function specification(word){
  const t=word.t.toLowerCase();
  if(/^(圆架|roundrack|roundstand)$/.test(t))return {kind:'round',w:1.2,d:1.2};
- if(/^(端头挂钩|挂钩端头|hookend)$/.test(t))return {kind:'end',w:.66,d:.16};
+ if(/^(端头挂钩|挂钩端头|hookend)$/.test(t))return {kind:'end',w:.66,d:.16,nominal:true};
  const m=t.match(/^(?:[\p{L}()]{0,18})?(\d{3,4})[*x](\d{3,4})(?:[*x](\d{3,4}))?(?:mm)?$/u);
  if(!m)return;
  let w=+m[1]/1000,d=+m[2]/1000,h=m[3]?+m[3]/1000:0;
@@ -79,6 +79,26 @@ function fit(p,s,lines,boxes,k){
  const {x,y,u,v}=e;
  return {...s,x,y,u,v};
 }
+// 用途只保留受限的类别，不保存图纸中的名称、客户信息或其它任意文字。
+// 只合并字高、方向、基线和距离匹配的拆字，不能把相邻柜位的文字串起来。
+function displayLabels(words){
+ const out=[];
+ for(const [i,p] of words.entries()){
+  let t=p.t;
+  if(t==='文'||t==='彩'){
+   for(let j=i+1;j<Math.min(i+3,words.length);j++){
+    const a=words[j-1],b=words[j],dx=b.x-a.x,dy=b.y-a.y;
+    if(Math.abs(b.h/p.h-1)>.22||Math.abs(b.u-p.u)+Math.abs(b.v-p.v)>.1||
+       Math.hypot(dx,dy)>p.h*2.55||Math.min(Math.abs(dx),Math.abs(dy))>p.h*.35)break;
+    t+=b.t;
+   }
+  }
+  const use=/^(?:文具(?:台|架|区|柜)?|stationery(?:table|display|stand)?|papelería|papeterie|schreibwaren|канцтовары|قرطاسية|papelaria|cartoleria|kırtasiye)$/iu.test(t)?'stationery':
+   /^彩水台$/.test(t)?'color':null;
+  if(use)out.push({...p,use});
+ }
+ return out;
+}
 export function cabinetMarks({words,lines,boxes},k){
  const src=words.map(p=>[p,specification(p)]).filter(([,s])=>s);
  if(src.length>1250)return;
@@ -86,10 +106,18 @@ export function cabinetMarks({words,lines,boxes},k){
  const getBoxes=indexByCell(boxes,k);
  const hits=[],missed=[];
  const acrylic=words.filter(p=>/亚克力|acrylic/i.test(p.t));
+ const labels=indexByCell(displayLabels(words),k);
  for(const [p,s] of src){
   const r=fit(p,s,getLines(p),getBoxes(p),k);
   if(!r){missed.push(p);continue}
   if(r.kind==='island'&&acrylic.some(t=>Math.hypot(t.x-r.x,t.y-r.y)<k*.3))r.kind='acrylic';
+  if(r.kind!=='end'){
+   const near=labels(r).filter(t=>{
+    const x=(t.x-r.x)/k,y=(t.y-r.y)/k;
+    return Math.abs(x*r.u+y*r.v)<r.w*.5+.04&&Math.abs(x*r.v-y*r.u)<r.d*.5+.08;
+   });
+   if(near.length===1)r.use=near[0].use;
+  }
   if(!hits.some(a=>Math.hypot(a.x-r.x,a.y-r.y)<k*.065))hits.push(r);
  }
  return {hits,missed};

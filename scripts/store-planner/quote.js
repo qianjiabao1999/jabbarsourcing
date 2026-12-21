@@ -1,9 +1,10 @@
 import {uiText,format} from './uiText.js';
 import {themes,departments,names,products} from './quote-terms.mjs';
 import {FIXTURES} from './fixtures.js';
-import {base,stock} from './models.js';
+import {base,stock,UNASSIGNED} from './models.js';
 import {renderBill} from './bill-view.js';
 import {checkoutReserve} from './plan.js';
+import {drawingType,endList} from './drawn-layout.js';
 
 // 方案型号使用模型库的稳定标识；不冒充采购商的 SKU。按实际渲染尺寸合并同款。
 const types=[...FIXTURES.map(f=>f.id),'wall','island','beauty','toys','cad_wall','cad_island','cad_acrylic','cad_table','cad_round'];
@@ -11,8 +12,8 @@ export function bill(m){
  const list=new Map();
  for(const r of m.units){
   if(r.type==='counter')continue;
-  const id=r.drawing?'cad_'+r.drawing:r.fixture||r.exhibit||r.type,dims=[r.w,r.d,r.size].map(x=>Math.round(x*1000));
-  const key=[id,...dims].join('-');
+  const id=r.drawing?drawingType(r):r.fixture||r.exhibit||r.type,dims=[r.w,r.d,r.size].map(x=>Math.round(x*1000));
+  const key=[id,...dims,r.estimated].join('-');
   if(!list.has(key))list.set(key,{id,name:r.drawing?uiText[names[id]]:base(id).name,code:id.replaceAll('_','-').toUpperCase(),dims,qty:0,rack:r});
   list.get(key).qty++;
  }
@@ -42,7 +43,11 @@ function summary(m,items,only=false,attach=false){
   '\n',label('spacing'),': '+m.config.spacing.toFixed(2)+' m'];
  // 询价只发送所选分区，不发送图形、原文件名、客户文字或其它分区。
  if(m.part){
-  parts.push('\n',label('cadSection',m.part,m.parts),' · ',label(m.drawn?'cadOriginal':'cadAuto'));
+  parts.push('\n',label('cadSection',m.part,m.parts));
+  if(m.role)parts.push(' · ',label(m.role));
+  parts.push(' · ',label(!m.drawn?'cadAuto':m.area!==m.paperArea?'revisedPlan':'cadOriginal'));
+  if(m.area!==m.paperArea)parts.push('\n',label('insideEstimate',m.paperArea));
+  if(m.sales)parts.push('\n',label('salesReported',m.sales));
   if(m.drawn){
    parts.push('\n',label('cadCounts',m.review.rows,m.review.ends),' · ',label('cadQuote'));
    if(m.review.bad.size)parts.push('\n',label('cadConflict',m.review.bad.size));
@@ -66,13 +71,14 @@ function summary(m,items,only=false,attach=false){
  const detail=[];
  for(const item of items){
   const {id,code,dims,qty,rack}=item;
-  const spec=rack.drawing?[]:options(m,id);
+  const spec=rack.drawing?(rack.estimated?[label('heightEstimate')]:[]):options(m,id);
   item.spec=render(spec);
   detail.push('\n',label(names[id]),' · '+(rack.drawing?'':code+' ')+'('+dims.join(' × ')+' mm) × '+qty);
   if(spec.length)detail.push(' · ',...spec);
  }
+ for(const {size,basis,qty} of endList(m))detail.push('\n',label('endAccessory'),' · '+size+' × '+qty+' · ',label(basis));
  const itemStart=parts.length;
- if(n&&!only)parts.push('\n',label('departments'),': ');
+ if(n&&!only)parts.push('\n',label(m.drawn?'suggestedStock':'departments'),': ');
  let first=true;
  totals.forEach((count,i)=>{
   if(!count||only)return;
@@ -110,13 +116,24 @@ export function setupQuote(read,graphics,source,saveScope){
  const $=id=>document.getElementById(id),dialog=$('quote-review'),note=$('quote-summary'),msg=$('handoff-status');
  const manual=$('quote-manual'),next=$('quote-next');
  const attach=$('attach-fit'),partial=$('fit-limit');
- let data,channel,timer,feedback;
+ const goods=$('include-goods');
+ function expand(){
+  if(!dialog.open)return;
+  note.style.height='1px';
+  note.style.height=(note.scrollHeight+3)+'px';
+ }
+ let measuredWidth=0;
+ new ResizeObserver(([entry])=>{
+  if(entry.contentRect.width!==measuredWidth){measuredWidth=entry.contentRect.width;expand()}
+ }).observe(dialog.querySelector('.list-scroll'));
+ let data,channel,timer;
  function retry(){
-  $('only-racks').disabled=attach.disabled=false;next.disabled=false;manual.hidden=false;msg.textContent=uiText.quoteRetry;
+  stop();
+  manual.hidden=false;msg.textContent=uiText.quoteRetry;
   if(dialog.open)manual.scrollIntoView({block:'nearest'});
  }
  function stop(){
-  clearTimeout(feedback);clearTimeout(timer);channel?.close();channel=null;next.disabled=false;manual.hidden=true;$('only-racks').disabled=attach.disabled=false;
+  clearTimeout(timer);channel?.close();channel=null;next.disabled=false;manual.hidden=true;goods.disabled=$('only-racks').disabled=attach.disabled=false;
  }
  function open(event,restore=false,scroll=0){
   event?.preventDefault();
@@ -128,15 +145,18 @@ export function setupQuote(read,graphics,source,saveScope){
   const items=bill(model);
   stop();msg.textContent='';
   const only=$('only-racks'),warning=$('quote-stock');
-  only.closest('label').hidden=!model.info.count;
+  $('quote-options').hidden=!model.info.count;
+  $('review-scope').hidden=!model.info.count||!design.reviewScope;
   only.checked=!!model.info.count&&design.onlyRacks===true;
+  goods.checked=!only.checked;
   if(!restore)attach.checked=false;
   const refresh=()=>{
    const {misses,ends,audit}=model.inventory;
-   warning.hidden=!misses&&!audit.blocked;
+   const pending=model.units.filter(r=>r.type!=='counter'&&r.cat===UNASSIGNED).length;
+   warning.hidden=!misses&&!audit.blocked&&!pending;
    warning.classList.toggle('local',only.checked);
    warning.textContent=warning.hidden?'':only.checked?uiText.localStock:
-    [misses&&format(uiText.noStock,misses),ends&&format(uiText.endOnly,ends),
+    [pending&&uiText.unassigned+' × '+pending+' · '+uiText.pendingDisplay,misses&&format(uiText.noStock,misses),ends&&format(uiText.endOnly,ends),
      audit.blocked&&format(uiText.noFitCount,audit.blocked),uiText.stockCheck].filter(Boolean).join(' · ');
    attach.closest('label').hidden=only.checked||!audit.blocked;
    if(only.checked||!audit.blocked)attach.checked=false;
@@ -144,10 +164,13 @@ export function setupQuote(read,graphics,source,saveScope){
    partial.hidden=!attach.checked||included===audit.blocked;
    partial.textContent=partial.hidden?'':format(uiText.fitLimit,included,audit.blocked);
    data=payload;note.value=data.note;msg.textContent='';
-   if(attach.checked)note.scrollTop=note.scrollHeight;
+   next.textContent=!model.info.count?uiText.quoteGo:only.checked?uiText.racksCta:uiText.goodsCta;
+   next.setAttribute('aria-label',uiText.quoteGo+(model.info.count?' · '+(only.checked?uiText.racksOnly:uiText.stockScope):''));
+   expand();
   };
   attach.onchange=refresh;
-  only.onchange=()=>{
+  goods.onchange=only.onchange=()=>{
+   design.reviewScope=false;$('review-scope').hidden=true;
    design.onlyRacks=only.checked;
    refresh();saveScope();
   };
@@ -158,23 +181,43 @@ export function setupQuote(read,graphics,source,saveScope){
    // 单独隔离面积与数量，避免阿语中 m² 和后面的货架数被当成同一个左向片段。
    const area=document.createElement('bdi');
    area.dir='ltr';area.textContent=model.area+' m²';
-   overview.replaceChildren(area,' · '+data.quantity);
+   const section=model.part&&(uiText[model.role]||format(uiText.cadSection,model.part,model.parts));
+   overview.replaceChildren(...(section?[section+' · ']:[]),area,' · '+data.quantity);
+   if(model.review?.bad.size){
+    const warn=document.createElement('strong');
+    warn.textContent=format(uiText.conflictCount,model.review.bad.size);
+    overview.append(' · ',warn);
+   }
   }else overview.textContent=uiText.manualNote;
   const review=$('quote-cad');
   review.hidden=!model.drawn;
-  review.textContent=model.drawn?[format(uiText.cadSection,model.part,model.parts),uiText.cadQuote,
-   model.review.bad.size&&format(uiText.cadConflict,model.review.bad.size)].filter(Boolean).join(' · '):'';
+  review.textContent=model.drawn?[uiText.cadQuote,model.review.bad.size&&format(uiText.cadConflict,model.review.bad.size)].filter(Boolean).join(' · '):'';
   renderBill($('quote-items'),model,items,graphics());
+  for(const {size,basis,qty} of endList(model)){
+   const row=document.createElement('li'),name=document.createElement('span');
+   name.textContent=uiText.endAccessory+' · '+uiText[basis]+' · '+size+' × '+qty;
+   name.style.gridColumn='1/-1';row.append(name);$('quote-items').append(row);
+  }
   const breakdown=$('quote-breakdown');
   breakdown.hidden=!items.length;
   if(!restore)breakdown.open=false;
   $('quote-types').textContent=items.length?format(uiText.types,items.length):'';
   dialog.showModal();
+  expand();
   if(restore)(warning.hidden?only:warning).focus({preventScroll:true});
   list.scrollTop=scroll;note.scrollTop=0;
  }
  for(const button of [$('quote-plan'),$('quote-list'),$('quote-details'),document.querySelector('.planner-footer .main')])button.onclick=open;
+ function reviewed(){
+  if($('review-scope').hidden)return true;
+  if(!confirm(uiText.confirmScope+'\n'+uiText.scope+': '+(goods.checked?uiText.stockScope:uiText.racksOnly)))return false;
+  const design=source();
+  design.reviewScope=false;design.onlyRacks=$('only-racks').checked;
+  $('review-scope').hidden=true;saveScope();
+  return true;
+ }
  $('quote-copy').onclick=async()=>{
+  if(!reviewed())return;
   try{await navigator.clipboard.writeText(note.value);msg.textContent=uiText.quoteCopied}
   catch{
    note.focus();note.select();
@@ -186,22 +229,27 @@ export function setupQuote(read,graphics,source,saveScope){
  next.onclick=()=>{
   const model=read();if(!model)return;
   if(model.review?.bad.size&&!confirm(uiText.cadConfirm))return;
-  stop();msg.textContent='';next.disabled=true;$('only-racks').disabled=attach.disabled=true;
-  feedback=setTimeout(retry,9000);
+  if(!reviewed())return;
+  stop();msg.textContent='';next.disabled=true;goods.disabled=$('only-racks').disabled=attach.disabled=true;
+  // 确认时固定本次摘要；超时必须先关通道，迟到的标签页不得读取下一次编辑。
+  const confirmed={...data,expires:Date.now()+9000};
   try{
    const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
    const link=new BroadcastChannel('jabbar-plan-'+id);
    channel=link;
    link.onmessage=e=>{
-    if(channel!==link)return;
-    if(e.data==='ready')link.postMessage(data);
+    if(channel!==link||!dialog.open)return;
+    if(e.data==='ready'){
+     if(Date.now()>=confirmed.expires)return retry();
+     link.postMessage(confirmed);
+    }
     if(e.data==='received'||e.data==='declined'){
      stop();
      if(e.data==='received')dialog.close();
      else retry();
     }
    };
-   timer=setTimeout(()=>{stop();retry()},30000);
+   timer=setTimeout(()=>{if(channel===link)retry()},9000);
    window.open(manual.href+'#plan-'+id,'_blank','noopener,noreferrer');
   }catch{stop();retry()}
  };

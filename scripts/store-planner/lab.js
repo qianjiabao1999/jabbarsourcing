@@ -10,6 +10,7 @@ import {textToBytes,importItem,assetBytes,maxAssets} from './glb.js';
 import {fitText} from './display-check.js';
 import {bay} from './classic-stock.js';
 import {CATS} from './plan.js';
+import {drawnName} from './drawn-layout.js';
 import {$} from './editor.js';
 import {writeLibrary,readLibrary} from './project.js';
 
@@ -32,7 +33,7 @@ export function frontView(m,r){
  isolated.bay=bay(m,r);
  const fit=fitText({...m,inventory:isolated.inventory},r);
  $('front-fit').textContent=fit.text;$('front-fit').classList.toggle('warn',!!fit.misses);
- $('front-caption').textContent=base(id).name+' · '+CATS[r.cat].name;
+ $('front-caption').textContent=(r.drawing?drawnName(r):base(id).name)+' · '+CATS[r.cat].name;
  dlg.classList.toggle('long-bay',r.w>r.size*1.2);
  $('front-preview').append(container);
  dlg.onclose=restore;dlg.showModal();
@@ -144,7 +145,10 @@ export function modelStudio(getOptions,commit,toast){
  initGroup(uiText.sevenStyles,FIXTURES);
  initGroup(uiText.standardGroup,Object.values(SHELVES));
  initGroup(uiText.specialGroup,SPECIALS);
- CATS.forEach((cat,i)=>{initGroup(cat.name,PRODUCTS.filter(p=>p.cat===i));trial.add(new Option(cat.name,String(i)))});
+ CATS.forEach((cat,i)=>{
+  const items=PRODUCTS.filter(p=>p.cat===i);
+  if(items.length){initGroup(cat.name,items);trial.add(new Option(cat.name,String(i)))}
+ });
  function error(v){$('lab-error').textContent=v||''}
  function busy(v){
   locked=v;

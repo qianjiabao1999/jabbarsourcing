@@ -1,7 +1,7 @@
 import {drawnName} from './drawn-layout.js';
 import {uiText,format} from './uiText.js';
 import {CATS} from './plan.js';
-import {stock,base,PRODUCTS,assortment} from './models.js';
+import {stock,base,PRODUCTS,assortment,UNASSIGNED} from './models.js';
 import {classicSlots} from './classic-stock.js';
 import {positions} from './fixture-stock.js';
 
@@ -18,6 +18,7 @@ function shortfall(items,key,limit,term){
  return mm>0?format(term,mm):'';
 }
 export function fitText(m,r,only=false){
+ if(r.cat===UNASSIGNED)return {text:uiText.pendingDisplay,misses:0};
  const {checks,misses,ends}=slots(m,r),groups=new Map(),faces=checks.some(c=>c.end);
  const items=misses?PRODUCTS.filter(p=>p.cat===r.cat).map(p=>stock(m.config.custom,p.id)):[];
  for(const {level,d,h,round,ok,end} of checks){
@@ -76,7 +77,7 @@ export function auditProducts(m){
  const absent=PRODUCTS.filter(p=>active.has(p.cat)&&!m.inventory.counts.get(p.id))
   .map(p=>trialSKU(m,units,stock(m.config.custom,p.id))).sort((a,b)=>Number(a.fits)-Number(b.fits));
  const blocked=absent.filter(p=>!p.fits).length;
- return {absent,blocked,rotated:absent.length-blocked,dormant:CATS.filter((_,k)=>!active.has(k))};
+ return {absent,blocked,rotated:absent.length-blocked,dormant:CATS.filter((_,k)=>k!==UNASSIGNED&&!active.has(k))};
 }
 export function displayCheck(read,locate,inspect,source,resumeQuote){
  const dlg=$('stock-check'),list=$('stock-list'),filter=$('issues-only');
@@ -132,6 +133,7 @@ export function displayCheck(read,locate,inspect,source,resumeQuote){
   const m=read(),units=m.units.filter(r=>r.type!=='counter');
   reviewed=m;
   const missing=new Set(m.inventory.shortages.map(s=>s.rack.id));
+  for(const r of units)if(r.cat===UNASSIGNED)missing.add(r.id);
   filter.disabled=!missing.size;filter.checked=!!missing.size&&(preference??true);
   next.hidden=missing.size<2;
   products(m,missing.size);
@@ -150,7 +152,7 @@ export function displayCheck(read,locate,inspect,source,resumeQuote){
     go.onclick=()=>{selected=r.id;back.hidden=false;dlg.close('locate');locate(r)};
     // 使用原生叠层对话框，取消或保存后返回原定位及筛选状态。
     edit.onclick=()=>{selected=r.id;inspect(r)};
-    card.classList.toggle('missing',!!misses);
+    card.classList.toggle('missing',!!misses||r.cat===UNASSIGNED);
     card.append(make('strong','#'+(i+1)+' · '+name+' · '+CATS[r.cat].name),make('p',text),go,edit);
     list.append(card);
    }
@@ -191,7 +193,7 @@ export function displayCheck(read,locate,inspect,source,resumeQuote){
  $('quote-stock').onclick=()=>{
   open(true);
   const {misses,audit}=read().inventory;
-  if(!misses&&audit.blocked){
+  if(!misses&&audit.blocked&&!read().units.some(r=>r.cat===UNASSIGNED)){
    $('stock-products').click();
    const first=$('unshown').querySelector('details.missing');
    if(first){first.open=true;first.querySelector('summary').focus()}

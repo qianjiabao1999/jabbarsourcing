@@ -1,4 +1,5 @@
 import {accessories} from './drawn-layout.js';
+import {UNASSIGNED} from './models.js';
 import {uiText} from './uiText.js';
 import {CATS,inside,edges,dist,norm,plus,minus,perpendicular,dot,mul,mix,clamp,touches} from './plan.js';
 // 行走网格只在店内建立。避开货架、收银台、柱子与禁放区。
@@ -179,9 +180,44 @@ export function routeMap(m,accessOnly=false){
   }
   if(candidate)spots.push(candidate);
  }
+ // 入口依据图纸推测，可能朝向墙面。只从入口可达的站位取景，沿主轴寻找
+ // 有纵深、左右均有货品的通道；不穿透隔断、柱子或空柜来计算商品可见性。
+ let featured=0;
+ if(m.drawn){
+  const stocked=new Set(m.units.filter(r=>r.type!=='counter'&&r.cat!==UNASSIGNED).map(r=>r.id));
+  const close=spots.filter(s=>stocked.has(s.unit)).sort((a,b)=>b.score-a.score)[0];
+  const U=m.U||[1,0],axis=Math.atan2(U[0],-U[1]);
+  let aisle;
+  function ray(p,yaw){
+   const f=[Math.sin(yaw),-Math.cos(yaw)];
+   for(let d=.32;d<=8;d+=.14){
+    const q=plus(p,mul(f,d));
+    if(!inside(region,q)||!roomAt(q,.12))return {d};
+    const hit=cells.get(key(Math.floor(q[0]),Math.floor(q[1])))?.find(r=>touches(q,r));
+    if(hit)return {d,rack:stocked.has(hit.id)?hit.id:null};
+   }
+   return {d:8};
+  }
+  if(close)for(const {p} of spots)for(let j=0;j<4;j++)for(const tilt of [0,.17,-.17]){
+   const yaw=axis+j*Math.PI/2+tilt,dir=[Math.sin(yaw),-Math.cos(yaw)];
+   const target=plus(p,mul(dir,3.6));
+   if(!cameraSafe(p,target))continue;
+   const center=ray(p,yaw);
+   if(center.d<2.4)continue;
+   const sides=[-.52,-.28,.28,.52].map(x=>ray(p,yaw+x));
+   const hits=sides.filter(r=>r.rack&&r.d>=1&&r.d<6);
+   if(hits.length<2)continue;
+   const score=hits.length+new Set(hits.map(x=>x.rack)).size*.7+center.d*.23;
+   if(!aisle||score>aisle.score)aisle={name:uiText.mainAisle,p,target,yaw,pitch:-.14,score};
+  }
+  if(close){
+   const near={...close,name:uiText.goodsClose,key:undefined};
+   spots.splice(1,0,...(aisle?[aisle,near]:[near]));featured=1;
+  }
+ }
  const length=way.slice(1).reduce((s,p,i)=>s+dist(way[i],p),0);
  const path=length>2.15?way:[];
- return {spots,path,length,canStand,visible,cameraSafe};
+ return {spots,featured,path,length,canStand,visible,cameraSafe};
 }
 
 export function along(path,value){

@@ -5,7 +5,7 @@ import {positions} from './fixture-stock.js';
 import {classicSlots,decks,bay,adjacent as nextBay} from './classic-stock.js';
 import {displays} from './feature.js';
 import {profiles,shapeItem} from './products.js';
-import {stock,PRODUCTS,pitchFor,rackDef,presentation,assortment} from './models.js';
+import {stock,PRODUCTS,pitchFor,rackDef,presentation,assortment,UNASSIGNED} from './models.js';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {CATS,minus,dist,mix,plus,mul,edges,norm,perpendicular,dot,signed,inside,footprint,overlap} from './plan.js';
 
@@ -26,7 +26,8 @@ const COLORS=[
  ['#5a99af','#b7d8e1','#ecfeff','#50acaa','#ebe9ec','#c9d9f2'],
  ['#ec9a9a','#e9b5bd','#fff0df','#cf8477','#fbcebe','#bc918a'],
  ['#efa53e','#d65144','#f8d877','#6a9e80','#f1944b','#e6d9ac'],
- ['#a18abb','#efae76','#ed8891','#6ac3bc','#f5d07f','#dec4a1']
+ ['#a18abb','#efae76','#ed8891','#6ac3bc','#f5d07f','#dec4a1'],
+ ['#36588a','#7299c5','#e9ab4d','#74afa6','#b5665d','#e5dbc4']
 ];
 const beige='#e9d3b1';
 // 包装使用同一款商品的名称、矢量图案和系列色，不虚构品牌、克重或价格。
@@ -141,7 +142,7 @@ function labelTexture(key,color,kind){
     'M-25 -25 L-12 -34 L-12 -5 L-25 -5 Z M-29 -5 L-8 -5 L-8 31 L-29 31 Z M-29 4 L-8 4 M4 5 L30 5 L30 31 L4 31 Z M9 5 L9 -9 L25 -9 L25 5 M7 -10 L7 -17 L27 -17 L27 -10 Z',
     'M-27 -15 L-21 30 L16 30 L22 -15 Z M-32 -21 L27 -21 L27 -15 L-32 -15 Z M-3 -21 L3 -33 L25 -33 M-11 1 L4 1 L4 15 L-11 15 Z',
     'M0 -34 L10 -10 L36 -9 L16 7 L22 31 L0 17 L-22 31 L-16 7 L-36 -9 L-10 -10 Z'
-   ][key];
+   ][key]??(key===UNASSIGNED?'M-19 0 L19 0':'M-24 -31 H24 V31 H-24 Z M-14 -31 V31 M-6 -12 H15 M-6 2 H15');
    p.stroke(new Path2D(ico));p.restore();
    p.font='bold 24px '+FONT;p.fillText('H O M E    M A R K E T',w/2,734);
   }else{
@@ -204,12 +205,12 @@ function shadeTexture(soft){
  g.putImageData(data,0,0);return new T.CanvasTexture(canvas);
 }
 // 每类几何体合批。近看视角有独立的陈列细节，模型静止时不需要渲染循环。
-export function decorate(scene,model,solo=null,archive=null,{compact=false,software=false}={}){
+export function decorate(scene,model,solo=null,archive=null,{compact=false,software=false,bare=false,selected=null,noRoom=false}={}){
  let emitting=!solo,pivot=null,piece='',groupId='Architecture',productId='',misses=0;
  const modern=model.config.style!=='warm';
  const WHITE=modern?'#fafaf8':'#fff8ed',INK=modern?'#41474b':'#184748',TEAL=modern?'#354260':'#09615d';
  const LIGHT=modern?'#e2e0dd':'#efcc9b',OAK=modern?'#dddcd7':'#c49160',BRASS=modern?'#c7c6bd':'#e6ad6b';
- const accents=modern?['#628f93','#a08266','#7087a2','#d6949b','#be7959','#efb957']:CATS.map(c=>c.color);
+ const accents=modern?['#628f93','#a08266','#7087a2','#d6949b','#be7959','#efb957','#5079a6','#66767d']:CATS.map(c=>c.color);
  const root=new T.Group();scene.add(root);
  const geo={
   ...profiles(solo?48:model.info.count>110?8:12),
@@ -247,13 +248,16 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
   world.copy(plane(Math.atan2(U[1],U[0]))).setPosition(x,0,z);parent=par;
  }
  function part(g,x,y,z,w,h,d,c,mat='matte',rx=0,ry=0,rz=0){
-  if(!emitting)return;
+  if(!emitting||archive&&noRoom&&!phase)return;
+  if(rx||ry||rz)matrix.makeRotationFromEuler(new T.Euler(rx,ry,rz));else matrix.identity();
+  matrix.scale(new T.Vector3(w,h,d));matrix.setPosition(x,y,z);if(pivot)matrix.premultiply(pivot);matrix.premultiply(world);
+  if(archive){
+   if(mat!=='ao'&&mat!=='soft'&&mat!=='outdoor')archive({name:piece||mat,groupId,productId,phase,geometry:geo[g],material:mats[mat],matrix,c});
+   return;
+  }
   const key=[parent.id,g,mat,phase].join('~');
   if(!batches.has(key))batches.set(key,{parent,g,mat,phase,transforms:[],colors:[]});
   const b=batches.get(key);
-  if(rx||ry||rz)matrix.makeRotationFromEuler(new T.Euler(rx,ry,rz));else matrix.identity();
-  matrix.scale(new T.Vector3(w,h,d));matrix.setPosition(x,y,z);if(pivot)matrix.premultiply(pivot);matrix.premultiply(world);
-  if(archive&&mat!=='ao'&&mat!=='soft'&&mat!=='outdoor')archive({name:piece||mat,groupId,productId,phase,geometry:geo[g],material:mats[mat],matrix,c});
   const off=b.colors.length;
   matrix.toArray(b.transforms,off/3*16);color.set(c).toArray(b.colors,off);
  }
@@ -463,7 +467,7 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
   const key=r.fixture,k=r.cat;
   if(!solo)ao(0,0,r.w+.49,r.d+.47);
   external(key,0,0,0,r.w,r.size,r.d);
-  if(solo&&!solo.stocked)return;
+  if(bare||solo&&!solo.stocked)return;
   if(r.type==='wall'){
    placard(k,0,2.36,.181,.957,.576,accents[k],'header');
   }
@@ -483,6 +487,7 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
   phase=1;
  }
  function hangingItems(k){
+   if(k===UNASSIGNED)return;
    // 圆环套在水平挂杆上，底排包装下缘高于第二层板。48 个实际钩位，不在杆上布置普通层板。
    for(let row=0;row<6;row++)for(let j=0;j<8;j++){
     const x=-.41188+.11*j,y=.68114+.22*row,z=.112;
@@ -512,6 +517,9 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
       round(x+side*.022,y-.108,z+.014,.022,.066,.016,tint);
       round(x+side*.022,y-.072,z+.014,.022,.039,.018,trim);
      }
+    }else if(k===6){
+     cube(x,y-.096,z,.085,.123,.018,tint);
+     if(detail)for(let n=-2;n<=2;n++)cube(x+n*.014,y-.093,z+.011,.009,.081,.005,COLORS[k][n+2]);
     }else if(k===4){
      round(x,y-.094,z,.09,.107,.035,tint);
      cube(x,y-.149,z,.093,.009,.025,trim);
@@ -553,7 +561,7 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
   pivot=null;piece='';productId='';
  }
  function stockClassic(r,idx){
-  if(solo&&!solo.stocked)return;
+  if(bare||solo&&!solo.stocked)return;
   const slots=rowStock.get(r.id)||classicSlots(model,r,library);
   misses+=slots.misses;
   if(slots.misses)emptyLevels.set(r.id,new Set(slots.empty));
@@ -745,6 +753,8 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
   origin([0,0]);product(p,0,0,0,0,p.color,p.accent);
  }
  model.units.forEach((r,i)=>{
+  // 保留完整模型的坐标、邻接关系、原序号和配色，只生成本批柜位的实体。
+  if(selected&&!selected.has(r.id))return;
   const wall=r.type==='wall';phase=1;groupId=r.id;
   if(wall&&!solo&&!r.fixture){
    origin(r.c,r.U);
@@ -762,6 +772,7 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
    if(r.ends)hangers(r);
    stockClassic(r,solo?.index??i);
   }
+  if(archive)return;
   const pick=new T.Mesh(geo.box,mats.matte);
   pick.visible=false;
   pick.position.set(r.c[0],r.size*.5,r.c[1]);

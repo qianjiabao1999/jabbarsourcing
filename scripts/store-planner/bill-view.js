@@ -39,7 +39,7 @@ function canvas(){
  return el;
 }
 function outline(item){
- const {id,dims,rack}=item,key=dims.join('/')+'/'+rack.levels;
+ const {id,dims,rack}=item,key=dims.join('/')+'/'+rack.levels+'/'+!!rack.estimated;
  const saved=sketches.get(id);
  if(saved?.key===key)return saved.el;
  const el=canvas();schematic(el,item);

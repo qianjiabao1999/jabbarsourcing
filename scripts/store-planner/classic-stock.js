@@ -1,4 +1,4 @@
-import {stock,PRODUCTS,pickSKU,pitchFor,presentation,assortment} from './models.js';
+import {stock,PRODUCTS,pickSKU,pitchFor,presentation,assortment,UNASSIGNED} from './models.js';
 import {dist,plus,mul,dot} from './plan.js';
 
 // 端架占地和商品必须共用相同的连续货架判断，旋转后的正交邻架不能拼接。
@@ -23,6 +23,7 @@ export function bay(model,r){
 
 // 标准柜、专柜及自建模型均在这里试摆。三维、无显卡平面模式和导出只消费试摆结果。
 export function classicSlots(model,r,library){
+ if(r.cat===UNASSIGNED)return {output:[],checks:[],empty:[],misses:0,ends:0};
  const {exhibit:id,size:h,w,d,cat:k,levels,type}=r,wall=type==='wall';
  const {gap,depth:rowsMax}=presentation[k],variant=assortment(r);
  const mesh=!r.drawing&&model.config.assets?.[type],output=[],empty=new Set(),checks=[];

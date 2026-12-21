@@ -19,7 +19,7 @@ export function soloScene(id,custom={},stocked=false,cat=0,style='modern',assets
  }
  return {box:{c:[0,0],w:2,d:2},blocks:[],outline:[[-1,-1],[1,-1],[1,1],[-1,1]],door:{width:1.5,edge:2},config:{custom,style,assets},info:{count:1},units,isolated:{id,stocked}};
 }
-export function assemble(model){
+export function assemble(model,options={}){
  const root=new T.Group();
  root.name='Jabbar-'+(model.isolated?.id||model.area+'sqm');
  root.userData={version:REVISION,units:'meters',axes:'Y up, +Z front',source:'Jabbar Sourcing | Parametric Retail Studio'};
@@ -41,8 +41,8 @@ export function assemble(model){
   const mesh=new T.Mesh(geometry,mats.get(key));
   mesh.name=name;mesh.applyMatrix4(matrix);parent.add(mesh);
  }
- const shop=decorate(s,model,model.isolated,exportPiece);
- if(!model.isolated){
+ const shop=decorate(s,model,model.isolated,exportPiece,options);
+ if(!model.isolated&&!options.noRoom){
   for(const obj of [...shop.root.children,...shop.ceiling.children]){
    if(!obj.isMesh||obj.isInstancedMesh)continue;
    const mesh=obj.clone(false);
@@ -56,8 +56,8 @@ export function assemble(model){
  return {root,dispose(){shop.dispose();mats.forEach(m=>m.dispose());root.clear()}};
 }
 
-export async function modelFile(model){
- const {root,dispose}=assemble(model);
+export async function modelFile(model,options){
+ const {root,dispose}=assemble(model,options);
  try{
   const buffer=await new GLTFExporter().parseAsync(root,{binary:true,onlyVisible:true,trs:true});
   return new Blob([buffer],{type:'model/gltf-binary'});

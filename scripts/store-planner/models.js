@@ -24,7 +24,10 @@ export const PRODUCTS=[
  ['cereal',uiText.cereal,147,101,243,'#f3c558','#cf6845'],
  ['gift',uiText.gift,187,186,225,'#a385c0','#fde5a0'],
  ['bear',uiText.bear,226,151,266,'#d6ae89','#ffe3b6'],
- ['duck',uiText.duck,188,202,187,'#f5cf6c','#ef9367']
+ ['duck',uiText.duck,188,202,187,'#f5cf6c','#ef9367'],
+ ['notebook',uiText.notebook,132,74,184,'#3769a3','#ecb766'],
+ ['pencilBox',uiText.pencilBox,144,64,190,'#efb94e','#477a83'],
+ ['penCase',uiText.penCase,192,82,96,'#8eb6b2','#f6d3a0']
 ].map(([id,name,w,d,h,color,accent],i)=>({id,name,w,d,h,color,accent,cat:Math.floor(i/3)}));
 // 矮层专用，同类小件有独立的尺寸和模型，不缩放用户导入的商品。
 PRODUCTS.push(...[
@@ -73,8 +76,10 @@ export const presentation=[
  {gap:13,depth:2,run:4}, // 日化
  {gap:29,depth:1,run:2}, // 美妆
  {gap:10,depth:2,run:4}, // 食品
- {gap:38,depth:1,run:2}  // 玩具
+ {gap:38,depth:1,run:2}, // 玩具
+ {gap:16,depth:2,run:3}  // 文具
 ];
+export const UNASSIGNED=7;
 // 按节轮换主推款，复用相同的三种排样。与预览精度、镜头、设备无关。
 export const assortment=r=>[...r.id].reduce((n,c)=>(n+c.charCodeAt(0))%3,0);
 export const pitchFor=r=>(r.size-.286)/r.levels;

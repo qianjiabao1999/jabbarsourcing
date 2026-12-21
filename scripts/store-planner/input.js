@@ -1,7 +1,7 @@
 import {uiText} from './uiText.js';
 import {bounds,edges,plus,mul,mix,dist,footprint,rectOf} from './plan.js';
 import {FONT,NUM_FONT,fitText} from './merch.js';
-import {vectorPage} from './vector-page.js';
+import {vectorPage,readingAngle,displayDrawing} from './vector-page.js';
 import {recognize} from './cad.js';
 function canvas(w,h){
  const c=document.createElement('canvas');c.width=w;c.height=h;
@@ -52,12 +52,12 @@ export function sampleSource(sample){
  return {image,name:sample.name,outline,blocks,door:{...door},isSample:true};
 }
 // 分区只在本机裁出预览。原 PDF 不随工程导出，重开后由轮廓、柜位重画。
-export function partSource({cad,sheet,name,pages},active){
+export function partSource({cad,sheet,name,pages,reviewScope},active){
  const part=cad.parts[active],{rect:[x,y,w,h]}=part;
  const [image,g]=canvas(w,h);
  if(sheet)g.drawImage(sheet,x,y,w,h,0,0,w,h);
  const {outline,blocks,door}=part;
- return {image,sheet,name,pages,cad:{...cad,active},outline,blocks,door,
+ return {image,sheet,name,pages,reviewScope,cad:{...cad,active},outline,blocks,door,
   confident:true,found:false,initialBlocks:blocks.length,isSample:false,refine:true};
 }
 let pdfjs;
@@ -81,7 +81,10 @@ async function readPDF(file){
   let cad;
   try{
    const [text,ops]=await Promise.all([page.getTextContent({disableNormalization:true}),page.getOperatorList({annotationMode:0})]);
-   cad=recognize(vectorPage(text.items,ops,raw,pdfjs.OPS),factor);
+   const rotation=readingAngle(text.items);
+   const upright=page.getViewport({scale:1,rotation});
+   const detected=recognize(vectorPage(text.items,ops,upright,pdfjs.OPS),factor);
+   cad=displayDrawing(detected,(raw.rotation-rotation+360)%360,upright.width*factor,upright.height*factor);
   }catch{
    // 扫描件、无尺寸或无法可靠校准的页面仍可使用原来的手动描图。
   }

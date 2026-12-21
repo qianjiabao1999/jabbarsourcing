@@ -145,6 +145,18 @@ function zone(page,section,scale,factor){
  return part;
 }
 
+// 标题栏可能写的是合同面积、某层面积或多区总数。只提取带面积单位的
+// 数值供本机对照，不用于缩放、划分楼层或生成询价内容。
+function references(words){
+ const values=new Set();
+ for(const {t} of words){
+  const found=t.match(/(?:^|[^\d.,*])(\d{1,4}(?:[.,]\d{1,2})?)(?:平方米|平米|平(?![面方])|m2|sqm)(?![\dA-Za-z])/i);
+  if(!found)continue;
+  const area=Number(found[1].replace(',','.'));
+  if(area>=8&&area<=9999)values.add(area);
+ }
+ return values.size&&values.size<=4?[...values]:undefined;
+}
 export function recognize(page,factor){
  if(!page||!Number.isFinite(factor)||factor<=0)return;
  const scale=dimensionScale(page);
@@ -154,7 +166,17 @@ export function recognize(page,factor){
  const original=labels.hits.length>=4&&labels.hits.length>=labels.missed.length;
  const groups=original?separate(labels.hits,scale.k,page.width,page.height):measuredRooms(page,scale);
  const parts=groups.map(group=>zone(page,group,scale,factor)).filter(Boolean);
+ // 两块独立图纸按阅读方向命名。仅在楼梯为唯一候选入口时推测楼层，允许在校图时改正。
+ if(parts.length===2){
+  const [a,b]=parts;
+  if(!!a.door.landing!==!!b.door.landing){
+   for(const part of parts)part.role=part.door.landing?'upperFloor':'lowerFloor';
+  }else if(a.rect[0]+a.rect[2]<=b.rect[0]||b.rect[0]+b.rect[2]<=a.rect[0]){
+   a.role=a.rect[0]<b.rect[0]?'leftZone':'rightZone';
+   b.role=a.role==='leftZone'?'rightZone':'leftZone';
+  }
+ }
  if(!parts.length)return;
  const skipped=labels.hits.length+labels.missed.length-parts.reduce((s,p)=>s+p.marks.length,0);
- return {parts,active:0,original,dimensions:scale.matched.length,skipped};
+ return {parts,active:0,original,dimensions:scale.matched.length,skipped,references:references(page.words)};
 }

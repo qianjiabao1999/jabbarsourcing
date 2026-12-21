@@ -1,11 +1,15 @@
 import {uiText} from './uiText.js';
 import {names} from './quote-terms.mjs';
-export const drawnName=r=>uiText[names['cad_'+r.drawing]];
+import {UNASSIGNED} from './models.js';
+export const drawingType=r=>r.drawing==='table'&&r.use?'cad_'+r.use:'cad_'+r.drawing;
+export const drawnName=r=>uiText[names[drawingType(r)]];
 
 // 图上原位方案使用图纸的米制规格，不拉伸实物网格、不自动补齐缺口。
 import {dot,minus,perpendicular,norm,dist,plus,mul,nearest,footprint,fits,placementOverlap,coversWindow} from './plan.js';
 
-const island=r=>r.drawing==='island'||r.drawing==='acrylic';
+// 原位方案中，手动补的标准中岛没有 drawing 属性；展台、圆架仍不计中岛排数。
+const island=r=>r.drawing==='island'||r.drawing==='acrylic'||
+ !r.drawing&&r.type==='island'&&!r.exhibit&&(!r.fixture||r.fixture==='real_center');
 export const isRound=r=>r.fixture==='real_round'||r.drawing==='round';
 export const isTable=r=>r.drawing==='table';
 export function accessories(r){
@@ -39,7 +43,7 @@ function attach(units,end){
  }
  if(!found)return false;
  const {r,along,cross}=found;
- (r.ends??=[]).push({along,cross,w:end.w,d:end.d,turn:along>0?-1:1});
+ (r.ends??=[]).push({along,cross,w:end.w,d:end.d,nominal:end.nominal,turn:along>0?-1:1});
  return true;
 }
 
@@ -49,11 +53,12 @@ export function drawnLayout(cad,m,cat){
   const {x,y,u,v,kind,w,d,h}=mark,wall=kind==='wall',axis=[u,v];
   const U=norm([dot(axis,m.U),dot(axis,m.V)]);
   const r={c:m.toLocal([x,y]),w,d,U,drawing:kind};
-  if(kind==='end'){ends.push(r);continue}
+  if(kind==='end'){ends.push({...r,nominal:mark.nominal});continue}
   if(wall)alignWall(m,r);
   const size=h||(wall?2.18:kind==='table'?1.25:kind==='round'?1.2:1.42);
   const levels=Math.max(2,Math.min(wall?5:4,Math.floor(size/.27)));
-  units.push({...r,id:'cad-'+i,type:wall?'wall':'island',cat:cat(Math.floor(units.length/4)),
+  const group=mark.use==='stationery'?6:mark.use==='color'?UNASSIGNED:cat(Math.floor(units.length/4));
+  units.push({...r,id:'cad-'+i,type:wall?'wall':'island',cat:group,use:mark.use,estimated:!h,
    size,levels,angle:Math.atan2(r.U[1],r.U[0])});
  }
  let loose=0;
@@ -62,8 +67,8 @@ export function drawnLayout(cad,m,cat){
 }
 
 // 按实际邻接关系分排，而非累计规格文字数。移动、转向或删去中间一节后重新分组。
-function runs(units){
- const items=units.filter(island),parents=items.map((_,i)=>i);
+function groups(items){
+ const parents=items.map((_,i)=>i);
  function root(i){
   while(i!==parents[i])i=parents[i];
   return i;
@@ -76,7 +81,26 @@ function runs(units){
      Math.abs(Math.abs(dot(diff,a.U))-(a.w+b.w)/2)>.14)continue;
   parents[root(i)]=root(j);
  }
- return new Set(parents.map(root)).size;
+ return parents.map((_,i)=>root(i));
+}
+function runs(units){
+ return new Set(groups(units.filter(island))).size;
+}
+export function sameRun(units,chosen){
+ const same=chosen.type==='wall'?r=>r.type==='wall':island;
+ if(!same(chosen))return [chosen];
+ const items=units.filter(same),roots=groups(items),target=roots[items.indexOf(chosen)];
+ return items.filter((_,i)=>roots[i]===target);
+}
+export function endList(m){
+ const table=new Map();
+ for(const r of m.units)for(const e of r.ends||[]){
+  const size=Math.round(e.w*1000)+' × '+Math.round(e.d*1000)+' mm',basis=e.nominal?'defaultSize':'fromPlan';
+  const k=size+basis;
+  if(!table.has(k))table.set(k,{size,basis,qty:0});
+  table.get(k).qty++;
+ }
+ return [...table.values()];
 }
 
 // 图线取整和共用立柱允许最多 25 mm 差异。对超出容差的柜位逐个留标，

@@ -27,6 +27,24 @@ export function shapeItem(put,p,c,accent,detail=2){
  const form=(name,g,y,w,h,d,k,x=0,z=0)=>q(name,detail?g:'tube',x,y,z,w,h,d,k,'ceramic');
  const face=(y,w,h,z=.499)=>q('Label','panel',0,y,z,w,h,1,paper,'label');
  switch(p.id){
+ case 'notebook':
+  cub('Pages',.5,.97,.96,.94,paper);
+  for(const side of [-1,1])cub('Cover',.5,1,1,.03,c,0,side*.485);
+  cub('Spine',.5,.08,1,.98,accent,-.46);
+  cub('Elastic',.5,.045,1,.03,accent,.38,.484);
+  if(detail)cub('Index card',.68,.54,.18,.018,paper,-.02,.494);
+  break;
+ case 'pencilBox':
+  cub('Pencil carton',.5,1,1,.97,c);
+  cub('Window',.63,.83,.54,.01,paper,0,.49);
+  if(detail)for(let i=0;i<7;i++)cub('Pencil',.63,.09,.48,.01,[ink,accent,'#ce6151','#f2c54c','#4e9276','#3770a2','#7a64a0'][i],(i-3)*.11,.496);
+  cub('Band',.21,.98,.13,.02,accent,0,.49);
+  break;
+ case 'penCase':
+  rnd('Pouch',.48,1,.94,1,c);
+  cub('Zipper',.96,.89,.05,.084,accent);
+  if(detail)cub('Pull',.98,.12,.04,.11,metal,.35);
+  break;
  case 'roadster':
   rnd('Chassis',.385,.99,.42,.82,c);
   rnd('Cabin',.734,.57,.46,.72,'#354b61',-.065);

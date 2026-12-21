@@ -3312,8 +3312,13 @@
       }
       function hideNotice() { notice.hidden = true; }
       if (clearConfirm) clearConfirm.addEventListener("click", hideNotice);
-      form.addEventListener("reset", hideNotice);
+      form.addEventListener("reset", function () {
+        if (!done) finish(false);
+        hideNotice();
+      });
       form.addEventListener("input", function (event) {
+        // 买家已开始录入时取消本次交接。即使随后清空字段，也不能让迟到的方案重新填表。
+        if (!done && event.isTrusted) finish(false);
         if (event.target.name === "product" || event.target.name === "note" || event.target.name === "quantity") hideNotice();
       });
       window.addEventListener("pagehide", function () {
@@ -3327,6 +3332,7 @@
           if (done) return;
           var plan = event.data;
           if (!plan || typeof plan.product !== "string" || typeof plan.note !== "string" || typeof plan.quantity !== "string" ||
+              (plan.expires != null && (!Number.isFinite(plan.expires) || Date.now() >= plan.expires)) ||
               plan.quantity.length > textLimits.quantity || /[\r\n]/.test(plan.quantity) ||
               !plan.product.trim() || !plan.note.trim() || plan.product.length > textLimits.product ||
               plan.note.length > textLimits.note || /[\r\n]/.test(plan.product) ||
@@ -3348,7 +3354,7 @@
           saveDraft();
           finish(true);
         };
-        timeout = window.setTimeout(function () { finish(false); }, 12000);
+        timeout = window.setTimeout(function () { finish(false); }, 9000);
         link.postMessage("ready");
       } catch (_) { finish(false); }
     }

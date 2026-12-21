@@ -80,7 +80,7 @@ export function drawFilm(canvas,view,m,sec){
  const names=[
   [uiText.floorPlanning,format(uiText.entranceZone,m.area)],
   [uiText.fitOut,uiText.buildSteps],
-  [uiText.zoning,uiText.wallUnitsShort+': '+m.info.wall+' · '+(m.config.series!=='classic'?uiText.fixtureUnits:m.info.special?uiText.customUnits:uiText.gondolas)+': '+m.info.island],
+  [uiText.zoning,uiText.wallUnitsShort+': '+m.info.wall+' · '+(m.drawn||m.config.series!=='classic'?uiText.fixtureUnits:m.info.special?uiText.customUnits:uiText.gondolas)+': '+m.info.island],
   [m.tour.path.length?uiText.route:uiText.layout,m.tour.path.length?uiText.routeHint:uiText.layoutHint],
   [uiText.entryView,uiText.customerEye],
   [uiText.sections,uiText.sectionDemo],[uiText.sections,uiText.sectionDemo],[uiText.checkoutZone,uiText.exitStore],

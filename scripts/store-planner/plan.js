@@ -11,7 +11,9 @@ export const CATS=[
   {name:uiText.care,title:'CARE',color:'#477aa1',code:'03'},
   {name:uiText.beauty,title:'BEAUTY',color:'#b96478',code:'04'},
   {name:uiText.pantry,title:'PANTRY',color:'#c28a2a',code:'05'},
-  {name:uiText.toys,title:'PLAY',color:'#8074a8',code:'06'}
+  {name:uiText.toys,title:'PLAY',color:'#8074a8',code:'06'},
+  {name:uiText.stationery,title:'STATIONERY',color:'#3568a1',code:'07'},
+  {name:uiText.unassigned,title:'—',color:'#66767d',code:'—'}
 ];
 export const THEMES=[
   {name:uiText.variety,categories:[0,2,1,3,4,5]},
@@ -157,6 +159,9 @@ function metricBlock(b,model){
  return {c,w,d,U,type:b.length===8?'partition':Math.max(w,d)<=.95?'column':Math.min(w,d)<.28?'partition':'zone'};
 }
 export const CONFIG={area:120,theme:0,spacing:1.2,style:'modern',direction:'along',walls:true,cash:true,exhibits:false,series:'classic',fronts:'mix'};
+export const areaRoles=['leftZone','rightZone','lowerFloor','upperFloor'];
+export const areaLabel=(cad,i=cad.active,role=cad.parts[i].role)=>[format(uiText.cadSection,i+1,cad.parts.length),uiText[role]].filter(Boolean).join(' · ');
+export const referenceLabel=cad=>cad.references?.length?format(uiText.sheetArea,cad.references.join(' / ')):'';
 export function site(plan,options){
  const shape=validate(plan.outline);
  if(shape)throw Error(shape);
@@ -310,7 +315,12 @@ export function checkoutGap(units,focus=null){
 export function layout(plan,opts={}){
  const o={...CONFIG,...opts};
  const m=site(plan,o),{outline:P,box,door,blocks}=m;
- if(plan.cad){m.part=plan.cad.active+1;m.parts=plan.cad.parts.length}
+ if(plan.cad){
+  const current=plan.cad.parts[plan.cad.active];
+  m.part=plan.cad.active+1;m.parts=plan.cad.parts.length;
+  m.role=plan.role??current.role;m.paperArea=current.area;m.sales=plan.sales;
+  if(m.sales>o.area)throw Error(uiText.salesInvalid);
+ }
  const gap=clamp(o.spacing,.88,1.8),middle=Math.max(1.58,gap*1.29,door.width*.9);
  const units=[],notes=[];
  const theme=THEMES[o.theme]||THEMES[0],cat=n=>theme.categories[Math.abs(n)%theme.categories.length];

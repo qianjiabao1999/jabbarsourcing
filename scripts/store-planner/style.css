@@ -1112,3 +1112,97 @@ body.wide .placement-row{display:flex}
  html:not(:lang(zh),:lang(ar),:lang(en)) #preview #views button span{display:none}
  html:not(:lang(zh),:lang(ar),:lang(en)) #preview #views button svg{display:block}
 }
+
+/* 校图与分区：核对入口和确认按钮同区，原稿只在本机绘制。 */
+#area-extras{grid-column:1/-1;border-block:1px solid var(--line);padding-block:12px;margin-block:8px;min-width:0}
+#area-extras label{margin:0 0 8px}
+#sales-help,#stock-origin,.draft-tile small{display:block;color:var(--muted);line-height:1.5}
+#area-change,#scale-risk{margin-block:6px;padding:8px 10px;border-radius:8px;color:#823b15;background:#fff3e2}
+#reset-scale,#original-area{min-height:44px;text-align:start;white-space:normal}
+#cad-result{overflow-wrap:anywhere}
+#edit .edit-commit:has(#verify-box:not([hidden])) .quiet{display:none}
+#verify-box{flex:1;min-width:0}
+#verify-box label{margin:0;cursor:pointer;min-height:44px;font-size:16px;line-height:1.4;align-items:center;padding:8px;border-radius:10px;background:#f0f6f4}
+#verify-box:has(:checked) label{color:var(--brand-teal);background:#e4f4ed}
+#verify-box.needs-check label{box-shadow:inset 0 0 0 2px #b25a1d;color:#773b10;background:#fff4e7}
+#verify-box input{margin:0}
+@media(min-width:861px) and (min-height:530px){
+ #edit :is(.blueprint,.edit-side){min-height:0}
+ #edit[open]{width:min(1120px,calc(100% - 40px));height:min(880px,calc(100dvh - 32px))}
+ #edit .edit-grid{flex:1;overflow:hidden;align-items:stretch;grid-template-columns:minmax(0,1fr) minmax(284px,31%);gap:18px;grid-template-rows:minmax(0,1fr)}
+ #edit .blueprint{display:flex;flex-direction:column;overflow:auto;padding:3px;overscroll-behavior:contain}
+ #edit .planbox{flex:1;height:auto;min-height:170px}
+ #edit .edit-side{overflow:auto;border-inline-start:1px solid var(--line);padding:0 10px 12px 18px;padding-inline:18px 10px;overscroll-behavior:contain}
+ #edit .edit-side p{margin-block:7px}
+ #edit .edit-side #cad-tools{margin-top:4px}
+}
+@media(max-width:860px) and (min-height:530px){
+ #edit .edit-grid{grid-auto-rows:max-content}
+ #edit .blueprint>*{flex:none}
+ #edit .edit-commit{flex-direction:column;align-items:stretch;padding-top:6px;gap:6px;margin-top:5px}
+ #edit .edit-grid:has(#cad-tools:not([hidden])) .blueprint{grid-row:2}
+ #edit .edit-grid:has(#cad-tools:not([hidden])) .edit-side>label{grid-row:3}
+ #cad-tools:not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px;padding:6px 8px}
+ #edit .edit-grid:has(#cad-tools:not([hidden])) .blueprint{display:flex;flex-direction:column}
+ #edit .edit-grid:has(#cad-tools:not([hidden])) .planbox{order:-1;height:clamp(145px,calc(100dvh - 395px),330px);margin:0 0 6px}
+ #edit .edit-side>label{overflow-wrap:anywhere}
+ #verify-box label{font-size:15px;padding:6px}
+}
+@media(max-height:529px){
+ #edit .edit-commit{padding-block:4px 0;margin-top:3px;gap:6px}
+ #edit .edit-commit #apply{max-width:41%}
+ #verify-box label{font-size:14px;line-height:1.25;padding:4px;min-height:44px}
+}
+#draft-list .draft-tile{display:flex;gap:12px;align-items:center;flex:1 1 100%;min-width:0}
+.draft-tile canvas{width:82px;height:82px;border-radius:10px;border:1px solid var(--line);background:#eef5f3;flex:none;padding:4px}
+.draft-tile strong{display:block;line-height:1.38}
+.draft-tile small{margin-top:3px;font-size:14px}
+#draft-list>div{padding-block:14px 4px}
+#draft-list button{min-height:44px;flex:1}
+#bulk-label,#stock-origin{grid-column:1/-1}
+#stock-origin{font-size:14px;margin:4px 0}
+
+/* 报价范围与确认键在同一弹窗内独立于明细滚动。 */
+#quote-scope{flex:none;min-width:0}
+#quote-overview{line-height:1.35;margin-bottom:7px}
+#quote-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:8px}
+#quote-options label{display:flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:11px;padding:8px 9px;margin:0;min-height:48px;line-height:1.3;cursor:pointer;font-size:16px}
+#quote-options label:has(:checked){border-color:var(--brand-teal);background:#e6f5ef;color:#095d54}
+#quote-options input{flex:none;width:18px;height:18px;margin:0;accent-color:var(--brand-teal)}
+#quote-review #quote-summary{min-height:0;max-height:none;overflow:hidden;margin-top:10px;line-height:1.55;overflow-wrap:anywhere}
+#quote-review #quote-cad{margin-block:6px}
+#quote-review .list-scroll{scroll-padding:8px;scrollbar-gutter:stable}
+#quote-review #quote-privacy{font-size:14px;line-height:1.35}
+#review-scope{display:block;font-weight:bold;margin-block:5px}
+#quote-review .quote-actions>button{white-space:normal;overflow-wrap:anywhere;min-width:0;min-height:48px}
+@media(max-width:390px){
+ #quote-options label{font-size:15px;padding:6px;gap:5px}
+ #quote-review #quote-privacy{font-size:13px}
+}
+@media(min-width:520px) and (max-height:450px){
+ #quote-review[open]{grid-template-rows:auto auto auto minmax(0,1fr) auto}
+ #quote-review #quote-scope{grid-area:2/1/3/2}
+ #quote-review .list-scroll{grid-area:3/1/6/2}
+ #quote-review #quote-privacy{grid-area:3/2/5/3}
+ #quote-options label{padding:4px;font-size:14px}
+ #quote-review #quote-manual{grid-area:5/2}
+ #quote-review #handoff-status{grid-area:3/2/5/3}
+}
+
+#spots .pin-view{color:#ffe9a8;border:1px solid #cfce9b;min-height:42px}
+#spots .pin-view[aria-pressed=true]{color:#17373a;background:#ffedb7}
+
+#batch-options{color:var(--ink);border-top:1px solid var(--line);padding:12px 6px 0;margin:0}
+#export-batch{margin-top:7px;width:100%}
+#exports [data-out=portion]{background:#e8f5f2;color:#105850}
+#exports [data-out=portion] svg{flex-shrink:0}
+
+#zone-thumbs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 12px}
+#zone-thumbs button{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:2px;padding:6px;border:1px solid var(--line);border-radius:10px;background:white;font-size:14px;line-height:1.35}
+#zone-thumbs button[aria-pressed=true]{border-color:#106963;background:#e9f6f4;box-shadow:inset 0 0 0 1px #106963}
+#zone-thumbs canvas{display:block;max-width:90px;width:100%;height:auto}
+#zone-thumbs bdi{font-weight:500}
+
+#quote-overview strong{color:#9b421d}
+#start-over{white-space:normal}
+#sheet-area{margin:8px 0;color:#7d4715;line-height:1.4;overflow-wrap:anywhere}

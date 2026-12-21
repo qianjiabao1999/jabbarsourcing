@@ -3,14 +3,14 @@ import {loadPacks,nativePack} from './packs.js';
 import {FIXTURES,fixtures,realMeshes,faceSpan} from './fixtures.js';
 import {displays,classify} from './feature.js';
 import {importItem,textToBytes} from './glb.js';
-import {MODELS,stock} from './models.js';
+import {MODELS,stock,UNASSIGNED} from './models.js';
 import {fixtureInventory} from './fixture-stock.js';
 import {classicInventory} from './classic-stock.js';
-import {CATS,SAMPLES,CONFIG,THEMES,layout} from './plan.js';
+import {CATS,SAMPLES,CONFIG,THEMES,layout,areaLabel,referenceLabel} from './plan.js';
 import {placementTool} from './placement.js';
 import {adjustRack,placements,restorePlacements} from './arrange.js';
 import {auditProducts,displayCheck} from './display-check.js';
-import {drawnName} from './drawn-layout.js';
+import {drawnName,sameRun,endList} from './drawn-layout.js';
 import {bill,setupQuote} from './quote.js';
 import {planView} from './plan-view.js';
 import {routeMap} from './route.js';
@@ -19,11 +19,11 @@ import {trace} from './scan.js';
 import {ModelView} from './scene.js';
 import {drawPlan,fitView} from './draw.js';
 import {icon,icons} from './icons.js';
-import {$,editor,readArea,areaError,thumbnail} from './editor.js';
+import {$,editor,readArea,areaError,thumbnail,scaleText} from './editor.js';
 import {filmController,imageOutput,savePNG} from './output.js';
 import {labelZones} from './film.js';
 import {modelFile,saveBlob} from './library.js';
-import {writeProject,readProject} from './project.js';
+import {writeProject,readProject,sectionSnapshot} from './project.js';
 import {recovery} from './recovery.js';
 import {modelStudio,frontView} from './lab.js';
 
@@ -107,7 +107,7 @@ function syncGraphics(){
  $('models').disabled=failed;
  updateActions();
  for(const b of document.querySelectorAll('[data-out]')){
-  if(['sheet','film','store'].includes(b.dataset.out))b.disabled=failed||b.dataset.out==='store'&&state.model?.info.count>220;
+  if(['sheet','film','store','shell','portion'].includes(b.dataset.out))b.disabled=failed||b.dataset.out==='store'&&state.model?.info.count>220;
  }
 }
 if(view)view.onContext=ready=>{
@@ -172,20 +172,39 @@ function mode(key,keep=false){
  $('hint').hidden=plan;$('hint').textContent=inside?uiText.hintWalk:uiText.hintOrbit;
  if(view){
   view.active=!plan;
-  if(view.active&&!keep){view.setMode(key);if(inside)selectSpot(0)}
+  if(view.active&&!keep){view.setMode(key);if(inside){
+   const {tour}=state.model;
+   if(tour.cover)view.place(structuredClone(tour.cover),false);
+   else selectSpot(tour.featured||0);
+  }}
  }
  resize();
 }
 
 function selectSpot(i){
  const spot=state.model.tour.spots[i];if(!spot)return;
- [...$('spots').children].forEach((t,j)=>pressing(t,j===i));
+ [...$('spots').querySelectorAll('[data-spot]')].forEach((t,j)=>pressing(t,j===i));
  view.spot(spot);
 }
 function addSpots(){
  $('spots').replaceChildren();
- state.model.tour.spots.forEach((spot,i)=>{
+ const {tour}=state.model;
+ const pin=make('button',uiText.pinView);
+ pin.className='pin-view';
+ const refresh=()=>{
+  pin.textContent=tour.cover?uiText.unpinView:uiText.pinView;
+  pressing(pin,!!tour.cover);
+ };
+ pin.onclick=()=>{
+  tour.cover=tour.cover?null:view.pose();
+  refresh();
+  notify(tour.cover?uiText.viewPinned:uiText.viewAuto);
+ };
+ refresh();
+ $('spots').append(pin);
+ tour.spots.forEach((spot,i)=>{
   const b=make('button',spot.name);
+  b.dataset.spot=String(i);
   b.onclick=()=>selectSpot(i);
   $('spots').append(b);
  });
@@ -208,7 +227,7 @@ const syncCheck=displayCheck(()=>state.model,rack=>{
 $('add-rack').onclick=()=>{if(currentPlan())place(state.model)};
 // 小屏底部编辑面板借用同一组输入控件。关闭面板也保留待确认的面积。
 const quickPanel=$('quick-panel'),quickFields=$('quick-fields');
-const quickInputs=[area.closest('.field-pair'),$('area-info'),$('apply-area'),$('restore-area'),$('series').closest('label'),$('fronts-box')];
+const quickInputs=[area.closest('.field-pair'),$('area-info'),$('area-change'),$('reset-scale'),$('apply-area'),$('restore-area'),$('series').closest('label'),$('fronts-box')];
 $('quick-edit').onclick=()=>{
  quickFields.append(...quickInputs);
  quickPanel.showModal();quickFields.scrollTop=0;
@@ -236,10 +255,24 @@ function inspectShelf(row){
   const p=fixtures[row.fixture];
   $('shelf-info').textContent=p.name+' · '+[p.w,p.d,p.h].join(' × ')+' mm · '+(p.key==='hook'?uiText.hookInfo:format(uiText.deckCount,p.decks.length));
  }
+ if(row.estimated)$('shelf-info').textContent+=' · '+uiText.heightEstimate;
+ $('stock-origin').textContent=row.manual?uiText.byHand:row.use?uiText.fromPlan+' · '+drawnName(row):uiText.suggestedStock;
+ const rowSize=sameRun(state.model.units,row).length;
+ const groupSize=state.model.units.filter(r=>r.type!=='counter'&&r.cat===row.cat).length;
+ const select=$('bulk-scope');select.replaceChildren(new Option(uiText.oneRack,'one'));
+ if(rowSize>1)select.add(new Option(format(uiText.sameRun,rowSize),'run'));
+ if(groupSize>1)select.add(new Option(format(uiText.sameDept,groupSize),'group'));
+ $('bulk-label').hidden=select.options.length<2;
  $('same-size').hidden=!row.fixture||row.type!=='wall';
  $('same-id').value=row.fixture||'';
  $('shelf-cat').value=String(row.cat);
- $('follow-theme').hidden=!row.manual;
+ select.onchange=()=>{
+  const single=select.value==='one';
+  $('same-size').hidden=!single||!row.fixture||row.type!=='wall';
+  $('follow-theme').hidden=!single||!row.manual;
+  $('one-only').hidden=!single;
+ };
+ select.onchange();
  $('front-open').hidden=failed;
  $('shelf').showModal();
  $('shelf').querySelector('.shelf-body').scrollTop=0;
@@ -269,6 +302,16 @@ $('follow-theme').onclick=()=>{
 $('save-shelf').onclick=()=>{
  if(!chosen)return;
  const k=+$('shelf-cat').value;
+ const scope=$('bulk-scope').value;
+ if(scope!=='one'){
+  const units=state.model.units;
+  const targets=new Set(scope==='run'?sameRun(units,chosen):units.filter(r=>r.type!=='counter'&&r.cat===chosen.cat));
+  if(!confirm(format(uiText.bulkCheck,targets.size,CATS[k].name)))return;
+  const next={...state.model,units:units.map(r=>targets.has(r)?{...r,cat:k,manual:true}:r)};
+  try{apply(state.source,state.config,next,true);$('shelf').close();notify(format(uiText.appliedCategory,CATS[k].name))}
+  catch(e){$('shelf-info').textContent=e.message}
+  return;
+ }
  if(k===chosen.cat&&($('same-size').hidden||chosen.fixture===$('same-id').value)){
   $('shelf').close();return;
  }
@@ -326,8 +369,21 @@ $('gap-round').onclick=()=>{
  mode('plan');chart.locate('radial');previewTop();flat.focus({preventScroll:true});
 };
 
+let previewTimer;
 function warning(msg=''){
  const nextArea=readArea(area.value),pending=nextArea!==state.config.area;
+ const status=$('area-change'),{source,model}=state;
+ clearTimeout(previewTimer);status.hidden=true;
+ $('reset-scale').hidden=!source.cad||nextArea===model.paperArea;
+ if(pending&&nextArea&&model.drawn&&!msg){
+  previewTimer=setTimeout(()=>{
+   try{
+    const next=layout(source,{...state.config,area:nextArea});
+    status.textContent=scaleText(model,next);
+   }catch(e){status.textContent=e.message}
+   status.hidden=false;
+  },180);
+ }
  drafts.pending(pending,nextArea);
  $('area-info').textContent=msg||(pending?format(uiText.pendingArea,state.config.area):'');
  area.setAttribute('aria-invalid',String(!!msg));
@@ -387,9 +443,12 @@ function sync(preserveArea=false){
  const real=o.series!=='classic';
  $('series').value=o.series;$('fronts').value=o.fronts;
  const drawn=!!m.drawn;
+ $('reset-text').textContent=source.cad?uiText.restoreZone:uiText.reset;
  $('cad-result').hidden=!source.cad;
- $('cad-result').textContent=source.cad?[format(uiText.cadSection,m.part,m.parts),
-  drawn?uiText.cadOriginal:uiText.cadAuto,drawn&&format(uiText.cadCounts,m.review.rows,m.review.ends)].filter(Boolean).join(' · '):'';
+ $('cad-result').textContent=source.cad?[areaLabel(source.cad,source.cad.active,m.role),
+  !drawn?uiText.cadAuto:m.area===m.paperArea?uiText.cadOriginal:uiText.revisedPlan,
+  format(uiText.insideEstimate,m.paperArea),referenceLabel(source.cad),m.sales&&format(uiText.salesReported,m.sales),
+  drawn&&format(uiText.cadCounts,m.review.rows,m.review.ends)].filter(Boolean).join(' · '):'';
  $('cad-locate').hidden=!m.review?.bad.size;
  $('series').closest('label').hidden=drawn;
  $('axis').hidden=$('directions').hidden=drawn;
@@ -420,6 +479,8 @@ function sync(preserveArea=false){
  $('scale-tip').textContent=format(uiText.standardSizes,a.w,b.w);
  $('parts-tip').textContent=format(uiText.sizeKey,[a.w,a.d,a.h].join(' × '),[b.w,b.d,b.h].join(' × '));
  const notes=[...m.notes],inventory=m.inventory;
+ const pending=m.units.filter(r=>r.type!=='counter'&&r.cat===UNASSIGNED).length;
+ if(pending)notes.push(uiText.unassigned+' × '+pending+' · '+uiText.pendingDisplay);
  if(drawn)$('scale-tip').textContent=uiText.cadQuote;
  if(m.glazing)notes.unshift(uiText.glassOverlap);
  if(real){
@@ -433,11 +494,11 @@ function sync(preserveArea=false){
  }
  if(!m.tour.spots.length)notes.push(uiText.noEntry);
  const blocked=inventory.audit.blocked;
- $('check-stock').textContent=[uiText.stockCheck,inventory.misses&&format(uiText.emptyLevelCount,inventory.misses),blocked&&format(uiText.noFitCount,blocked)].filter(Boolean).join(' · ');
- $('check-stock').classList.toggle('missing',!!(inventory.misses||blocked));
+ $('check-stock').textContent=[uiText.stockCheck,pending&&uiText.unassigned+' × '+pending,inventory.misses&&format(uiText.emptyLevelCount,inventory.misses),blocked&&format(uiText.noFitCount,blocked)].filter(Boolean).join(' · ');
+ $('check-stock').classList.toggle('missing',!!(inventory.misses||blocked||pending));
  $('check-stock').disabled=!info.count;
  $('quick-stock').disabled=!info.count;
- $('quick-stock').classList.toggle('pending',!!(inventory.misses||blocked));
+ $('quick-stock').classList.toggle('pending',!!(inventory.misses||blocked||pending));
  const emptyLabel=inventory?.misses?format(uiText.noStock,inventory.misses)+(inventory.ends?' · '+format(uiText.endOnly,inventory.ends):''):'';
  if(emptyLabel)notes.push(emptyLabel);
  $('notes').hidden=!notes.length;$('notes').textContent=notes.join(' ');
@@ -445,6 +506,9 @@ function sync(preserveArea=false){
  $('mini-stats').textContent=o.area+' m² · '+format(uiText.totalCount,info.count);
  const mini=$('mini-map');drawPlan(mini.getContext('2d'),m,mini.width,mini.height,{compact:true,route:false});
  const oversized=info.count>220;
+ const groups=exportGroups(m),batches=$('export-batch');
+ $('batch-options').hidden=document.querySelector('[data-out="portion"]').hidden=groups.length<2;
+ batches.replaceChildren(...groups.map((items,i)=>new Option((i+1)+' / '+groups.length+' · '+format(uiText.totalCount,items.length),i)));
  document.querySelector('[data-out="store"] small').textContent=format(uiText.totalCount,info.count)+' / 220 · '+uiText.shopHelp;
  document.querySelector('[data-out="store"]').disabled=failed||oversized;
  $('export-limit').hidden=!oversized;
@@ -493,10 +557,14 @@ function sync(preserveArea=false){
   const grid=make('table'),head=make('tr');
   for(const title of [uiText.cadOriginal,uiText.dimensions,uiText.quantity])head.append(make('th',title));
   grid.append(head);
-  for(const {name,dims,qty} of bill(m)){
+  for(const {name,dims,qty,rack} of bill(m)){
    const tr=make('tr');
-   tr.append(make('td',name),make('td',dims.join(' × ')),make('td',qty));
+   tr.append(make('td',name+(rack.estimated?' · '+uiText.heightEstimate:'')),make('td',dims.join(' × ')),make('td',qty));
    grid.append(tr);
+  }
+  for(const {basis,size,qty} of endList(m)){
+   const tr=make('tr');
+   tr.append(make('td',uiText.endAccessory+' · '+uiText[basis]),make('td',size),make('td',qty));grid.append(tr);
   }
   $('parts').prepend(grid);
   $('parts-tip').textContent=format(uiText.cadCounts,m.review.rows,m.review.ends)+' · '+uiText.cadQuote;
@@ -593,6 +661,7 @@ function update(change){
  }catch(e){sync(!explicit&&readArea(area.value)!==state.config.area);warning(e.message)}
 }
 function carryChanges(before,after){
+ if(before.drawn&&after.drawn&&before.area!==after.area&&!confirm(scaleText(before,after)))return false;
  const prompt=msg=>confirm((before.area===after.area?'':format(uiText.areaChange,before.area,after.area)+'\n')+msg);
  const edited=placements(before);
  if(edited){
@@ -640,6 +709,7 @@ function commitArea(){
 function restoreArea(){area.value=String(state.config.area);warning()}
 $('restore-area').onclick=()=>{restoreArea();area.focus()};
 $('apply-area').onclick=commitArea;
+$('reset-scale').onclick=()=>{area.value=String(state.model.paperArea);area.oninput();commitArea()};
 area.onkeydown=e=>{
  if(e.isComposing)return;
  if(e.key==='Enter'){e.preventDefault();commitArea();if(readArea(area.value)===state.config.area)area.blur()}
@@ -666,32 +736,54 @@ $('undo-placement').onclick=$('undo-design').onclick=()=>{
 $('start-over').onclick=async()=>{
  if(drafts.busy||reading)return;
  const {source,config,model}=state;
- const next={...CONFIG,series:config.series,area:source.initialArea??config.area,theme:source.initialTheme??config.theme,custom:config.custom,assets:config.assets,exhibits:!!displays.toys};
+ const {cad}=source,part=cad?.parts[cad.active];
+ const next={...CONFIG,series:config.series,area:part?.area??source.initialArea??config.area,theme:source.initialTheme??config.theme,custom:config.custom,assets:config.assets,exhibits:!!displays.toys};
  try{
-  const reset=layout(source,next);
-  if(!confirm(format(uiText.resetLayout,model.info.count,reset.info.count)))return;
+  let target=source;
+  if(part){
+   if(!currentPlan())return;
+   // 只清除本区的几何和陈列调整，其他分区以及用户选择的报价范围不变。
+   target={...partSource(source,cad.active),sections:source.sections,onlyRacks:source.onlyRacks,
+    initialArea:part.area,initialTheme:next.theme,role:source.role};
+   target.cad.original=part.marks.length>0;
+   if(source.sales<=part.area)target.sales=source.sales;
+   if(source.sheet)target.image=source.image;
+  }
+  const reset=layout(target,next);
+  if(!confirm(part?uiText.restoreZoneCheck:format(uiText.resetLayout,model.info.count,reset.info.count)))return;
   if(!await drafts.beforeReset())return notify(uiText.draftError);
   if(state.model!==model||reading||drafts.busy)return;
-  apply(source,next,reset);
+  apply(target,next,reset);
  }catch(e){notify(e.message);return}
  notify(uiText.defaults);
 };
 
 const edit=editor((source,changes)=>{
  const freshDrawing=source.image!==state.source.image;
- const cfg={...state.config,...changes};
- if(state.model.drawn&&!source.cad?.original&&Object.keys(realMeshes).length===7)cfg.series='real';
+ const sibling=source.cad&&source.cad.parts===state.source.cad?.parts&&source.cad.active!==state.source.cad.active;
+ const previous=sibling?source.sections?.get(source.cad.active)?.model:!freshDrawing?state.model:null;
+ if(sibling){
+  source.sections=new Map(source.sections);
+  source.sections.delete(source.cad.active);
+  source.sections.set(state.source.cad.active,sectionSnapshot(state.source,state.model));
+ }
+ const cfg={...state.config,...previous?.config,custom:state.config.custom,assets:state.config.assets,...changes};
+ if((previous||state.model).drawn&&!source.cad?.original&&Object.keys(realMeshes).length===7)cfg.series='real';
  if(!source.initialArea){source.initialArea=cfg.area;source.initialTheme=cfg.theme}
  const prev=state.mode;
  const next=layout(source,cfg);
- if(source.image===state.source.image){
-  if(!carryChanges(state.model,next))return false;
- }else if(changed&&(!state.source.isSample||placements(state.model)||state.model.units.some(r=>r.manual||r.fixedFixture))&&!replaceOK())return false;
+ if(!previous&&next.drawn&&next.area!==next.paperArea){
+  const original=layout({...source,sales:undefined},{...cfg,area:next.paperArea});
+  if(!confirm(scaleText(original,next)))return false;
+ }
+ if(previous){
+  if(!carryChanges(previous,next))return false;
+ }else if(!sibling&&changed&&(!state.source.isSample||placements(state.model)||state.model.units.some(r=>r.manual||r.fixedFixture))&&!replaceOK())return false;
  try{state.mode=failed?'plan':'orbit';apply(source,cfg,next)}catch(e){state.mode=prev;throw e}
  if(freshDrawing)fileAlert();
  requestAnimationFrame(previewTop);
 });
-$('calibrate').onclick=()=>{if(currentPlan())edit(state.source,state.config)};
+$('calibrate').onclick=()=>{if(currentPlan())edit(state.source,state.config,state.model)};
 $('upload').onclick=()=>{if(currentPlan())$('file').click()};
 $('open-project').onclick=()=>{if(currentPlan())$('project-file').click()};
 for(const id of ['file','project-file']){
@@ -802,6 +894,11 @@ const resumeQuote=setupQuote(()=>{
  $('quote-source').textContent=sourceType();
  return currentPlan()?state.model:null;
 },()=>!failed,()=>state.source,()=>drafts.save());
+function exportGroups(model){
+ const items=model.units.filter(r=>r.type!=='counter').sort((a,b)=>a.c[0]-b.c[0]||a.c[1]-b.c[1]);
+ const size=36;
+ return Array.from({length:Math.ceil(items.length/size)},(_,i)=>items.slice(i*size,(i+1)*size));
+}
 $('export').onclick=()=>{if(currentPlan())$('output').showModal()};
 for(const b of document.querySelectorAll('[data-out]')){
  const k=b.dataset.out;
@@ -816,11 +913,15 @@ for(const b of document.querySelectorAll('[data-out]')){
     saveBlob(new Blob([text],{type:'application/json'}),'Jabbar-'+m.area+'sqm-project.json');changed=false;
     return;
    }
-   if(k==='store'){
-    if(m.info.count>220)throw Error(uiText.glbLimit);
+   if(['store','portion','shell'].includes(k)){
+    if(k==='store'&&m.info.count>220)throw Error(uiText.glbLimit);
+    const batch=k==='portion',index=+$('export-batch').value,groups=exportGroups(m);
+    const selected=batch?new Set(groups[index].map(r=>r.id)):null;
+    if(batch&&!index)for(const r of m.units)if(r.type==='counter')selected.add(r.id);
+    const suffix=batch?'-part-'+(index+1)+'-of-'+groups.length:k==='shell'?'-no-products':'';
     exporting=true;updateActions();notify(uiText.prepareGlb);
     await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
-    saveBlob(await modelFile(m),'Jabbar-'+m.area+'sqm.glb');
+    saveBlob(await modelFile(m,{bare:k==='shell',selected,noRoom:batch&&index>0}),'Jabbar-'+m.area+'sqm'+suffix+'.glb');
     notify(uiText.glbReady);
    }else await imageOutput(k,view,m,state.mode,state.zones,state.path);
   }catch(e){notify(e.message)}finally{exporting=false;updateActions()}
