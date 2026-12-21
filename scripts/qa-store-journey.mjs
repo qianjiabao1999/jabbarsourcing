@@ -40,6 +40,15 @@ export async function quoteHandoff(p,{base,prefix,messages,fit,label}){
   assert.deepEqual(posts,[]);
   assert.deepEqual(errors,[]);
   await dlg.waitFor({state:'hidden'});
+  const planned=Number(qty.match(/\d+/)?.[0]);
+  assert(planned>0,label+' 缺少原方案节数');
+  await q.fill('[name=quantity]',qty.replace(String(planned),String(planned+5)));
+  await q.fill('[name=product]',data.split('\n')[0]+' / Lagos');
+  assert((await q.innerText('#inquiry-plan-delta')).includes('+5'),label+' 改名应保留方案关联');
+  assert.equal(await q.inputValue('[name=note]'),data);
+  await q.fill('[name=quantity]',qty);
+  await q.fill('[name=product]',data.split('\n')[0]);
+  assert(await q.isHidden('#inquiry-plan-delta'));
   if(prefix==='/'){
    const baseline=Number(qty.match(/^\d+/)?.[0]);
    assert(baseline>0);
@@ -66,6 +75,11 @@ export async function quoteHandoff(p,{base,prefix,messages,fit,label}){
    assert.equal(await q.inputValue('[name=note]'),details);
    await q.fill('[name=quantity]',qty);assert(await delta.isHidden());
    assert(await q.isVisible('#inquiry-quantity-hint'));
+   await q.fill('[name=quantity]',revised);
+   await q.click('#inquiry-plan-unlink');
+   assert(await delta.isHidden());
+   assert.equal(await q.inputValue('[name=note]'),details);
+   assert.equal(await q.inputValue('[name=quantity]'),revised);
    await q.click('.inquiry-draft-clear');await q.click('.inquiry-clear-confirm');
    assert(await q.isHidden('#inquiry-plan-notice'));
    assert.equal(await q.inputValue('[name=product]'),'');
@@ -151,7 +165,7 @@ export async function openingCases(p,via){
 // 在独立空白页运行与线上一致的几何模块，避免把调试接口暴露给访客。
 async function regressionPlans(p){
  const cases=['base','double880','double900','double920','double960','grey','posts','partition','thin','slant','dimension','text','swing','units'];
- const reviews=['light','cross','doubleLeaf','windows','arrow','axes'];
+ const reviews=['light','cross','slash','reverse','doubleLeaf','windows','arrow','axes','axes3','borderTable'];
  for(const kind of [...cases,...reviews]){
   const info=await p.evaluate(kind=>{
    const G=window.plannerCheck,c=document.createElement('canvas');
@@ -174,9 +188,17 @@ async function regressionPlans(p){
     const x=480+54*sign;line([[x,720],[x,666]],3);
     g.beginPath();g.arc(x,720,54,sign>0?Math.PI:1.5*Math.PI,sign>0?1.5*Math.PI:2*Math.PI);g.stroke();
    }
-   if(['light','cross','axes'].includes(kind)){
+   if(kind==='borderTable'){
+    g.lineWidth=1;g.strokeRect(28,23,904,794);g.strokeRect(676,726,256,91);g.strokeRect(676,773,256,44);
+   }
+   if(['light','cross','axes','axes3','borderTable','slash','reverse'].includes(kind)){
     for(const x of [310,620])for(const y of [265,575]){
-     g.fillStyle=kind==='axes'?'#333':'#ddd';g.fillRect(x-16,y-16,32,32);
+     if(kind==='slash'||kind==='reverse'){
+      const sign=kind==='slash'?1:-1;
+      g.lineWidth=2;g.strokeRect(x-16,y-16,32,32);
+      line([[x-16,y-16*sign],[x+16,y+16*sign]],2);continue;
+     }
+     g.fillStyle=kind==='axes'||kind==='axes3'?'#333':'#ddd';g.fillRect(x-16,y-16,32,32);
      if(kind==='cross'){
       g.lineWidth=1;g.strokeRect(x-16,y-16,32,32);
       for(const s of [-1,1])line([[x-16,y+16*s],[x+16,y-16*s]],1);
@@ -185,6 +207,10 @@ async function regressionPlans(p){
     if(kind==='axes'){
      for(const x of [310,620])line([[x,69],[x,780]],1);
      for(const y of [265,575])line([[60,y],[905,y]],1);
+    }
+    if(kind==='axes3'){
+     for(const x of [310,620])line([[x,69],[x,780]],3,'#999');
+     for(const y of [265,575])line([[60,y],[905,y]],3,'#999');
     }
    }
    if(kind.startsWith('double'))line([[426,709],[131,709],[131,131],[829,131],[829,709],[534,709]],3);
@@ -211,7 +237,10 @@ async function regressionPlans(p){
     g.lineWidth=3;g.strokeRect(605,510,28,28);g.strokeRect(649,510,28,28);
     g.fillStyle='#aaa';g.fillRect(240,546,19,57);
    }
-   const raw=G.trace(c),m=G.layout(raw,{series:'real'});
+   const raw=G.trace(c);
+   let m;
+   try{m=G.layout(raw,{series:'real'})}
+   catch(e){throw Error(kind+'：'+e.message+' '+JSON.stringify({outline:raw.outline,blocks:raw.blocks,door:raw.door}))}
    if(kind==='base')for(const fixed of [undefined,1.8]){
     const door={...raw.door,fixed},P=raw.outline,next=P.slice();
     next.splice(door.edge+1,0,G.mix(...G.edges(P)[door.edge],.75));
@@ -222,18 +251,26 @@ async function regressionPlans(p){
     const ids=m=>m.units.map(r=>[r.id,r.cat,r.fixture,...r.c.map(n=>n.toFixed(4))]);
     if(Math.abs(d)>1e-6||JSON.stringify(ids(after))!==JSON.stringify(ids(G.layout({...raw,door},{series:'real'}))))throw Error('加点改变门宽或货架');
    }
+   const covered=kind==='windows'?G.layout({...raw,windows:raw.windows.map(w=>({...w,sill:undefined}))},{series:'real'}):m;
    return {coords:raw.blocks,n:m.blocks.length,angle:m.blocks[0]?.U,found:raw.found,count:m.info.count,
+    legacyCount:covered.info.count,glass:m.windows.length,blockedWindow:m.units.some(r=>G.coversWindow(m,r)),reviewed:!!raw.review.columns,
     width:m.door.width,doors:m.openings.length,
     blocked:m.units.some(r=>m.blocks.some(b=>G.overlap(r,b)))};
   },kind);
-  const expected=kind==='units'?3:['posts','grey','light','cross','axes'].includes(kind)?4:['slant','thin','partition'].includes(kind)?1:0;
+  const expected=kind==='units'?3:['posts','grey','light','cross','slash','reverse','axes','axes3','borderTable'].includes(kind)?4:['slant','thin','partition'].includes(kind)?1:0;
   const msg=kind+': '+JSON.stringify(info);
   assert.equal(info.n,expected,msg);
   assert(info.found&&!info.blocked,msg);
   if(reviews.includes(kind))assert(info.doors===1&&Math.abs(info.width-1.8)<.06,msg);
   if(kind==='units')assert(info.coords.every(([,y])=>y>=500),msg);
   if(kind==='slant')assert(Math.abs(info.angle[1])>.3&&Math.abs(info.angle[0])>.6,msg);
-  if(!expected)assert.equal(info.count,36,msg);
+  if(kind==='slash'||kind==='reverse')assert(info.reviewed,msg);
+  if(kind==='windows'){
+   assert.equal(info.glass,1,msg);
+   assert.equal(info.count,29,msg);
+   assert(!info.blockedWindow,msg);
+   assert.equal(info.legacyCount,36,msg);
+  }else if(!expected)assert.equal(info.count,36,msg);
  }
  console.log('%d 种墙线、门窗、柱子与图纸标注及自动、固定门宽回归通过。',cases.length+reviews.length);
 }
@@ -249,6 +286,12 @@ async function placementChecks(p){
   const restored=G.restorePlacements(m,JSON.parse(JSON.stringify(G.placements(next))));
   const original=G.adjustRack(restored,added,true);
   const bad=[];
+  // 收银台离中柜很近，但两节架之间仍有数米通道。不能只报后一个数。
+  const close=G.adjustRack(m,{...r,c:[2.79,-1.9],U:[1,0]});
+  if(!close.cashTight||Math.abs(close.checkout.d-.035)>1e-6||
+     close.checkout.rack!==r.id||!close.notes.some(s=>s.includes('0.035'))||
+     !G.restorePlacements(m,G.placements(close)).cashTight)bad.push('checkout');
+  if(G.layout(G.SAMPLES[0],{series:'real',cash:false}).checkout)bad.push('no checkout');
   const circle=(x,z)=>({c:[x,z],w:1.204,d:1.204,U:[1,0],fixture:'real_round'});
   const a=circle(0,0),b=circle(1.16,1.15);
   if(G.placementOverlap(a,b)||!G.placementOverlap(a,circle(.8,.8))||

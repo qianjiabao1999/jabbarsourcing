@@ -61,6 +61,13 @@ export async function plannerUpgrades(p,{via,messages,fit,has3d}){
   assert.equal(await p.textContent('#width-name'),messages.windowWidth);
   assert(await p.isDisabled('#door-width'));
   assert(Math.abs(Number(await p.inputValue('#door-width'))-1.4)<.02);
+  assert.equal(await p.inputValue('#glass-use'),'free');
+  await p.selectOption('#glass-use','low');await p.fill('#sill','3.5');
+  await p.click('#apply');assert(await p.isVisible('#edit'));
+  assert.equal(await p.textContent('#edit-msg'),messages.sillRange);
+  assert.equal(await p.getAttribute('#sill','aria-invalid'),'true');
+  await p.fill('#sill','١٫٢');assert.equal(await p.getAttribute('#sill','aria-invalid'),'false');
+  await p.selectOption('#glass-use','free');
   await p.click('#window-role');assert.equal(await p.inputValue('#entry-pick'),'1');
   assert.equal(await p.textContent('#width-name'),messages.doorWidth);
   assert(await p.isEnabled('#door-width'));
@@ -80,6 +87,12 @@ export async function plannerUpgrades(p,{via,messages,fit,has3d}){
   assert.equal(await p.getAttribute('footer .main','aria-disabled'),'true');
   await p.click('#keep-plan');assert(await p.isEnabled('#quote-plan'));
   await choose(0);
+  await p.click('#calibrate');await p.fill('#target','8');await p.click('#apply');
+  assert.equal(await p.textContent('#edit-msg'),messages.obstruction);
+  await p.click('#locate-block');assert(await p.isEnabled('#blue-minus'));
+  assert(await p.isVisible('#edit'));assert.equal(await p.textContent('#edit-msg'),messages.obstruction);
+  await p.fill('#target','120');assert(await p.isHidden('#locate-block'));
+  await p.keyboard.press('Escape');await p.locator('#edit').waitFor({state:'hidden'});
   await p.uncheck('#show-pegs');
   const hiddenPegs=JSON.parse((await via('project')).toString());
   assert.equal(hiddenPegs.options.showPegs,false);
@@ -109,13 +122,39 @@ export async function plannerUpgrades(p,{via,messages,fit,has3d}){
   await p.reload();
   await p.waitForFunction(()=>!document.querySelector('main').inert);
   assert.equal(await readCount(),37);
+  // 暂存中的新面积不能被陈列编辑清空；快捷面板复用同一份表单。
+  await p.fill('#area','135');await p.click('#quick-stock');
+  await p.locator('#stock-list section .bare').first().click();
+  await p.selectOption('#shelf-cat',(await p.inputValue('#shelf-cat'))==='1'?'2':'1');
+  await p.click('#save-shelf');await p.keyboard.press('Escape');
+  await p.click('#quick-edit');await p.locator('#quick-panel #area').waitFor();
+  assert.equal(await p.inputValue('#area'),'135');
+  await p.selectOption('#theme','2');await p.selectOption('#theme','0');
+  assert.equal(await p.inputValue('#area'),'135');assert.equal(await readCount(),37);
+  assert((await p.innerText('#area-info')).includes('120'));
+  for(const id of ['quote-plan','quote-list','quote-details','export'])assert(await p.isDisabled('#'+id));
+  await p.click('#restore-area');await p.keyboard.press('Escape');
+  await p.locator('aside #area').waitFor();assert.equal(await p.inputValue('#area'),'120');
+  await p.click('#quote-plan');await p.check('#only-racks');await p.keyboard.press('Escape');
+  await p.click('#calibrate');await p.click('#apply');await saved();
+  await p.click('#quote-plan');assert(await p.isChecked('#only-racks'));await p.keyboard.press('Escape');
+  await p.reload();await p.waitForFunction(()=>!document.querySelector('main').inert);
+  await p.click('#quote-plan');assert(await p.isChecked('#only-racks'));await p.keyboard.press('Escape');
+  const prior=await p.evaluate(()=>sessionStorage.getItem('jabbar.planner.current'));
+  assert(prior);
   await p.click('[data-view="plan"]');await p.click('#expand');
   for(const key of ['Tab','Shift+Tab','Shift+Tab','Tab','Tab']){
    await p.keyboard.press(key);
    assert(await p.evaluate(()=>document.activeElement.closest('#preview')!==null));
   }
   await p.keyboard.press('Escape');assert.equal(await p.evaluate(()=>document.activeElement.id),'expand');
-  await choose(0);await p.click('#locate-gap');await p.press('#flat','Enter');
+  await choose(0);await saved();
+  assert.notEqual(await p.evaluate(()=>sessionStorage.getItem('jabbar.planner.current')),prior);
+  await p.click('#draft-open');
+  await p.locator('#draft-list strong').filter({hasText:'#'+prior.slice(-5).toUpperCase()}).waitFor();
+  await p.keyboard.press('Escape');await p.click('#quote-plan');
+  assert(!await p.isChecked('#only-racks'),'新示例不能沿用旧草稿报价范围');await p.keyboard.press('Escape');
+  await p.click('#locate-gap');await p.press('#flat','Enter');
   await p.click('#move-rack');await p.click('#place-rack');
   await p.selectOption('#theme','2');
   assert(!JSON.parse((await via('project')).toString()).assignments.some(row=>row[1]===5));
