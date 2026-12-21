@@ -1,5 +1,6 @@
 import {uiText,format} from './uiText.js';
-import {plus,minus,mul,mix,dist,clamp,nearest,validate,defaultDoor,site,doorInfo,rectOf,edges,bounds,footprint,remapDoors,mergeStraight} from './plan.js';
+import {plus,minus,mul,mix,dist,clamp,nearest,validate,defaultDoor,site,doorInfo,openingLine,rectOf,edges,bounds,footprint,remapDoors,mergeStraight} from './plan.js';
+import {partSource} from './input.js';
 import {trace} from './scan.js';
 import {fitView,inkPlan} from './draw.js';
 
@@ -42,6 +43,49 @@ export function editor(commit){
  let selected=0,clash=null;
  const opening=()=>selected===0?draft.door:draft.door?.extra?.[selected-1];
  const guide=()=>draft.blocks.find(b=>draft.review.guides?.some(line=>line.every((x,i)=>b[i]===x)));
+ const zones=new Map();
+ function selectPart(){
+  const cad=draft.cad;
+  $('cad-tools').hidden=!cad;
+  $('auto').hidden=!!cad;
+  if(!cad)return;
+  const picker=$('cad-part');
+  picker.replaceChildren(...cad.parts.map((part,i)=>
+   new Option((i+1)+' / '+cad.parts.length+' · '+part.area+' m²',i)));
+  picker.value=String(cad.active);
+  picker.disabled=cad.parts.length===1;
+  $('cad-mode').value=cad.original?'original':'auto';
+  $('cad-mode').disabled=!cad.parts[cad.active].marks.length;
+ }
+ function partInfo(){
+  const cad=draft.cad;
+  if(!cad)return;
+  const part=cad.parts[cad.active];
+  const ends=part.marks.filter(r=>r.kind==='end').length;
+  $('cad-info').textContent=(part.marks.length?format(uiText.cadMeasured,cad.dimensions,part.area,part.marks.length-ends,ends):
+   format(uiText.cadEmpty,part.area))+
+   (cad.skipped?' '+format(uiText.cadMissed,cad.skipped):'');
+ }
+ $('cad-part').onchange=()=>{
+  const index=+$('cad-part').value;
+  if(!draft.cad?.parts[index]||index===draft.cad.active)return;
+  zones.set(draft.cad.active,{draft,value:area.value,redrawing});
+  const fresh=zones.get(index);
+  if(fresh){
+   draft=fresh.draft;redrawing=fresh.redrawing;area.value=fresh.value;
+  }else{
+   const src=partSource(draft,index);
+   draft={...src,...copy(src)};
+   redrawing=false;area.value=String(draft.cad.parts[index].area);
+  }
+  selected=0;verified.checked=false;action=null;box=null;
+  changes.length=0;touches.clear();mode='edge';zoom=1;pan=[0,0];
+  selectPart();refresh();
+ };
+ $('cad-mode').onchange=()=>{
+  draft.cad={...draft.cad,original:$('cad-mode').value==='original'};
+  verified.checked=false;refresh();
+ };
  function entryForm(){
   const extra=draft.door?.extra||[];
   if(selected>extra.length||selected < -1-draft.windows.length)selected=0;
@@ -83,7 +127,9 @@ export function editor(commit){
   if(selected<=0)return;
   save();
   const {extra,...main}=draft.door,chosen=extra[selected-1];
-  extra[selected-1]=main;draft.door={...chosen,extra};
+  if(main.landing)extra.splice(selected-1,1);
+  else extra[selected-1]=main;
+  draft.door={...chosen,extra};
   draft.found=true;selected=0;refresh();
  };
  $('window-role').onclick=()=>{
@@ -139,7 +185,7 @@ export function editor(commit){
    const span=value&&P[glass.edge]&&dist(...edges(P)[glass.edge])>.001?doorInfo(P,glass,value).width:NaN;
    width.value=Number.isFinite(span)?span.toFixed(2):'';
   }
-  if(d&&value&&P[d.edge]&&Math.abs(dist(...edges(P)[d.edge]))>.001){
+  if(d&&value&&(P[d.edge]||d.landing)&&dist(...openingLine(P,d))>.001){
    const guess=doorInfo(P,{...d,fixed:undefined},value);
    if(Number.isFinite(guess.width))width.placeholder=guess.width.toFixed(2);
   }
@@ -157,7 +203,8 @@ export function editor(commit){
     invalid=uiText.glassOverlap;
     blocked={marks:[],entry:footprint(r.openings[clash.index].pad).map(r.toScreen)};
    }
-   $('extent').textContent=format(uiText.extent,r.box.w.toFixed(2),r.box.d.toFixed(2),r.door.width.toFixed(2));
+   const dimensions=draft.cad?.original?bounds(P.map(p=>mul(p,r.scale))):r.box;
+   $('extent').textContent=format(uiText.extent,dimensions.w.toFixed(2),dimensions.d.toFixed(2),r.door.width.toFixed(2));
   }catch(e){invalid=e.message;blocked=e.blocked}
   $('locate-block').hidden=!blocked;
   $('join-glass').hidden=$('split-window').hidden=!clash||draft.windows.length-1+clash.pieces.length>64;
@@ -178,7 +225,7 @@ export function editor(commit){
   const P=draft.outline;
   if(redrawing&&P.length>=3&&!validate(P))draft.door=defaultDoor(P);
   else if(P.length<3)draft.door=null;
-  $('crop').hidden=!!(draft.isSample||draft.saved);
+  $('crop').hidden=!!(draft.isSample||draft.saved||draft.cad);
   $('crop').setAttribute('aria-pressed',String(mode==='crop'));
   $('tips').textContent=mode==='crop'?uiText.cropHelp:mode==='door'?(selected<-1?uiText.reviewGlass:uiText.pickDoor):
    mode==='block'?uiText.markBlocks:
@@ -246,13 +293,19 @@ export function editor(commit){
   $('toggle-axes').textContent=flags.keepAxes?uiText.filterAxes:uiText.retainAxes;
   $('ignore-guide').hidden=!guide();
   $('verify-box').hidden=!draft.skipped&&(draft.confident&&draft.found&&!low||draft.isSample||draft.saved);
+  if(draft.cad){
+   partInfo();
+   $('verify-box').hidden=false;
+   $('scan-status').textContent=msg+(draft.door?.landing?uiText.cadStairs+' ':'')+uiText.cadReview+' · '+uiText.keepClear+' ('+draft.blocks.length+')';
+   return;
+  }
   if(draft.isSample||draft.saved){
    $('scan-status').textContent=msg+(draft.isSample?uiText.moveCorners:uiText.restoredOutline)+' '+uiText.keepClear+' ('+draft.blocks.length+')';
    if(draft.windows.length)$('scan-status').textContent+=' '+uiText.reviewGlass;
    return;
   }
   const initial=draft.initialBlocks!=null&&draft.initialBlocks!==draft.blocks.length?format(uiText.initialMarks,draft.initialBlocks)+' ':'';
-  $('scan-status').textContent=msg+initial+(draft.ambiguous?uiText.severalPlans+' ':'')+(!draft.outline.length?uiText.unclear:
+  $('scan-status').textContent=msg+(draft.pages?uiText.cadManual+' ':'')+initial+(draft.ambiguous?uiText.severalPlans+' ':'')+(!draft.outline.length?uiText.unclear:
    (draft.confident?uiText.traced:uiText.estimated)+' '+format(uiText.checkMarks,draft.found?uiText.foundDoor:uiText.guessedDoor,draft.blocks.length));
   if(draft.windows.length)$('scan-status').textContent+=' '+uiText.reviewGlass;
   if(flags.axes||flags.arrow)$('scan-status').textContent+=' '+uiText.reviewInk;
@@ -359,7 +412,11 @@ export function editor(commit){
    save();
     if(selected===-1){
      const list=draft.door.extra??=[];list.push({edge,t});selected=list.length;
-    }else{Object.assign(opening(),{edge,t});if(!selected)draft.found=true}
+    }else{
+     const item=opening();
+     if(item.landing){delete item.landing;delete item.ratio}
+     Object.assign(item,{edge,t});if(!selected)draft.found=true;
+    }
     refresh();return;
   }
   if(mode==='block'||mode==='crop'){
@@ -377,6 +434,7 @@ export function editor(commit){
   if(near.d*transform.factor>13)return;
   const doors=[draft.door,...(draft.door.extra||[]),...draft.windows],area=read()||120;
   if(doors.some(d=>{
+   if(d.landing)return false;
    const {t,fraction}=doorInfo(P,d,area);
    return d.edge===near.edge&&Math.abs(t-near.t)<fraction-1e-7;
   }))return error(uiText.doorCorner);
@@ -423,12 +481,13 @@ export function editor(commit){
   }catch(e){error(e.message)}
  };
  new ResizeObserver(()=>paint()).observe(c);
- dlg.addEventListener('close',()=>{if(!dlg.open){draft=null;touches.clear();changes.length=0;g.clearRect(0,0,c.width,c.height)}});
+ dlg.addEventListener('close',()=>{if(!dlg.open){draft=null;zones.clear();touches.clear();changes.length=0;g.clearRect(0,0,c.width,c.height)}});
  return (src,opts={})=>{
   draft={...src,...copy(src)};selected=0;verified.checked=false;action=null;box=null;
   touches.clear();changes.length=0;pan=[0,0];zoom=1;
   $('origin-label').textContent=src.name;
-  area.value=opts.area??'';$('edit-theme').value=String(opts.theme??0);
+  zones.clear();selectPart();
+  area.value=opts.area??src.cad?.parts[src.cad.active].area??'';$('edit-theme').value=String(opts.theme??0);
   redrawing=!draft.outline.length;mode='edge';
   dlg.showModal();dlg.scrollTop=0;dlg.querySelector('.edit-grid').scrollTop=0;refresh();
  };

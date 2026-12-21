@@ -6,9 +6,15 @@ export function adjacent(model,r,s){
  return model.units.some(a=>a!==r&&a.type===r.type&&a.cat===r.cat&&dot(r.U,a.U)>.9999&&
   dist(a.c,plus(r.c,mul(r.U,r.w*s)))<.002);
 }
+export function decks(r){
+ return Array.from({length:r.levels},(_,i)=>{
+  const t=i/Math.max(1,r.levels-1),step=(r.size-.21)/r.levels;
+  return {i,y:.17+i*step,width:r.w*(1-.24*t),depth:r.d*(1-.44*t),head:step-.043};
+ });
+}
 export function bay(model,r){
  const {w}=r,endL=!adjacent(model,r,-1),endR=!adjacent(model,r,1);
- const hasEnd=model.config.style!=='warm'&&r.type!=='wall';
+ const hasEnd=!r.drawing&&model.config.style!=='warm'&&r.type!=='wall';
  const cap=Math.min(.227,w*.24);
  const offset=hasEnd?cap*(Number(endL)-Number(endR))/2:0;
  const len=w-(hasEnd?cap*(Number(endL)+Number(endR)):0);
@@ -19,7 +25,7 @@ export function bay(model,r){
 export function classicSlots(model,r,library){
  const {exhibit:id,size:h,w,d,cat:k,levels,type}=r,wall=type==='wall';
  const {gap,depth:rowsMax}=presentation[k],variant=assortment(r);
- const mesh=model.config.assets?.[type],output=[],empty=new Set(),checks=[];
+ const mesh=!r.drawing&&model.config.assets?.[type],output=[],empty=new Set(),checks=[];
  const add=(item,x,y,z,az,level,j=0,qty=1,rear=false)=>output.push({item,x,y,z,az,level,j,qty,rear});
  function test(level,span,depth,room,offset=variant,end=false){
   const p=pickSKU(library,k,level+offset,span,depth,room);
@@ -39,7 +45,25 @@ export function classicSlots(model,r,library){
   }
  }
  const step=pitchFor(r);
- if(id){
+ if(r.drawing==='round'||r.drawing==='table'){
+  for(const shelf of decks(r)){
+   const {i,y,width,depth,head}=shelf;
+   if(r.drawing==='round'){
+    // 让包装四个角均落在圆盘内，按最内侧半径计算相邻包装间隔。
+    const radius=width/2-.024;
+    const p=test(i,radius*.9,radius*.63,head);
+    if(!p){empty.add(i+1);continue}
+    const half=p.w/2000,offset=Math.sqrt(radius*radius-half*half)-p.d/2000;
+    const count=Math.min(18,Math.floor(Math.PI/Math.atan2(half+gap/2000,offset-p.d/2000)));
+    for(let j=0;j<count;j++){
+     const a=2*Math.PI*j/count;
+     add(p,Math.sin(a)*offset,y,Math.cos(a)*offset,a,i,j,count);
+    }
+   }else{
+    for(const s of [1,-1])row(i,width-.055,depth/2-.055,0,y,s*(depth/2-.018),s===1?0:Math.PI,head);
+   }
+  }
+ }else if(id){
   for(const s of [1,-1]){
    const angle=s===1?0:Math.PI;
    if(id==='beauty'){
@@ -76,7 +100,7 @@ export function classicInventory(model){
  for(const rack of model.units){
   if(rack.type==='counter'||rack.fixture)continue;
   const {endL,endR}=bay(model,rack);
-  const key=[rack.type,rack.exhibit,rack.cat,assortment(rack),endL,endR].join('/');
+  const key=[rack.type,rack.drawing,rack.w,rack.d,rack.size,rack.levels,rack.exhibit,rack.cat,assortment(rack),endL,endR].join('/');
   if(!cache.has(key))cache.set(key,classicSlots(model,rack,catalog));
   const slots=cache.get(key);rows.set(rack.id,slots);
   ends+=slots.ends;

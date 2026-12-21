@@ -15,6 +15,7 @@ export const byKey=k=>fixtures['real_'+k];
 export const series=['real','center','end','table','steps','round','classic'];
 export const fronts=['mix','display','hook'];
 export const faceSpan=r=>{
+ if(r.drawing==='round')return Math.PI*r.w;
  if(!r.fixture)return r.w*(r.type==='wall'?1:2);
  if(r.fixture==='real_round')return Math.PI*r.w;
  if(r.type==='wall')return 1;

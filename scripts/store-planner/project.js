@@ -1,7 +1,7 @@
 import {uiText} from './uiText.js';
 import {series,fronts,fixtures} from './fixtures.js';
 import {classify} from './feature.js';
-import {layout,site,CONFIG,THEMES,CATS,bounds,footprint,rectOf} from './plan.js';
+import {layout,site,CONFIG,THEMES,CATS,bounds,inside,footprint,rectOf} from './plan.js';
 import {checkSpec,REVISION,MODELS,base} from './models.js';
 import {textToBytes,bytesToText,importItem,assetBytes,maxAssets} from './glb.js';
 import {placements,restorePlacements} from './arrange.js';
@@ -47,14 +47,17 @@ export async function readLibrary(txt,previous={}){
  if(data?.format!=='jabbar.library'||data?.version!==REVISION)throw Error(uiText.libraryOnly);
  return restoreLibrary(data);
 }
-const opening=({edge,t,ratio,fixed,glazed})=>({edge,t,ratio,fixed,...(glazed===true?{glazed:true}:{})});
+const opening=({edge,t,ratio,fixed,glazed,landing})=>({edge,t,ratio,fixed,...(landing?{landing}:{}),...(glazed===true?{glazed:true}:{})});
 export function writeProject(source,model,local=false){
  const {outline,blocks,door}=source;
  const plan={outline,blocks,door:{...opening(door),extra:(door.extra||[]).map(opening)}};
+ if(source.cad)plan.cad=source.cad;
  if(source.windows?.length)plan.windows=source.windows.map(d=>({...opening(d),sill:d.sill}));
  const assignments=model.units.filter(r=>r.type!=='counter').map(({id,cat,fixture})=>fixture?[id,cat,fixture]:[id,cat]);
  const meshes=local?undefined:Object.fromEntries(Object.entries(model.config.assets||{}).map(([k,v])=>[k,bytesToText(v.data)]));
  const options=Object.fromEntries(Object.keys(CONFIG).map(k=>[k,model.config[k]]));
+ if(source.initialArea!=null&&source.initialTheme!=null&&
+   (source.initialArea!==options.area||source.initialTheme!==options.theme))options.initial=[source.initialArea,source.initialTheme];
  // 不给历史方案增加默认字段；只有明确关闭时才记录。
  if(model.config.showPegs===false)options.showPegs=false;
  // 旧工程继续用创建时的排架步长，防止恢复时节号或总数变化。
@@ -64,6 +67,41 @@ export function writeProject(source,model,local=false){
  const manual=model.units.filter(r=>r.manual).map(r=>r.id);
  const fixed=model.units.filter(r=>r.fixedFixture&&!r.placed).map(r=>r.id);
  return JSON.stringify({format:FORMAT,version:REVISION,plan,options,assignments,manual,...(fixed.length?{fixed}:{}),placements:placements(model),meshes,custom:model.config.custom||{}},null,2);
+}
+// 外部项目只接受可复算的数值与已知柜型。永不从项目加载图纸、网址或报价文案。
+function checkedDrawing(raw,ok){
+ const invalid=()=>{throw Error(uiText.badPlan)};
+ const integer=(n,limit)=>Number.isInteger(n)&&n>=0&&n<=limit;
+ if(!raw||!Array.isArray(raw.parts)||!raw.parts.length||raw.parts.length>16||
+  !integer(raw.active,raw.parts.length-1)||typeof raw.original!=='boolean'||
+  !integer(raw.dimensions,800)||raw.dimensions<2||!integer(raw.skipped,1250))invalid();
+ let total=0;
+ const parts=raw.parts.map(p=>{
+  if(!ok(p?.rect,4)||p.rect.some(n=>!integer(n,2400))||p.rect[2]<1||p.rect[3]<1||
+   !Number.isFinite(p.area)||p.area<8||p.area>1500||
+   !Array.isArray(p.outline)||p.outline.length>64||!p.outline.every(v=>ok(v,2))||
+   !Array.isArray(p.blocks)||p.blocks.length>192||!p.blocks.every(v=>ok(v,4))||
+   !Array.isArray(p.marks)||raw.original&&!p.marks.length||(total+=p.marks.length)>1250)invalid();
+  const d=p.door;
+  if(!d||!Number.isFinite(d.t)||d.t<0||d.t>1)invalid();
+  if(d.landing!==undefined){
+   if(d.edge!==-1||d.ratio!==1||!ok(d.landing,4)||d.t!==.5)invalid();
+  }else if(!integer(d.edge,p.outline.length-1)||!Number.isFinite(d.fixed)||d.fixed<.65||d.fixed>110)invalid();
+  const {outline,blocks,rect,area}=p;
+  const door=d.landing?{edge:-1,t:.5,ratio:1,landing:d.landing}:{edge:d.edge,t:d.t,fixed:d.fixed};
+  const m=site({outline,blocks,door},{area});
+  const marks=p.marks.map(r=>{
+   if(!r||!['wall','end','island','acrylic','round','table'].includes(r.kind))invalid();
+   const {x,y,u,v,kind,w,d,h=0}=r;
+   if(!ok([x,y,u,v,w,d,h],7)||x<0||x>rect[2]||y<0||y>rect[3]||
+     Math.abs(Math.hypot(u,v)-1)>.00001||w<.4||w>4.8||d<.11||d>1.8||d>w||
+     h!==0&&(h<.5||h>3.4)||kind==='round'&&Math.abs(w-d)>.025||
+     !inside(m.outline,m.toLocal([x,y])))invalid();
+   return {x,y,u,v,kind,w,d,h};
+  });
+  return {area,rect,outline,blocks,door,marks};
+ });
+ return {parts,active:raw.active,original:raw.original,dimensions:raw.dimensions,skipped:raw.skipped};
 }
 export async function readProject(text,meshes){
  let data;
@@ -81,7 +119,10 @@ export async function readProject(text,meshes){
  const windows=plan.windows??[];
  if(!Array.isArray(windows)||windows.length>64||windows.some(d=>!Number.isFinite(d?.ratio)))throw Error(uiText.badPlan);
  for(const d of [plan.door,...(plan.door.extra||[]),...windows]){
-  if(!Number.isInteger(d?.edge)||!plan.outline[d.edge]||!Number.isFinite(d.t)||d.t<0||d.t>1||
+  const interior=d?.landing!==undefined;
+  if(interior&&(d!==plan.door||d.edge!==-1||!ok(d.landing,4)||d.t!==.5||d.ratio!==1||
+    !d.landing.every((n,i)=>n===plan.cad?.parts?.[plan.cad.active]?.door?.landing?.[i])))throw Error(uiText.badPlan);
+  if(!Number.isInteger(d?.edge)||!interior&&!plan.outline[d.edge]||!Number.isFinite(d.t)||d.t<0||d.t>1||
      d.fixed!=null&&(!Number.isFinite(d.fixed)||d.fixed<.65||d.fixed>110)||
      d.ratio!=null&&(!Number.isFinite(d.ratio)||d.ratio<=0||d.ratio>1))throw Error(uiText.badPlan);
  }
@@ -97,6 +138,13 @@ export async function readProject(text,meshes){
  const {x,z,w,d}=bounds(plan.outline);
  const rel=p=>p.map((n,i)=>(n-(i%2?z:x))*spec.scale);
  const source=sampleSource({outline:plan.outline.map(rel),blocks:plan.blocks.map(rel),door:spec.door,area:opts.area,name:uiText.savedPlan,precise:true});
+ if(plan.cad!==undefined)source.cad=checkedDrawing(plan.cad,ok);
+ source.initialArea=opts.area;source.initialTheme=opts.theme;
+ if(o.initial!==undefined){
+  if(!ok(o.initial,2)||o.initial[0]<8||o.initial[0]>1500||
+    !Number.isInteger(o.initial[1])||!THEMES[o.initial[1]])throw Error(uiText.badOptions);
+  [source.initialArea,source.initialTheme]=o.initial;
+ }
  if(meshes&&o.onlyRacks===true)source.onlyRacks=true;
  if(o.refine===true)source.refine=true;
  // 只缩放重建的示意底图。几何运算始终沿用存档原坐标，否则临界墙长

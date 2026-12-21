@@ -2,6 +2,7 @@ import {uiText,format} from './uiText.js';
 import {routeMap} from './route.js';
 // 单位：平面校准使用图像像素，排架、平面预览和 3D 使用同一套米制坐标。
 import {byKey,fixtures,specFor,faceSpan,series,fronts} from './fixtures.js';
+import {drawnLayout,reviewDrawing,isRound,isTable} from './drawn-layout.js';
 import {classify} from './feature.js';
 import {rackDef} from './models.js';
 export const CATS=[
@@ -111,8 +112,12 @@ export function fits(P,r,space=0){
  // 只检查四个角会漏掉穿入凹角的货架。
  return !edges(P).some(([a,b])=>edges(corners).some(([c,d])=>intersects(a,b,c,d,false)));
 }
+// 楼梯口是室内的到达线，不切开外墙。其坐标与轮廓使用同一个图纸坐标系。
+export function openingLine(P,d){
+ return d.landing?[d.landing.slice(0,2),d.landing.slice(2)]:edges(P)[d.edge];
+}
 export function dimensions(P,door,area){
- const scale=Math.sqrt(area/Math.abs(signed(P))),[a,b]=edges(P)[door.edge];
+ const scale=Math.sqrt(area/Math.abs(signed(P))),[a,b]=openingLine(P,door);
  const U=mul(norm(minus(a,b)),Math.sign(signed(P))),V=perpendicular(U);
  const anchor=mix(a,b,door.t);
  const toLocal=p=>mul([dot(minus(p,anchor),U),dot(minus(p,anchor),V)],scale);
@@ -121,16 +126,17 @@ export function dimensions(P,door,area){
  return {scale,U,V,toLocal,toScreen,outline,box};
 }
 export function doorInfo(P,door,area){
- const [a,b]=edges(P)[door.edge],L=dist(a,b),scale=Math.sqrt(area/Math.abs(signed(P)));
+ const [a,b]=openingLine(P,door),L=dist(a,b),scale=Math.sqrt(area/Math.abs(signed(P)));
  const length=L*scale;
  const width=door.fixed??(door.ratio?length*door.ratio:Math.min(1.9,Math.max(1.25,Math.sqrt(area)*.18),length*.88));
  const fraction=Math.min(.5,width/(2*length));
  const t=clamp(door.t,fraction,1-fraction);
- return {edge:door.edge,t,fraction,width,ratio:door.ratio,fixed:door.fixed,...(door.glazed===true?{glazed:true}:{})};
+ return {edge:door.edge,t,fraction,width,ratio:door.ratio,fixed:door.fixed,...(door.landing?{landing:door.landing}:{}),...(door.glazed===true?{glazed:true}:{})};
 }
 // 增删同一直墙上的标记时保留门的图纸中心和实际跨度，而非沿用分段前的比例。
 export function remapDoors(P,next,door,area){
  const map=d=>{
+  if(d.landing)return {...d};
   const [a,b]=edges(P)[d.edge],v=doorInfo(P,d,area),anchor=mix(a,b,v.t);
   const {edge,t}=nearest(next,anchor),length=dist(...edges(next)[edge]);
   const ratio=d.ratio!=null?d.ratio*dist(a,b)/length:undefined;
@@ -156,7 +162,7 @@ export function site(plan,options){
  if(shape)throw Error(shape);
  const area=Number(options.area);
  if(!Number.isFinite(area)||area<8||area>1500)throw Error(uiText.areaRange);
- if(!plan.door||!Number.isInteger(plan.door.edge)||!plan.outline[plan.door.edge]||!Number.isFinite(plan.door.t))throw Error(uiText.entranceWall);
+ if(!plan.door||!Number.isInteger(plan.door.edge)||(!plan.outline[plan.door.edge]&&!(plan.door.edge===-1&&plan.door.landing))||!Number.isFinite(plan.door.t))throw Error(uiText.entranceWall);
  const door=doorInfo(plan.outline,plan.door,area);
  if(!Number.isFinite(door.width))throw Error(uiText.doorRange);
  const m=dimensions(plan.outline,door,area);
@@ -166,10 +172,11 @@ export function site(plan,options){
  if(blocks.some(r=>r.w<.015||r.d<.015||!fits(m.outline,r,-.003)))throw Error(uiText.outside);
  const extra=(plan.door.extra||[]).map(d=>doorInfo(plan.outline,d,area));
  const openings=[door,...extra].map(d=>{
-  const [a,b]=edges(m.outline)[d.edge],U=mul(norm(minus(b,a)),Math.sign(signed(m.outline)));
+  const [a,b]=d.landing?openingLine(plan.outline,d).map(m.toLocal):edges(m.outline)[d.edge],U=mul(norm(minus(b,a)),Math.sign(signed(m.outline)));
   if(!Number.isFinite(d.width)||d.width<.65||d.width>110||d.width>dist(a,b)+1e-6)throw Error(uiText.doorRange);
   const center=mix(a,b,d.t);
   const pad={c:plus(center,mul(perpendicular(U),.72)),w:d.width,d:1.44,U,type:'entry'};
+  if(d.landing&&!fits(m.outline,pad))throw Error(uiText.entranceWall);
   const marks=plan.blocks.filter((_,i)=>overlap(blocks[i],pad,.025));
   if(marks.length)throw Object.assign(Error(uiText.obstruction),{
    blocked:{marks,entry:footprint(pad).map(m.toScreen)}
@@ -218,13 +225,13 @@ export function facingGap(groups,blocks,P,focus=null){
  let best=null;
  const faces=[];
  for(const rack of groups){
-  if(rack.type==='counter'||rack.fixture==='real_round')continue;
+  if(rack.type==='counter'||isRound(rack))continue;
   const {U,c,w,d,type,fixture}=rack,V=perpendicular(U);
   const add=(axis,size,depth)=>faces.push({rack,axis,c:plus(c,mul(axis,depth/2)),size});
   add(V,w,d);
   if(type!=='wall'){
    add(mul(V,-1),w,d);
-   if(fixture&&fixture!=='real_center'){add(U,d,w);add(mul(U,-1),d,w)}
+   if(isTable(rack)||fixture&&fixture!=='real_center'){add(U,d,w);add(mul(U,-1),d,w)}
   }
  }
  const occupied=groups.concat(blocks);
@@ -251,7 +258,7 @@ export function facingGap(groups,blocks,P,focus=null){
 // 圆架没有四个平直的正面。圆对圆取圆心连线，圆对矩形取局部坐标投影；
 // 此读数独立于相对架面间距，不把斜角最近点当作整条过道。
 function rim(a,b,buffer){
- const circular=b.fixture==='real_round',radius=a.w/2,other=circular?b.w/2:0;
+ const circular=isRound(b),radius=a.w/2,other=circular?b.w/2:0;
  const [x,y]=local(a.c,b);
  const target=circular?b.c:plus(b.c,plus(mul(b.U,clamp(x,-b.w/2,b.w/2)),mul(perpendicular(b.U),clamp(y,-b.d/2,b.d/2))));
  const gap=dist(target,a.c)-radius-other;
@@ -261,14 +268,14 @@ function rim(a,b,buffer){
 }
 // 保持旧版自动排布的预留范围与存档可复算；手调与恢复按实际圆周验碰撞。
 export function placementOverlap(a,b,space=0){
- if(a.fixture==='real_round')return rim(a,b,space);
- if(b.fixture==='real_round')return rim(b,a,space);
+ if(isRound(a))return rim(a,b,space);
+ if(isRound(b))return rim(b,a,space);
  return overlap(a,b,space);
 }
 export function roundGap(groups,focus=null){
  let best=null;
  for(const a of groups){
-  if(a.fixture!=='real_round')continue;
+  if(!isRound(a))continue;
   for(const b of groups){
    if(a===b||b.type==='counter'||focus&&a!==focus&&b!==focus)continue;
    if(best&&dist(a.c,b.c)>a.w/2+best.d+Math.hypot(b.w,b.d)/2)continue;
@@ -287,7 +294,7 @@ export function checkoutGap(units,focus=null){
  const B=footprint(counter);
  for(const rack of focus?[focus]:units){
   if(rack===counter||best&&!placementOverlap(rack,counter,best.d))continue;
-  if(rack.fixture==='real_round'){
+  if(isRound(rack)){
    const hit=rim(rack,counter);
    if(!best||hit.d<best.d)best=hit;
    continue;
@@ -303,12 +310,24 @@ export function checkoutGap(units,focus=null){
 export function layout(plan,opts={}){
  const o={...CONFIG,...opts};
  const m=site(plan,o),{outline:P,box,door,blocks}=m;
+ if(plan.cad){m.part=plan.cad.active+1;m.parts=plan.cad.parts.length}
  const gap=clamp(o.spacing,.88,1.8),middle=Math.max(1.58,gap*1.29,door.width*.9);
  const units=[],notes=[];
  const theme=THEMES[o.theme]||THEMES[0],cat=n=>theme.categories[Math.abs(n)%theme.categories.length];
  const clear=(s,buffer=.15)=>blocks.every(b=>!overlap(s,b,buffer))&&m.openings.every(d=>!overlap(s,d.pad,.08));
  const registered=(r,i)=>{r.id=r.type+'-'+i;units.push(r)};
  if(!series.includes(o.series)||!fronts.includes(o.fronts))throw Error(uiText.invalidSeries);
+ if(plan.cad?.original){
+  const result={...m,...drawnLayout(plan.cad,m,cat),config:{...o,series:'classic'},middle,layoutNotes:[],removed:[]};
+  // 内部背靠背单面柜离外墙很远。仅当反面可进入、当前面不可进入时翻转陈列面。
+  const reachable=routeMap(result,true);
+  for(const r of result.units){
+   if(r.type!=='wall'||reachable(r))continue;
+   const U=mul(r.U,-1);
+   if(reachable({...r,U})){r.U=U;r.angle=Math.atan2(U[1],U[0])}
+  }
+  return summarize(result);
+ }
  const real=o.series!=='classic',mixed=o.series==='real';
  const wallSpec=real?specFor(byKey('display')):rackDef(o.custom,'wall');
  const isleSpec=real?specFor(byKey(mixed?'center':o.series)):rackDef(o.custom,'island');
@@ -489,7 +508,7 @@ export function summarize(m){
  let closest=null;
  for(const r of groups)for(const b of blocks){
   if(!overlap(r,b,closest?.d??gap))continue;
-  if(r.fixture==='real_round'){
+  if(isRound(r)){
    const hit=rim(r,b);
    if(hit.d<(closest?.d??gap))closest=hit;
    continue;
@@ -507,5 +526,8 @@ export function summarize(m){
  const checkout=checkoutGap(units);
  const cashTight=!!checkout&&checkout.d<checkoutReserve-1e-5;
  if(cashTight)notes.unshift(format(uiText.cashTight,checkout.d.toFixed(3),checkoutReserve.toFixed(2)));
- return classify({...m,notes,info,closest,facing,radial,checkout,cashTight});
+ const review=m.drawn?reviewDrawing(m):null;
+ if(review?.conflicts.length)notes.unshift(format(uiText.cadConflict,review.bad.size));
+ if(m.loose)notes.unshift(format(uiText.cadLoose,m.loose));
+ return classify({...m,review,notes,info,closest,facing,radial,checkout,cashTight});
 }

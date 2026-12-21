@@ -1,3 +1,4 @@
+import {isRound,drawnName} from './drawn-layout.js';
 import {CATS,dist,plus,minus,mul,clamp,mix,footprint,nearest,touches} from './plan.js';
 import {fixtures} from './fixtures.js';
 import {uiText} from './uiText.js';
@@ -32,12 +33,12 @@ export function planView(canvas,getMap,getModel,paint,inspect){
   adjust(center(),3,getMap().to(r.c));
  }
  const title=r=>r.type==='counter'?uiText.checkout:[
-  r.fixture?fixtures[r.fixture].name:base(r.exhibit||r.type).name,CATS[r.cat].name
+  r.drawing?drawnName(r):r.fixture?fixtures[r.fixture].name:base(r.exhibit||r.type).name,CATS[r.cat].name
  ].join(' · ');
  function near(p,limit){
   const m=getMap();if(!m)return [];
   const v=m.from(p);
-  return getModel().units.map(r=>({r,d:r.fixture==='real_round'?Math.max(0,dist(v,r.c)-r.w/2)*m.s:touches(v,r)?0:nearest(footprint(r),v).d*m.s}))
+  return getModel().units.map(r=>({r,d:isRound(r)?Math.max(0,dist(v,r.c)-r.w/2)*m.s:touches(v,r)?0:nearest(footprint(r),v).d*m.s}))
     .filter(t=>t.d<=limit).sort((a,b)=>a.d-b.d);
  }
  function choose(r){

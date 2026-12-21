@@ -1,3 +1,4 @@
+import {accessories,isRound} from './drawn-layout.js';
 import {uiText} from './uiText.js';
 import {fixtures,specFor} from './fixtures.js';
 import {rackDef} from './models.js';
@@ -22,12 +23,15 @@ export function createRack(m,key,cat){
   type,fixture:def.fixture?def.id:undefined,angle:0,placed:true,manual:true};
 }
 export function obstruction(m,r){
- const within=r.fixture==='real_round'?inside(m.outline,r.c)&&nearest(m.outline,r.c).d>=r.w/2+.006:fits(m.outline,r,.006);
- if(!within)return uiText.moveOutside;
- if(coversWindow(m,r))return uiText.windowBlocked;
- if(m.openings.some(e=>placementOverlap(e.pad,r,.04)))return uiText.moveEntry;
- if(m.blocks.some(b=>placementOverlap(b,r,.025)))return uiText.moveBlock;
- if(m.units.some(t=>t.id!==r.id&&placementOverlap(t,r)))return uiText.moveOverlap;
+ const otherParts=m.drawn?m.units.filter(t=>t.id!==r.id).flatMap(accessories):[];
+ for(const p of [r,...accessories(r)]){
+  const within=isRound(p)?inside(m.outline,p.c)&&nearest(m.outline,p.c).d>=p.w/2+.006:fits(m.outline,p,.006);
+  if(!within)return uiText.moveOutside;
+  if(coversWindow(m,p,r.size))return uiText.windowBlocked;
+  if(m.openings.some(e=>placementOverlap(e.pad,p,.04)))return uiText.moveEntry;
+  if(m.blocks.some(b=>placementOverlap(b,p,.025)))return uiText.moveBlock;
+  if(m.units.some(t=>t.id!==r.id&&placementOverlap(t,p))||otherParts.some(t=>placementOverlap(t,p)))return uiText.moveOverlap;
+ }
  return '';
 }
 
@@ -62,7 +66,7 @@ export function adjustRack(model,r,remove=false){
 }
 
 export function placements(m){
- const rows=m.units.filter(r=>r.placed).map(r=>[r.id,r.fixture||r.type,r.cat,r.c,r.U]);
+ const rows=m.units.filter(r=>r.placed).map(r=>[r.id,r.fixture||r.type,r.cat,r.c,r.U,...(r.basis?[r.basis]:[])]);
  const dropped=m.dropped||[];
  const follow=m.units.filter(r=>r.placed&&!r.manual).map(r=>r.id);
  return rows.length||dropped.length?{dropped,rows,...(follow.length?{follow}:{})}:undefined;
@@ -80,11 +84,15 @@ export function restorePlacements(m,edits){
   table.delete(id);seen.add(id);
  }
  for(const row of rows){
-  if(!Array.isArray(row)||row.length!==5)throw Error(uiText.badPlan);
+  if(!Array.isArray(row)||![5,6].includes(row.length))throw Error(uiText.badPlan);
   const [id,key,cat,c,U]=row,original=table.get(id);
   if(typeof id!=='string'||typeof key!=='string'||seen.has(id)||!original&&!added.test(id)||
      !Number.isInteger(cat)||!CATS[cat]||!pair(c)||!pair(U)||Math.abs(Math.hypot(...U)-1)>1e-7)throw Error(uiText.badPlan);
-  const r=createRack(m,key,cat);
+  const basis=row[5],template=basis&&m.units.find(r=>r.id===basis);
+  if(row.length===6&&(!added.test(id)||!template?.drawing))throw Error(uiText.badPlan);
+  const source=template||original;
+  if(source?.drawing&&key!==source.type)throw Error(uiText.mismatchModel);
+  const r=source?.drawing?{...source,basis,cat,manual:true}:createRack(m,key,cat);
   if(original&&(original.type!==r.type||r.type==='island'&&original.fixture!==r.fixture))throw Error(uiText.mismatchModel);
   // 旧版手调行仍锁定品类；新文件显式记录“只锁位置”的货架。
   if(unlocked.delete(id)){

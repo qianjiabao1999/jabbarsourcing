@@ -1,6 +1,8 @@
 import {uiText} from './uiText.js';
 import {bounds,edges,plus,mul,mix,dist,footprint,rectOf} from './plan.js';
 import {FONT,NUM_FONT,fitText} from './merch.js';
+import {vectorPage} from './vector-page.js';
+import {recognize} from './cad.js';
 function canvas(w,h){
  const c=document.createElement('canvas');c.width=w;c.height=h;
  const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);
@@ -49,6 +51,15 @@ export function sampleSource(sample){
  g.fillText(sample.name+'  /  '+sample.area+' m²',W/2,H*.33);
  return {image,name:sample.name,outline,blocks,door:{...door},isSample:true};
 }
+// 分区只在本机裁出预览。原 PDF 不随工程导出，重开后由轮廓、柜位重画。
+export function partSource({cad,sheet,name,pages},active){
+ const part=cad.parts[active],{rect:[x,y,w,h]}=part;
+ const [image,g]=canvas(w,h);
+ if(sheet)g.drawImage(sheet,x,y,w,h,0,0,w,h);
+ const {outline,blocks,door}=part;
+ return {image,sheet,name,pages,cad:{...cad,active},outline,blocks,door,
+  confident:true,found:false,initialBlocks:blocks.length,isSample:false,refine:true};
+}
 let pdfjs;
 async function readPDF(file){
  if(!pdfjs){
@@ -67,7 +78,14 @@ async function readPDF(file){
   if(!view.width||!view.height)throw Error();
   const [image,ctx]=canvas(Math.ceil(view.width),Math.ceil(view.height));
   await page.render({canvasContext:ctx,canvas:image,viewport:view,annotationMode:0}).promise;
-  return {image,pages:doc.numPages};
+  let cad;
+  try{
+   const [text,ops]=await Promise.all([page.getTextContent({disableNormalization:true}),page.getOperatorList({annotationMode:0})]);
+   cad=recognize(vectorPage(text.items,ops,raw,pdfjs.OPS),factor);
+  }catch{
+   // 扫描件、无尺寸或无法可靠校准的页面仍可使用原来的手动描图。
+  }
+  return {image,pages:doc.numPages,cad};
  }catch(e){
   throw Error(e?.name==='PasswordException'?uiText.pdfLocked:uiText.pdfFailed);
  }finally{await task.destroy().catch(()=>{})}

@@ -85,6 +85,7 @@
    <div id="feedback" hidden>
     <div id="notes" role="status" hidden></div>
     <div class="find-clearance">
+     <button id="cad-locate" class="action" hidden>{{t.cadLocate}}</button>
      <button id="fix-gap" class="action" aria-haspopup="dialog" hidden>{{t.fixGap}}</button>
      <button id="locate-aisle" class="action" hidden>{{t.locateAisle}}</button>
      <button id="locate-gap" class="action" hidden><i data-ic="map"></i>{{t.locate}}</button>
@@ -136,6 +137,7 @@
     <canvas id="thumb" width="230" height="170"></canvas>
     <span class="source-label"><small id="source-type"></small><b id="source-name"></b><span class="edit-link">{{t.editPlan}}<i data-ic="edit"></i></span></span>
    </button>
+   <div id="cad-result" hidden></div>
    <div class="field-pair">
     <label>{{t.area}} <span class="input-unit"><input id="area" type="text" inputmode="decimal" required value="120" aria-describedby="area-info"><span>m²</span></span></label>
     <label>{{t.theme}}<select id="theme"></select></label>
@@ -237,6 +239,11 @@
   </div>
   <div class="edit-side">
    <div id="origin-label"></div>
+   <div id="cad-tools" hidden>
+    <label>{{t.cadPart}}<select id="cad-part" dir="auto"></select></label>
+    <label>{{t.cadMode}}<select id="cad-mode"><option value="original">{{t.cadOriginal}}</option><option value="auto">{{t.cadAuto}}</option></select></label>
+    <p id="cad-info" role="status"></p>
+   </div>
    <p id="scan-status"></p>
    <button id="toggle-tilt" hidden class="action">{{t.rawAngle}}</button>
    <button id="toggle-axes" hidden class="action">{{t.retainAxes}}</button>
@@ -295,6 +302,7 @@
  <div class="list-scroll" tabindex="0">
   <small id="quote-source"></small>
   <p id="quote-overview"></p>
+  <p id="quote-cad" class="warn" hidden></p>
   <button id="quote-stock" class="action" hidden></button>
   <label class="stock-filter" hidden><input type="checkbox" id="only-racks">{{t.racksOnly}}</label>
   <label class="stock-filter" hidden><input type="checkbox" id="attach-fit">{{t.attachFit}}</label>

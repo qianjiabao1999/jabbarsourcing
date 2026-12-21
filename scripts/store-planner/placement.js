@@ -1,7 +1,8 @@
+import {drawnName,accessories,isRound} from './drawn-layout.js';
 import {uiText,format} from './uiText.js';
 import {FIXTURES} from './fixtures.js';
 import {SHELVES} from './models.js';
-import {CATS,footprint,plus,minus,mul,perpendicular,dist,clamp,facingGap,roundGap,checkoutGap,checkoutReserve,mix} from './plan.js';
+import {CATS,bounds,footprint,plus,minus,mul,perpendicular,dist,clamp,facingGap,roundGap,checkoutGap,checkoutReserve,mix} from './plan.js';
 import {drawPlan,fitView,poly,tag} from './draw.js';
 import {adjustRack,createRack,obstruction,canReachAll} from './arrange.js';
 
@@ -100,7 +101,8 @@ export function placementTool(commit,inspect){
   const gap=error||drag||pinch?null:localGap(m,r);
   const tight=gap&&gap.d<m.config.spacing-1e-5;
   const color=error?'#ab3019':tight?'#a3530c':'#00695d';
-  if(r.fixture==='real_round'){
+  for(const part of accessories(r))poly(g,footprint(part).map(map.to),color+'ac',color,1.5);
+  if(isRound(r)){
    g.beginPath();g.arc(...map.to(r.c),r.w*map.s/2,0,2*Math.PI);
    g.fillStyle=color+'ac';g.fill();g.strokeStyle=color;g.lineWidth=2.5;g.stroke();
   }else poly(g,footprint(r).map(map.to),color+'ac',color,2.5);
@@ -129,8 +131,11 @@ export function placementTool(commit,inspect){
   submit.textContent=limited&&unchanged(m.units.find(t=>t.id===r.id))?uiText.rackOptions:uiText.placeRack;
   note.classList.toggle('warn',!!error||!!tight);
   $('position-minus').disabled=zoom===1;$('position-plus').disabled=zoom>=12;
-  const angle=(Math.round(orientation(r)*180/Math.PI)+360)%360;
-  $('position-values').value='X '+(r.c[0]-m.box.x).toFixed(2)+' m  ·  Y '+(r.c[1]-m.box.z).toFixed(2)+' m  ·  '+angle+'°';
+  const xy=m.drawn?m.toScreen(r.c):r.c;
+  const b=m.drawn?bounds(m.outline.map(m.toScreen)):m.box;
+  const scale=m.drawn?m.scale:1;
+  const angle=(Math.round((orientation(r)+(m.drawn?orientation(m):0))*180/Math.PI)+360)%360;
+  $('position-values').value='X '+((xy[0]-b.x)*scale).toFixed(2)+' m  ·  Y '+((xy[1]-b.z)*scale).toFixed(2)+' m  ·  '+angle+'°';
  }
  function recenter(scale){
   zoom=clamp(scale,1,12);center=zoom===1?m.box.c:r.c;paint();
@@ -142,7 +147,7 @@ export function placementTool(commit,inspect){
   if(zoom>1&&!drag)center=r.c;
   paint();
  }
- function nudge(delta){move(plus(r.c,mul(delta,+$('move-step').value)))}
+ function nudge(delta){move(plus(r.c,mul(map.vector(delta),+$('move-step').value)))}
  for(const b of dialog.querySelectorAll('[data-nudge]'))b.onclick=()=>nudge(b.dataset.nudge.split(',').map(Number));
  $('position-reset').onclick=()=>recenter(1);
  $('position-plus').onclick=()=>recenter(zoom*1.6);
@@ -193,7 +198,7 @@ export function placementTool(commit,inspect){
    const [a,b]=fingers.values(),next=clamp(zoom*dist(a,b)/Math.max(1,dist(pinch.a,pinch.b)),1,12);
    const anchor=map.from(mix(pinch.a,pinch.b,.5));
    const offset=minus(mix(a,b,.5),[c.clientWidth/2,c.clientHeight/2]),box=m.box;
-   const q=minus(anchor,mul(offset,zoom/(map.s*next)));
+   const q=minus(anchor,mul(map.vector(offset),zoom/(map.s*next)));
    center=next===1?box.c:[clamp(q[0],box.x,box.x+box.w),clamp(q[1],box.z,box.z+box.d)];
    zoom=next;pinch={a,b};paint();return;
   }
@@ -220,6 +225,7 @@ export function placementTool(commit,inspect){
  kind.onchange=()=>{
   const previous=adjusted?r:null;
   r=createRack(m,kind.value,+section.value);
+  if(origin?.drawing)r={...origin,id:r.id,cat:r.cat,placed:true,manual:true,basis:origin.basis||origin.id};
   if(previous||origin)r.U=[...(previous||origin).U];
   r.c=previous?[...previous.c]:suggest(m,r,origin,reachable)||[...m.box.c];
   if(previous)paint();else recenter(1);
@@ -248,9 +254,10 @@ export function placementTool(commit,inspect){
   $('position-title').textContent=isMove?uiText.moveRack:duplicate?uiText.copyRack:uiText.addRack;
   const list=m.config.series==='classic'?Object.values(SHELVES):FIXTURES;
   kind.replaceChildren(...list.map(x=>new Option(x.name,x.id)));
+  if(row?.drawing)kind.replaceChildren(new Option(drawnName(row),row.type));
   kind.value=row?(row.fixture||row.type):m.config.series==='classic'?'island':'real_center';
   section.value=String(row?.cat??m.units.find(t=>t.type!=='counter')?.cat??0);
-  kind.disabled=isMove;
+  kind.disabled=isMove||!!row?.drawing;
   if(!dialog.open)dialog.showModal();
   if(isMove){r={...row};recenter(1)}
   else kind.onchange();

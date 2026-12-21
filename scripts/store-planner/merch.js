@@ -2,7 +2,7 @@ import * as T from 'three';
 import {uiText} from './uiText.js';
 import {realMeshes} from './fixtures.js';
 import {positions} from './fixture-stock.js';
-import {classicSlots,bay,adjacent as nextBay} from './classic-stock.js';
+import {classicSlots,decks,bay,adjacent as nextBay} from './classic-stock.js';
 import {displays} from './feature.js';
 import {profiles,shapeItem} from './products.js';
 import {stock,PRODUCTS,pitchFor,rackDef,presentation,assortment} from './models.js';
@@ -227,7 +227,18 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
   soft:new T.MeshBasicMaterial({map:shadeTexture(true),transparent:true,depthWrite:false})
  };
  const walls=[],batches=new Map(),sides=[];
- const box=model.box,n=model.info.count,detail=n<100?2:n<240?1:0;
+ const box=model.box,n=model.info.count;
+ // 原图按标称长度铺满，柜数不再能代表商品量。按全量试摆的面数预判，
+ // 只给内置商品切换已有的轻量版或低面数外形，用户上传的 GLB 与导出不替换。
+ let faces=0,liteFaces=0;
+ for(const [id,count] of model.inventory?.counts||[]){
+  const item=model.config.assets?.[id];
+  if(!item)continue;
+  faces+=item.triangles*count;liteFaces+=(item.small||item).triangles*count;
+ }
+ const dense=!archive&&!solo&&(model.drawn&&n>=54||faces>5200000);
+ const minimal=dense&&(liteFaces>4700000||compact&&liteFaces>2700000);
+ const detail=dense?(n<175&&liteFaces<8000000?1:0):n<100?2:n<240?1:0;
  const matrix=new T.Matrix4(),world=new T.Matrix4();
  const resources=new Set(),color=new T.Color();
  let parent=root,phase=0;
@@ -433,7 +444,7 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
  let externalFaces=0;
  function external(id,x,y,z,w,h,d,angle=0){
   const raw=imported[id];
-  const item=!archive&&!solo&&(compact||n>98)&&raw.small?raw.small:raw;
+  const item=!archive&&!solo&&(dense||compact||n>98)&&raw.small?raw.small:raw;
   externalFaces+=item.triangles;
   item.parts.forEach(({geometry,material},i)=>{
    const key='local-'+id+'-'+i;
@@ -530,7 +541,7 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
   const w=p.w/1000,h=p.h/1000,d=p.d/1000;
   if(archive)productId=p.id+'-'+(++itemNo);
   counts.set(p.id,(counts.get(p.id)||0)+1);
-  if(imported[p.id]&&!(software&&imported[p.id].small)){
+  if(imported[p.id]&&!((software||minimal)&&imported[p.id].small)){
    external(p.id,x,y,z,w,h,d,angle);productId='';return;
   }
   pivot=pivotMatrix.makeRotationY(angle).setPosition(x,y,z);
@@ -538,7 +549,7 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
    const isLabel=mat==='label';
    piece=name;
    part(geom,dx*w,dy*h,dz*d,a*w,b*h,isLabel?1:e*d,isLabel?'#ffffff':col,isLabel?pack(p,c):mat,rx,ry,rz);
-  },p,c,accent,software?0:depth);
+  },p,c,accent,software||minimal?0:depth);
   pivot=null;piece='';productId='';
  }
  function stockClassic(r,idx){
@@ -580,6 +591,39 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
   return id;
  }
 
+ function displayDecks(r){
+  const round=r.drawing==='round',tint=accents[r.cat];
+  const slab=round?tube:cube;
+  if(!solo)ao(0,0,r.w+.42,r.d+.42);
+  piece='Display-base';
+  slab(0,.062,0,r.w*.8,.12,round?r.w*.8:r.d*.78,INK);
+  for(const {i,y,width,depth,head} of decks(r)){
+   piece='Display-deck-'+(i+1);
+   slab(0,y-.018,0,width,.035,round?width:depth,WHITE);
+   slab(0,y-.028,0,width+.001,.009,(round?width:depth)+.001,tint);
+   if(i===r.levels-1)break;
+   piece='Display-post';
+   if(round)tube(0,y+head/2,0,.09,head+.02,.09,INK);
+   else cube(0,y+head/2,0,width*.75,head+.02,.034,WHITE);
+  }
+  piece='';
+ }
+ function hangers(r){
+  for(const {along,cross,w,d} of r.ends||[]){
+   const side=Math.sign(along);
+   piece='Hook-end';
+   const x=along-side*(d/2-.011);
+   cube(x,r.size/2,cross,.021,r.size-.012,w,WHITE);
+   cube(along,r.size-.044,cross,d,.087,w,accents[r.cat]);
+   cube(along,.068,cross,d,.13,w,INK);
+   for(let i=1;i<=4;i++){
+    const y=.13+(r.size-.25)*i/5;
+    cube(x+side*.015,y,cross,.024,.019,w-.015,INK);
+    for(let j=-2;j<=2;j++)cube(along,y+.009,cross+j*w*.17,d*.91,.013,.014,INK);
+   }
+   piece='';
+  }
+ }
  function cabinet(r,idx){
   const wall=r.type==='wall',w=r.w,d=r.d,h=r.size,k=r.cat;
   const tint=accents[k],def=stock(model.config.custom,r.type);
@@ -610,7 +654,7 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
   }
   piece='Crown';
   cube(0,h-.018,0,w,.036,d-.014,modern?paint:OAK);
-  const count=def.levels,step=pitchFor(r);
+  const count=r.levels,step=pitchFor(r);
   for(const s of sides){
    piece='Fascia';
    cube(0,h-.06,s*(d/2-.020),w-.002,.113,.032,modern?paint:tint);
@@ -636,7 +680,7 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
  const soffit=new T.Mesh(new T.ShapeGeometry(new T.Shape(model.outline.map(([x,z])=>new T.Vector2(x,-z)))),new T.MeshBasicMaterial({color:modern?'#252528':'#e2e1d8',side:T.DoubleSide}));
  soffit.rotation.x=-Math.PI/2;soffit.position.y=3.138;if(!solo)ceiling.add(soffit);
  resources.add(soffit.geometry);resources.add(soffit.material);
- if(modern&&!solo){
+ if(modern&&!solo&&!model.door.landing){
   const front=back[model.door.edge];
   origin(front.c,[-1,0],ceiling);
   mats.outdoor=new T.MeshBasicMaterial({map:daylight()});
@@ -670,7 +714,7 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
  // 通道吊牌在店内显示，全店剖面保留清晰视线。
  if(modern){
   origin([0,0]);
-  for(const side of [-1,1]){
+  for(const side of model.door.landing?[]:[-1,1]){
    const x=side*(model.door.width*.5-.055);
    if(!inside(model.outline,[x,-.16]))continue;
    round(x,.493,-.168,.095,.979,.173,'#acb0b0');
@@ -710,10 +754,12 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
   const group=wall&&!solo&&r.edge!=null?sides[r.edge]:root;
   origin(r.c,r.U,group);
   if(r.type==='counter')till(r.w,r.d);else if(r.fixture)actual(r,solo?.index??i);else{
-   if(r.exhibit||imported[r.type]){
+   if(r.drawing==='table'||r.drawing==='round')displayDecks(r);
+   else if(!r.drawing&&(r.exhibit||imported[r.type])){
     if(!solo)ao(0,0,r.w+.68,r.d+.66);
     external(r.exhibit||r.type,0,0,0,r.w,r.size,r.d);
    }else cabinet(r,i);
+   if(r.ends)hangers(r);
    stockClassic(r,solo?.index??i);
   }
   const pick=new T.Mesh(geo.box,mats.matte);

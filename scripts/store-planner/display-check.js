@@ -1,3 +1,4 @@
+import {drawnName} from './drawn-layout.js';
 import {uiText,format} from './uiText.js';
 import {CATS} from './plan.js';
 import {stock,base,PRODUCTS,assortment} from './models.js';
@@ -48,7 +49,7 @@ function trialSKU(m,units,item){
   if(checked.has(layout))continue;
   checked.add(layout);
   const {checks}=r.fixture?positions(r.fixture,r.cat,library):classicSlots(m,r,library);
-  const name='#'+(i+1)+' · '+base(r.fixture||r.exhibit||r.type).name;
+  const name='#'+(i+1)+' · '+(r.drawing?drawnName(r):base(r.fixture||r.exhibit||r.type).name);
   const levels=checks.filter(c=>c.ok);
   if(levels.length){
    const faces=checks.some(c=>c.end);
@@ -141,7 +142,7 @@ export function displayCheck(read,locate,inspect,source,resumeQuote){
   function batch(){
    const part=rows.slice(cursor,cursor+32);cursor+=part.length;
    for(const {r,i} of part){
-    const card=make('section',''),name=base(r.fixture||r.exhibit||r.type).name;
+    const card=make('section',''),name=(r.drawing?drawnName(r):base(r.fixture||r.exhibit||r.type).name);
     const {text,misses}=fitText(m,r,filter.checked);
     const go=make('button',uiText.locate),edit=make('button',uiText.productGroup);
     go.className='action';edit.className='bare';

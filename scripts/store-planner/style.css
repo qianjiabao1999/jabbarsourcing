@@ -119,6 +119,14 @@ dialog .main{width:100%}
 .option-list svg{width:24px;height:24px;color:#096d66}
 #sample-download{margin-top:14px}
 #origin-label{font-weight:700;overflow-wrap:anywhere;font-size:16px}
+#cad-result{border-inline-start:3px solid var(--brand-teal);padding-inline-start:10px;font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+#cad-locate{color:#a33220}
+#quote-cad{font-size:14px;line-height:1.55}
+#cad-tools{background:color-mix(in srgb,var(--brand-teal) 6%,white);border:1px solid var(--line);padding:12px;border-radius:12px;margin-top:12px;min-width:0}
+#cad-tools label{margin:0;min-width:0}
+#cad-tools label+label{margin-top:10px}
+#cad-tools select{width:100%;padding-inline:7px;font-size:16px}
+#cad-info{color:var(--brand-teal);line-height:1.5;font-variant-numeric:tabular-nums;margin:10px 0 0;overflow-wrap:anywhere}
 #edit{width:min(1030px,calc(100% - 36px))}
 .edit-grid{display:grid;grid-template-columns:minmax(0,1fr) 278px;gap:26px}
 .edit-side{padding:10px 2px 0}.edit-side label{margin-top:16px}
@@ -647,6 +655,12 @@ noscript{display:block;padding:16px}
  .edit-grid .blueprint{grid-column:1/-1;grid-row:2}
  .edit-side{display:contents}
  .edit-side>label{grid-row:1;min-width:0;overflow-wrap:anywhere;align-self:end}
+ .edit-grid:has(#cad-tools:not([hidden])) .blueprint{grid-row:3}
+ .edit-grid:has(#cad-tools:not([hidden])) .edit-side>label{grid-row:2}
+ #cad-tools:not([hidden]){grid-row:1;grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);align-items:end;margin:0;padding:9px;gap:8px}
+ #cad-tools label+label,#cad-info{margin:0}
+ #cad-tools select{padding-inline:3px}
+ #cad-info{grid-column:1/-1;font-size:13px}
 }
 @media(min-width:670px) and (max-width:860px) and (max-height:529px){
  .edit-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(215px,35%);align-items:start;gap:14px}

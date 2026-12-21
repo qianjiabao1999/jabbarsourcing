@@ -1,3 +1,4 @@
+import {accessories} from './drawn-layout.js';
 import {uiText} from './uiText.js';
 import {CATS,inside,edges,dist,norm,plus,minus,perpendicular,dot,mul,mix,clamp,touches} from './plan.js';
 // 行走网格只在店内建立。避开货架、收银台、柱子与禁放区。
@@ -8,7 +9,7 @@ export function routeMap(m,accessOnly=false){
  const world=k=>[b.x+(k%W+.5)*step,b.z+(Math.floor(k/W)+.5)*step];
  const grid=p=>[clamp(Math.floor((p[0]-b.x)/step),0,W-1),clamp(Math.floor((p[1]-b.z)/step),0,H-1)];
  const open=new Uint8Array(size),area=m.outline;
- const shelters=m.units.concat(m.blocks);
+ const shelters=m.units.concat(m.blocks,m.drawn?m.units.flatMap(accessories):[]);
  const margin=Math.max(.21,step*.63);
  const perimeter=edges(area);
  const region=area.map(([x,y])=>[x,y]);
@@ -97,7 +98,7 @@ export function routeMap(m,accessOnly=false){
  if(accessOnly)return r=>{
   const v=perpendicular(r.U);
   const sides=r.type==='wall'?[v]:[v,mul(v,-1)];
-  if(r.type==='counter'||r.fixture&&!r.fixture.endsWith('center')&&r.type==='island')sides.push(r.U,mul(r.U,-1));
+  if(r.type==='counter'||r.drawing==='round'||r.drawing==='table'||r.fixture&&!r.fixture.endsWith('center')&&r.type==='island')sides.push(r.U,mul(r.U,-1));
   for(const dir of sides){
    const face=Math.abs(dot(dir,v))>.5,depth=face?r.d:r.w,span=face?r.w:r.d;
    for(const t of [0,-.33,.33]){

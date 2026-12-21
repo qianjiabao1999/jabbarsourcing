@@ -1,5 +1,6 @@
+import {isRound} from './drawn-layout.js';
 import {uiText} from './uiText.js';
-import {CATS,edges,dist,plus,mul,minus,mix,inside,clamp,footprint,touches,doorInfo,rectOf,signed,norm,perpendicular} from './plan.js';
+import {CATS,bounds,dot,edges,dist,plus,mul,minus,mix,inside,clamp,footprint,touches,doorInfo,openingLine,rectOf,signed,norm,perpendicular} from './plan.js';
 import {along} from './route.js';
 import {FONT,fitText} from './merch.js';
 export const ink='#163834',teal='#0f766e',coral='#d86735';
@@ -36,6 +37,17 @@ export function inkPlan(g,draft,view,editing){
  g.drawImage(image,x,z,image.width*factor,image.height*factor);
  const closed=P.length>=3;
  poly(g,P.map(to),closed?'#14ac9220':null,teal,editing?2.3:1.5,closed);
+ if(draft.cad?.original&&closed){
+  const part=draft.cad.parts[draft.cad.active];
+  const scale=Math.sqrt(Math.abs(signed(P))/(view.area||part.area));
+  for(const {kind,x,y,w,d,u,v} of part.marks){
+   const color=kind==='wall'?teal:kind==='end'?coral:'#3059b2';
+   if(kind==='round'){
+    g.beginPath();g.arc(...to([x,y]),w*scale*view.factor/2,0,2*Math.PI);
+    g.fillStyle=color+'45';g.fill();g.strokeStyle=color;g.lineWidth=1;g.stroke();
+   }else poly(g,footprint({c:[x,y],U:[u,v],w:w*scale,d:d*scale}).map(to),color+'45',color,1);
+  }
+ }
  if(editing&&view.blocked){
   g.save();g.setLineDash([6,4]);
   poly(g,view.blocked.entry.map(to),'#f8a33226','#975000',2.5);
@@ -65,10 +77,10 @@ export function inkPlan(g,draft,view,editing){
   g.restore();
  }
  for(const opening of door?[door,...(door.extra||[])]:[]){
-  if(!closed||!P[opening.edge]||Math.abs(signed(P))<=.001||dist(...edges(P)[opening.edge])<=.001)continue;
+  if(!closed||!P[opening.edge]&&!opening.landing||Math.abs(signed(P))<=.001||dist(...openingLine(P,opening))<=.001)continue;
   const {edge,t,fraction}=doorInfo(P,opening,view.area||120);
   if(!Number.isFinite(fraction))continue;
-  const [a,b]=edges(P)[edge],c=to(mix(a,b,t));
+  const [a,b]=openingLine(P,opening),c=to(mix(a,b,t));
   const span=[to(mix(a,b,t-fraction)),to(mix(a,b,t+fraction))];
   g.lineCap='round';poly(g,span,null,'white',editing?10:6,false);poly(g,span,null,coral,editing?6:4,false);
   if(opening.glazed)poly(g,span,null,'#c0f5ff',editing?3:2,false);
@@ -119,17 +131,26 @@ export function routeLine(g,pts,scale,t,night=false){
 }
 export function drawPlan(g,m,w,h,options={}){
  const {dark=false,fraction=1,route=true,technical=false,anchor=0,compact=false}=options;
- g.save();const b=m.box;
+ // 入口是漫游的原点，不应把查看平面图的方向也转到门口。
+ // 原图坐标轴只用于显示；点选、拖动、标记和导出共用这对正逆变换。
+ g.save();
+ const A=m.drawn?m.U:[1,0],B=perpendicular(A);
+ const turn=Math.atan2(A[1],A[0]);
+ const paper=([x,y])=>[x*A[0]+y*B[0],x*A[1]+y*B[1]];
+ const vector=v=>[dot(v,A),dot(v,B)];
+ const b=m.drawn?bounds(m.outline.map(paper)):m.box;
  const font=Math.max(11,Math.min(w*.026,h*.034,compact?17:26)),pad=font*(technical?2.2:2.9);
- const {zoom=1,pan=[0,0],selection,mark,center=b.c}=options;
+ const {zoom=1,pan=[0,0],selection,mark,center=vector(b.c)}=options;
  const s=Math.max(.1,Math.min((w-pad*2)/b.w,(h-pad*2)/b.d))*zoom;
- const to=([x,y])=>[(x-center[0])*s+w/2+pan[0],(y-center[1])*s+h/2+pan[1]];
- const from=([x,y])=>[(x-w/2-pan[0])/s+center[0],(y-h/2-pan[1])/s+center[1]];
+ const anchorPoint=paper(center);
+ const draw=([x,y])=>[(x-anchorPoint[0])*s+w/2+pan[0],(y-anchorPoint[1])*s+h/2+pan[1]];
+ const to=p=>draw(paper(p));
+ const from=([x,y])=>plus(center,vector([(x-w/2-pan[0])/s,(y-h/2-pan[1])/s]));
  const strokes=dark?'#d6e6ec':'#204346',dim=dark?'#9aadb7':'#607e7b';
  const thin=Math.max(.9,s*.012);
  g.lineJoin='round';g.lineCap='round';
  if(!dark){
-  const [x,y]=to([b.x,b.z]);
+  const [x,y]=draw([b.x,b.z]);
   for(let i=0;i<b.w;i+=1)poly(g,[[x+s*i,y],[x+s*i,y+b.d*s]],null,'#dde6e2',1,false);
   for(let i=0;i<b.d;i+=1)poly(g,[[x,y+i*s],[x+b.w*s,y+i*s]],null,'#dde6e2',1,false);
  }
@@ -144,21 +165,30 @@ export function drawPlan(g,m,w,h,options={}){
  }
  for(const r of m.units){
   const tint=r.type==='counter'?'#304653':CATS[r.cat].color;
-  const p=to(r.c);g.save();g.translate(...p);g.rotate(r.angle);
+  const p=to(r.c);g.save();g.translate(...p);g.rotate(r.angle+turn);
   const L=r.w*s,D=r.d*s;
-  const round=r.fixture==='real_round';
+  const round=isRound(r);
   g.fillStyle=technical?'#23444f':tint;
   g.strokeStyle=technical?'#b6dadd':'#ffffffe6';g.lineWidth=thin;
   g.beginPath();
   if(round)g.arc(0,0,L/2,0,Math.PI*2);
   else g.rect(-L*.5,-D*.5,L,D);
   g.fill();g.stroke();
-  if(r.fixture==='real_round'){
+  if(isRound(r)){
    g.beginPath();g.arc(0,0,L*.37,0,2*Math.PI);g.strokeStyle='#fff';g.lineWidth=thin;g.stroke();
   }else if(r.fixture==='real_hook'){
    for(let j=-2;j<=2;j++)poly(g,[[L*j/6,-D*.22],[L*j/6,D*.26]],null,'#fff',thin,false);
   }else if(r.type==='island')poly(g,[[-L*.5,0],[L*.5,0]],null,technical?'#bfdddf':'#ffffffaa',thin,false);
   if(!round&&technical&&s>25)for(let j=-1;j<2;j++)poly(g,[[j*L/4,-D*.5],[j*L/4,D*.5]],null,'#84a8b67d',thin*.6,false);
+  for(const {along,cross,w,d} of r.ends||[]){
+   g.fillStyle=technical?'#23444f':coral;
+   g.fillRect((along-d*.5)*s,(cross-w*.5)*s,d*s,w*s);
+  }
+  if(m.review?.bad.has(r.id)){
+   g.strokeStyle='#b52311';g.lineWidth=3;
+   g.strokeRect(-L/2,-D/2,L,D);
+   poly(g,[[-L/2,-D/2],[L/2,D/2]],null,'#b52311',2,false);
+  }
   if(r.id===selection){
    g.strokeStyle='#ffab26';g.lineWidth=3;
    if(round){g.beginPath();g.arc(0,0,L/2+2,0,2*Math.PI);g.stroke()}
@@ -170,25 +200,24 @@ export function drawPlan(g,m,w,h,options={}){
  const a=to([-m.door.width*.5,0]),c=to([m.door.width*.5,0]);
  poly(g,[a,c],null,dark?'#1e3543':'#f8fbfb',Math.max(4,s*.117),false);
  for(const d of (m.openings||[]).slice(1)){
-  const p=to(d.center),edge=mul(d.pad.U,d.width*s/2);
+  const p=to(d.center),edge=mul(paper(d.pad.U),d.width*s/2);
   poly(g,[minus(p,edge),plus(p,edge)],null,coral,Math.max(4,s*.11),false);
   if(!technical)text(g,uiText.exitLabel,p[0],p[1]-font,font,coral,'center',700,font*5);
  }
  for(const win of m.windows||[]){
-  const p=to(win.center),edge=mul(win.pad.U,win.width*s/2),line=[minus(p,edge),plus(p,edge)];
+  const p=to(win.center),edge=mul(paper(win.pad.U),win.width*s/2),line=[minus(p,edge),plus(p,edge)];
   poly(g,line,null,'#12709b',Math.max(5,s*.13),false);
   poly(g,line,null,'#d6f7ff',Math.max(1.7,s*.055),false);
  }
  const door=to([0,0]);
  for(const d of m.openings||[])if(d.glazed){
-  const p=to(d.center),edge=mul(d.pad.U,d.width*s/2),line=[minus(p,edge),plus(p,edge)];
+  const p=to(d.center),edge=mul(paper(d.pad.U),d.width*s/2),line=[minus(p,edge),plus(p,edge)];
   poly(g,line,null,coral,Math.max(5,s*.12),false);
   poly(g,line,null,'#c0f5ff',Math.max(2,s*.052),false);
  }
  if(m.tour&&route)routeLine(g,m.tour.path.map(to),s,fraction,dark);
- for(const sign of [-1,1]){
-  const [x,z]=a;
-  g.save();g.translate(sign<0?x:c[0],z);
+ for(const sign of m.door.landing?[]:[-1,1]){
+  g.save();g.translate(...(sign<0?a:c));g.rotate(turn);
   const v=sign===-1?1:-1;
   g.strokeStyle=coral;g.lineWidth=thin;g.beginPath();g.moveTo(0,0);g.lineTo(0,-s*m.door.width*.45);
   g.arc(0,0,s*m.door.width*.45,-Math.PI/2,v===1?0:-Math.PI,v<0);g.stroke();
@@ -204,18 +233,19 @@ export function drawPlan(g,m,w,h,options={}){
  if(!technical){
   g.font='700 '+font+'px '+FONT;
   const width=clamp(g.measureText(uiText.entrance).width+font*1.1,font*3.24,w*.65);
-  const xx=clamp(door[0],width/2+2,w-width/2-2);
-  rounded(g,xx-width/2,door[1]+font*.5,width,font*1.52,font*.4,'#b4481a');
-  text(g,uiText.entrance,xx,door[1]+font*1.25,font,'white','center',700,width-font*.6);
+  const xx=clamp(door[0]+B[0]*(width/2+font*.35),width/2+2,w-width/2-2);
+  const yy=clamp(door[1]+B[1]*font*1.26,font*.8,h-font*.8);
+  rounded(g,xx-width/2,yy-font*.75,width,font*1.52,font*.4,'#b4481a');
+  text(g,uiText.entrance,xx,yy,font,'white','center',700,width-font*.6);
  }
- const [x,y]=to([b.x,b.z]);
+ const [x,y]=draw([b.x,b.z]);
  function dimension(X,Y,L,val,rotate=false){
   g.save();g.translate(X,Y);if(rotate)g.rotate(-Math.PI/2);
   poly(g,[[0,-font*.25],[0,font*.25],[0,0],[L,0],[L,-font*.25],[L,font*.25]],null,dim,thin,false);
   text(g,Number(val.toFixed(2))+' m',L/2,-font*.77,font,dim,'center',700);g.restore();
  }
  dimension(x,y-font*.68,b.w*s,b.w);dimension(x-font*.68,y+b.d*s,b.d*s,b.d,true);
- g.restore();return {from,to,s};
+ g.restore();return {from,to,s,vector};
 }
 
 export function flatBackground(g,w,h,night=false){

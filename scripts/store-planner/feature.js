@@ -4,7 +4,7 @@ export function classify(m){
  let special=0;
  for(const u of m.units){
   u.exhibit=null;
-  if(u.fixture||!displays.beauty||!displays.toys||!m.config.exhibits||u.type!=='island'||u.w<.76||u.d<.70)continue;
+  if(u.drawing||u.fixture||!displays.beauty||!displays.toys||!m.config.exhibits||u.type!=='island'||u.w<.76||u.d<.70)continue;
   if(u.cat!==3&&u.cat!==5)continue;
   u.exhibit=u.cat===3?'beauty':'toys';special++;
  }

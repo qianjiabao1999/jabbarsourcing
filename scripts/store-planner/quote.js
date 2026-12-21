@@ -6,14 +6,14 @@ import {renderBill} from './bill-view.js';
 import {checkoutReserve} from './plan.js';
 
 // 方案型号使用模型库的稳定标识；不冒充采购商的 SKU。按实际渲染尺寸合并同款。
-const types=[...FIXTURES.map(f=>f.id),'wall','island','beauty','toys'];
+const types=[...FIXTURES.map(f=>f.id),'wall','island','beauty','toys','cad_wall','cad_island','cad_acrylic','cad_table','cad_round'];
 export function bill(m){
  const list=new Map();
  for(const r of m.units){
   if(r.type==='counter')continue;
-  const id=r.fixture||r.exhibit||r.type,dims=[r.w,r.d,r.size].map(x=>Math.round(x*1000));
+  const id=r.drawing?'cad_'+r.drawing:r.fixture||r.exhibit||r.type,dims=[r.w,r.d,r.size].map(x=>Math.round(x*1000));
   const key=[id,...dims].join('-');
-  if(!list.has(key))list.set(key,{id,name:base(id).name,code:id.replaceAll('_','-').toUpperCase(),dims,qty:0,rack:r});
+  if(!list.has(key))list.set(key,{id,name:r.drawing?uiText[names[id]]:base(id).name,code:id.replaceAll('_','-').toUpperCase(),dims,qty:0,rack:r});
   list.get(key).qty++;
  }
  return Array.from(list.values()).sort((a,b)=>types.indexOf(a.id)-types.indexOf(b.id));
@@ -40,6 +40,16 @@ function summary(m,items,only=false,attach=false){
  const amount=[n?label('rackTotal',n):label('manualQty')];
  const parts=[...title,'\n',label('theme'),': ',label(themes[m.config.theme]),'\n',label('style'),': ',label(m.config.style==='warm'?'wood':'modern'),
   '\n',label('spacing'),': '+m.config.spacing.toFixed(2)+' m'];
+ // 询价只发送所选分区，不发送图形、原文件名、客户文字或其它分区。
+ if(m.part){
+  parts.push('\n',label('cadSection',m.part,m.parts),' · ',label(m.drawn?'cadOriginal':'cadAuto'));
+  if(m.drawn){
+   parts.push('\n',label('cadCounts',m.review.rows,m.review.ends),' · ',label('cadQuote'));
+   if(m.review.bad.size)parts.push('\n',label('cadConflict',m.review.bad.size));
+   if(m.loose)parts.push('\n',label('cadLoose',m.loose));
+   if(m.skipped)parts.push('\n',label('cadMissed',m.skipped));
+  }
+ }
  const totals=departments.map(()=>0);
  for(const row of m.units)if(row.type!=='counter')totals[row.cat]++;
  if(m.facing)parts.push('\n',m.facing.d<m.config.spacing-1e-5?
@@ -53,12 +63,15 @@ function summary(m,items,only=false,attach=false){
  if(!only&&m.inventory?.ends)parts.push(' · ',label('endOnly',m.inventory.ends));
  if(!only&&m.inventory?.audit?.blocked)parts.push('\n',label('noFitCount',m.inventory.audit.blocked));
  parts.push('\n',label('plannedQty'),': ',...amount,'\n',label('wallUnits'),': '+m.info.wall+' · ',label('fixtureUnits'),': '+m.info.island+' · ',label('checkout'),': '+m.info.cash);
+ const detail=[];
  for(const item of items){
-  const {id,code,dims,qty}=item,spec=options(m,id);
+  const {id,code,dims,qty,rack}=item;
+  const spec=rack.drawing?[]:options(m,id);
   item.spec=render(spec);
-  parts.push('\n',label(names[id]),' · '+code+' ('+dims.join(' × ')+' mm) × '+qty);
-  if(spec.length)parts.push(' · ',...spec);
+  detail.push('\n',label(names[id]),' · '+(rack.drawing?'':code+' ')+'('+dims.join(' × ')+' mm) × '+qty);
+  if(spec.length)detail.push(' · ',...spec);
  }
+ const itemStart=parts.length;
  if(n&&!only)parts.push('\n',label('departments'),': ');
  let first=true;
  totals.forEach((count,i)=>{
@@ -66,6 +79,14 @@ function summary(m,items,only=false,attach=false){
   if(!first)parts.push(' · ');
   first=false;parts.push(label(departments[i]),' × '+count);
  });
+ // 在同一备注框内整行保留型号；超长非标清单改用明确标记的分类汇总。
+ // 不能把截断后的商品数量冒充全量，也不能使超长消息卡在交接页。
+ if(m.drawn&&(parts.length+detail.length>240||render(parts).length+render(detail).length>1500)){
+  const counts=new Map();
+  for(const item of items)counts.set(item.id,(counts.get(item.id)||0)+item.qty);
+  parts.push('\n',label('cadDetailed',items.length));
+  for(const [id,qty] of counts)parts.push('\n',label(names[id]),' × '+qty);
+ }else parts.splice(itemStart,0,...detail);
  // 仅携带已确认文字。每款商品整行附加，不截断尺寸或原货架清单。
  let included=0;
  if(attach&&!only){
@@ -139,6 +160,10 @@ export function setupQuote(read,graphics,source,saveScope){
    area.dir='ltr';area.textContent=model.area+' m²';
    overview.replaceChildren(area,' · '+data.quantity);
   }else overview.textContent=uiText.manualNote;
+  const review=$('quote-cad');
+  review.hidden=!model.drawn;
+  review.textContent=model.drawn?[format(uiText.cadSection,model.part,model.parts),uiText.cadQuote,
+   model.review.bad.size&&format(uiText.cadConflict,model.review.bad.size)].filter(Boolean).join(' · '):'';
   renderBill($('quote-items'),model,items,graphics());
   const breakdown=$('quote-breakdown');
   breakdown.hidden=!items.length;
@@ -159,6 +184,8 @@ export function setupQuote(read,graphics,source,saveScope){
   }
  };
  next.onclick=()=>{
+  const model=read();if(!model)return;
+  if(model.review?.bad.size&&!confirm(uiText.cadConfirm))return;
   stop();msg.textContent='';next.disabled=true;$('only-racks').disabled=attach.disabled=true;
   feedback=setTimeout(retry,9000);
   try{

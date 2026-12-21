@@ -16,7 +16,7 @@ function schematic(canvas,{id,dims:[w,d,h],rack}){
  }
  const shelves=f?.decks||Array.from({length:Math.max(2,rack.levels||3)},(_,i)=>h*(.08+.82*i/(Math.max(2,rack.levels||3)-1)));
  for(const [i,z] of shelves.entries()){
-  const shape=f?deckSpec(id,i):{w,d},a=(shape.radius||shape.w/2)*k,b=(shape.radius||shape.d/2)*k;
+  const shape=f?deckSpec(id,i):rack.drawing==='round'?{radius:w/2-i*w*.04}:{w,d},a=(shape.radius||shape.w/2)*k,b=(shape.radius||shape.d/2)*k;
   g.beginPath();
   if(shape.radius)g.ellipse(0,-z*k,a,b*.27,0,0,Math.PI*2);
   else{
@@ -67,7 +67,7 @@ export function renderBill(root,m,rows,graphics){
   n.dir='ltr';n.textContent='× '+qty;n.setAttribute('aria-label',name+' × '+qty);
   const sketch=outline(item),ready=graphics&&gallery.get(sketch);
   const picture=ready||sketch;
-  if(graphics&&!ready)tasks.push(()=>{
+  if(graphics&&!ready&&!item.rack.drawing)tasks.push(()=>{
    const thumb=canvas();
    if(!modelIcon(m,id,thumb))return;
    gallery.set(sketch,thumb);sketch.replaceWith(thumb);

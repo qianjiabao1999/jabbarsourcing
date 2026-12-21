@@ -1,0 +1,96 @@
+// 平面图里的文字一般不在柜体中心。文字仅用于找邻域和规格，位置取相对的两条边。
+// 所有容差以米计，与纸张大小、页旋转、显示分辨率无关。
+function specification(word){
+ const t=word.t.toLowerCase();
+ if(/^(圆架|roundrack|roundstand)$/.test(t))return {kind:'round',w:1.2,d:1.2};
+ if(/^(端头挂钩|挂钩端头|hookend)$/.test(t))return {kind:'end',w:.66,d:.16};
+ const m=t.match(/^(?:[\p{L}()]{0,18})?(\d{3,4})[*x](\d{3,4})(?:[*x](\d{3,4}))?(?:mm)?$/u);
+ if(!m)return;
+ let w=+m[1]/1000,d=+m[2]/1000,h=m[3]?+m[3]/1000:0;
+ if(w<d)[w,d]=[d,w];
+ if(w>4.8||w<.4||d<.11||d>1.8||h>3.4||h&&h<.5)return;
+ const kind=d<.25?'end':Math.abs(d-w)<.025&&d>=.8?'round':d>=.91||w>=1.85?'table':d<=.46?'wall':'island';
+ return {kind,w,d,h};
+}
+function indexByCell(items,k){
+ const grid=new Map(),step=1.6*k;
+ for(const o of items){
+  const key=Math.floor(o.x/step)+','+Math.floor(o.y/step);
+  if(!grid.has(key))grid.set(key,[]);
+  grid.get(key).push(o);
+ }
+ return p=>{
+  const x=Math.floor(p.x/step),y=Math.floor(p.y/step),near=[];
+  for(let i=x-1;i<=x+1;i++)for(let j=y-1;j<=y+1;j++){
+   const cell=grid.get(i+','+j);
+   if(cell){if(near.length+cell.length>6400)return [];near.push(...cell)}
+  }
+  return near;
+ };
+}
+
+function pair(p,s,near,k,turn){
+ const U=turn?[-p.v,p.u]:[p.u,p.v];
+ const long=s.kind==='table',end=s.kind==='end';
+ const edges=[];
+ for(const l of near){
+  if(l.solid||Math.abs(l.u*U[1]-l.v*U[0])>.034)continue;
+  const dx=(l.x-p.x)/k,dy=(l.y-p.y)/k,a=dx*U[0]+dy*U[1],b=dy*U[0]-dx*U[1],len=l.l/k;
+  if(Math.abs(a)>(long?.37:.115)||Math.abs(b)>s.d*.56+(long?.38:.22))continue;
+  if(len<s.w-(long?.48:.112)||len>s.w+.045)continue;
+  edges.push({a,b,len,l});
+ }
+ if(edges.length>160)return;
+ let choice;
+ for(const a of edges)for(const b of edges){
+  const depth=b.b-a.b,mid=(a.b+b.b)/2,dx=(a.a+b.a)/2;
+  if(a.l.color!==b.l.color||depth<=0||Math.abs(a.a-b.a)>.044||Math.abs(a.len-b.len)>.045)continue;
+  if(Math.abs(depth-s.d)>(end?.032:.082)||Math.abs(mid)>s.d*.5+.015)continue;
+  const score=Math.abs(s.d-depth)*1.5+Math.abs(s.w-(a.len+b.len)*.5)*.18+Math.abs(mid)*.036+Math.abs(dx)*.12+Math.abs(a.a-b.a)+Math.abs(a.len-b.len)*.3;
+  if(!choice||score<choice.score){
+   const sign=a.l.u*U[0]+a.l.v*U[1]<0?-1:1;
+   choice={score,x:(a.l.x+b.l.x)/2,y:(a.l.y+b.l.y)/2,u:a.l.u*sign,v:a.l.v*sign};
+  }
+ }
+ return choice;
+}
+function fit(p,s,lines,boxes,k){
+ if(s.kind==='round'){
+  // 同心圆有时由若干段圆弧绘制，中心小圆也可作锚点。
+  const arcs=boxes.filter(b=>b.closed&&Math.abs(b.w-b.h)<k*.04&&b.w>.22*k&&b.w<=(s.w+.02)*k&&Math.hypot(b.x-p.x,b.y-p.y)<k*.13);
+  const disk=arcs.sort((a,b)=>b.w-a.w)[0];
+  if(disk&&(disk.arc||arcs.length>1||Math.abs(s.w-disk.w/k)<.02))return {...s,x:disk.x,y:disk.y,u:1,v:0};
+  return;
+ }
+ let e=pair(p,s,lines,k,false)||pair(p,s,lines,k,true);
+ if(!e&&s.kind==='end'){
+  const side=pair(p,{...s,w:s.d,d:s.w},lines,k,true);
+  if(side)e={...side,u:side.v,v:-side.u};
+ }
+ if(!e)return;
+ if(s.kind==='wall'&&s.h&&s.d<=.4){
+  // 单面深度标注 + 背靠背外框 + 中轴线。只占一个双面节位。
+  const twin={...s,kind:'island',d:s.d*2};
+  const both=pair(p,twin,lines,k,false);
+  if(both&&lines.some(l=>Math.hypot(l.x-both.x,l.y-both.y)<k*.025&&Math.abs(s.w-l.l/k)<.04)){
+   s=twin;e=both;
+  }
+ }
+ const {x,y,u,v}=e;
+ return {...s,x,y,u,v};
+}
+export function cabinetMarks({words,lines,boxes},k){
+ const src=words.map(p=>[p,specification(p)]).filter(([,s])=>s);
+ if(src.length>1250)return;
+ const getLines=indexByCell(lines.filter(l=>l.l/k>=.08&&l.l/k<5),k);
+ const getBoxes=indexByCell(boxes,k);
+ const hits=[],missed=[];
+ const acrylic=words.filter(p=>/亚克力|acrylic/i.test(p.t));
+ for(const [p,s] of src){
+  const r=fit(p,s,getLines(p),getBoxes(p),k);
+  if(!r){missed.push(p);continue}
+  if(r.kind==='island'&&acrylic.some(t=>Math.hypot(t.x-r.x,t.y-r.y)<k*.3))r.kind='acrylic';
+  if(!hits.some(a=>Math.hypot(a.x-r.x,a.y-r.y)<k*.065))hits.push(r);
+ }
+ return {hits,missed};
+}

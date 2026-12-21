@@ -67,7 +67,9 @@ export class ModelView{
  }
  setMode(mode){
   this.mode=mode;
-  this.yaw=mode==='inside'?0:.53;this.pitch=mode==='inside'?-.08:.67;
+  const U=this.model?.drawn?this.model.U:null;
+  this.yaw=mode==='inside'?0:U?Math.atan2(U[1],U[0])+.36:.53;
+  this.pitch=mode==='inside'?-.08:U?.84:.67;
   this.zoom=1;this.pan=[0,0];
   this.eye=this.model?.tour?.spots[0]?.p.slice()??[0,-.46];this.progress=1;this.altitude=1.59;
   this.schedule(true);
