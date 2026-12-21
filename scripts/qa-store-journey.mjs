@@ -41,6 +41,19 @@ export async function quoteHandoff(p,{base,prefix,messages,fit,label}){
   assert.deepEqual(errors,[]);
   await dlg.waitFor({state:'hidden'});
   if(prefix==='/'){
+   const baseline=Number(qty.match(/^\d+/)?.[0]);
+   assert(baseline>0);
+   const revised=String(baseline+4),details=data+'\nQA: 预留一排';
+   await q.fill('[name=quantity]',revised);
+   await q.fill('[name=note]',details);
+   const delta=q.locator('#inquiry-plan-delta');
+   await delta.waitFor();
+   assert((await delta.innerText()).includes('+4'));
+   assert(await q.isHidden('#inquiry-quantity-hint'));
+   assert.equal(await q.getAttribute('[name=quantity]','aria-describedby'),'inquiry-plan-delta');
+   assert.equal(await q.inputValue('[name=note]'),details);
+   await q.fill('[name=quantity]',qty);assert(await delta.isHidden());
+   assert(await q.isVisible('#inquiry-quantity-hint'));
    await q.click('.inquiry-draft-clear');await q.click('.inquiry-clear-confirm');
    assert(await q.isHidden('#inquiry-plan-notice'));
    assert.equal(await q.inputValue('[name=product]'),'');
@@ -53,7 +66,7 @@ async function sketch(p,kind,analyze=false){
  const c=document.createElement('canvas');c.width=960;c.height=840;
  const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
  g.save();if(kind==='skew'){g.translate(480,420);g.rotate(8*Math.PI/180);g.translate(-480,-420)}
- const h=kind==='narrow'?27:kind==='wide'?108:54;
+ const h=kind==='narrow'?27:kind==='wide'?108:kind==='storefront'?245:54;
  g.strokeStyle='#181818';g.lineWidth=9;g.lineJoin='miter';g.beginPath();
  g.moveTo(480-h,720);g.lineTo(120,720);g.lineTo(120,120);
  if(kind==='L'){g.lineTo(600,120);g.lineTo(600,360);g.lineTo(840,360)}
@@ -66,10 +79,14 @@ async function sketch(p,kind,analyze=false){
  g.fillStyle='#141414';
  for(let i=0;i<6;i++)for(let j=0;j<6;j++)g.fillRect(168+i*120,158+j*100,15,15);
  }
- if(!['wall','partition','two','L','U','skew','many','empty'].includes(kind)){
+ if(!['wall','partition','two','L','U','skew','many','empty','storefront','title'].includes(kind)){
  for(const x of kind==='square'||kind==='outline'?[234,390]:[300,660]){g.fillStyle='#141414';if(kind==='hollow'||kind==='outline'){g.lineWidth=3;g.strokeRect(x-12,348,24,24)}else g.fillRect(x-13,347,26,26)}
  }
  g.restore();if(kind==='border'||kind==='frame'){g.lineWidth=kind==='frame'?3:8;g.strokeRect(30,20,900,800)}
+ if(kind==='title'){
+  g.lineWidth=2;g.strokeRect(20,16,920,808);g.strokeRect(20,790,920,34);g.strokeRect(745,790,195,34);
+  g.font='18px sans-serif';g.fillText('GROUND FLOOR PLAN  1:100',490,815);
+ }
  if(analyze){
   const G=window.plannerCheck,result=G.trace(c);
   const {outline,door,blocks,confident,corrected}=result;
@@ -229,20 +246,24 @@ export async function geometryCases(browser){
   await p.addScriptTag({content:built.outputFiles[0].text});
   await regressionPlans(p);
   await placementChecks(p);
-  const cases=['clean','border','frame','two','L','U','skew','square','outline','narrow','wide','many','wall','partition'];
+  const cases=['clean','border','frame','two','L','U','skew','square','outline','narrow','wide','many','wall','partition','storefront','title'];
   for(const kind of cases){
    const row=await sketch(p,kind,true);
    const detail=kind+': '+JSON.stringify(row);
    assert(row.confident&&Math.abs(row.w-720)<6&&Math.abs(row.d-600)<6,detail);
    assert.equal(row.n,kind==='U'?8:kind==='L'?6:4,detail);
-   const expected=['wall','partition'].includes(kind)?1:kind==='many'?36:['two','L','U','skew'].includes(kind)?0:2;
+   const expected=['wall','partition'].includes(kind)?1:kind==='many'?36:['two','L','U','skew','title','storefront'].includes(kind)?0:2;
    assert.equal(row.blocks,expected,detail);
    assert.equal(row.extra,kind==='two'?1:0,detail);
    if(kind==='skew')assert(row.corrected,detail);
-   if(!['L','U'].includes(kind))assert(Math.abs(row.width-(kind==='narrow'?.9:kind==='wide'?3.6:1.8))<.08,detail);
+   if(!['L','U'].includes(kind))assert(Math.abs(row.width-(kind==='narrow'?.9:kind==='wide'?3.6:kind==='storefront'?490/60:1.8))<.08,detail);
   }
   const checks=await p.evaluate(()=>{
    const G=window.plannerCheck;
+   const r={fixture:'real_round',id:'circle',w:1.204,d:1.204,c:[0,0],U:[1,0]};
+   const other={...r,id:'round2',c:[1.04,1.044]};
+   const actual=G.roundGap([r,other]);
+   if(Math.abs(actual.d-(Math.hypot(...other.c)-1.204))>1e-6||G.facingGap([r,other],[],[]))throw Error('圆架应按圆周而不是方形外框测距');
    const closed=G.layout({...G.SAMPLES[0],blocks:[[.1,3.8,11.9,4.2]]},{series:'real'});
    const errors=[];
    let combinations=0;
@@ -262,7 +283,7 @@ export async function geometryCases(browser){
   assert(checks.removed>0&&checks.count>0&&checks.behind===0,JSON.stringify(checks));
   assert.equal(checks.combinations,126);
   assert.deepEqual(checks.errors,[]);
-  console.log('14 种图纸、封闭区域过滤和 126 组货架陈列检查通过。');
+  console.log('16 种图纸、圆架测距、封闭区域过滤和 126 组货架陈列检查通过。');
  }finally{await p.close()}
 }
 

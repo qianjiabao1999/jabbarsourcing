@@ -1,5 +1,6 @@
 // 仅使用本机绘制的样图和内存中的双页 PDF，不发送表单或读用户资料。
 import { chromium, webkit, firefox } from 'playwright';
+import { plannerUpgrades } from './qa-store-upgrades.mjs';
 import { quoteEntrances, repeatedQuotes, adjustJourney } from './qa-store-editor.mjs';
 import { quoteHandoff, openingCases, geometryCases, cropCase, rackCases } from './qa-store-journey.mjs';
 import assert from 'node:assert/strict';
@@ -159,6 +160,7 @@ async function exercise(locale,width,height){
    await cropCase(p,via);
    if(width===1440)await rackCases(p,via);
    await adjustJourney(p,{via,fit,has3d,messages});
+   if(width===390)await plannerUpgrades(p,{via,fit,has3d,messages});
   }
   console.log('%s：入口、原站字体、七款、%s、导入、恢复和报价交接通过',label,has3d?'3D':'平面回退');
   return has3d;
