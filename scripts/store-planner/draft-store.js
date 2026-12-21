@@ -33,6 +33,18 @@ function local(id){
 }
 export async function draftStore(){
  let db;
+ const ownBackups=new Set();
+ // 同一草稿的检查、写入及删除要跨页串行；localStorage 本身没有条件写入。
+ async function exclusive(id,action){
+  let acquired=false;
+  try{
+   if(navigator.locks?.request)return await navigator.locks.request(prefix+id,()=>{
+    acquired=true;
+    return action();
+   });
+  }catch(e){if(acquired)throw e}
+  return action();
+ }
  try{
   db=await openDB();
   db.onversionchange=()=>{db.close();db=null};
@@ -61,7 +73,7 @@ export async function draftStore(){
   }catch(e){if(!fallback)throw e}
   return fallback||[];
  }
- async function write(summary,plan,library,keep,expected,same){
+ async function commit(summary,plan,library,keep,expected,same){
   const {id}=summary;
   const backup=localStorage.getItem(prefix+id)!==null;
   if(db&&!backup){
@@ -82,12 +94,20 @@ export async function draftStore(){
     return written;
    }catch{/* 整笔事务失败。仅在当前版本还有效时写备用记录。 */}
   }
+  // WebKit 在锁交接时仍可能短暂读到另一进程的旧值。因此只有创建此条
+  // 备用记录的当前页面才能覆盖它，重载或复制页在第一次编辑时另存。
+  if(expected!==null&&!ownBackups.has(id))return false;
   const [current]=await read(id,true);
   if(!same()||revisionOf(current)!==expected)return false;
   const raw=JSON.stringify([summary,plan,library()]);
+  if(backup&&revisionOf(local(id)?.[0])!==expected)return false;
   localStorage.setItem(prefix+id,raw);
   if(localStorage.getItem(prefix+id)!==raw)throw Error();
+  ownBackups.add(id);
   return true;
+ }
+ function write(summary,plan,library,keep,expected,same){
+  return exclusive(summary.id,()=>commit(summary,plan,library,keep,expected,same));
  }
  async function verified(row){
   const backup=local(row.id);
@@ -97,13 +117,15 @@ export async function draftStore(){
    [index.get(row.id),plans.getKey(row.id),library.getKey(row.id)]);
   return revisionOf(head)===row.revision&&plan===row.id&&models===row.id;
  }
- async function remove(id){
+ async function erase(id){
   // 只写成备用记录时，不能因为主库拒绝写入而无法删除该记录。
   if(db){
    const [row]=await request(db,false,index=>[index.get(id)]);
    if(row)await request(db,true,(...tables)=>{for(const table of tables)table.delete(id)});
   }
   localStorage.removeItem(prefix+id);
+  ownBackups.delete(id);
  }
+ const remove=id=>exclusive(id,()=>erase(id));
  return {all,read,write,verified,remove,close:()=>db?.close()};
 }

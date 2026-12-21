@@ -35,8 +35,11 @@ export function recovery(get,accept,notify,fail){
    const {source,model}=get();
    const data=writeProject(source,model,true);
    const pack=model.config.assets;
-   const library=()=>Object.fromEntries(Object.entries(pack||{}).map(([key,v])=>
-    [key,v===bundled?.[key]?null:bytesToText(v.data)]));
+   const library=()=>Object.fromEntries(Object.entries(pack||{}).map(([key,v])=>{
+    // 从草稿复原的内置模型不再是原对象；完整字节相同也只需存引用，避免备用库重复占用。
+    const encoded=v===bundled?.[key]?null:bytesToText(v.data);
+    return [key,encoded===nativePack[key]?null:encoded];
+   }));
    const same=()=>serial===seq;
    // 连续调整只排队写最新版本。首次编辑恢复副本时始终另存，包括换语、刷新之后。
    last=Promise.resolve(last).then(async()=>{

@@ -178,10 +178,8 @@ export async function multiTabDrafts(browser,base){
  const visit=async()=>{
   const page=await ctx.newPage();await page.goto(base+'/store-planner/');await ready(page);return page;
  };
- const add=async p=>{
-  await p.click('#add-rack');await p.click('#place-rack');
-  await p.waitForFunction(()=>document.querySelector('#draft-open').textContent===JSON.parse(document.querySelector('#messages').textContent).draftReady);
- };
+ const saved=p=>p.waitForFunction(()=>document.querySelector('#draft-open').textContent===JSON.parse(document.querySelector('#messages').textContent).draftReady);
+ const add=async p=>{await p.click('#add-rack');await p.click('#place-rack');await saved(p)};
  const count=p=>p.evaluate(()=>Number(document.querySelector('#isle-n').textContent)+Number(document.querySelector('#wall-n').textContent));
  try{
   const a=await visit();await add(a);assert.equal(await count(a),37);
@@ -202,5 +200,25 @@ export async function multiTabDrafts(browser,base){
   assert.equal(new Set(await a.locator('#draft-list strong').allTextContents()).size,2);
   assert.deepEqual(errors,[]);
   console.log('跨页恢复、刷新、换语、删除后另存与重载通过。');
+  await a.close();await b.close();
+  // 仿真浏览器复制标签页：仅复制此临时上下文的示例草稿引用，两页从同一版本同时修改。
+  await ctx.addInitScript(()=>Object.defineProperty(window,'indexedDB',{get(){throw new DOMException('unavailable','SecurityError')}}));
+  const first=await visit();await add(first);
+  const ref=await first.evaluate(()=>sessionStorage.getItem('jabbar.planner.current'));
+  assert(ref);
+  const second=await ctx.newPage();
+  await second.addInitScript(id=>{
+   const name='jabbar.planner.current';
+   if(!sessionStorage.getItem(name))sessionStorage.setItem(name,id);
+  },ref);
+  await second.goto(base+'/store-planner/');await ready(second);assert.equal(await count(second),37);
+  await second.click('#add-rack');
+  await Promise.all([first.uncheck('#show-pegs'),second.click('#place-rack')]);
+  await Promise.all([saved(first),saved(second)]);
+  await Promise.all([first.reload(),second.reload()]);await Promise.all([ready(first),ready(second)]);
+  assert.equal(await count(first),37);assert(!await first.isChecked('#show-pegs'));
+  assert.equal(await count(second),38);assert(await second.isChecked('#show-pegs'));
+  assert.deepEqual(errors,[]);
+  console.log('主库不可用时复制标签页并发编辑、恢复及挂品设置隔离通过。');
  }finally{await ctx.close()}
 }
