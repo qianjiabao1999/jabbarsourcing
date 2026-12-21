@@ -71,10 +71,11 @@ function suggest(m,r,origin,reachable,refine=false){
  return null;
 }
 
-export function placementTool(commit){
+export function placementTool(commit,inspect){
  const dialog=$('position'),c=$('position-map'),g=c.getContext('2d');
  const kind=$('position-model'),section=$('position-cat'),submit=$('place-rack'),note=$('position-note');
- let m,r,origin,zoom,center,map,drag,checked,adjusted,pinch;
+ let m,r,origin,zoom,center,map,drag,checked,adjusted,pinch,noBetter;
+ const unchanged=old=>old&&old.cat===r.cat&&old.fixture===r.fixture&&dist(old.c,r.c)<1e-6&&dist(old.U,r.U)<1e-6;
  const fingers=new Map();
  // 复用上次位置的可达性结果。移动、旋转都会替换坐标或方向数组。
  function reachable(row){
@@ -110,6 +111,11 @@ export function placementTool(commit){
   tag(g,...face,5,color,'#fff',2);
   submit.disabled=!!error||!!drag||!!pinch;
   note.textContent=error||(gap?format(uiText.projected,gap.d.toFixed(3),m.config.spacing.toFixed(2)):uiText.placeHint);
+  // 结果是当前姿态的状态，不是一次性的文案，旋屏和画布重绘后仍要可见。
+  const limited=noBetter&&unchanged(noBetter);
+  if(limited)note.textContent=uiText.noBetter+' · '+note.textContent;
+  $('suggest-rack').disabled=!!limited;
+  submit.textContent=limited&&unchanged(m.units.find(t=>t.id===r.id))?uiText.rackOptions:uiText.placeRack;
   note.classList.toggle('warn',!!error||!!tight);
   $('position-minus').disabled=zoom===1;$('position-plus').disabled=zoom>=12;
   const angle=(Math.round(orientation(r)*180/Math.PI)+360)%360;
@@ -133,12 +139,12 @@ export function placementTool(commit){
  $('suggest-rack').onclick=()=>{
   const result=suggest(m,r,null,reachable,true);
   if(!result||dist(result,r.c)<.001){
-   paint();note.textContent=uiText.noBetter+' · '+note.textContent;return;
+   noBetter={...r};paint();return;
   }
   const previous=localGap(m,r)?.d??Infinity;
   if(!obstruction(m,r)&&reachable(r)&&previous<m.config.spacing&&
      (localGap(m,{...r,c:result})?.d??Infinity)<=previous+1e-6){
-   paint();note.textContent=uiText.noBetter+' · '+note.textContent;return;
+   noBetter={...r};paint();return;
   }
   move(result);
  };
@@ -212,7 +218,12 @@ export function placementTool(commit){
   if(!r||submit.disabled)return;
   try{
    const old=m.units.find(u=>u.id===r.id);
-   if(old&&old.cat===r.cat&&old.fixture===r.fixture&&dist(old.c,r.c)<1e-6&&dist(old.U,r.U)<1e-6){
+   if(unchanged(old)){
+    if(noBetter&&unchanged(noBetter)){
+     dialog.close();
+     if(!$('shelf').open)inspect(old);
+     return;
+    }
     dialog.close();$('shelf').close();return;
    }
    commit(adjustRack(m,r),r.id);dialog.close();
@@ -221,7 +232,7 @@ export function placementTool(commit){
  new ResizeObserver(paint).observe(c);
  dialog.addEventListener('close',()=>{if(!dialog.open)m=r=origin=drag=map=checked=null});
  return (model,row,duplicate=false,correct=false)=>{
-  m=model;origin=row;drag=pinch=checked=null;adjusted=false;fingers.clear();
+  m=model;origin=row;drag=pinch=checked=noBetter=null;adjusted=false;fingers.clear();
   const isMove=!!row&&!duplicate;
   $('position-title').textContent=isMove?uiText.moveRack:duplicate?uiText.copyRack:uiText.addRack;
   const list=m.config.series==='classic'?Object.values(SHELVES):FIXTURES;

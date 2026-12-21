@@ -33,38 +33,74 @@ export function thumbnail(c,src,area){
  g.fillStyle='#fff';g.fillRect(0,0,w,h);
  inkPlan(g,src,{...viewport(src,w,h,8),area},false);
 }
-const copy=({outline,blocks,door,confident,found,skipped,ambiguous,initialBlocks,isSample,saved})=>structuredClone({outline,blocks,door,confident,found,skipped,ambiguous,initialBlocks,isSample,saved});
+const copy=({outline,blocks,door,confident,found,skipped,ambiguous,initialBlocks,isSample,saved,review={},windows=[]})=>
+ structuredClone({outline,blocks,door,confident,found,skipped,ambiguous,initialBlocks,isSample,saved,review,windows});
 export function editor(commit){
  const dlg=$('edit'),c=$('map'),g=c.getContext('2d'),area=$('target');
  let draft,zoom=1,mode,pan,transform,redrawing,box,invalid,action;
  const changes=[],touches=new Map(),pick=$('entry-pick'),width=$('door-width'),verified=$('verify-trace');
  let selected=0;
  const opening=()=>selected===0?draft.door:draft.door?.extra?.[selected-1];
+ const guide=()=>draft.blocks.find(b=>draft.review.guides?.some(line=>line.every((x,i)=>b[i]===x)));
  function entryForm(){
   const extra=draft.door?.extra||[];
-  if(selected>extra.length)selected=0;
+  if(selected>extra.length||selected < -1-draft.windows.length)selected=0;
   pick.replaceChildren(new Option(uiText.entrance,0));
   extra.forEach((d,i)=>pick.add(new Option(uiText.exitLabel+' '+(i+1),i+1)));
+  draft.windows.forEach((d,i)=>pick.add(new Option(uiText.windowLabel+' '+(i+1),-2-i)));
   if(extra.length<11)pick.add(new Option(uiText.newExit,-1));
   pick.value=String(selected);
   pick.disabled=!draft.door; width.disabled=!opening();
   width.value=opening()?.invalidWidth??opening()?.fixed??'';
-  $('remove-exit').hidden=selected<=0;
+  $('main-entry').hidden=selected<=0;
+  $('window-role').hidden=selected===0||selected===-1||selected<-1&&extra.length>=11||selected>0&&draft.windows.length>=64;
+  $('window-role').textContent=selected<-1?uiText.turnToDoor:uiText.markWindow;
+  $('remove-exit').hidden=selected===0||selected===-1;
+  $('remove-exit').textContent=selected<-1?uiText.markWall:uiText.removeExit;
  }
  pick.onchange=()=>{selected=+pick.value;setMode('door');entryForm();check();if(selected===-1)c.focus()};
- $('remove-exit').onclick=()=>{if(selected<=0)return;save();draft.door.extra.splice(selected-1,1);selected=0;refresh()};
+ $('main-entry').onclick=()=>{
+  if(selected<=0)return;
+  save();
+  const {extra,...main}=draft.door,chosen=extra[selected-1];
+  extra[selected-1]=main;draft.door={...chosen,extra};
+  draft.found=true;selected=0;refresh();
+ };
+ $('window-role').onclick=()=>{
+  if(selected===0||selected===-1)return;
+  save();
+  const extra=draft.door.extra??=[];
+  if(selected>0){
+   const d=extra.splice(selected-1,1)[0];
+   const info=doorInfo(draft.outline,d,read()||120);
+   draft.windows.push({edge:d.edge,t:info.t,ratio:info.fraction*2,fixed:d.fixed});
+   selected=-1-draft.windows.length;
+  }else{
+   const d=draft.windows.splice(-selected-2,1)[0];
+   if(!draft.found&&!draft.isSample&&!draft.saved){draft.door={...d,extra};draft.found=true;selected=0}
+   else selected=extra.push(d);
+  }
+  refresh();
+ };
+ $('remove-exit').onclick=()=>{
+  if(selected===0||selected===-1)return;
+  save();
+  if(selected>0)draft.door.extra.splice(selected-1,1);
+  else draft.windows.splice(-selected-2,1);
+  selected=0;refresh();
+ };
  width.oninput=()=>{
   const d=opening();if(!d)return;
   const v=width.value.trim();d.fixed=v?measurement(v,.65,110):undefined;
   if(Number.isNaN(d.fixed))d.invalidWidth=v;
   else delete d.invalidWidth;
-  paint();check();
+  verified.checked=false;scanInfo();paint();check();
  };
  width.onfocus=()=>{if(opening())save()};
  verified.onchange=()=>check();
  const read=()=>readArea(area.value);
  const error=msg=>{$('edit-msg').textContent=msg||''};
- function save(){changes.push({shape:copy(draft),redrawing,image:draft.image,paper:draft.paper});if(changes.length>100)changes.shift()}
+ function save(){verified.checked=false;changes.push({shape:copy(draft),redrawing,image:draft.image,paper:draft.paper});if(changes.length>100)changes.shift()}
 
  function check(show=false){
   const value=read(),P=draft.outline;
@@ -93,7 +129,7 @@ export function editor(commit){
   const w=c.clientWidth,h=c.clientHeight;if(!dlg.open||!w||!h||!draft)return;
   transform=viewport(draft,w,h,18,zoom,pan);
   fitView(g,w,h);
-  inkPlan(g,draft,{...transform,mode,area:read()||120,box},true);
+  inkPlan(g,draft,{...transform,mode,area:read()||120,box,guide:guide(),selected},true);
   $('clear-blocks').disabled=!draft.blocks.length;
   $('undo').disabled=!changes.length&&!box;
   $('blue-plus').disabled=zoom>=9;$('blue-minus').disabled=zoom<=1;
@@ -135,19 +171,45 @@ export function editor(commit){
    if(validate(draft.outline))return error(validate(draft.outline));
    redrawing=false;setMode('door');return;
   }
-  save();draft.outline=[];draft.door=null;selected=0;redrawing=true;setMode('edge');
+  save();draft.outline=[];draft.door=null;draft.windows=[];selected=0;redrawing=true;setMode('edge');
  };
  $('clear-blocks').onclick=()=>{save();draft.blocks=[];box=null;refresh()};
+ function removeMark(b){
+  save();
+  draft.blocks.splice(draft.blocks.indexOf(b),1);
+  // 确认忽略贯穿入口的标注时，同时接回被它拆开的门洞。不覆盖手填门宽。
+  const door=draft.door;
+  if(!door?.ratio||door.fixed||!door.extra?.length||!draft.review.guides?.some(line=>line.every((x,i)=>b[i]===x)))return;
+  const r=rectOf(b),edge=edges(draft.outline)[door.edge];
+  for(const [i,d] of door.extra.entries()){
+   if(d.edge!==door.edge||!d.ratio||d.fixed)continue;
+   const [a,z]=d.t<door.t?[d,door]:[door,d];
+   const lo=a.t+a.ratio/2,hi=z.t-z.ratio/2,p=mix(...edge,(lo+hi)/2);
+   if(Math.abs(hi-lo)*dist(...edge)>Math.min(r.w,r.d)+4)continue;
+   if(Math.abs(p[0]-r.c[0])>r.w/2+12||Math.abs(p[1]-r.c[1])>r.d/2+12)continue;
+   const start=a.t-a.ratio/2,end=z.t+z.ratio/2;
+   door.t=(start+end)/2;door.ratio=end-start;door.extra.splice(i,1);selected=0;
+   break;
+  }
+ }
+ $('ignore-guide').onclick=()=>{const line=guide();if(line){removeMark(line);refresh()}};
  function scanInfo(){
   const msg=(draft.pages?format(uiText.pdfPage,draft.pages)+' ':'')+(draft.skipped?format(uiText.omitted,draft.skipped)+' ':'');
-  $('verify-box').hidden=!draft.skipped&&(draft.confident&&draft.found||draft.isSample||draft.saved);
+  const flags=draft.review;
+  const multiple=draft.door?.extra?.length&&![draft.door,...draft.door.extra].every(d=>Number.isFinite(d.fixed));
+  const low=multiple||flags.columns||flags.leaves||flags.glass||flags.axes||flags.arrow||flags.offset||flags.guides?.length;
+  $('ignore-guide').hidden=!guide();
+  $('verify-box').hidden=!draft.skipped&&(draft.confident&&draft.found&&!low||draft.isSample||draft.saved);
   if(draft.isSample||draft.saved){
    $('scan-status').textContent=msg+(draft.isSample?uiText.moveCorners:uiText.restoredOutline)+' '+uiText.keepClear+' ('+draft.blocks.length+')';
+   if(draft.windows.length)$('scan-status').textContent+=' '+uiText.reviewGlass;
    return;
   }
   const initial=draft.initialBlocks!=null&&draft.initialBlocks!==draft.blocks.length?format(uiText.initialMarks,draft.initialBlocks)+' ':'';
   $('scan-status').textContent=msg+initial+(draft.ambiguous?uiText.severalPlans+' ':'')+(!draft.outline.length?uiText.unclear:
    (draft.confident?uiText.traced:uiText.estimated)+' '+format(uiText.checkMarks,draft.found?uiText.foundDoor:uiText.guessedDoor,draft.blocks.length));
+  if(draft.windows.length)$('scan-status').textContent+=' '+uiText.reviewGlass;
+  if(flags.axes||flags.arrow)$('scan-status').textContent+=' '+uiText.reviewInk;
  }
  function rescan(image){
   const next=trace(image);
@@ -221,6 +283,7 @@ export function editor(commit){
  function tap(p,i){
   const v=point(p),P=draft.outline;
   if(mode==='door'){
+   if(selected<-1)return error(uiText.reviewGlass);
    const {edge,t,d}=nearest(P,v);
    if(d*transform.factor>36)return error(uiText.touchWall);
    save();
@@ -233,7 +296,7 @@ export function editor(commit){
    if(box)return addBox(box[0],v);
    if(mode==='crop'){box=[v];refresh();return}
    const j=draft.blocks.findIndex(b=>dist(transform.to(rectOf(b).c),p)<17);
-   if(j!==-1){save();draft.blocks.splice(j,1)}else box=[v];
+   if(j!==-1)removeMark(draft.blocks[j]);else box=[v];
    refresh();return;
   }
   if(redrawing&&P.length>=3&&i===0){$('redraw').click();return}
@@ -242,13 +305,14 @@ export function editor(commit){
   if(redrawing){save();P.push(v);refresh();return}
   const near=nearest(P,v);
   if(near.d*transform.factor>13)return;
-  const doors=[draft.door,...(draft.door.extra||[])],area=read()||120;
+  const doors=[draft.door,...(draft.door.extra||[]),...draft.windows],area=read()||120;
   if(doors.some(d=>{
    const {t,fraction}=doorInfo(P,d,area);
    return d.edge===near.edge&&Math.abs(t-near.t)<fraction-1e-7;
   }))return error(uiText.doorCorner);
   save();
   const next=P.slice();next.splice(near.edge+1,0,near.point);
+  draft.windows=draft.windows.map(d=>remapDoors(P,next,d,area));
   draft.door=remapDoors(P,next,draft.door,area);
   draft.outline=next;refresh();
  }
@@ -265,7 +329,7 @@ export function editor(commit){
   if(action?.block)box=null;
   if(action?.changed)undo();action=null;paint();
  };
- area.oninput=()=>{paint();check()};
+ area.oninput=()=>{verified.checked=false;paint();check()};
  dlg.addEventListener('keydown',e=>{
   if(e.key.toLowerCase()==='z'&&(e.ctrlKey||e.metaKey)&&e.target!==area){e.preventDefault();undo()}
   if(e.key==='Enter'&&e.target===area){e.preventDefault();$('apply').click()}

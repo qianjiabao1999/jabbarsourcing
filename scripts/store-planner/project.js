@@ -51,9 +51,12 @@ export function writeProject(source,model,local=false){
  const {outline,blocks,door}=source;
  const opening=({edge,t,ratio,fixed})=>({edge,t,ratio,fixed});
  const plan={outline,blocks,door:{...opening(door),extra:(door.extra||[]).map(opening)}};
+ if(source.windows?.length)plan.windows=source.windows.map(opening);
  const assignments=model.units.filter(r=>r.type!=='counter').map(({id,cat,fixture})=>fixture?[id,cat,fixture]:[id,cat]);
  const meshes=local?undefined:Object.fromEntries(Object.entries(model.config.assets||{}).map(([k,v])=>[k,bytesToText(v.data)]));
  const options=Object.fromEntries(Object.keys(CONFIG).map(k=>[k,model.config[k]]));
+ // 不给历史方案增加默认字段；只有明确关闭时才记录。
+ if(model.config.showPegs===false)options.showPegs=false;
  const manual=model.units.filter(r=>r.manual).map(r=>r.id);
  return JSON.stringify({format:FORMAT,version:REVISION,plan,options,assignments,manual,placements:placements(model),meshes,custom:model.config.custom||{}},null,2);
 }
@@ -70,7 +73,9 @@ export async function readProject(text,meshes){
  if(!Array.isArray(plan?.outline)||plan.outline.length>64||!plan.outline.every(p=>ok(p,2))||
   !Array.isArray(plan.blocks)||plan.blocks.length>256||!plan.blocks.every(b=>ok(b,4)||ok(b,8)&&footprint(rectOf(b)).flat().every((x,i)=>Math.abs(x-b[i])<.001))||
      !plan.door||!Array.isArray(plan.door.extra??[])||(plan.door.extra?.length||0)>11)throw Error(uiText.badPlan);
- for(const d of [plan.door,...(plan.door.extra||[])]){
+ const windows=plan.windows??[];
+ if(!Array.isArray(windows)||windows.length>64||windows.some(d=>!Number.isFinite(d?.ratio)))throw Error(uiText.badPlan);
+ for(const d of [plan.door,...(plan.door.extra||[]),...windows]){
   if(!Number.isInteger(d?.edge)||!plan.outline[d.edge]||!Number.isFinite(d.t)||d.t<0||d.t>1||
      d.fixed!=null&&(!Number.isFinite(d.fixed)||d.fixed<.65||d.fixed>110)||
      d.ratio!=null&&(!Number.isFinite(d.ratio)||d.ratio<=0||d.ratio>1))throw Error(uiText.badPlan);
@@ -80,6 +85,8 @@ export async function readProject(text,meshes){
   !['modern','warm'].includes(o.style)||!Number.isFinite(o.spacing)||o.spacing<.9||o.spacing>1.8||
   typeof o.exhibits!=='boolean'||typeof o.walls!=='boolean'||typeof o.cash!=='boolean'||!custom||Array.isArray(custom)||typeof custom!=='object')throw Error(uiText.badOptions);
  const opts=Object.fromEntries(Object.keys(CONFIG).map(k=>[k,o[k]]));
+ if(o.showPegs!==undefined&&typeof o.showPegs!=='boolean')throw Error(uiText.badOptions);
+ if(o.showPegs===false)opts.showPegs=false;
  Object.assign(opts,await restoreLibrary(meshes?{...data,meshes}:data));
  const spec=site(plan,opts);
  const {x,z,w,d}=bounds(plan.outline);
@@ -90,7 +97,7 @@ export async function readProject(text,meshes){
  const scale=920/Math.max(w,d);
  const opening=({edge,t,ratio,fixed})=>({edge,t,ratio,fixed});
  Object.assign(source,{isSample:false,saved:true,paper:{scale,origin:[x-105/scale,z-105/scale]},
-  outline:plan.outline,blocks:plan.blocks,
+  outline:plan.outline,blocks:plan.blocks,windows:windows.map(opening),
   door:{...opening(plan.door),extra:(plan.door.extra||[]).map(opening)}});
  const model=restorePlacements(layout(source,opts),data.placements);
  if(!Array.isArray(assignments)||assignments.length>3000||assignments.some(a=>!Array.isArray(a)))throw Error(uiText.mismatchCount);

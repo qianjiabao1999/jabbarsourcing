@@ -1,5 +1,6 @@
 import {quad,rectOf,dist,edges,norm,perpendicular,plus,mul,minus,mix,signed,validate,defaultDoor,clamp} from './plan.js';
 import {contours,obstacles,straighten} from './walls.js';
+import {stripAxes,stripArrows,mergeLeaves} from './annotations.js';
 
 // 将简单黑白线稿的主墙体与尺寸标注分开。只给出候选，客户确认后再排架。
 function groups(bits,w,h,minN){
@@ -73,27 +74,44 @@ function path(c,w,h,swap=false){
  const result=left.concat(right.reverse());
  return swap?result.map(([x,y])=>[y,x]):result;
 }
-function guessDoor(P,bits,w,h,thickness){
+function guessDoor(P,bits,w,h,thickness,grey,review,windows){
  const preferred=defaultDoor(P),openings=[];
  edges(P).forEach(([a,b],i)=>{
   const l=dist(a,b),v=perpendicular(norm(minus(b,a)));
   if(l<Math.max(24,thickness*4))return;
-  let start=-1;
+  const axis=norm(minus(b,a)),runs=[];
+  const at=(offset,depth)=>{
+   const x=Math.round(a[0]+offset*axis[0]+depth*v[0]),y=Math.round(a[1]+offset*axis[1]+depth*v[1]);
+   return x>=0&&x<w&&y>=0&&y<h?grey[y*w+x]:255;
+  };
+  let start=-1,lines=0;
   for(let j=0;j<=l;j++){
    const p=mix(a,b,j/l);
-   let hits=0;
+   let hits=0,bands=0,on=false,ink=0;
    for(let k=-thickness;k<=thickness;k++){
     const [x,z]=plus(p,mul(v,k)).map(Math.round);
     if(x>=0&&x<w&&z>=0&&z<h&&bits[z*w+x])hits++;
+    if(grey){
+     const stroke=at(j,k)<219;
+     if(stroke&&!on)bands++;
+     if(stroke)ink++;
+     on=stroke;
+    }
    }
-   if(hits<1){if(start===-1)start=j;continue}
+   const parallel=bands===2&&ink<=Math.max(4,thickness*.6);
+   if(hits<1||parallel){if(start===-1){start=j;lines=0}if(parallel)lines++;continue}
    if(start<0)continue;
    const span=j-start;
    // 宽店面也有门洞；只有两端均有墙段支撑时才自动量取，不能用整边缺墙猜门。
    if(start>=Math.max(.025*l,thickness)&&j<l-Math.max(.025*l,thickness)&&span>Math.max(6,thickness*1.7)&&span<l*.94){
-     openings.push({edge:i,t:(start+j-.5)/2/l,ratio:span/l});
+     runs.push({lo:start,hi:j,window:lines>span*.74});
    }
    start=-1;
+  }
+  if(grey)mergeLeaves(runs,at,thickness,review);
+  for(const {lo,hi,window} of runs){
+   const opening={edge:i,t:(lo+hi-.5)/2/l,ratio:(hi-lo)/l};
+   if(window)windows.push(opening);else openings.push(opening);
   }
  });
  // 保留门洞占墙长的比例，填写面积后再按米换算；同宽时优先下侧入口。
@@ -107,7 +125,7 @@ export function trace(source,correct=true){
  const W0=source.width,H0=source.height,k=Math.min(1,1440/Math.max(W0,H0));
  const w=Math.max(1,Math.round(W0*k)),h=Math.max(1,Math.round(H0*k));
  const scale=[W0/w,H0/h],back=p=>p.map((x,i)=>x*scale[i%2]);
- const none=()=>({outline:[],blocks:[],door:null,found:false,confident:false,ambiguous:false,skipped:0,initialBlocks:0});
+ const none=()=>({outline:[],blocks:[],door:null,found:false,confident:false,ambiguous:false,skipped:0,initialBlocks:0,review:{},windows:[]});
  if(w<42||h<42)return none();
  const px=source.getContext('2d',{willReadFrequently:true}).getImageData(0,0,W0,H0).data;
  const grey=new Uint8Array(w*h);
@@ -125,6 +143,7 @@ export function trace(source,correct=true){
   grey[y*w+x]=value;if(value<100)dark++;
  }
  if(dark>w*h*.6)for(let i=0;i<grey.length;i++)grey[i]=255-grey[i];
+ const review={axes:stripAxes(grey,w,h)};
  const bits=new Uint8Array(w*h);
  let mask,choice,best=0,all=[];
  for(const threshold of [110,175,219]){
@@ -149,6 +168,7 @@ export function trace(source,correct=true){
   }
  }
  const {x0,y0,x1,y1,width:W,height:H,count}=choice;
+ review.arrow=stripArrows(all,mask,grey,w,choice);
  let thick=clamp(Math.round(count/(2*(W+H))),1,12);
  const polys=[path(choice,w,h),path(choice,w,h,true)].filter(P=>!validate(P));
  // 入口会使某些扫描线中断，优先采用被实际墙线支持的转角，避免错把门洞边缘当作折角。
@@ -190,12 +210,26 @@ export function trace(source,correct=true){
   return plus(a,mul(plus(perpendicular(e),perpendicular(f)),(thick-1)/2));
  });
  if(!validate(fine))P=fine;
- const openings=guessDoor(P,mask,w,h,thick+2);
+ const windows=[],openings=guessDoor(P,mask,w,h,thick+2,grey,review,windows);
+ review.glass=!!windows.length;
+ review.offset=!!choice.offset;
  const door=openings[0]||defaultDoor(P);
  const outline=P.map(back);
  // 墙色不能决定室内障碍的阈值，深色外框内也可能有浅灰色柱和隔墙。
- const pale=grey.map(v=>v<219?1:0);
- const candidates=obstacles(P,pale,w,h,choice,thick,openings,groups);
+ const counts=new Uint32Array(256);
+ for(const value of grey)counts[value]++;
+ let paper=255,total=0;
+ while(paper>0&&(total+=counts[paper])<grey.length*.15)paper--;
+ const limit=clamp(paper-12,219,243);
+ const pale=grey.map(v=>v<limit?1:0);
+ const meta={grey};
+ const candidates=obstacles(P,pale,w,h,choice,thick,openings,groups,meta);
+ review.columns=!!meta.columns;
+ // 贯穿店面的细线也可能是实墙，只供逐条核对。此处不自动清掉它们。
+ review.guides=candidates.slice(0,256).filter(b=>b.length===4&&(
+   b[2]-b[0]>.80*W&&b[3]-b[1]<=Math.min(3,thick*.38)||
+   b[3]-b[1]>.80*H&&b[2]-b[0]<=Math.min(3,thick*.38)
+ )).map(back);
  const blocks=candidates.slice(0,256).map(b=>{
   if(b.length===4)return back(b);
   const {c,w:span,d,U}=rectOf(b);
@@ -203,5 +237,5 @@ export function trace(source,correct=true){
   return quad(back(c),norm(delta),span*length,d*scale[0]*scale[1]/length).flat();
  });
  const skipped=Math.max(0,candidates.length-256)+Math.max(0,openings.length-12);
- return {outline,blocks,door:{edge:door.edge,t:door.t,ratio:door.ratio,extra:openings.slice(1,12)},found:!!openings.length,confident,ambiguous,skipped,initialBlocks:blocks.length};
+ return {outline,blocks,door:{edge:door.edge,t:door.t,ratio:door.ratio,extra:openings.slice(1,12)},found:!!openings.length,confident,ambiguous,skipped,initialBlocks:blocks.length,review,windows:windows.slice(0,12)};
 }

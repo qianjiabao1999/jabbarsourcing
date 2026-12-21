@@ -143,7 +143,7 @@ export function mergeStraight(plan,area){
  const P=plan.outline;
  const outline=P.filter((p,i)=>project(p,P[(i+P.length-1)%P.length],P[(i+1)%P.length]).d>1e-7);
  if(outline.length===P.length||validate(outline))return plan;
- return {...plan,outline,door:remapDoors(P,outline,plan.door,area)};
+ return {...plan,outline,door:remapDoors(P,outline,plan.door,area),windows:plan.windows?.map(d=>remapDoors(P,outline,d,area))};
 }
 function metricBlock(b,model){
  const r=rectOf(b);
@@ -216,12 +216,20 @@ export function facingGap(groups,blocks,P,focus=null){
 }
 // 圆架没有四个平直的正面。圆对圆取圆心连线，圆对矩形取局部坐标投影；
 // 此读数独立于相对架面间距，不把斜角最近点当作整条过道。
-function rim(a,b){
+function rim(a,b,buffer){
  const circular=b.fixture==='real_round',radius=a.w/2,other=circular?b.w/2:0;
  const [x,y]=local(a.c,b);
  const target=circular?b.c:plus(b.c,plus(mul(b.U,clamp(x,-b.w/2,b.w/2)),mul(perpendicular(b.U),clamp(y,-b.d/2,b.d/2))));
+ const gap=dist(target,a.c)-radius-other;
+ if(buffer!==undefined)return gap<buffer-1e-6;
  const axis=norm(minus(target,a.c));
- return {rack:a.id,opposite:b.id,p:plus(a.c,mul(axis,radius)),point:minus(target,mul(axis,other)),d:Math.max(0,dist(target,a.c)-radius-other)};
+ return {rack:a.id,opposite:b.id,p:plus(a.c,mul(axis,radius)),point:minus(target,mul(axis,other)),d:Math.max(0,gap)};
+}
+// 保持旧版自动排布的预留范围与存档可复算；手调与恢复按实际圆周验碰撞。
+export function placementOverlap(a,b,space=0){
+ if(a.fixture==='real_round')return rim(a,b,space);
+ if(b.fixture==='real_round')return rim(b,a,space);
+ return overlap(a,b,space);
 }
 export function roundGap(groups,focus=null){
  let best=null;

@@ -1248,26 +1248,33 @@
       }
       planDelta.hidden = true;
       planDelta.textContent = "";
-      if (!storePlan || !storePlan.count || !planTerms || items.firstIsItem() ||
+      // 删除最后一条附加商品后，数量仍属于商品 1；只要回到单款方案就重新核对。
+      if (!storePlan || !storePlan.count || !planTerms ||
           (hint && hint.closest(".inquiry-item-counts")) ||
-          (readValue("product") !== storePlan.product && !readValue("note").includes(storePlan.note))) return;
+          readValue("product") !== storePlan.product) return;
       if (actual === storePlan.quantity) return;
       var normalized = actual.normalize("NFKC").replace(/[٠-٩۰-۹]/g, function (c) { return c.charCodeAt(0) & 15; });
-      var number = normalized.match(/^(\d{1,6})(?:\s*[^\d.,٫٬+\-/]*)?$/);
+      // 仅接受纯整数、明确的货架单位或原摘要中的数量模板。不能把箱、重量、百分比当成节。
+      var number = normalized.match(/^(\d{1,6})$/);
+      if (!number) {
+        var digits = normalized.match(/\d{1,6}/);
+        if (digits && planTerms.rackTotal.replace("{0}",digits[0]).normalize("NFKC") === normalized) number = digits;
+        else number = normalized.match(/^(\d{1,6})\s*(?:节(?:货架)?|货架|(?:shelving )?units?|racks?|estanterías?|módulos?|وحدة(?: رفوف)?|وحدات رفوف|rayonnages?|modules?|estantes?|секц\.?|секций|стеллажей|regale?|einheiten|scaffali|moduli|raf|ünite)$/i);
+      }
       var values = document.createElement("strong");
       values.textContent = planTerms.plannedQty + ": " + storePlan.count + " · " + planTerms.askedQty + ": ";
       var output = document.createElement("bdi");
       output.textContent = actual || planTerms.noQty;
       values.append(output);
       if (number) {
-        var difference = Number(number[1]) - storePlan.count;
+        var difference = Number(number[1] || number[0]) - storePlan.count;
         if (!difference) return;
         var words = planTerms.qtyDelta.split("{0}"), diff = document.createElement("bdi");
         diff.dir = "ltr";
         diff.textContent = (difference > 0 ? "+" : "") + difference;
         values.append(" · " + words[0], diff, words[1] || "");
       }
-      planDelta.append(values, " ", planTerms.checkPlanQty);
+      planDelta.append(values, " ", actual && !number ? (planTerms.checkUnits || planTerms.checkPlanQty) : planTerms.checkPlanQty);
       planDelta.hidden = false;
       if (hint && !hint.hidden) {
         hint.dataset.planHidden = "1";

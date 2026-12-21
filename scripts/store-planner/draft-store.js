@@ -2,6 +2,7 @@
 // 中可能能打开却不能写入；失败时再尝试以单条记录写入同一浏览器的本地存储。
 const stores=['summary','plans','libraries'];
 const prefix='jabbar.planner.draft.';
+export const revisionOf=row=>row?.revision??row?.time??null;
 function openDB(){
  return new Promise((resolve,reject)=>{
   const op=indexedDB.open('jabbar-store-drafts',1);
@@ -60,22 +61,41 @@ export async function draftStore(){
   }catch(e){if(!fallback)throw e}
   return fallback||[];
  }
- async function write(summary,plan,library,keep,same){
+ async function write(summary,plan,library,keep,expected,same){
   const {id}=summary;
   const backup=localStorage.getItem(prefix+id)!==null;
   if(db&&!backup){
    try{
+    let written=false;
     await request(db,true,(index,plans,models)=>{
-     index.put(summary,id);plans.put(plan,id);
-     if(!keep)models.put(library(),id);
+     // 先在同一写事务里校验版本。别的标签页已删除或更新时，不能复用旧模型引用。
+     const before=index.get(id),present=models.getKey(id);
+     present.onsuccess=()=>{
+      if(!same()||revisionOf(before.result)!==expected)return;
+      try{
+       index.put(summary,id);plans.put(plan,id);
+       if(!keep||present.result===undefined)models.put(library(),id);
+       written=true;
+      }catch{index.transaction.abort()}
+     };
     });
-    return;
+    return written;
    }catch{/* 整笔事务失败。仅在当前版本还有效时写备用记录。 */}
   }
-  if(!same())return;
+  const [current]=await read(id,true);
+  if(!same()||revisionOf(current)!==expected)return false;
   const raw=JSON.stringify([summary,plan,library()]);
   localStorage.setItem(prefix+id,raw);
   if(localStorage.getItem(prefix+id)!==raw)throw Error();
+  return true;
+ }
+ async function verified(row){
+  const backup=local(row.id);
+  if(backup&&revisionOf(backup[0])===row.revision)return true;
+  if(!db)return false;
+  const [head,plan,models]=await request(db,false,(index,plans,library)=>
+   [index.get(row.id),plans.getKey(row.id),library.getKey(row.id)]);
+  return revisionOf(head)===row.revision&&plan===row.id&&models===row.id;
  }
  async function remove(id){
   // 只写成备用记录时，不能因为主库拒绝写入而无法删除该记录。
@@ -85,5 +105,5 @@ export async function draftStore(){
   }
   localStorage.removeItem(prefix+id);
  }
- return {all,read,write,remove,close:()=>db?.close()};
+ return {all,read,write,verified,remove,close:()=>db?.close()};
 }

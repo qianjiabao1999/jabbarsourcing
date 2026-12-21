@@ -1,4 +1,4 @@
-import {draftStore} from './draft-store.js';
+import {draftStore,revisionOf} from './draft-store.js';
 import {uiText,format} from './uiText.js';
 import {readProject,writeProject} from './project.js';
 import {bytesToText} from './glb.js';
@@ -7,6 +7,7 @@ import {nativePack} from '/assets/store-planner/products-v1.js';
 // 只保存可复算的几何参数。照片、图纸文件名、相机画面及询价内容不进入数据库。
 const $=id=>document.getElementById(id),life=24*3600*1000;
 const marker='jabbar.planner.current',preference='jabbar.planner.pause',switching='jabbar.planner.language';
+const copyMarker='jabbar.planner.copy',deleted='jabbar.planner.deleted';
 const token=()=>Array.from(crypto.getRandomValues(new Uint32Array(4)),n=>n.toString(36)).join('-');
 const fresh=row=>row&&row.time<=Date.now()+60000&&Date.now()-row.time<life;
 const title=row=>row.area+' m² · '+format(uiText.totalCount,row.count)+' · '+new Date(row.time).toLocaleString(document.documentElement.lang,{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
@@ -14,37 +15,50 @@ const title=row=>row.area+' m² · '+format(uiText.totalCount,row.count)+' · '+
 export function recovery(get,accept,notify,fail){
  const manager=$('draft-manager'),toggle=$('draft-enabled'),label=$('draft-open'),panel=$('draft-notice');
  let db,bundled,active,previous,assets,last=null,busy=false,seq=0,ready=false;
- let committed=false,fork=false;
+ let committed=false,fork=false,revision=null,generation=0;
  const display=text=>{label.textContent=text;$('draft-status').textContent=text};
  const status=()=>display(!db?uiText.draftError:!toggle.checked?uiText.draftPaused:active?uiText.draftReady:uiText.drafts);
  const hide=()=>{panel.hidden=true;previous=null};
  const error=()=>display(uiText.draftError);
  function reset(){
-  seq++;active=assets=last=null;committed=fork=false;
-  try{sessionStorage.removeItem(marker)}catch{}
+  seq++;generation++;active=assets=last=revision=null;committed=fork=false;
+  try{sessionStorage.removeItem(marker);sessionStorage.removeItem(copyMarker)}catch{}
   status();
  }
  function save(){
   if(!ready||!db||!toggle.checked||!get().model)return;
-  const serial=++seq;
+  const serial=++seq,epoch=generation;
   committed=false;
+  display(uiText.draftSaving);
   hide();
   try{
-   // 另一个标签页恢复过来的方案在首次编辑时分叉，不覆盖原标签页。
-   if(fork){active=assets=null;fork=false}
-   const {source,model}=get(),id=active||token();
+   const {source,model}=get();
    const data=writeProject(source,model,true);
-   const summary={id,time:Date.now(),area:model.area,count:model.info.count};
    const pack=model.config.assets;
-   // 默认模型只记内置编号；换库时才写自建 GLB。三个对象仓库同一事务提交。
-   const keep=!!active&&assets===pack;
    const library=()=>Object.fromEntries(Object.entries(pack||{}).map(([key,v])=>
     [key,v===bundled?.[key]?null:bytesToText(v.data)]));
-   active=id;
-   last=db.write(summary,data,library,keep,()=>serial===seq).then(()=>{
-    if(serial!==seq)return false;
+   const same=()=>serial===seq;
+   // 连续调整只排队写最新版本。首次编辑恢复副本时始终另存，包括换语、刷新之后。
+   last=Promise.resolve(last).then(async()=>{
+    if(!same())return false;
+    const update=active&&!fork;
+    const row={id:update?active:token(),time:Date.now(),revision:token(),area:model.area,count:model.info.count};
+    const written=await db.write(row,data,library,!!update&&assets===pack,update?revision:null,same);
+    if(!written){
+     if(!same())return false;
+     // 原记录被别页修改或移除，保留当前编辑为独立且完整的一份。
+     row.id=token();
+     if(!await db.write(row,data,library,false,null,same))throw Error();
+    }
+    if(generation!==epoch)return false;
+    active=row.id;revision=row.revision;fork=false;
     assets=pack;
-    sessionStorage.setItem(marker,id);
+    if(!same())return false;
+    if(!await db.verified(row))throw Error();
+    if(!same())return false;
+    sessionStorage.setItem(marker,row.id);
+    sessionStorage.removeItem(copyMarker);
+    if(!written)notify(uiText.draftCopy);
     committed=true;status();return true;
    }).catch(()=>{if(serial===seq){assets=null;error()}return false});
   }catch{error();last=null}
@@ -53,6 +67,7 @@ export function recovery(get,accept,notify,fail){
   await db.remove(id);
   if(id===active)reset();
   if(id===previous)hide();
+  try{localStorage.setItem(deleted,id);localStorage.removeItem(deleted)}catch{}
  }
  async function rows(){
   const all=await db.all();
@@ -68,11 +83,17 @@ export function recovery(get,accept,notify,fail){
    const meshes=Object.fromEntries(Object.entries(library).map(([key,value])=>[key,value===null?nativePack[key]:value]));
    const project=await readProject(data,meshes);
    if(!accept(project,auto))return;
-   fork=!auto&&id!==active;
+   seq++;generation++;
+   fork=auto?sessionStorage.getItem(copyMarker)===id||!!window.opener:id!==active||fork;
+   revision=revisionOf(row);
    committed=toggle.checked;
    manager.close();hide();
    active=id;assets=project.opts.assets;last=Promise.resolve(true);
-   if(toggle.checked)sessionStorage.setItem(marker,id);else reset();
+   if(toggle.checked){
+    sessionStorage.setItem(marker,id);
+    if(fork)sessionStorage.setItem(copyMarker,id);
+    else sessionStorage.removeItem(copyMarker);
+   }else reset();
    status();notify(uiText.draftRestored);
   }catch{
    manager.close();error();fail(uiText.draftError);
@@ -85,7 +106,7 @@ export function recovery(get,accept,notify,fail){
    for(const row of await rows()){
     const card=document.createElement('div'),heading=document.createElement('strong');
     const open=document.createElement('button'),del=document.createElement('button');
-    heading.textContent=title(row);
+    heading.textContent=title(row)+' · #'+row.id.slice(-5).toUpperCase();
     open.className='bare';open.textContent=uiText.resumeDraft;
     open.onclick=()=>resume(row.id);
     del.className='action';del.textContent=uiText.draftDelete;
@@ -106,6 +127,15 @@ export function recovery(get,accept,notify,fail){
  };
  window.addEventListener('storage',e=>{
   if(e.key===preference&&e.newValue){toggle.checked=false;reset();hide()}
+  if(e.key===deleted&&e.newValue){
+   if(previous===e.newValue)hide();
+   if(active===e.newValue){
+    const pending=!committed;
+    reset();display(uiText.draftDeleted);notify(uiText.draftDeleted);
+    if(pending)save();
+   }
+   if(manager.open)list();
+  }
  });
  $('draft-resume').onclick=()=>{if(previous)resume(previous)};
  $('draft-dismiss').onclick=hide;
@@ -123,7 +153,6 @@ export function recovery(get,accept,notify,fail){
    // 同时有效才续接；新标签页只展示恢复入口，切换语言无需依赖 referrer。
    if(toggle.checked&&current&&(!next||next===document.documentElement.lang.split('-')[0])){
     await resume(id,true);
-    if(!next&&window.opener)fork=true;
    }else{
     reset();
     if(toggle.checked&&entries.length){
@@ -140,7 +169,7 @@ export function recovery(get,accept,notify,fail){
   try{
    if(!await last||!active)return false;
    const [row]=await db.read(active,true);
-   if(!fresh(row))return false;
+   if(!fresh(row)||revisionOf(row)!==revision)return false;
    sessionStorage.setItem(switching,next);
    return true;
   }catch{error();return false}

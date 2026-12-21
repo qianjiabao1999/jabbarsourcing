@@ -38,10 +38,20 @@ export function inkPlan(g,draft,view,editing){
  poly(g,P.map(to),closed?'#14ac9220':null,teal,editing?2.3:1.5,closed);
  for(const b of blocks){
   poly(g,footprint(rectOf(b)).map(to),'#c74636a8','#9d3928',1.4);
+  if(editing&&b===view.guide)poly(g,footprint(rectOf(b)).map(to),null,'#a25000',4);
   if(editing&&view.mode==='block'){
    const [xx,zz]=to(rectOf(b).c);
    tag(g,xx,zz,9,null,'#b23528');text(g,'×',xx,zz,17,'white');
   }
+ }
+ if(editing)for(const [i,d] of (draft.windows||[]).entries()){
+  if(!closed||!P[d.edge]||Math.abs(signed(P))<=.001||dist(...edges(P)[d.edge])<=.001)continue;
+  const [a,b]=edges(P)[d.edge];
+  const {t,fraction}=doorInfo(P,d,view.area||120);
+  if(!Number.isFinite(fraction))continue;
+  g.save();g.setLineDash([6,3]);
+  poly(g,[t-fraction,t+fraction].map(s=>to(mix(a,b,s))),null,'#245b98',view.selected===-2-i?8:5,false);
+  g.restore();
  }
  for(const opening of door?[door,...(door.extra||[])]:[]){
   if(!closed||!P[opening.edge]||Math.abs(signed(P))<=.001||dist(...edges(P)[opening.edge])<=.001)continue;

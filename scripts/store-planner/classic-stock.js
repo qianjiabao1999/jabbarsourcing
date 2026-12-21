@@ -21,14 +21,14 @@ export function classicSlots(model,r,library){
  const {gap,depth:rowsMax}=presentation[k],variant=assortment(r);
  const mesh=model.config.assets?.[type],output=[],empty=new Set(),checks=[];
  const add=(item,x,y,z,az,level,j=0,qty=1,rear=false)=>output.push({item,x,y,z,az,level,j,qty,rear});
- function test(level,span,depth,room,offset=variant){
+ function test(level,span,depth,room,offset=variant,end=false){
   const p=pickSKU(library,k,level+offset,span,depth,room);
   const d=Math.max(0,Math.floor(depth*1000-8)),h=Math.max(0,Math.floor(room*1000-10));
-  if(!checks.some(q=>q.level===level+1&&q.d===d&&q.h===h&&q.ok===!!p))checks.push({level:level+1,d,h,ok:!!p});
+  if(!checks.some(q=>q.level===level+1&&q.d===d&&q.h===h&&q.end===end&&q.ok===!!p))checks.push({level:level+1,d,h,w:Math.floor(span*1000-8),end,ok:!!p});
   return p;
  }
  function row(level,span,depth,x,y,z,angle,room,front=false){
-  const p=test(level,span,depth,room);
+  const p=test(level,span,depth,room,variant,front&&!id);
   if(!p){empty.add(level+1);return}
   const qty=Math.max(1,Math.min(10,Math.floor(span*1000/(p.w+gap)))),cell=span/qty;
   const cs=Math.cos(angle),sn=Math.sin(angle);
@@ -66,20 +66,22 @@ export function classicSlots(model,r,library){
    row(t,len-.066,wall?d-.06:d/2-.032,offset,y,s*(d/2-.011),s===1?0:Math.PI,step-.045);
   }
  }
- return {output,checks,empty:[...empty],misses:empty.size};
+ const ends=checks.filter(c=>c.end&&!c.ok&&checks.some(v=>!v.end&&v.ok&&v.level===c.level)).length;
+ return {output,checks,empty:[...empty],misses:empty.size,ends};
 }
 export function classicInventory(model){
  const catalog=PRODUCTS.map(p=>stock(model.config.custom,p.id));
  const rows=new Map(),counts=new Map(),shortages=[],cache=new Map();
- let misses=0;
+ let misses=0,ends=0;
  for(const rack of model.units){
   if(rack.type==='counter'||rack.fixture)continue;
   const {endL,endR}=bay(model,rack);
   const key=[rack.type,rack.exhibit,rack.cat,assortment(rack),endL,endR].join('/');
   if(!cache.has(key))cache.set(key,classicSlots(model,rack,catalog));
   const slots=cache.get(key);rows.set(rack.id,slots);
+  ends+=slots.ends;
   if(slots.misses){shortages.push({rack,levels:slots.empty});misses+=slots.misses}
   for(const {item} of slots.output)counts.set(item.id,(counts.get(item.id)||0)+1);
  }
- return {rows,counts,shortages,misses};
+ return {rows,counts,shortages,misses,ends};
 }

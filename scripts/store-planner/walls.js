@@ -8,10 +8,33 @@ export function contours(parts,w,h){
  for(const [i,a] of major.entries())for(const b of major.slice(i+1)){
   const aligned=(x,y,size)=>Math.abs(a[x]-b[x])<size*.02&&Math.abs(a[y]-b[y])<size*.02;
   const gap=(u,v)=>Math.max(a[u]-b[v],b[u]-a[v]);
-  if(!(aligned('y0','y1',h)&&gap('x0','x1')>0&&gap('x0','x1')<w*.38||
-       aligned('x0','x1',w)&&gap('y0','y1')>0&&gap('y0','y1')<h*.38))continue;
+  const alongX=aligned('y0','y1',h)&&gap('x0','x1')<w*.38;
+  const alongY=aligned('x0','x1',w)&&gap('y0','y1')<h*.38;
+  if(!alongX&&!alongY)continue;
   // 两间并排的店面也可能外边对齐；相向的边已有连续墙体时，不能当成断开的门洞。
-  const horizontal=gap('x0','x1')>0;
+  const horizontal=alongX;
+  const offset=horizontal?gap('x0','x1')<=0:gap('y0','y1')<=0;
+  if(offset){
+   // 正门和后门不一定正对。两段外墙投影交错时，上下两条边必须各自有真实缺口。
+   const along=horizontal?'x0':'y0',across=horizontal?'y0':'x0';
+   const [left,right]=a[along]<b[along]?[a,b]:[b,a];
+   if(right[along]-left[along]<Math.min(w,h)*.06)continue;
+   const interval=(p,end)=>{
+    const limit=end?p[horizontal?'y1':'x1']:p[across];
+    let min=Infinity,max=-Infinity;
+    for(const k of p.pixels){
+     const x=k%w,y=Math.floor(k/w);
+     if(Math.abs((horizontal?y:x)-limit)>3)continue;
+     const t=horizontal?x:y;
+     min=Math.min(min,t);max=Math.max(max,t);
+    }
+    return [min,max];
+   };
+   if(![false,true].every(end=>{
+    const [l0,l1]=interval(left,end),[r0,r1]=interval(right,end);
+    return l1-l0>16&&r1-r0>16&&r0-l1>6&&r0-l1<(r1-l0)*.6;
+   }))continue;
+  }
   const facing=(p,q)=>{
    const edge=horizontal?(p.x0<q.x0?p.x1:p.x0):(p.y0<q.y0?p.y1:p.y0);
    const rows=new Set(),tolerance=Math.max(3,Math.ceil(p.count/(p.width+p.height)));
@@ -25,7 +48,7 @@ export function contours(parts,w,h){
   const x0=Math.min(a.x0,b.x0),x1=Math.max(a.x1,b.x1),y0=Math.min(a.y0,b.y0),y1=Math.max(a.y1,b.y1);
   const pixels=new Int32Array(a.count+b.count);pixels.set(a.pixels);pixels.set(b.pixels,a.count);
   const width=x1-x0+1,height=y1-y0+1;
-  pairs.push({x0,x1,y0,y1,width,height,count:pixels.length,fill:pixels.length/(width*height),pixels});
+  pairs.push({x0,x1,y0,y1,width,height,count:pixels.length,fill:pixels.length/(width*height),pixels,offset});
  }
  const all=major.concat(pairs);
  return all.map(a=>{
@@ -172,7 +195,7 @@ function sloped(t,w,minimum){
  const c=plus([x+.5,y+.5],plus(mul(U,(r+l)/2),mul(V,(a+b)/2)));
  return quad(c,U,span,Math.max(2,depth)).flat();
 }
-export function obstacles(P,mask,w,h,choice,thick,openings,groups){
+export function obstacles(P,mask,w,h,choice,thick,openings,groups,review){
  const {width:W,height:H}=choice;
  const walls=[],boxes=[],minimum=Math.max(25,Math.min(W,H)*.08);
  const within=r=>footprint(rectOf(r)).every(p=>inside(P,p)&&nearest(P,p).d>.2);
@@ -190,13 +213,12 @@ export function obstacles(P,mask,w,h,choice,thick,openings,groups){
   });
  };
  const ring=t=>{
-  if(t.fill<.15)return false;
+  if(t.fill<.10)return false;
   let n=0;
   const pad=Math.max(1,Math.round(Math.min(t.width,t.height)*.24));
   for(let y=t.y0;y<=t.y1;y++)for(let x=t.x0;x<=t.x1;x++){
    if(Math.min(x-t.x0,t.x1-x,y-t.y0,t.y1-y)<pad)n+=mask[y*w+x];
   }
-  if(n<t.count*.87)return false;
   for(const transpose of [false,true])for(const end of [false,true]){
    const length=transpose?t.height:t.width;
    let count=0;
@@ -207,7 +229,13 @@ export function obstacles(P,mask,w,h,choice,thick,openings,groups){
    }
    if(count<length*.82)return false;
   }
-  return true;
+  if(n>=t.count*.87)return true;
+  // 封闭外框内有交叉线或排线时，边框像素占比会降低。不能把文字外接框当柱子。
+  if(t.fill<.18||Math.min(t.width,t.height)<10||Math.max(t.width/t.height,t.height/t.width)>2)return false;
+  const sample=(u,v)=>mask[(t.y0+Math.round(v*(t.height-1)))*w+t.x0+Math.round(u*(t.width-1))];
+  let matches=0;
+  for(let i=2;i<=8;i++)if(sample(i/10,i/10)&&sample(1-i/10,i/10))matches++;
+  return matches>=5||t.fill>.38;
  };
  // 面积单位中的上标通常只有正文的一半高，部分字库会把相邻字母连为一块。
  const superscript=(unit,exp)=>exp.x0>unit.x1&&exp.x0-unit.x1<unit.height*.52&&
@@ -243,6 +271,11 @@ export function obstacles(P,mask,w,h,choice,thick,openings,groups){
      Math.min(t.width/t.height,t.height/t.width)<.17||t.fill<.725&&!ring(t)||t.fill<.94&&glyph(t)||punctuation(t))continue;
   const r=[t.x0,t.y0,t.x1+1,t.y1+1];
   if(within(r)&&!perimeter(r)&&!leafAtDoor(r,P,openings,mask,w,h,thick)){
+   if(review){
+    let faint=0;
+    for(let y=t.y0;y<=t.y1;y++)for(let x=t.x0;x<=t.x1;x++)if(interior[y*w+x]&&review.grey[y*w+x]>=219)faint++;
+    if(faint>t.count*.20||t.fill<.725)review.columns=true;
+   }
    boxes.push(r);
    for(let j=t.y0;j<=t.y1;j++)interior.fill(0,j*w+t.x0,j*w+t.x1+1);
   }

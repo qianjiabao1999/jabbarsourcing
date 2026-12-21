@@ -101,6 +101,7 @@
     <button id="mobile-back" class="icon" hidden aria-label="{{t.collapse}}"><i data-ic="close"></i></button>
    </div>
    <div id="plan-bar" hidden><span>{{t.hintPlan}}</span></div>
+   <button id="stock-return" class="bare" hidden>{{t.returnCheck}}</button>
    <div id="spots" aria-label="{{t.spots}}" hidden></div>
    <div class="guide" id="guide">
     <button id="movie" class="movie"><i data-ic="play"></i>{{t.playTour}}<span>{{t.duration}}</span></button>
@@ -156,6 +157,7 @@
     <label><input id="cash" type="checkbox" role="switch" checked>{{t.checkout}}</label>
    </div>
    <div class="switches display-option"><label><input type="checkbox" role="switch" id="exhibits">{{t.displays}}</label></div>
+   <div class="switches display-option" id="peg-control" hidden><label><input type="checkbox" role="switch" id="show-pegs">{{t.showPegs}}</label></div>
    <label class="material">{{t.style}}<select id="style"><option value="modern">{{t.modern}}</option><option value="warm">{{t.wood}}</option></select></label>
    <button id="review-plan" class="bare"><canvas id="mini-map" width="280" height="184" aria-hidden="true"></canvas><span>{{t.preview}}<small id="mini-stats"></small></span></button>
   </aside>
@@ -221,11 +223,14 @@
   <div class="edit-side">
    <div id="origin-label"></div>
    <p id="scan-status"></p>
+   <button id="ignore-guide" hidden class="action">{{t.ignoreLine}}</button>
    <label>{{t.area}} <span class="input-unit"><input id="target" inputmode="decimal" required autocomplete="off" type="text" placeholder="{{t.areaPlaceholder}}" aria-describedby="edit-msg"><span>m²</span></span></label>
    <label>{{t.theme}}<select id="edit-theme"></select></label>
    <div class="entries">
     <label>{{t.opening}}<select id="entry-pick"></select></label>
     <label>{{t.doorWidth}}<span class="input-unit"><input id="door-width" type="text" inputmode="decimal" autocomplete="off" aria-describedby="extent edit-msg"><span>m</span></span></label>
+    <button id="main-entry" class="bare" hidden>{{t.makeEntrance}}</button>
+    <button id="window-role" class="bare" hidden>{{t.markWindow}}</button>
     <button id="remove-exit" class="action" hidden>{{t.removeExit}}</button>
    </div>
    <p id="extent"></p>
@@ -240,9 +245,16 @@
 </dialog>
 <dialog id="stock-check" aria-labelledby="stock-title">
  <div class="modal-title"><h2 id="stock-title">{{t.stockCheck}}</h2><button data-close class="icon" aria-label="{{t.close}}"><i data-ic="close"></i></button></div>
- <strong id="stock-result" role="status"></strong>
- <label class="stock-filter"><input type="checkbox" id="issues-only">{{t.stockOnly}}</label>
+ <div class="stock-tools"><strong id="stock-result" role="status"></strong>
+  <button id="stock-products" class="action" aria-expanded="false" aria-controls="unshown" hidden></button>
+ </div>
+ <div id="unshown" tabindex="0" hidden></div>
+ <div class="stock-tools">
+  <label class="stock-filter"><input type="checkbox" id="issues-only">{{t.stockOnly}}</label>
+  <button id="stock-next" class="bare" hidden>{{t.nextIssue}}</button>
+ </div>
  <div id="stock-list" tabindex="0"></div>
+ <button id="return-quote" class="main" data-close hidden>{{t.returnQuote}}</button>
 </dialog>
 <dialog id="details" aria-labelledby="detail-title">
  <div class="modal-title"><h2 id="detail-title">{{t.details}}</h2><button data-close class="icon" aria-label="{{t.close}}"><i data-ic="close"></i></button></div>
@@ -276,6 +288,7 @@
 </dialog>
 <dialog id="shelf" aria-labelledby="shelf-title">
  <div class="modal-title"><h2 id="shelf-title">{{t.changeDisplay}}</h2><button data-close class="icon" aria-label="{{t.close}}"><i data-ic="close"></i></button></div>
+ <div class="shelf-body">
  <p id="shelf-info"></p>
  <div class="rack-actions">
   <button id="front-open" class="bare" aria-haspopup="dialog"><i data-ic="eye"></i>{{t.frontView}}</button>
@@ -287,6 +300,7 @@
  <label>{{t.productGroup}}<select id="shelf-cat"></select></label>
  <button id="follow-theme" class="link" hidden>{{t.followTheme}}</button>
  <p>{{t.oneOnly}}</p>
+ </div>
  <button class="main" id="save-shelf">{{t.applyShelf}}</button>
 </dialog>
 <dialog id="position" aria-labelledby="position-title">

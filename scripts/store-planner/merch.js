@@ -440,7 +440,7 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
    const fixed=model.config.custom?.[p.id]||['bear','duck'].includes(p.id);
    product(p,x,y,z,az,fixed?p.color:cols[tone],fixed?p.accent:cols[(tone+3)%cols.length]);
   }
-  if(key==='real_hook')hangingItems(k);
+  if(key==='real_hook'&&model.config.showPegs!==false)hangingItems(k);
   phase=1;
  }
  function hangingItems(k){

@@ -2,7 +2,7 @@ import {uiText} from './uiText.js';
 import {fixtures,specFor} from './fixtures.js';
 import {rackDef} from './models.js';
 import {routeMap} from './route.js';
-import {CATS,THEMES,overlap,fits,summarize} from './plan.js';
+import {CATS,THEMES,placementOverlap,fits,inside,nearest,summarize} from './plan.js';
 
 const added=/^extra-[1-9]\d{0,3}$/;
 const pair=x=>Array.isArray(x)&&x.length===2&&x.every(n=>Number.isFinite(n)&&Math.abs(n)<=180);
@@ -22,10 +22,11 @@ export function createRack(m,key,cat){
   type,fixture:def.fixture?def.id:undefined,angle:0,placed:true,manual:true};
 }
 export function obstruction(m,r){
- if(!fits(m.outline,r,.006))return uiText.moveOutside;
- if(m.openings.some(e=>overlap(e.pad,r,.04)))return uiText.moveEntry;
- if(m.blocks.some(b=>overlap(b,r,.025)))return uiText.moveBlock;
- if(m.units.some(t=>t.id!==r.id&&overlap(t,r)))return uiText.moveOverlap;
+ const within=r.fixture==='real_round'?inside(m.outline,r.c)&&nearest(m.outline,r.c).d>=r.w/2+.006:fits(m.outline,r,.006);
+ if(!within)return uiText.moveOutside;
+ if(m.openings.some(e=>placementOverlap(e.pad,r,.04)))return uiText.moveEntry;
+ if(m.blocks.some(b=>placementOverlap(b,r,.025)))return uiText.moveBlock;
+ if(m.units.some(t=>t.id!==r.id&&placementOverlap(t,r)))return uiText.moveOverlap;
  return '';
 }
 
