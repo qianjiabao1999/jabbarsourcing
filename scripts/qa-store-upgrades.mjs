@@ -1,6 +1,24 @@
 // 无客户资料的合成临界案例；只读报价核对框，绝不发送询价。
 import assert from 'node:assert/strict';
 
+// 仅清理本测试独占的浏览器上下文。刷新或存储降级后允许保留独立副本；
+// 每次删除都要核对其余草稿，不能把异步重绘时短暂的空列表当成删除成功。
+async function deleteTestDrafts(p){
+ const cards=p.locator('#draft-list>div'),titles=cards.locator('strong');
+ await titles.first().waitFor();
+ const remaining=await titles.allTextContents();
+ assert(remaining.length>0);
+ assert.equal(new Set(remaining).size,remaining.length);
+ while(remaining.length>1){
+  await cards.first().locator('.action').click();
+  remaining.shift();
+  await p.waitForFunction(n=>document.querySelectorAll('#draft-list>div').length===n,remaining.length);
+  assert.deepEqual(await titles.allTextContents(),remaining);
+ }
+ await p.locator('#draft-list .action').first().click();
+ await p.locator('#draft-list>div').waitFor({state:'detached'});
+}
+
 function boundary(extra){
  const plan={outline:[[777.5,129.5],[777.5,629.5],[139.5,629.5],[139.5,129.5]],blocks:[],
   door:{edge:1,t:.5011755485893417,ratio:.16927899686520376,extra:[]}};
@@ -137,9 +155,9 @@ export async function plannerUpgrades(p,{via,messages,fit,has3d}){
    await p.locator('#quote-review').waitFor();assert(await p.isChecked('#only-racks'));
    await p.keyboard.press('Escape');
   }
+  await saved();
   await p.click('#draft-open');
-  await p.locator('#draft-list .action').first().click();
-  await p.locator('#draft-list>div').waitFor({state:'detached'});
+  await deleteTestDrafts(p);
   await p.uncheck('#draft-enabled');await p.keyboard.press('Escape');
   await p.reload();await p.waitForFunction(()=>!document.querySelector('main').inert);
   assert.equal(await readCount(),36);assert(await p.isHidden('#draft-notice'));
@@ -198,6 +216,9 @@ export async function multiTabDrafts(browser,base){
   assert.equal(await count(a),38);assert(await a.isEnabled('#quote-plan'));
   await a.click('#draft-open');await a.locator('#draft-list strong').nth(1).waitFor();
   assert.equal(new Set(await a.locator('#draft-list strong').allTextContents()).size,2);
+  await deleteTestDrafts(a);
+  await a.keyboard.press('Escape');await a.reload();await ready(a);
+  assert.equal(await count(a),36);assert(await a.isHidden('#draft-notice'));
   assert.deepEqual(errors,[]);
   console.log('跨页恢复、刷新、换语、删除后另存与重载通过。');
   await a.close();await b.close();

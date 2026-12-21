@@ -112,7 +112,8 @@ jobs:
       # 软件渲染下不让两个浏览器共用一个时限；双端十语仍需全部通过。
       - name: qa:store-planner (WebKit)
         if: matrix.group == 'planner-webkit'
-        timeout-minutes: 15
+        # Linux 软件渲染偶有 15 分钟以上的全量用时；保留每项交互时限及全部断言。
+        timeout-minutes: 25
         run: PLANNER_ENGINE=webkit npm run qa:store-planner
 
       - name: qa:text-zoom
