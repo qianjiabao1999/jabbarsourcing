@@ -1,7 +1,32 @@
 // 只用现场生成的测试图；询价页只读字段，不允许真实提交。
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
 import {build} from 'esbuild';
+
+// 从无来源的设计器弹窗进入体积工具再回来，不能误删同标签页新选中的商品。
+async function appendSheet(q,base,prefix,qty,note){
+ const XLSX=createRequire(import.meta.url)('../assets/vendor/xlsx.full.min.js');
+ const book=XLSX.utils.book_new();
+ const rows=[['Product','SKU','Quantity (pcs)','Unit price (USD)'],['Cup','C-01',500,2]];
+ XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet(rows),'Order');
+ await q.goto(base+prefix+'calculator/');
+ await q.click('[data-calculator-mode=excel]');
+ if(await q.locator('[data-order-load]').count())await q.click('[data-order-load]');
+ await q.setInputFiles('[data-order-file]',{
+  name:'cups.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  buffer:Buffer.from(XLSX.write(book,{type:'base64',bookType:'xlsx'}),'base64')
+ });
+ await q.click('[data-order-items]');await q.locator('.order-item-line input').first().check();
+ await q.click('[data-order-import]');await q.waitForURL(base+prefix+'inquiry/');
+ await q.click('[data-import-append]');await q.reload();
+ await q.locator('[data-item-field=quantity]').waitFor({state:'attached'});
+ assert.equal(await q.inputValue('[name=quantity]'),qty);
+ assert.equal(await q.inputValue('#inquiry-overall-quantity'),'');
+ assert.match(await q.inputValue('[data-item-field=quantity]'),/^500\s/);
+ assert.equal(await q.inputValue('[name=note]'),note);
+ assert(await q.isHidden('#inquiry-plan-delta'));
+}
 
 export async function quoteHandoff(p,{base,prefix,messages,fit,label}){
  const ctx=p.context(),posts=[],errors=[];
@@ -46,9 +71,21 @@ export async function quoteHandoff(p,{base,prefix,messages,fit,label}){
   await q.fill('[name=product]',data.split('\n')[0]+' / Lagos');
   assert((await q.innerText('#inquiry-plan-delta')).includes('+5'),label+' 改名应保留方案关联');
   assert.equal(await q.inputValue('[name=note]'),data);
+  const adjusted=await q.inputValue('[name=quantity]');
+  await q.click('.inquiry-product-add');
+  assert.equal(await q.inputValue('#inquiry-overall-quantity'),'');
+  assert.equal(await q.inputValue('[name=quantity]'),adjusted);
+  assert((await q.innerText('#inquiry-plan-delta')).includes('+5'));
+  await q.click('.inquiry-item-remove');
+  assert.equal(await q.inputValue('[name=quantity]'),adjusted);
+  assert((await q.innerText('#inquiry-plan-delta')).includes('+5'));
   await q.fill('[name=quantity]',qty);
   await q.fill('[name=product]',data.split('\n')[0]);
   assert(await q.isHidden('#inquiry-plan-delta'));
+  if(prefix==='/en/'){
+   await appendSheet(q,base,prefix,qty,data);
+   assert.deepEqual(posts,[]);assert.deepEqual(errors,[]);
+  }
   if(prefix==='/'){
    const baseline=Number(qty.match(/^\d+/)?.[0]);
    assert(baseline>0);
@@ -68,7 +105,11 @@ export async function quoteHandoff(p,{base,prefix,messages,fit,label}){
     assert.equal(await q.inputValue('[name=quantity]'),amount);
    }
    await q.fill('[name=quantity]',revised);
-   await q.click('.inquiry-product-add');await q.click('.inquiry-total-allocate');
+   await q.click('.inquiry-product-add');
+   assert(await q.isHidden('.inquiry-total-allocate'));
+   assert.equal(await q.inputValue('#inquiry-overall-quantity'),'');
+   assert.equal(await q.inputValue('[name=quantity]'),revised);
+   assert((await delta.innerText()).includes('+4'));
    await q.click('.inquiry-item-remove');
    assert.equal(await q.inputValue('[name=quantity]'),revised);
    assert((await delta.innerText()).includes('+4'));
@@ -165,7 +206,7 @@ export async function openingCases(p,via){
 // 在独立空白页运行与线上一致的几何模块，避免把调试接口暴露给访客。
 async function regressionPlans(p){
  const cases=['base','double880','double900','double920','double960','grey','posts','partition','thin','slant','dimension','text','swing','units'];
- const reviews=['light','cross','slash','reverse','doubleLeaf','windows','arrow','axes','axes3','borderTable'];
+ const reviews=['light','nearWhite','cross','slash','reverse','doubleLeaf','windows','arrow','axes','axes3','axes4','borderTable'];
  for(const kind of [...cases,...reviews]){
   const info=await p.evaluate(kind=>{
    const G=window.plannerCheck,c=document.createElement('canvas');
@@ -191,14 +232,14 @@ async function regressionPlans(p){
    if(kind==='borderTable'){
     g.lineWidth=1;g.strokeRect(28,23,904,794);g.strokeRect(676,726,256,91);g.strokeRect(676,773,256,44);
    }
-   if(['light','cross','axes','axes3','borderTable','slash','reverse'].includes(kind)){
+   if(['light','nearWhite','cross','axes','axes3','axes4','borderTable','slash','reverse'].includes(kind)){
     for(const x of [310,620])for(const y of [265,575]){
      if(kind==='slash'||kind==='reverse'){
       const sign=kind==='slash'?1:-1;
       g.lineWidth=2;g.strokeRect(x-16,y-16,32,32);
       line([[x-16,y-16*sign],[x+16,y+16*sign]],2);continue;
      }
-     g.fillStyle=kind==='axes'||kind==='axes3'?'#333':'#ddd';g.fillRect(x-16,y-16,32,32);
+     g.fillStyle=kind.startsWith('axes')?'#333':kind==='nearWhite'?'#f5f5f5':'#ddd';g.fillRect(x-16,y-16,32,32);
      if(kind==='cross'){
       g.lineWidth=1;g.strokeRect(x-16,y-16,32,32);
       for(const s of [-1,1])line([[x-16,y+16*s],[x+16,y-16*s]],1);
@@ -208,9 +249,10 @@ async function regressionPlans(p){
      for(const x of [310,620])line([[x,69],[x,780]],1);
      for(const y of [265,575])line([[60,y],[905,y]],1);
     }
-    if(kind==='axes3'){
-     for(const x of [310,620])line([[x,69],[x,780]],3,'#999');
-     for(const y of [265,575])line([[60,y],[905,y]],3,'#999');
+    if(kind==='axes3'||kind==='axes4'){
+     const stroke=kind==='axes3'?3:4;
+     for(const x of [310,620])line([[x,69],[x,780]],stroke,'#999');
+     for(const y of [265,575])line([[60,y],[905,y]],stroke,'#999');
     }
    }
    if(kind.startsWith('double'))line([[426,709],[131,709],[131,131],[829,131],[829,709],[534,709]],3);
@@ -252,19 +294,27 @@ async function regressionPlans(p){
     if(Math.abs(d)>1e-6||JSON.stringify(ids(after))!==JSON.stringify(ids(G.layout({...raw,door},{series:'real'}))))throw Error('加点改变门宽或货架');
    }
    const covered=kind==='windows'?G.layout({...raw,windows:raw.windows.map(w=>({...w,sill:undefined}))},{series:'real'}):m;
+   if(kind==='windows'){
+    const {edge,t}=raw.windows[0];
+    const door={...raw.door,extra:[{edge,t,fixed:1.9}]};
+    const conflict=G.site({...raw,door},{area:120}).glazing;
+    if(conflict?.pieces.length!==2)throw Error('未定位落地窗中的门洞');
+    const split=G.site({...raw,door,windows:conflict.pieces},{area:120});
+    if(split.glazing||Math.abs(split.windows.reduce((n,w)=>n+w.width,1.9)-m.windows[0].width)>.001)throw Error('门窗分段宽度不守恒');
+   }
    return {coords:raw.blocks,n:m.blocks.length,angle:m.blocks[0]?.U,found:raw.found,count:m.info.count,
     legacyCount:covered.info.count,glass:m.windows.length,blockedWindow:m.units.some(r=>G.coversWindow(m,r)),reviewed:!!raw.review.columns,
     width:m.door.width,doors:m.openings.length,
     blocked:m.units.some(r=>m.blocks.some(b=>G.overlap(r,b)))};
   },kind);
-  const expected=kind==='units'?3:['posts','grey','light','cross','slash','reverse','axes','axes3','borderTable'].includes(kind)?4:['slant','thin','partition'].includes(kind)?1:0;
+  const expected=kind==='units'?3:['posts','grey','light','nearWhite','cross','slash','reverse','axes','axes3','axes4','borderTable'].includes(kind)?4:['slant','thin','partition'].includes(kind)?1:0;
   const msg=kind+': '+JSON.stringify(info);
   assert.equal(info.n,expected,msg);
   assert(info.found&&!info.blocked,msg);
   if(reviews.includes(kind))assert(info.doors===1&&Math.abs(info.width-1.8)<.06,msg);
   if(kind==='units')assert(info.coords.every(([,y])=>y>=500),msg);
   if(kind==='slant')assert(Math.abs(info.angle[1])>.3&&Math.abs(info.angle[0])>.6,msg);
-  if(kind==='slash'||kind==='reverse')assert(info.reviewed,msg);
+  if(['slash','reverse','nearWhite'].includes(kind))assert(info.reviewed,msg);
   if(kind==='windows'){
    assert.equal(info.glass,1,msg);
    assert.equal(info.count,29,msg);
@@ -272,7 +322,23 @@ async function regressionPlans(p){
    assert.equal(info.legacyCount,36,msg);
   }else if(!expected)assert.equal(info.count,36,msg);
  }
- console.log('%d 种墙线、门窗、柱子与图纸标注及自动、固定门宽回归通过。',cases.length+reviews.length);
+ // 轻微倾斜时，墙体抗锯齿不能在室内多留一条禁放区。
+ for(const angle of [0,.3,.6,1]){
+  const result=await p.evaluate(angle=>{
+   const G=window.plannerCheck,c=document.createElement('canvas');
+   c.width=1000;c.height=880;
+   const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
+   g.translate(500,430);g.rotate(angle*Math.PI/180);g.translate(-500,-430);
+   g.strokeStyle=g.fillStyle='#222';g.lineWidth=9;g.beginPath();
+   for(const [x,y] of [[446,730],[140,730],[140,130],[860,130],[860,730],[554,730]])g.lineTo(x,y);
+   g.stroke();
+   for(const [x,y] of [[620,265],[305,275],[305,585],[695,585]])g.fillRect(x-16,y-16,32,32);
+   const m=G.layout({...G.trace(c),refine:true},{area:120,series:'real'});
+   return [m.blocks.length,m.info.count,m.units.some(r=>m.blocks.some(b=>G.overlap(r,b)))];
+  },angle);
+  assert.deepEqual(result,[4,34,false],'四柱图倾斜 '+angle+'°');
+ }
+ console.log('%d 种墙线、门窗、柱子与图纸标注及自动、固定门宽、4 组微倾角回归通过。',cases.length+reviews.length);
 }
 
 async function placementChecks(p){

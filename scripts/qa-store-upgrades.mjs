@@ -156,6 +156,16 @@ export async function plannerUpgrades(p,{via,messages,fit,has3d}){
   assert(!await p.isChecked('#only-racks'),'新示例不能沿用旧草稿报价范围');await p.keyboard.press('Escape');
   await p.click('#locate-gap');await p.press('#flat','Enter');
   await p.click('#move-rack');await p.click('#place-rack');
+  if(has3d){
+   await p.click('#add-rack');await p.click('#place-rack');assert.equal(await readCount(),37);
+   await p.click('#models');await p.locator('#commit-model').waitFor();
+   assert(await p.locator('#commit-model').evaluate(e=>{
+    const {x,y,width,height}=e.getBoundingClientRect();
+    return e.contains(document.elementFromPoint(x+width/2,y+height/2));
+   }),'应用按钮需在打开模型库时可见');
+   await p.click('#commit-model');await p.locator('#lab').waitFor({state:'hidden'});
+   await p.click('#undo-placement');assert.equal(await readCount(),36,'空应用不得占用撤销记录');
+  }
   await p.selectOption('#theme','2');
   assert(!JSON.parse((await via('project')).toString()).assignments.some(row=>row[1]===5));
   await choose(1);await p.click('#add-rack');await p.selectOption('#position-model','real_table');
@@ -175,7 +185,15 @@ export async function plannerUpgrades(p,{via,messages,fit,has3d}){
    await p.click('#commit-model');await p.locator('#lab').waitFor({state:'hidden'});
    await p.click('#quote-plan');
    assert.match(await p.textContent('#quote-stock'),/124/);
+   assert(!await p.isChecked('#attach-fit'));
+   const spec=messages.gift+' · 400 × 370 × 400 mm';
+   assert(!(await p.inputValue('#quote-summary')).includes(spec));
+   await p.check('#attach-fit');assert((await p.inputValue('#quote-summary')).includes(spec));
    await p.check('#only-racks');assert((await p.inputValue('#quote-summary')).includes(messages.racksOnly));
+   assert(await p.isHidden('#attach-fit')&&!await p.isChecked('#attach-fit'));
+   assert.equal(await p.textContent('#quote-stock'),messages.localStock);
+   const summary=await p.inputValue('#quote-summary');
+   assert(!summary.includes(messages.noStock.replace('{0}','124'))&&!summary.includes(spec));
    await p.click('#quote-stock');await fit();
    assert(await p.isChecked('#issues-only'));assert.equal(await p.locator('#stock-list section.missing').count(),26);
    await p.click('#stock-products');await fit();
@@ -280,5 +298,53 @@ export async function multiTabDrafts(browser,base){
   assert.equal(await count(second),38);assert(await second.isChecked('#show-pegs'));
   assert.deepEqual(errors,[]);
   console.log('主库不可用时复制标签页并发编辑、恢复及挂品设置隔离通过。');
+  await first.close();
+  await second.fill('#area','135');await second.reload();await ready(second);
+  assert.equal(await second.inputValue('#area'),'135');assert(await second.isDisabled('#quote-plan'));
+  assert.match(await second.textContent('#draft-open'),/120.*135/);
+  await second.click('#restore-area');assert.equal(await second.inputValue('#area'),'120');
+  const current=()=>second.evaluate(()=>sessionStorage.getItem('jabbar.planner.current'));
+  const prior=await current(),ask=second.waitForEvent('dialog');
+  await second.click('#start-over');assert.match((await ask).message(),/38.*36/);
+  await saved(second);await second.reload();await ready(second);
+  assert.equal(await count(second),36);assert.notEqual(await current(),prior);
+  await second.click('#draft-open');
+  const preserved=second.locator('#draft-list>div').filter({hasText:'#'+prior.slice(-5).toUpperCase()});
+  await preserved.waitFor();assert.match(await preserved.innerText(),/38/);
+  assert.deepEqual(errors,[]);
+  console.log('待用面积不进入报价，重置另存并保留旧版通过。');
+  await second.close();
+  const follow=await visit();
+  const inspect=async()=>{
+   await follow.click('#check-stock');
+   await follow.locator('#stock-list section button.bare').first().click();
+   await follow.locator('#shelf').waitFor();
+  };
+  await inspect();await follow.selectOption('#same-id','real_hook');
+  await follow.selectOption('#shelf-cat','3');await follow.click('#save-shelf');
+  await saved(follow);await follow.keyboard.press('Escape');
+  await inspect();await follow.click('#follow-theme');await saved(follow);
+  await follow.keyboard.press('Escape');await follow.reload();await ready(follow);
+  await follow.selectOption('#theme','4');await saved(follow);
+  await inspect();assert.equal(await follow.inputValue('#same-id'),'real_hook');
+  assert.equal(await follow.inputValue('#shelf-cat'),'5');assert(await follow.isHidden('#follow-theme'));
+  await follow.keyboard.press('Escape');await follow.keyboard.press('Escape');
+  await follow.click('#quote-plan');
+  assert.match(await follow.inputValue('#quote-summary'),/REAL-HOOK .* × 8 .*\n[\s\S]*玩具礼品 × 36/);
+  assert.deepEqual(errors,[]);
+  console.log('跟随全店品类与手选柜型独立恢复通过。');
+  await follow.close();
+  const checkout=await visit();
+  await checkout.click('#draft-open');await checkout.uncheck('#draft-enabled');
+  await checkout.keyboard.press('Escape');await checkout.click('#quote-plan');
+  await checkout.check('#only-racks');await checkout.keyboard.press('Escape');
+  await Promise.all([checkout.waitForURL(base+'/en/store-planner/'),checkout.selectOption('header .locale','en')]);
+  await ready(checkout);await checkout.click('#quote-plan');
+  assert(await checkout.isChecked('#only-racks'));
+  assert.equal(await checkout.evaluate(()=>sessionStorage.getItem('jabbar.planner.current')),null);
+  await checkout.keyboard.press('Escape');await checkout.click('#draft-open');
+  assert(!await checkout.isChecked('#draft-enabled'));
+  assert.deepEqual(errors,[]);
+  console.log('暂停自动保存的示例换语不丢报价范围、不恢复写入。');
  }finally{await ctx.close()}
 }
