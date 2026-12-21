@@ -2,7 +2,11 @@
 export const themes=['variety','homeCategory','careCategory','pantry','toys'];
 export const departments=['kitchen','homeware','care','beauty','pantry','toys'];
 export const names={real_display:'displayWall',real_hook:'hookWall',real_center:'center',real_end:'end',real_table:'table',real_steps:'steps',real_round:'round',wall:'wallSingle',island:'doubleIsland',beauty:'makeupStand',toys:'toyStand'};
+export const products={bowl:'bowls',lidded:'storage',wash:'shampoo',compact:'compactCase'};
 export const terms=[...new Set([...themes,...departments,...Object.values(names),
+ ...Object.values(products),'mug','flask','basket','towel','cleaner','pump','perfume','cream','lipstick','snack','can','cereal',
+ 'gift','bear','duck','pocketCup','organizer','travel','miniTin','roadster','depthShort','heightShort','checkSpace',
+ 'noteLimit','refreshNote',
  'shopDesign','manualPlan','rackTotal','manualQty','manualNote','theme','spacing','tightAisle','minFacing',
  'wallUnits','fixtureUnits','checkout','departments','style','modern','wood','plannedQty','endOnly','cashTight','noFitCount','unlinkPlan',
  'color','accent','levelCount','deckCount','hookInfo','racksOnly','noStock','askedQty','qtyDelta','checkPlanQty','checkUnits','noQty','roundGap','roundTight'])];

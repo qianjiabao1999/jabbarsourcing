@@ -126,7 +126,7 @@ export function doorInfo(P,door,area){
  const width=door.fixed??(door.ratio?length*door.ratio:Math.min(1.9,Math.max(1.25,Math.sqrt(area)*.18),length*.88));
  const fraction=Math.min(.5,width/(2*length));
  const t=clamp(door.t,fraction,1-fraction);
- return {edge:door.edge,t,fraction,width,ratio:door.ratio,fixed:door.fixed};
+ return {edge:door.edge,t,fraction,width,ratio:door.ratio,fixed:door.fixed,...(door.glazed===true?{glazed:true}:{})};
 }
 // 增删同一直墙上的标记时保留门的图纸中心和实际跨度，而非沿用分段前的比例。
 export function remapDoors(P,next,door,area){
@@ -189,7 +189,25 @@ export function site(plan,options){
   const pad={c:plus(center,mul(perpendicular(U),.25)),w:width,d:.5,U};
   return {edge:d.edge,center,pad,width,sill:d.sill};
  });
- return {...m,door,blocks,area,openings,windows,apron:openings[0].pad};
+ // 保持旧工程可打开修正。用按实际宽度裁到墙内后的区间判断，
+ // 两个洞口仅共享端点时不算重叠。
+ const glazing=windowClash(plan,openings,area);
+ return {...m,door,blocks,area,openings,windows,glazing,apron:openings[0].pad};
+}
+function windowClash(plan,openings,area){
+ for(const [i,glass] of (plan.windows||[]).entries()){
+  const {edge,t,fraction}=doorInfo(plan.outline,glass,area);
+  const lo=t-fraction,hi=t+fraction;
+  for(const [index,d] of openings.entries()){
+   if(d.edge!==edge)continue;
+   const a=Math.max(lo,d.t-d.fraction),b=Math.min(hi,d.t+d.fraction);
+   if(b-a<1e-7)continue;
+   const pieces=[[lo,a],[b,hi]].filter(([x,y])=>y-x>1e-7)
+    .map(([x,y])=>({edge,t:(x+y)/2,ratio:y-x,sill:glass.sill}));
+   return {i,index,pieces,edge,a,b};
+  }
+ }
+ return null;
 }
 // 旧版门窗只记位置和宽度，不改变历史排架；新窗默认留空，实测窗台以下可以摆放。
 export function coversWindow(m,r,height=r.size){
@@ -366,6 +384,16 @@ export function layout(plan,opts={}){
      }
     }
     if(found)break;
+    // 柱边仅有几厘米的可行区间时，18 cm 网格容易因扫描偏差漏掉一整种展台。
+    // 沿主通道再细查一次，仍执行同一套净距与碰撞检查，不压缩通道或货架。
+    if(plan.refine&&blocks.length){
+     for(let j=1;j<=Math.min(840,Math.floor(dz/.03));j++){
+      if(j%6===0)continue;
+      const r={...place,c:[side*x0,z0+(rear?1:-1)*j*.03],U:lane};
+      if(accepts(r,candidates)){candidates.push(r);found=true;break}
+     }
+     if(found)break;
+    }
    }
   }
  }
@@ -401,9 +429,19 @@ export function layout(plan,opts={}){
  }
  spec.forEach((band,i)=>{
   let best=[];
-  for(const shift of [0,W*.25,W*.50,W*.75]){
+  const shifts=[0,W*.25,W*.50,W*.75];
+  const tryShift=shift=>{
    const rr=row(band,i,shift).filter(r=>accepts(r,candidates));
    if(rr.length>best.length)best=rr;
+  };
+  for(const shift of shifts)tryShift(shift);
+  // 柱旁只排得下一节时，在原四个采样点前后各试约 3 cm。
+  // 仍按整排核对主通道和前后间距，同数时保留原排法。
+  if(plan.refine&&mixed&&!across&&blocks.length&&best.length===1&&hi-lo>=2*W){
+   for(const shift of shifts){
+    tryShift(shift+W/32);
+    tryShift((shift||W)-W/32);
+   }
   }
   for(const r of best){
    r.cat=cat(i+(across?(r.c[0]<0?0:2):(r.c[1]<aisleZ?0:3)));

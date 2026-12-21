@@ -640,7 +640,7 @@
     tr: ["Dolu satırları daralt","Tümünü aç","Düzenle","Daralt","Ürünleri kontrol et","Belirlenecek"]
   };
 
-  function productList(form, locale, urlError, completeUrl, tooLong, changed) {
+  function productList(form, locale, urlError, completeUrl, tooLong, changed, hasPlan) {
     var controls = ITEM_CONTROLS[locale] || ITEM_CONTROLS.en;
     var t = ITEM_LABELS[locale] || ITEM_LABELS.en;
     var q = QUANTITY_LABELS[locale] || QUANTITY_LABELS.en;
@@ -855,11 +855,12 @@
       if (rows.length) list.appendChild(add);
       else if (add.parentNode !== tools) tools.appendChild(add);
       // 单款页面提示客户填写总量。新增商品不代表客户已把总量分配给第一款。
-      if (rows.length && !restored && counts.hidden && !firstIsItem && qty.value.trim()) {
+      // 门店方案的节数始终属于第一项，不能和后来添加的商品共用整单单位。
+      if (rows.length && !restored && counts.hidden && !firstIsItem && !hasPlan() && qty.value.trim()) {
         total.value = qty.value;
         qty.value = "";
       }
-      if (!rows.length && !qty.value.trim() && total.value.trim()) {
+      if (!rows.length && !hasPlan() && !qty.value.trim() && total.value.trim()) {
         qty.value = total.value;
         firstIsItem = false;
         total.value = "";
@@ -1233,10 +1234,16 @@
                 part.length > 3 || !part.slice(1).every(function (a) { return /^\d{1,6}(?:\.\d{1,3})?$/.test(String(a)); })) throw Error();
             return planTerms[part[0]].replace(/\{(\d+)\}/g, function (_, n) { return String(part[1 + Number(n)]); });
           }).join("");
-          if (!result[name] || result[name].length > textLimits[name] || (name !== "note" && /[\r\n]/.test(result[name]))) throw Error();
+          if (!result[name] || (name !== "note" && (result[name].length > textLimits[name] || /[\r\n]/.test(result[name])))) throw Error();
         });
       } catch (_) { return null; }
       return result;
+    }
+
+    function replaceSummary(text, source, target) {
+      var at = text.indexOf(source);
+      if (at < 0 || at !== text.lastIndexOf(source)) return null;
+      return text.slice(0, at) + target + text.slice(at + source.length);
     }
 
     function translatePlan(record) {
@@ -1244,21 +1251,68 @@
       if (!next) return null;
       var fields = record.fields;
       if (fields.product === previous.product) fields.product = next.product;
-      if (fields.quantity === previous.quantity) fields.quantity = next.quantity;
-      else if (previous.count && previous.tokens.quantity.length === 1 && previous.tokens.quantity[0][0] === "rackTotal") {
+      function translatedQuantity(value) {
+        if (value === previous.quantity) return next.quantity;
+        if (!previous.count || previous.tokens.quantity.length !== 1 || previous.tokens.quantity[0][0] !== "rackTotal") return "";
         // 只替换内置数量模板的单位。客户另填的公斤、箱数、混合文本等逐字保留。
-        var edited = String(fields.quantity || "").match(/[0-9０-９٠-٩۰-۹]{1,6}/);
-        if (edited && previous.quantity.replace(String(previous.count), edited[0]) === fields.quantity) {
-          fields.quantity = planTerms.rackTotal.replace("{0}", edited[0]);
+        var edited = String(value || "").match(/[0-9０-９٠-٩۰-۹]{1,6}/);
+        if (!edited || previous.quantity.replace(String(previous.count), edited[0]) !== value) return "";
+        return planTerms.rackTotal.replace("{0}", edited[0]);
+      }
+      fields.quantity = translatedQuantity(fields.quantity) || fields.quantity;
+      // 修复旧草稿中被移至整单的节数；不推断用户自己输入的整单数量。
+      if (previous.count && !fields.quantity && fields.additionalProducts?.length && fields.overallQuantity) {
+        var original = translatedQuantity(fields.overallQuantity);
+        if (original) {
+          fields.quantity = original;
+          fields.overallQuantity = "";
         }
       }
-      var note = fields.note, at = note.indexOf(previous.note);
-      if (at !== -1 && at === note.lastIndexOf(previous.note)) {
-        var translated = note.slice(0, at) + next.note + note.slice(at + previous.note.length);
-        if (translated.length <= textLimits.note) fields.note = translated;
+      var translated = replaceSummary(fields.note, previous.note, next.note);
+      if (translated !== null && translated.length <= textLimits.note) {
+        fields.note = translated;
+      } else {
+        // 记录实际保留的原语种摘要。超长时不截字，不把未显示的译文当成下一轮依据。
+        next.note = previous.note;
+        next.awaitingTranslation = translated !== null;
       }
       return next;
     }
+
+    var noteMessage = document.createElement("small");
+    noteMessage.className = "field-wide inquiry-field-hint";
+    noteMessage.id = "inquiry-plan-note-limit";
+    noteMessage.setAttribute("role", "status");
+    var refreshNote = document.createElement("button");
+    refreshNote.type = "button";
+    refreshNote.className = "field-wide calculator-secondary-button";
+    refreshNote.id = "inquiry-plan-refresh";
+    function pendingTranslation() {
+      if (!storePlan || !storePlan.awaitingTranslation) return null;
+      var plan = localizedPlan(storePlan);
+      if (!plan) return null;
+      var text = replaceSummary(form.elements.note.value, storePlan.note, plan.note);
+      return text === null ? null : { plan: plan, text: text };
+    }
+    function updateNoteChoice() {
+      var pending = pendingTranslation();
+      // 通用提示和按钮有自己的 display 规则；只挂载当前需要的控件。
+      var node = pending && (pending.text.length > textLimits.note ? noteMessage : refreshNote);
+      if (node !== noteMessage) noteMessage.remove();
+      if (node !== refreshNote) refreshNote.remove();
+      if (node && !node.isConnected) {
+        node.textContent = node === noteMessage ? planTerms.noteLimit : planTerms.refreshNote;
+        form.elements.note.closest("label").after(node);
+      }
+    }
+    refreshNote.addEventListener("click", function () {
+      var pending = pendingTranslation();
+      if (submitting || !pending || pending.text.length > textLimits.note) return;
+      storePlan = pending.plan;
+      form.elements.note.value = pending.text;
+      form.elements.note.dispatchEvent(new Event("input", { bubbles: true }));
+      form.elements.note.focus();
+    });
     function comparePlanQuantity() {
       if (!planDelta) return;
       var actual = readValue("quantity");
@@ -1272,10 +1326,9 @@
       }
       planDelta.hidden = true;
       planDelta.textContent = "";
-      // 删除最后一条附加商品后，数量仍属于商品 1；只要回到单款方案就重新核对。
+      // 包括多商品场景在内，均以第一项和原方案比较，不比较整单总量。
       unlinkPlan.hidden = !storePlan || !storePlan.count;
-      if (!storePlan || !storePlan.count || !planTerms || !readValue("product") ||
-          (hint && hint.closest(".inquiry-item-counts"))) return;
+      if (!storePlan || !storePlan.count || !planTerms || !readValue("product")) return;
       if (actual === storePlan.quantity) return;
       var normalized = actual.normalize("NFKC").replace(/[٠-٩۰-۹]/g, function (c) { return c.charCodeAt(0) & 15; });
       // 仅接受纯整数、明确的货架单位或原摘要中的数量模板。不能把箱、重量、百分比当成节。
@@ -1357,6 +1410,7 @@
     var verificationFailed = false;
     var interactiveCheck = false;
     var refreshDisclosureLabels = arrangeNarrowInquiry(form, additionalDetails, locale);
+    function hasStorePlan() { return Boolean(storePlan); }
     var items = productList(form, locale, referenceError, completedReference, textCopy[0], function () {
       validateTextFields();
       saveDraft();
@@ -1364,7 +1418,7 @@
       forgetEditedRetry();
       updateStatusForDraftEdit();
       refreshDisclosureLabels();
-    });
+    }, hasStorePlan);
     keepNarrowFocusVisible(form);
 
     function analyticsParams(extra) {
@@ -1515,7 +1569,7 @@
       var total = items.overall();
       if (append && extra.length + lines.length > 9) return;
       if (append) {
-        if (!extra.length && !items.firstIsItem() && readValue("quantity") && !total) {
+        if (!extra.length && !hasStorePlan() && !items.firstIsItem() && readValue("quantity") && !total) {
           total = readValue("quantity");
           form.elements.quantity.value = "";
         }
@@ -1832,6 +1886,7 @@
 
     function updateDraftControls() {
       comparePlanQuantity();
+      updateNoteChoice();
       updateImportCapacity();
       if (refreshDisclosureLabels) refreshDisclosureLabels();
       if (draftClearButton) draftClearButton.hidden = !estimateText && !pendingEstimate && !hasDraftContent(draftFields());

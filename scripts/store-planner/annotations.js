@@ -20,11 +20,11 @@ export function stripAxes(grey,w,h){
   }
   for(const {start,end,from,to} of axis){
    if(to-from>4)continue;
-   // 三像素轴线在半像素边界上会栅格化为四行。只放宽外侧两行均较浅的情形。
+   // 四行的灰色轴线还要有比线宽更粗的墙交点、两端外伸及正交轴线。
    const fringe=to-from===4;
    if(fringe){
     let soft=0;
-    for(let i=start;i<end;i++)if(grey[index(i,from)]>=160&&grey[index(i,to-1)]>=160)soft++;
+    for(let i=start;i<end;i++)if(grey[index(i,from)]>=144&&grey[index(i,to-1)]>=144)soft++;
     if(soft<(end-start)*.72)continue;
    }
    // 厚横墙在轴线两侧均有贯通墨迹，标注只保留交点处的墙、柱。

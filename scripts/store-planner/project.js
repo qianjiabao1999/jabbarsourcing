@@ -47,9 +47,9 @@ export async function readLibrary(txt,previous={}){
  if(data?.format!=='jabbar.library'||data?.version!==REVISION)throw Error(uiText.libraryOnly);
  return restoreLibrary(data);
 }
+const opening=({edge,t,ratio,fixed,glazed})=>({edge,t,ratio,fixed,...(glazed===true?{glazed:true}:{})});
 export function writeProject(source,model,local=false){
  const {outline,blocks,door}=source;
- const opening=({edge,t,ratio,fixed})=>({edge,t,ratio,fixed});
  const plan={outline,blocks,door:{...opening(door),extra:(door.extra||[]).map(opening)}};
  if(source.windows?.length)plan.windows=source.windows.map(d=>({...opening(d),sill:d.sill}));
  const assignments=model.units.filter(r=>r.type!=='counter').map(({id,cat,fixture})=>fixture?[id,cat,fixture]:[id,cat]);
@@ -57,10 +57,13 @@ export function writeProject(source,model,local=false){
  const options=Object.fromEntries(Object.keys(CONFIG).map(k=>[k,model.config[k]]));
  // 不给历史方案增加默认字段；只有明确关闭时才记录。
  if(model.config.showPegs===false)options.showPegs=false;
+ // 旧工程继续用创建时的排架步长，防止恢复时节号或总数变化。
+ if(source.refine)options.refine=true;
  // 只在本机草稿保留布尔选项。外部方案不能预选用户的询价范围。
  if(local&&source.onlyRacks===true)options.onlyRacks=true;
  const manual=model.units.filter(r=>r.manual).map(r=>r.id);
- return JSON.stringify({format:FORMAT,version:REVISION,plan,options,assignments,manual,placements:placements(model),meshes,custom:model.config.custom||{}},null,2);
+ const fixed=model.units.filter(r=>r.fixedFixture&&!r.placed).map(r=>r.id);
+ return JSON.stringify({format:FORMAT,version:REVISION,plan,options,assignments,manual,...(fixed.length?{fixed}:{}),placements:placements(model),meshes,custom:model.config.custom||{}},null,2);
 }
 export async function readProject(text,meshes){
  let data;
@@ -95,10 +98,10 @@ export async function readProject(text,meshes){
  const rel=p=>p.map((n,i)=>(n-(i%2?z:x))*spec.scale);
  const source=sampleSource({outline:plan.outline.map(rel),blocks:plan.blocks.map(rel),door:spec.door,area:opts.area,name:uiText.savedPlan,precise:true});
  if(meshes&&o.onlyRacks===true)source.onlyRacks=true;
+ if(o.refine===true)source.refine=true;
  // 只缩放重建的示意底图。几何运算始终沿用存档原坐标，否则临界墙长
  // 在二次缩放后可能从恰好六节变成 5.999999… 节，改变原有节号。
  const scale=920/Math.max(w,d);
- const opening=({edge,t,ratio,fixed})=>({edge,t,ratio,fixed});
  Object.assign(source,{isSample:false,saved:true,paper:{scale,origin:[x-105/scale,z-105/scale]},
   outline:plan.outline,blocks:plan.blocks,windows:windows.map(d=>({...opening(d),sill:d.sill})),
   door:{...opening(plan.door),extra:(plan.door.extra||[]).map(opening)}});
@@ -108,13 +111,16 @@ export async function readProject(text,meshes){
  const active=assignments.filter(([id])=>!model.removed.includes(id));
  if(active.length!==model.info.count)throw Error(uiText.mismatchCount);
  const manual=new Set(Array.isArray(data.manual)?data.manual:[]);
+ const fixed=new Set(Array.isArray(data.fixed)?data.fixed:[]);
  const entries=new Map(active.map(([id,k,fixture])=>[id,{k,fixture}]));
  if(entries.size!==active.length)throw Error(uiText.mismatchCount);
  for(const row of model.units){
   if(row.type==='counter')continue;
   const {k,fixture}=entries.get(row.id)||{};
   if(row.placed&&(row.cat!==k||row.fixture!==fixture))throw Error(uiText.badPlan);
-  row.manual=!!row.manual||manual.has(row.id)||k!==row.cat||fixture!==row.fixture;
+  // 原存档的柜型差异只说明换过柜型，不意味着手动锁定了品类。
+  row.manual=!!row.manual||manual.has(row.id)||k!==row.cat;
+  if(!row.placed&&row.type==='wall'&&row.fixture&&(fixed.has(row.id)||fixture!==row.fixture))row.fixedFixture=true;
   if(fixture!==row.fixture){
    const def=fixtures[fixture];
    if(!row.fixture||!def||!def.wall||row.type!=='wall')throw Error(uiText.mismatchModel);

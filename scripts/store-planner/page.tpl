@@ -72,10 +72,11 @@
   <section class="drawing" id="preview" tabindex="-1" aria-label="{{t.preview}}">
    <div class="toolbar">
     <div id="views" class="segment" role="group" aria-label="{{t.viewSwitch}}">
-     <button data-view="orbit" aria-pressed="true"><i data-ic="cube"></i>{{t.threeDimensional}}</button>
-     <button data-view="inside" aria-pressed="false"><i data-ic="eye"></i>{{t.walk}}</button>
-     <button data-view="plan" aria-pressed="false"><i data-ic="map"></i>{{t.plan}}</button>
+     <button data-view="orbit" title="{{t.threeDimensional}}" aria-label="{{t.threeDimensional}}" aria-pressed="true"><i data-ic="cube"></i><span>{{t.threeDimensional}}</span></button>
+     <button data-view="inside" title="{{t.walk}}" aria-label="{{t.walk}}" aria-pressed="false"><i data-ic="eye"></i><span>{{t.walk}}</span></button>
+     <button data-view="plan" title="{{t.plan}}" aria-label="{{t.plan}}" aria-pressed="false"><i data-ic="map"></i><span>{{t.plan}}</span></button>
     </div>
+    <div id="rack-tools"></div>
     <div class="tools">
      <button class="icon" id="reset-camera" aria-label="{{t.resetView}}" title="{{t.resetView}}"><i data-ic="reset"></i></button>
      <button class="icon" id="expand" aria-label="{{t.expand}}" title="{{t.expand}}" aria-pressed="false"><i data-ic="expand"></i></button>
@@ -120,7 +121,7 @@
     <button id="quick-edit" class="bare" aria-controls="quick-panel" aria-haspopup="dialog">{{t.area}}</button>
     <button id="add-rack" class="bare" aria-haspopup="dialog"><i data-ic="plus"></i>{{t.addRack}}</button>
     <button id="quick-stock" class="bare" aria-controls="stock-check" aria-haspopup="dialog">{{t.stockCheck}}</button>
-    <button id="undo-placement" class="action" hidden><i data-ic="reset"></i>{{t.undo}}</button>
+    <button id="undo-placement" class="action" hidden aria-label="{{t.undo}}" title="{{t.undo}}"><i data-ic="undo"></i><span>{{t.undo}}</span></button>
    </div>
    <div class="meter" aria-label="{{t.estimates}}">
     <div><span>{{t.wallUnits}}</span><strong id="wall-n"></strong></div>
@@ -237,6 +238,8 @@
   <div class="edit-side">
    <div id="origin-label"></div>
    <p id="scan-status"></p>
+   <button id="toggle-tilt" hidden class="action">{{t.rawAngle}}</button>
+   <button id="toggle-axes" hidden class="action">{{t.retainAxes}}</button>
    <button id="ignore-guide" hidden class="action">{{t.ignoreLine}}</button>
    <label>{{t.area}} <span class="input-unit"><input id="target" inputmode="decimal" required autocomplete="off" type="text" placeholder="{{t.areaPlaceholder}}" aria-describedby="edit-msg"><span>m²</span></span></label>
    <label>{{t.theme}}<select id="edit-theme"></select></label>
@@ -257,6 +260,8 @@
    <div id="verify-box" hidden><label><input id="verify-trace" type="checkbox"> {{t.confirmContour}}</label></div>
    <p class="warn" id="edit-msg" role="alert"></p>
    <button id="locate-block" class="action" hidden>{{t.locateBlock}}</button>
+   <button id="split-window" class="bare" hidden>{{t.splitWindow}}</button>
+   <button id="join-glass" class="bare" hidden>{{t.joinGlass}}</button>
   </div>
  </div>
  <div class="edit-commit">
@@ -292,6 +297,8 @@
   <p id="quote-overview"></p>
   <button id="quote-stock" class="action" hidden></button>
   <label class="stock-filter" hidden><input type="checkbox" id="only-racks">{{t.racksOnly}}</label>
+  <label class="stock-filter" hidden><input type="checkbox" id="attach-fit">{{t.attachFit}}</label>
+  <small id="fit-limit" class="warn" role="status" hidden></small>
   <textarea id="quote-summary" aria-labelledby="quote-title" aria-describedby="quote-privacy" rows="7" readonly></textarea>
   <details id="quote-breakdown">
    <summary>{{t.details}} <bdi id="quote-types"></bdi></summary>
@@ -408,13 +415,14 @@
     <label>{{t.accent}}<input id="size-accent" type="color" value="#aabbcc"></label>
    </div>
    <small id="model-info"></small>
-   <p id="lab-error" role="alert" class="warn"></p>
-   <div class="apply-set">
-    <button id="default-model" class="action">{{t.resetModel}}</button>
-    <button id="commit-model" class="main">{{t.commit}}</button>
-   </div>
+   <button id="default-model" class="action">{{t.resetModel}}</button>
    <small>{{t.libraryHint}}</small>
   </div>
+ </div>
+ <p id="lab-error" role="alert" class="warn"></p>
+ <div class="apply-set">
+  <button data-close class="bare">{{t.cancel}}</button>
+  <button id="commit-model" class="main">{{t.commit}}</button>
  </div>
 </dialog>
 <dialog id="output" aria-labelledby="export-title">

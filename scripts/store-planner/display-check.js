@@ -61,12 +61,13 @@ function trialSKU(m,units,item){
    const d=c.round?0:Math.max(0,item.d-c.d),h=Math.max(0,item.h-c.h);
    const reason=[d&&format(uiText.depthShort,d),h&&format(uiText.heightShort,h)].filter(Boolean).join(' / ');
    const face=c.end?uiText.endFace+' · ':'';
-   gaps.push({rack:r,score:d+h+(reason?0:1000),text:name+' · '+face+uiText.levels+' '+c.level+' — '+(reason||uiText.checkSpace)});
+   gaps.push({rack:r,d,h,score:d+h+(reason?0:1000),text:name+' · '+face+uiText.levels+' '+c.level+' — '+(reason||uiText.checkSpace)});
   }
  }
  if(fits.length)return {item,lines:fits.slice(0,3),fits:true};
  const closest=gaps.sort((a,b)=>a.score-b.score)[0];
- return {item,lines:[closest?.text||uiText.checkSpace],rack:closest?.rack,fits:false};
+ return {item,lines:[closest?.text||uiText.checkSpace],rack:closest?.rack,fits:false,
+  depth:Math.ceil(closest?.d||0),height:Math.ceil(closest?.h||0)};
 }
 // 各款单独试放一次，主界面、核对框与询价共用同一结果。没有空层不等于所有款都可上架。
 export function auditProducts(m){

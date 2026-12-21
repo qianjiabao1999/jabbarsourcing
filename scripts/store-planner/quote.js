@@ -1,5 +1,5 @@
 import {uiText,format} from './uiText.js';
-import {themes,departments,names} from './quote-terms.mjs';
+import {themes,departments,names,products} from './quote-terms.mjs';
 import {FIXTURES} from './fixtures.js';
 import {base,stock} from './models.js';
 import {renderBill} from './bill-view.js';
@@ -34,7 +34,7 @@ function options(m,id){
  }
  return spec;
 }
-function summary(m,items,only=false){
+function summary(m,items,only=false,attach=false){
  const n=m.info.count;
  const title=[label(n?'shopDesign':'manualPlan'),' · '+m.area+' m²'];
  const amount=[n?label('rackTotal',n):label('manualQty')];
@@ -49,8 +49,8 @@ function summary(m,items,only=false){
  if(!n)parts.push('\n',label('manualNote'));
  if(m.cashTight)parts.push('\n',label('cashTight',m.checkout.d.toFixed(3),checkoutReserve.toFixed(2)));
  if(only)parts.push('\n',label('racksOnly'));
- if(m.inventory?.misses)parts.push('\n',label('noStock',m.inventory.misses));
- if(m.inventory?.ends)parts.push(' · ',label('endOnly',m.inventory.ends));
+ if(!only&&m.inventory?.misses)parts.push('\n',label('noStock',m.inventory.misses));
+ if(!only&&m.inventory?.ends)parts.push(' · ',label('endOnly',m.inventory.ends));
  if(!only&&m.inventory?.audit?.blocked)parts.push('\n',label('noFitCount',m.inventory.audit.blocked));
  parts.push('\n',label('plannedQty'),': ',...amount,'\n',label('wallUnits'),': '+m.info.wall+' · ',label('fixtureUnits'),': '+m.info.island+' · ',label('checkout'),': '+m.info.cash);
  for(const item of items){
@@ -59,29 +59,43 @@ function summary(m,items,only=false){
   parts.push('\n',label(names[id]),' · '+code+' ('+dims.join(' × ')+' mm) × '+qty);
   if(spec.length)parts.push(' · ',...spec);
  }
- if(n)parts.push('\n',label('departments'),': ');
+ if(n&&!only)parts.push('\n',label('departments'),': ');
  let first=true;
  totals.forEach((count,i)=>{
-  if(!count)return;
+  if(!count||only)return;
   if(!first)parts.push(' · ');
   first=false;parts.push(label(departments[i]),' × '+count);
  });
- // 仅携带确认过的文字及其分段词条，不含坐标、文件名、图纸、模型或输入内容。
- return {product:render(title),quantity:render(amount),note:render(parts),count:n,
-  tokens:{product:title,quantity:amount,note:parts}};
+ // 仅携带已确认文字。每款商品整行附加，不截断尺寸或原货架清单。
+ let included=0;
+ if(attach&&!only){
+  for(const {item:p,fits,depth,height} of m.inventory.audit.absent){
+   if(fits)continue;
+   const line=['\n',label(products[p.id]||p.id),' · '+[p.w,p.d,p.h].join(' × ')+' mm — '];
+   if(depth)line.push(label('depthShort',depth));
+   if(depth&&height)line.push(' / ');
+   if(height)line.push(label('heightShort',height));
+   if(!depth&&!height)line.push(label('checkSpace'));
+   if(parts.length+line.length>240||render(parts).length+render(line).length>1500)break;
+   parts.push(...line);included++;
+  }
+ }
+ return {included,payload:{product:render(title),quantity:render(amount),note:render(parts),count:n,
+  tokens:{product:title,quantity:amount,note:parts}}};
 }
 
 // 仅在买家确认后使用同源、一次性的标签页通道。地址、持久存储和消息均不含图纸或文件名。
 export function setupQuote(read,graphics,source,saveScope){
  const $=id=>document.getElementById(id),dialog=$('quote-review'),note=$('quote-summary'),msg=$('handoff-status');
  const manual=$('quote-manual'),next=$('quote-next');
+ const attach=$('attach-fit'),partial=$('fit-limit');
  let data,channel,timer,feedback;
  function retry(){
-  $('only-racks').disabled=false;next.disabled=false;manual.hidden=false;msg.textContent=uiText.quoteRetry;
+  $('only-racks').disabled=attach.disabled=false;next.disabled=false;manual.hidden=false;msg.textContent=uiText.quoteRetry;
   if(dialog.open)manual.scrollIntoView({block:'nearest'});
  }
  function stop(){
-  clearTimeout(feedback);clearTimeout(timer);channel?.close();channel=null;next.disabled=false;manual.hidden=true;$('only-racks').disabled=false;
+  clearTimeout(feedback);clearTimeout(timer);channel?.close();channel=null;next.disabled=false;manual.hidden=true;$('only-racks').disabled=attach.disabled=false;
  }
  function open(event,restore=false,scroll=0){
   event?.preventDefault();
@@ -95,14 +109,23 @@ export function setupQuote(read,graphics,source,saveScope){
   const only=$('only-racks'),warning=$('quote-stock');
   only.closest('label').hidden=!model.info.count;
   only.checked=!!model.info.count&&design.onlyRacks===true;
+  if(!restore)attach.checked=false;
   const refresh=()=>{
    const {misses,ends,audit}=model.inventory;
-   const blocked=!only.checked&&audit.blocked;
-   warning.hidden=!misses&&!blocked;
-   warning.textContent=warning.hidden?'':[misses&&format(uiText.noStock,misses),ends&&format(uiText.endOnly,ends),
-    blocked&&format(uiText.noFitCount,blocked),uiText.stockCheck].filter(Boolean).join(' · ');
-   data=summary(model,items,only.checked);note.value=data.note;msg.textContent='';
+   warning.hidden=!misses&&!audit.blocked;
+   warning.classList.toggle('local',only.checked);
+   warning.textContent=warning.hidden?'':only.checked?uiText.localStock:
+    [misses&&format(uiText.noStock,misses),ends&&format(uiText.endOnly,ends),
+     audit.blocked&&format(uiText.noFitCount,audit.blocked),uiText.stockCheck].filter(Boolean).join(' · ');
+   attach.closest('label').hidden=only.checked||!audit.blocked;
+   if(only.checked||!audit.blocked)attach.checked=false;
+   const {payload,included}=summary(model,items,only.checked,attach.checked);
+   partial.hidden=!attach.checked||included===audit.blocked;
+   partial.textContent=partial.hidden?'':format(uiText.fitLimit,included,audit.blocked);
+   data=payload;note.value=data.note;msg.textContent='';
+   if(attach.checked)note.scrollTop=note.scrollHeight;
   };
+  attach.onchange=refresh;
   only.onchange=()=>{
    design.onlyRacks=only.checked;
    refresh();saveScope();
@@ -136,7 +159,7 @@ export function setupQuote(read,graphics,source,saveScope){
   }
  };
  next.onclick=()=>{
-  stop();msg.textContent='';next.disabled=true;$('only-racks').disabled=true;
+  stop();msg.textContent='';next.disabled=true;$('only-racks').disabled=attach.disabled=true;
   feedback=setTimeout(retry,9000);
   try{
    const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');

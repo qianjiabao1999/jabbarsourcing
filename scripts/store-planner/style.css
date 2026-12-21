@@ -283,8 +283,6 @@ button.film-recording{background:#9a3b2a}
 .dims label,.row-model label,.model-tools button{flex:1;min-width:0;font-size:15px}
 .dims input,.row-model input{margin-top:6px;width:100%;padding-inline:8px;font-size:16px}
 input[type=color]{cursor:pointer;padding:4px}
-.apply-set .action{white-space:nowrap}
-.model-form .warn{margin:0}
 #bench{position:relative;isolation:isolate;min-height:255px;height:min(45dvh,412px);border:1px solid var(--line);border-radius:14px;background:radial-gradient(ellipse at center,#fff,#e4ecea);overflow:hidden}
 #bench canvas{position:absolute;display:block;inset:0;width:100%;height:100%;cursor:grab;touch-action:none;outline-offset:-3px}
 #bench-reset{position:absolute;right:8px;top:8px;background:white}
@@ -366,7 +364,6 @@ input[type=color]{cursor:pointer;padding:4px}
  .switches.display-option{padding-bottom:6px}
 }
 @media(max-width:600px){
- #lab .apply-set{position:sticky;bottom:-16px;padding:9px 0 calc(env(safe-area-inset-bottom) + 9px);background:white;box-shadow:0 -10px 14px #ffffffdc}
  .meter>div:nth-child(2) span{font-size:12px}
  #spots button{padding-inline:12px}
 }
@@ -497,7 +494,6 @@ noscript{display:block;padding:16px}
  #lab .modal-title{gap:6px}
  #lab .library-files{order:2;width:100%;justify-content:space-between;gap:4px}
  #lab .library-files button{flex:1;border:1px solid var(--line)}
- #lab .apply-set{position:static}
  .edit-tools{flex-wrap:wrap}
  #modes{flex:auto}
  #modes button{min-width:0;flex:auto}
@@ -542,7 +538,6 @@ noscript{display:block;padding:16px}
  #walk .icon,#tools3d .icon{width:44px;min-height:44px}
  #screening #player{display:grid;grid-template-columns:auto minmax(0,1fr) auto}
  #screening #render-film{grid-column:1/-1;max-width:none;width:100%}
- #lab .model-form .apply-set button{flex:1;min-height:48px;padding:4px}
 }
 @media(max-width:420px){
  .header-actions .locale{width:95px;padding-inline:3px}
@@ -898,6 +893,8 @@ body.wide .placement-row{display:flex}
 #stock-list button{margin-inline-end:5px}
 #stock-list section.missing,#check-stock.missing,#quote-stock,#trial-fit.warn,#front-fit.warn{background:#fff2df;color:#793e10}
 #quote-stock{text-align:start;width:100%;justify-content:flex-start}
+#quote-stock.local{background:transparent;color:var(--brand-teal);text-decoration:underline}
+#fit-limit{margin-block:4px 10px;line-height:1.45}
 .stock-filter{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer;font-size:15px;font-weight:600;line-height:1.4}
 .stock-filter input{flex:none;width:19px;height:19px;margin:0;accent-color:#126962}
 @media(max-height:480px){
@@ -1026,4 +1023,78 @@ body.wide .placement-row{display:flex}
  body:not(.wide) main .notices{grid-column:1;grid-row:3;min-width:0;overflow-wrap:anywhere}
  body:not(.wide) main .plan-notice{padding:6px;gap:4px;font-size:14px}
  body:not(.wide) main .plan-notice :is(button,div){min-width:0;white-space:normal;overflow-wrap:anywhere}
+}
+
+/* 模型库的预览和参数共用可滚动中区，确认操作另占一行，不覆盖输入框。 */
+#lab[open]{display:flex;flex-direction:column;overflow:hidden;max-height:calc(100dvh - 20px);padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+#lab>.modal-title{flex:none}
+#lab .model-grid{overflow:auto;overscroll-behavior:contain;min-height:0;scroll-padding-block:12px;padding:3px 5px 10px}
+#lab .apply-set{flex:none;display:grid;grid-template-columns:minmax(96px,auto) minmax(0,1fr);align-self:flex-end;width:min(100%,440px);border-top:1px solid var(--line);padding-top:10px}
+#lab .apply-set button{padding:6px 14px;min-height:48px;white-space:normal;overflow-wrap:anywhere}
+#lab-error{flex:none;max-height:16dvh;overflow:auto;margin:4px 0 8px;line-height:1.4}
+#lab #default-model{align-self:flex-start;text-align:start}
+#lab.keyboard[open]{top:calc(var(--key-top) + 4px);bottom:auto;margin-block:0;max-height:calc(var(--key-room) - 8px);padding-block:6px}
+#lab.short-keyboard[open]{padding-block:3px;max-height:calc(var(--key-room,100dvh) - 8px)}
+#lab.short-keyboard>.modal-title{display:none}
+#lab.short-keyboard .apply-set{padding-top:3px}
+@media(max-width:800px) and (orientation:portrait){
+ #lab .model-grid{display:flex;flex-direction:column;gap:10px}
+ #lab .model-grid>*{flex:none}
+ #lab .model-main{display:contents}
+ #lab .model-main>*{flex:none}
+ #lab #bench{height:clamp(135px,27dvh,260px);min-height:0;order:-3}
+ #lab #trial-fit{order:-2}
+ #lab .model-form{order:-1;margin:0}
+ #lab #model-note{margin:0}
+ #lab .apply-set{width:100%;grid-template-columns:minmax(0,1fr) minmax(0,1.65fr)}
+}
+@media(max-height:540px) and (min-width:500px){
+ #lab[open]{padding:5px 12px calc(6px + env(safe-area-inset-bottom));max-height:calc(100dvh - 10px)}
+ #lab .modal-title{margin:0 0 4px;display:grid;grid-template-columns:auto 1fr auto;gap:6px}
+ #lab .modal-title h2{max-width:29vw;font-size:16px;line-height:1.2}
+ #lab .library-files{order:initial;gap:4px;max-width:100%;justify-content:end}
+ #lab .library-files button{padding:3px 5px;flex:1;min-height:44px;font-size:14px;overflow-wrap:anywhere}
+ #lab .model-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:14px}
+ #lab #bench{min-height:0;height:clamp(112px,45dvh,204px)}
+ #lab .model-form{margin:0;gap:9px}
+ #lab .apply-set{padding-top:6px}
+ #lab .dims{gap:5px}
+}
+
+#rack-tools:empty{display:none}
+@media(min-width:861px) and (min-height:541px){
+ #preview .toolbar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;padding:6px 10px;gap:6px}
+ #preview #views{min-width:0}
+ #preview #views button{flex:1 1 auto;white-space:normal;min-width:44px}
+ #rack-tools{display:flex;align-items:center;gap:6px;justify-content:end}
+ #rack-tools button{min-width:min-content;line-height:1.25}
+ #rack-tools #undo-placement{flex:none}
+ #rack-tools .bare{display:inline-flex;color:#0b6961;background:#f0f8f6;border-color:#cce2df;font-size:15px;min-height:44px;padding-inline:10px}
+ #rack-tools #quick-stock.pending{background:#fff4df;color:#783b14;border-color:#ebcd9e}
+ #rack-tools #undo-placement{width:44px;padding-inline:0}
+ #rack-tools #undo-placement span{display:none}
+ #preview .tools{gap:1px}
+ #preview .placement-row{padding-block:9px}
+ body:not(.wide) .workspace{align-items:start}
+ body:not(.wide) .workspace aside{max-height:max(260px,calc(100dvh - var(--panel-top,185px) - 12px));overflow-y:auto;scroll-padding-block:14px}
+ body:not(.wide) .workspace aside>*{flex-shrink:0}
+ body:not(.wide) #preview #stage{min-height:164px;flex:none;height:clamp(164px,calc(100dvh - var(--drawing-top,315px) - 12px),680px)}
+ #draft-notice{padding:3px 12px;gap:4px 10px;margin-bottom:8px;border-radius:12px;font-size:15px}
+}
+@media(min-width:861px) and (max-width:1220px) and (min-height:541px){
+ #preview #views svg,#rack-tools #add-rack svg{display:none}
+ #preview #views button,#rack-tools .bare{padding-inline:7px}
+ body:not(.wide) .intro-actions{display:flex;flex-wrap:nowrap;margin:0;gap:6px}
+ body:not(.wide) .intro-actions button{flex:1 1 auto;padding:5px 8px;overflow-wrap:anywhere;white-space:normal}
+ body:not(.wide) .intro-actions button svg{display:none}
+ body:not(.wide) .intro>div:first-child{max-width:30%}
+ body:not(.wide) .intro{gap:10px}
+ #rack-tools{gap:4px}
+ #preview #views button{padding:3px}
+ #rack-tools .bare{padding-inline:5px}
+}
+@media(min-width:861px) and (max-width:1000px) and (min-height:541px){
+ /* 仅收起长语种的视图文字，保留标题、可访问名称和完整的货架操作。 */
+ html:not(:lang(zh),:lang(ar),:lang(en)) #preview #views button span{display:none}
+ html:not(:lang(zh),:lang(ar),:lang(en)) #preview #views button svg{display:block}
 }

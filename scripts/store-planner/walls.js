@@ -87,7 +87,17 @@ export function straighten(image,part,w,h){
  for(let i=-90;i<=90;i++){
   const n=score(i/4);if(n>best){best=n;angle=i/4}
  }
- if(Math.abs(angle)<1||best<base*1.26)return null;
+ // 小角度照片：长墙偏移两三个像素就会留下假隔墙。只有两轴投影
+ // 显著变集中的时候才微调，正放和缺乏方向证据的图不重采样。
+ if(Math.abs(angle)<1){
+  if(!angle||best<base*1.07)return null;
+  const coarse=angle;
+  for(let i=-4;i<=4;i++){
+   const a=coarse+i*.05,n=score(a);
+   if(n>best){best=n;angle=a}
+  }
+  if(Math.abs(angle)<.18||best<base*1.10)return null;
+ }else if(best<base*1.26)return null;
  const rad=-angle*Math.PI/180,c=Math.abs(Math.cos(rad)),s=Math.abs(Math.sin(rad));
  const width=image.width*c+image.height*s,height=image.height*c+image.width*s;
  const fit=Math.min(1,3000/Math.max(width,height));
@@ -208,6 +218,20 @@ export function obstacles(P,mask,w,h,choice,thick,openings,groups,review){
   return edges(P).some(([p,q],i)=>{
    const v=norm(minus(q,p)),delta=minus(c,p),length=dist(p,q),t=dot(delta,v);
    if(Math.abs(dot(v,axis))<.998||t<0||t>length||Math.abs(dot(perpendicular(v),delta))>margin)return false;
+   // 微倾斜纠正后，外墙的抗锯齿边可能还会伸入内区一两像素。
+   // 只忽略沿整段与墙连续着墨的薄边。哪怕有一条白缝，也保留为独立隔墙。
+   if(Math.min(a,b)<=2.01&&Math.abs(dot(perpendicular(v),delta))<=thick*1.32){
+    const normal=perpendicular(v),depth=dot(normal,delta);
+    let joined=true;
+    for(let i=1;i<=11&&joined;i++){
+     const base=plus(p,mul(v,t+Math.max(a,b)*(i/12-.5)));
+     for(let j=0;j<Math.abs(depth)-1;j++){
+      const [x,y]=plus(base,mul(normal,j*Math.sign(depth)));
+      if(!mask[Math.floor(y)*w+Math.floor(x)]){joined=false;break}
+     }
+    }
+    if(joined)return true;
+   }
    // 内外两笔的墙线平行且长度相当；有门一侧按每一段与门洞的对齐判断。
    return Math.max(a,b)>length*.65||openings.some(d=>d.edge===i&&
     Math.abs(Math.abs(t-d.t*length)-(Math.max(a,b)+d.ratio*length)/2)<margin);

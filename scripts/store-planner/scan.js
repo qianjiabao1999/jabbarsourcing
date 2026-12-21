@@ -119,7 +119,7 @@ function guessDoor(P,bits,w,h,thickness,grey,review,windows){
  openings.sort((a,b)=>score(b)-score(a));
  return openings;
 }
-export function trace(source,correct=true){
+export function trace(source,correct=true,filterAxes=true){
  // 直接读入原像素。大图以确定的分格和覆盖率降采样，避免不同浏览器
  // 的 drawImage 插值把同一条墙变成一行或两行，尤其是紧靠外墙的轮廓。
  const W0=source.width,H0=source.height,k=Math.min(1,1440/Math.max(W0,H0));
@@ -143,7 +143,8 @@ export function trace(source,correct=true){
   grey[y*w+x]=value;if(value<100)dark++;
  }
  if(dark>w*h*.6)for(let i=0;i<grey.length;i++)grey[i]=255-grey[i];
- const review={axes:stripAxes(grey,w,h)};
+ const axes=filterAxes&&stripAxes(grey,w,h);
+ const review={axes,axisChoice:axes||!filterAxes,keepAxes:!filterAxes};
  const bits=new Uint8Array(w*h);
  let mask,choice,best=0,all=[];
  for(const threshold of [110,175,219]){
@@ -177,8 +178,8 @@ export function trace(source,correct=true){
  if(correct){
   const image=straighten(source,choice,w,h);
   if(image){
-   const fixed=trace(image,false);
-   if(fixed.confident)return {...fixed,image,corrected:true};
+   const fixed=trace(image,false,filterAxes);
+   if(fixed.confident)return {...fixed,image,corrected:true,preTilt:source};
   }
  }
  const {x0,y0,x1,y1,width:W,height:H,count}=choice;
@@ -236,6 +237,21 @@ export function trace(source,correct=true){
  while(paper>0&&(total+=counts[paper])<grey.length*.15)paper--;
  const limit=clamp(paper-12,219,243);
  const pale=grey.map(v=>v<limit?1:0);
+ // 在近白图纸上单独找低对比度柱子。不要放宽整个墙体阈值：
+ // 纸张阴影、底纹和长引线会把本来分离的禁放区连起来。
+ const faintEnd=paper-6;
+ if(faintEnd>=limit&&counts.subarray(limit,faintEnd+1).some(n=>n)){
+  const soft=grey.map(v=>v>=limit&&v<=faintEnd?1:0);
+  for(const part of groups(soft,w,h,16)){
+   const {width,height,fill,x0,x1,y0,y1}=part;
+   if(fill<.72||Math.min(width,height)<5||Math.max(width/W,height/H)>.15||
+      Math.min(width/height,height/width)<.25)continue;
+   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+    const i=y*w+x;
+    if(soft[i])pale[i]=1;
+   }
+  }
+ }
  const meta={grey};
  const candidates=obstacles(P,pale,w,h,choice,thick,openings,groups,meta);
  review.columns=!!meta.columns;

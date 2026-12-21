@@ -210,7 +210,16 @@ export function modelStudio(getOptions,commit,toast){
   custom[id]=spec;assets=next;
  }
  function finish(c,a,tip){
-  commit(c,a);dlg.close();toast(tip);
+  // 打开面板会浅复制库。只有替换实际模型才切换资产版本；
+  // 仅查看、试摆或改回原值，不添加虚假撤销步骤。
+  const cfg=getOptions(),old=cfg.assets||{};
+  const sameAssets=Object.keys(old).length===Object.keys(a).length&&Object.keys(a).every(k=>a[k]===old[k]);
+  const ids=new Set([...Object.keys(cfg.custom||{}),...Object.keys(c)]);
+  if(sameAssets&&[...ids].every(k=>{
+   const before=stock(cfg.custom,k),after=stock(c,k);
+   return fields.every(key=>before[key]===after[key]);
+  })){dlg.close();return}
+  commit(c,sameAssets?cfg.assets:a);dlg.close();toast(tip);
  }
  $('commit-model').onclick=()=>{
   const data=preview();if(!data)return;
@@ -300,6 +309,31 @@ export function modelStudio(getOptions,commit,toast){
   });
  };
  trial.onchange=()=>preview();
+ // 部分手机只缩小可视窗口，100dvh 仍包含键盘。只调整本弹窗，不滚动底层页面；
+ // 双指放大时仍让浏览器掌管视口。
+ const viewport=window.visualViewport,grid=dlg.querySelector('.model-grid');
+ let frame;
+ function fitKeyboard(){
+  if(!dlg.open)return;
+  const reduced=viewport&&Math.abs(viewport.scale-1)<.02&&innerHeight-viewport.height>80;
+  const height=reduced?viewport.height:innerHeight;
+  dlg.classList.toggle('keyboard',!!reduced);
+  dlg.classList.toggle('short-keyboard',height<280);
+  if(reduced)dlg.style.setProperty('--key-top',Math.ceil(viewport.offsetTop)+'px');
+  dlg.style.setProperty('--key-room',Math.floor(height)+'px');
+  const field=document.activeElement;
+  if((reduced||height<280)&&grid.contains(field)&&field.matches('input,select')){
+   const a=field.getBoundingClientRect(),b=grid.getBoundingClientRect();
+   if(a.top<b.top+4||a.bottom>b.bottom-4)grid.scrollTop+=(a.top+a.bottom-b.top-b.bottom)/2;
+  }
+ }
+ function queueFit(){
+  if(!dlg.open)return;
+  cancelAnimationFrame(frame);frame=requestAnimationFrame(fitKeyboard);
+ }
+ viewport?.addEventListener('resize',queueFit);
+ viewport?.addEventListener('scroll',queueFit);
+ dlg.addEventListener('focusin',queueFit);
  for(const k of fields)input(k).oninput=()=>{
   clearTimeout(delay);delay=setTimeout(()=>preview(),120);
  };
@@ -315,7 +349,7 @@ export function modelStudio(getOptions,commit,toast){
   assets={...cfg.assets};custom={...cfg.custom};
   source.value=cfg.series==='classic'?'wall':'real_'+(cfg.series==='real'?'display':cfg.series);
   if(!dlg.contains($('bench')))dlg.querySelector('.model-main').prepend($('bench'));
-  trial.value='-1';dlg.showModal();dlg.scrollTop=0;
+  trial.value='-1';dlg.showModal();dlg.scrollTop=grid.scrollTop=0;fitKeyboard();
   try{
    draw??=viewer();choose();
   }catch(e){busy(true);error(uiText.previewFailed)}

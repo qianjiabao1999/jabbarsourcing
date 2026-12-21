@@ -17,7 +17,17 @@ export function recovery(get,accept,notify,fail){
  const choice=$('save-choice'),pausedHere='jabbar.planner.pauseHere';
  let db,bundled,active,previous,assets,last=null,busy=false,seq=0,ready=false;
  let committed=false,fork=false,revision=null,generation=0,activeImage=null;
- const display=text=>{label.textContent=text;$('draft-status').textContent=text};
+ let pendingArea=false,nextArea,lastText='';
+ const display=text=>{
+  lastText=text;
+  const caption=pendingArea&&text===uiText.draftReady?
+   format(Number.isFinite(nextArea)?uiText.savedPendingArea:uiText.savedArea,get().config.area,nextArea):text;
+  label.textContent=caption;$('draft-status').textContent=caption;
+ };
+ function pending(value,area){
+  pendingArea=value;nextArea=area;
+  if(lastText)display(lastText);
+ }
  const status=()=>display(!db?uiText.draftError:!toggle.checked?uiText.draftPaused:active?uiText.draftReady:uiText.drafts);
  const hide=()=>{panel.hidden=true;previous=null};
  const error=()=>display(uiText.draftError);
@@ -195,5 +205,14 @@ export function recovery(get,accept,notify,fail){
    return true;
   }catch{error();return false}
  }
- return {init,save,carry,get busy(){return busy},get saved(){return committed&&!!db}};
+ // 重置前等最后一次编辑落盘。重置后的方案另存，不能覆盖可恢复的原件。
+ async function beforeReset(){
+  if(!toggle.checked||!db)return true;
+  const pending=last;
+  if((pending&&!await pending)||pending!==last)return false;
+  if(active)fork=true;
+  return true;
+ }
+ return {init,save,carry,beforeReset,pending,get busy(){return busy},get saved(){return committed&&!!db},
+  get snapshot(){return committed&&active&&toggle.checked?active+':'+revision:null}};
 }

@@ -71,6 +71,10 @@ export function inkPlan(g,draft,view,editing){
   const [a,b]=edges(P)[edge],c=to(mix(a,b,t));
   const span=[to(mix(a,b,t-fraction)),to(mix(a,b,t+fraction))];
   g.lineCap='round';poly(g,span,null,'white',editing?10:6,false);poly(g,span,null,coral,editing?6:4,false);
+  if(opening.glazed)poly(g,span,null,'#c0f5ff',editing?3:2,false);
+  if(editing&&view.clash?.edge===edge&&t+fraction>view.clash.a&&t-fraction<view.clash.b){
+   poly(g,[view.clash.a,view.clash.b].map(s=>to(mix(a,b,s))),null,'#a92316',9,false);
+  }
   if(editing){
    const v=mul(perpendicular(norm(minus(a,b))),Math.sign(signed(P)));
    const {clientWidth:w,clientHeight:h}=g.canvas;
@@ -176,6 +180,11 @@ export function drawPlan(g,m,w,h,options={}){
   poly(g,line,null,'#d6f7ff',Math.max(1.7,s*.055),false);
  }
  const door=to([0,0]);
+ for(const d of m.openings||[])if(d.glazed){
+  const p=to(d.center),edge=mul(d.pad.U,d.width*s/2),line=[minus(p,edge),plus(p,edge)];
+  poly(g,line,null,coral,Math.max(5,s*.12),false);
+  poly(g,line,null,'#c0f5ff',Math.max(2,s*.052),false);
+ }
  if(m.tour&&route)routeLine(g,m.tour.path.map(to),s,fraction,dark);
  for(const sign of [-1,1]){
   const [x,z]=a;

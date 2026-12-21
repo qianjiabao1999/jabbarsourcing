@@ -39,14 +39,15 @@ export function editor(commit){
  const dlg=$('edit'),c=$('map'),g=c.getContext('2d'),area=$('target');
  let draft,zoom=1,mode,pan,transform,redrawing,box,invalid,action,blocked;
  const changes=[],touches=new Map(),pick=$('entry-pick'),width=$('door-width'),verified=$('verify-trace');
- let selected=0;
+ let selected=0,clash=null;
  const opening=()=>selected===0?draft.door:draft.door?.extra?.[selected-1];
  const guide=()=>draft.blocks.find(b=>draft.review.guides?.some(line=>line.every((x,i)=>b[i]===x)));
  function entryForm(){
   const extra=draft.door?.extra||[];
   if(selected>extra.length||selected < -1-draft.windows.length)selected=0;
-  pick.replaceChildren(new Option(uiText.entrance,0));
-  extra.forEach((d,i)=>pick.add(new Option(uiText.exitLabel+' '+(i+1),i+1)));
+  const doorLabel=d=>d?.glazed?' · '+uiText.glassDoor:'';
+  pick.replaceChildren(new Option(uiText.entrance+doorLabel(draft.door),0));
+  extra.forEach((d,i)=>pick.add(new Option(uiText.exitLabel+' '+(i+1)+doorLabel(d),i+1)));
   draft.windows.forEach((d,i)=>pick.add(new Option(uiText.windowLabel+' '+(i+1),-2-i)));
   if(extra.length<11)pick.add(new Option(uiText.newExit,-1));
   pick.value=String(selected);
@@ -120,11 +121,16 @@ export function editor(commit){
  verified.onchange=()=>check();
  const read=()=>readArea(area.value);
  const error=msg=>{$('edit-msg').textContent=msg||''};
- function save(){verified.checked=false;changes.push({shape:copy(draft),redrawing,image:draft.image,paper:draft.paper});if(changes.length>100)changes.shift()}
+ function save(){
+  verified.checked=false;
+  const {image,paper,preTilt,corrected}=draft;
+  changes.push({shape:copy(draft),redrawing,image,paper,preTilt,corrected});
+  if(changes.length>100)changes.shift();
+ }
 
  function check(show=false){
   const value=read(),P=draft.outline;
-  invalid='';blocked=null;$('extent').textContent='';
+  invalid='';blocked=clash=null;$('extent').textContent='';
   area.setAttribute('aria-invalid',String(!value&&(show||!!area.value)));
   const d=opening();
   width.placeholder='';
@@ -146,9 +152,15 @@ export function editor(commit){
   else if(selected===-1)invalid=uiText.entranceWall;
   else try{
    const r=site(draft,{area:value});
+   if(r.glazing){
+    clash=r.glazing;
+    invalid=uiText.glassOverlap;
+    blocked={marks:[],entry:footprint(r.openings[clash.index].pad).map(r.toScreen)};
+   }
    $('extent').textContent=format(uiText.extent,r.box.w.toFixed(2),r.box.d.toFixed(2),r.door.width.toFixed(2));
   }catch(e){invalid=e.message;blocked=e.blocked}
   $('locate-block').hidden=!blocked;
+  $('join-glass').hidden=$('split-window').hidden=!clash||draft.windows.length-1+clash.pieces.length>64;
   $('crop').classList.toggle('suggested',!!blocked||!!draft.ambiguous);
   if(!invalid&&!$('verify-box').hidden&&!verified.checked)invalid=uiText.confirmContour;
   error(show||area.value&&(P.length>=3||!value)?invalid:'');
@@ -157,7 +169,7 @@ export function editor(commit){
   const w=c.clientWidth,h=c.clientHeight;if(!dlg.open||!w||!h||!draft)return;
   transform=viewport(draft,w,h,18,zoom,pan);
   fitView(g,w,h);
-  inkPlan(g,draft,{...transform,mode,area:read()||120,box,guide:guide(),selected,blocked},true);
+  inkPlan(g,draft,{...transform,mode,area:read()||120,box,guide:guide(),selected,blocked,clash},true);
   $('clear-blocks').disabled=!draft.blocks.length;
   $('undo').disabled=!changes.length&&!box;
   $('blue-plus').disabled=zoom>=9;$('blue-minus').disabled=zoom<=1;
@@ -188,7 +200,9 @@ export function editor(commit){
   else if(changes.length){
    const prev=changes.pop();
    if(prev.image!==draft.image){zoom=1;pan=[0,0];mode='edge';selected=0}
-   Object.assign(draft,prev.shape);draft.image=prev.image;draft.paper=prev.paper;redrawing=prev.redrawing;verified.checked=false;
+   const {image,paper,preTilt,corrected}=prev;
+   Object.assign(draft,prev.shape,{image,paper,preTilt,corrected});
+   redrawing=prev.redrawing;verified.checked=false;
    if(redrawing||draft.outline.length<3)mode='edge';
   }
   refresh();
@@ -224,8 +238,12 @@ export function editor(commit){
  function scanInfo(){
   const msg=(draft.pages?format(uiText.pdfPage,draft.pages)+' ':'')+(draft.skipped?format(uiText.omitted,draft.skipped)+' ':'');
   const flags=draft.review;
+  $('toggle-tilt').hidden=!draft.preTilt||draft.isSample||draft.saved;
+  $('toggle-tilt').textContent=draft.corrected?uiText.rawAngle:uiText.autoAngle;
   const multiple=draft.door?.extra?.length&&![draft.door,...draft.door.extra].every(d=>Number.isFinite(d.fixed));
-  const low=multiple||flags.columns||flags.leaves||flags.glass||flags.axes||flags.arrow||flags.offset||flags.guides?.length;
+  const low=multiple||flags.columns||flags.leaves||flags.glass||flags.axes||flags.keepAxes||flags.arrow||flags.offset||flags.guides?.length;
+  $('toggle-axes').hidden=!flags.axisChoice||draft.isSample||draft.saved;
+  $('toggle-axes').textContent=flags.keepAxes?uiText.filterAxes:uiText.retainAxes;
   $('ignore-guide').hidden=!guide();
   $('verify-box').hidden=!draft.skipped&&(draft.confident&&draft.found&&!low||draft.isSample||draft.saved);
   if(draft.isSample||draft.saved){
@@ -239,15 +257,29 @@ export function editor(commit){
   if(draft.windows.length)$('scan-status').textContent+=' '+uiText.reviewGlass;
   if(flags.axes||flags.arrow)$('scan-status').textContent+=' '+uiText.reviewInk;
  }
- function rescan(image){
-  const next=trace(image);
+ function rescan(image,filterAxes=true,correct=true){
+  const next=trace(image,correct,filterAxes);
   save();
   // 历史允许逐步撤销，但限制大图副本，避免手机反复选区占满内存。
-  while(new Set(changes.map(item=>item.image)).size>3)changes.shift();
-  Object.assign(draft,{image},next,{isSample:false,saved:false,paper:null});
+  while(new Set(changes.flatMap(item=>[item.image,item.preTilt].filter(Boolean))).size>3)changes.shift();
+  Object.assign(draft,{image,corrected:false,preTilt:correct?null:image},next,{isSample:false,saved:false,paper:null});
+  if(!filterAxes)Object.assign(draft.review,{keepAxes:true,axisChoice:true});
   selected=0;verified.checked=false;redrawing=!draft.outline.length;zoom=1;pan=[0,0];setMode('edge');
  }
- $('auto').onclick=()=>rescan(draft.image);
+ $('auto').onclick=()=>rescan(draft.preTilt||draft.image);
+ $('toggle-tilt').onclick=()=>rescan(draft.preTilt,!draft.review.keepAxes,!draft.corrected);
+ function cutWindow(glazed){
+  check();if(!clash||$('split-window').hidden)return;
+  save();
+  draft.windows.splice(clash.i,1,...clash.pieces);
+  selected=clash.index;
+  if(glazed)opening().glazed=true;
+  else delete opening().glazed;
+  setMode('door');
+ }
+ $('split-window').onclick=()=>cutWindow(false);
+ $('join-glass').onclick=()=>cutWindow(true);
+ $('toggle-axes').onclick=()=>rescan(draft.preTilt||draft.image,!!draft.review.keepAxes,!draft.preTilt||draft.corrected);
  $('crop').onclick=()=>{setMode(mode==='crop'?'edge':'crop');c.focus({preventScroll:true})};
  $('modes').querySelectorAll('button').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
  function home(){pan=[0,0];zoom=1;paint()}
@@ -380,6 +412,7 @@ export function editor(commit){
     selected=-2-draft.windows.findIndex(d=>d.invalidSill!==undefined);
     entryForm();check(true);$('sill').focus();
    }
+   else if(clash)$('locate-block').focus();
    else if(invalid===uiText.confirmContour)verified.focus();
    else $('edit-msg').scrollIntoView({block:'nearest'});
    return;

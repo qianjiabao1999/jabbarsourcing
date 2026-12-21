@@ -300,6 +300,11 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
     if(doors.every(d=>Math.abs(u-d.x)>d.width/2+.04))cube(u,1.52,0,.052,3.04,.068,INK);
    }
    for(const d of doors)for(const p of [-1,1])cube(d.x+p*d.width/2,1.48,.008,.07,2.96,.09,INK);
+   // 玻璃门用两道横档和成对拉手标示，不在通道里另砌一段窗墙。
+   for(const d of doors)if(d.glazed){
+    for(const h of [.18,2.48])cube(d.x,h,0,d.width,.046,.06,TEAL);
+    for(const sign of [-1,1])cube(d.x+sign*.072,1.08,.04,.032,.62,.045,INK);
+   }
    cube(0,2.93,0,L,.38,.12,INK);
    for(const d of doors)placard(d.center===model.openings[0].center?uiText.entrance:uiText.exitLabel,d.x,2.92,.064,Math.min(1.68,d.width),.32,INK,'caption');
   }else if(glass.length){
