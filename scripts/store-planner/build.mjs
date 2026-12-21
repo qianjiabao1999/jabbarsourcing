@@ -4,6 +4,7 @@ import {join,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
+import {terms} from './quote-terms.mjs';
 
 const src=fileURLToPath(new URL('.',import.meta.url));
 const root=join(src,'../..');
@@ -11,7 +12,7 @@ const output=join(root,'assets/store-planner');
 const read=p=>readFile(join(src,p),'utf8');
 const pkg=JSON.parse(await read('../../package.json'));
 const origin='https://www.jabbarsourcing.com';
-const version='studio-20261221f';
+const version='studio-20261221g';
 const codes=['zh','en','es','ar','fr','pt','ru','de','it','tr'];
 const languages=['中文','English','Español','العربية','Français','Português','Русский','Deutsch','Italiano','Türkçe'];
 const home=l=>l==='zh'?'/':'/'+l+'/';
@@ -87,6 +88,13 @@ for(const [i,l] of codes.entries()){
  });
  const inquiry=await readFile(join(root,home(l),'inquiry/index.html'),'utf8');
  assert(inquiry.includes('data-plan-ready="'+escape(t.quoteReady)+'" data-plan-retry="'+escape(t.quoteRetry)+'"'),l+' 询价页提示与设计室不同步');
+ // 共享少量本地词条供询价草稿切换语言；不向设计页或服务器回传草稿。
+ const dictionary=Object.fromEntries(terms.map(k=>{assert(t[k],k);return [k,t[k]]}));
+ const item='                      <small id="inquiry-plan-delta" class="inquiry-field-hint" role="status" hidden data-plan-terms="'+escape(JSON.stringify(dictionary))+'"></small>';
+ const localized=inquiry.replace(/^ +<small id="inquiry-plan-delta".*<\/small>\n/m,'')
+  .replace(/^( +<small [^>]*id="inquiry-quantity-hint".*<\/small>)$/m,(_,hint)=>hint+'\n'+item);
+ assert(localized.includes(item),l+' 数量提示缺失');
+ if(localized!==inquiry)await writeFile(join(root,home(l),'inquiry/index.html'),localized);
  const page=join(root,path(l),'index.html');
  await mkdir(dirname(page),{recursive:true});
  await writeFile(page,html);

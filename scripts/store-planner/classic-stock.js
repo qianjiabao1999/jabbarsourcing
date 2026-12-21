@@ -19,10 +19,16 @@ export function bay(model,r){
 export function classicSlots(model,r,library){
  const {exhibit:id,size:h,w,d,cat:k,levels,type}=r,wall=type==='wall';
  const {gap,depth:rowsMax}=presentation[k],variant=assortment(r);
- const mesh=model.config.assets?.[type],output=[],empty=new Set();
+ const mesh=model.config.assets?.[type],output=[],empty=new Set(),checks=[];
  const add=(item,x,y,z,az,level,j=0,qty=1,rear=false)=>output.push({item,x,y,z,az,level,j,qty,rear});
+ function test(level,span,depth,room,offset=variant){
+  const p=pickSKU(library,k,level+offset,span,depth,room);
+  const d=Math.max(0,Math.floor(depth*1000-8)),h=Math.max(0,Math.floor(room*1000-10));
+  if(!checks.some(q=>q.level===level+1&&q.d===d&&q.h===h&&q.ok===!!p))checks.push({level:level+1,d,h,ok:!!p});
+  return p;
+ }
  function row(level,span,depth,x,y,z,angle,room,front=false){
-  const p=pickSKU(library,k,level+variant,span,depth,room);
+  const p=test(level,span,depth,room);
   if(!p){empty.add(level+1);return}
   const qty=Math.max(1,Math.min(10,Math.floor(span*1000/(p.w+gap)))),cell=span/qty;
   const cs=Math.cos(angle),sn=Math.sin(angle);
@@ -41,7 +47,7 @@ export function classicSlots(model,r,library){
     row(1,w*.757,d*.155,0,h*(.976/1.50)+.001,s*d*.282,angle,.251,true);
    }else{
     row(1,w*.906,d*.433,0,h*.60+.001,s*d*.478,angle,h*.195,true);
-    const p=pickSKU(library,k,2,w*.237,d*.281,h*.204);
+    const p=test(2,w*.237,d*.281,h*.204,0);
     if(p)for(const side of [-1,1])add(p,side*w*.219,h*(1.2395/1.50)+.0005,s*d*.178,angle,2);
     else empty.add(3);
    }
@@ -60,7 +66,7 @@ export function classicSlots(model,r,library){
    row(t,len-.066,wall?d-.06:d/2-.032,offset,y,s*(d/2-.011),s===1?0:Math.PI,step-.045);
   }
  }
- return {output,empty:[...empty],misses:empty.size};
+ return {output,checks,empty:[...empty],misses:empty.size};
 }
 export function classicInventory(model){
  const catalog=PRODUCTS.map(p=>stock(model.config.custom,p.id));

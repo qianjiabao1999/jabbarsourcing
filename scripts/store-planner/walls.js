@@ -32,12 +32,15 @@ export function contours(parts,w,h){
   const thickness=a.count/(2*(a.width+a.height));
   const nearPage=a.width>w*.83&&a.height>h*.83;
   // 纸框四边连续且比内部墙体更近页边；不因无边距扫描而直接丢弃唯一外框。
-  let edgeCount=0;
+  let edgeCount=0,caption=0;
   if(nearPage)for(const k of a.pixels){
    const x=k%w,y=Math.floor(k/w);
    if(Math.min(x-a.x0,a.x1-x,y-a.y0,a.y1-y)<Math.ceil(thickness+1))edgeCount++;
+   else if(y>a.y1-a.height*.095)caption++;
   }
-  const frame=nearPage&&edgeCount>a.count*.96&&all.some(b=>b!==a&&b.width*b.height>a.width*a.height*.25&&b.x0>a.x0+3&&b.y0>a.y0+3&&b.x1<a.x1-3&&b.y1<a.y1-3&&b.count/(2*(b.width+b.height))>thickness*.6);
+  // 带标题栏的图框多出底部横线和表格，须同时有独立、足够大的内侧墙体才降权。
+  const paper=edgeCount>a.count*.96||edgeCount>a.count*.62&&edgeCount+caption>a.count*.97;
+  const frame=nearPage&&paper&&all.some(b=>b!==a&&b.width*b.height>a.width*a.height*.25&&b.x0>a.x0+3&&b.y0>a.y0+3&&b.x1<a.x1-3&&b.y1<a.y1-3&&b.count/(2*(b.width+b.height))>thickness*.6);
   return {part:a,weight:frame?.08:1};
  });
 }
@@ -57,7 +60,7 @@ export function straighten(image,part,w,h){
  }
  const base=score(0);
  let best=base,angle=0;
- for(let i=-60;i<=60;i++){
+ for(let i=-90;i<=90;i++){
   const n=score(i/4);if(n>best){best=n;angle=i/4}
  }
  if(Math.abs(angle)<1||best<base*1.26)return null;
@@ -220,6 +223,15 @@ export function obstacles(P,mask,w,h,choice,thick,openings,groups){
   // 成对且等尺寸的完整空心框仍然视作柱。
   return !(Math.abs(u.width-t.width)<=1&&Math.abs(u.height-h)<=1&&ring(t)&&ring(u));
  });
+ // 短横线和小数点也可能是实心块。只在两侧均有同一行、同字号的
+ // 字形时排除，孤立的柱或成对空心柱不因旁边有标注而消失。
+ function punctuation(t){
+  if(t.height>Math.min(W,H)*.025||t.width>Math.min(W,H)*.055)return false;
+  const near=all.filter(u=>u!==t&&u.height>=t.height*1.8&&u.height<=t.height*11&&
+    u.width<2*u.height&&u.fill<.9&&Math.max(u.x0-t.x1,t.x0-u.x1)<u.height*.85&&
+    t.y0>=u.y0&&t.y1<=u.y1+u.height*.15);
+  return near.some(a=>a.x1<t.x0&&near.some(b=>b.x0>t.x1&&Math.abs(a.y1-b.y1)<a.height*.2&&Math.abs(a.height-b.height)<a.height*.25));
+ }
  for(const t of all){
   const diagonal=sloped(t,w,minimum);
   if(diagonal&&within(diagonal)&&!perimeter(diagonal)){
@@ -228,7 +240,7 @@ export function obstacles(P,mask,w,h,choice,thick,openings,groups){
    continue;
   }
   if(t.width<Math.max(4,W*.0055)||t.height<Math.max(4,H*.0055)||Math.max(t.width/W,t.height/H)>.15||
-     Math.min(t.width/t.height,t.height/t.width)<.17||t.fill<.725&&!ring(t)||t.fill<.94&&glyph(t))continue;
+     Math.min(t.width/t.height,t.height/t.width)<.17||t.fill<.725&&!ring(t)||t.fill<.94&&glyph(t)||punctuation(t))continue;
   const r=[t.x0,t.y0,t.x1+1,t.y1+1];
   if(within(r)&&!perimeter(r)&&!leafAtDoor(r,P,openings,mask,w,h,thick)){
    boxes.push(r);

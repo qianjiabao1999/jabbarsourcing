@@ -55,7 +55,7 @@
     <script src="/assets/order-subtotals.js?v=subtotals-20261212b" defer></script>
     <script src="/assets/order-volume.js?v=volume-20261220a" defer></script>
     <script src="/assets/estimate-report.js?v=report-20261202c" data-volume-scope="仅按体积估算；承重及实际装载需另行确认。" defer></script>
-    <script src="/assets/inquiry-form.js?v=inquiry-20261221a" defer></script>
+    <script src="/assets/inquiry-form.js?v=inquiry-20261221b" defer></script>
     <script type="application/ld+json">
       {
             "@context": "https://schema.org",
@@ -220,6 +220,7 @@
                       <span id="inquiry-quantity-label">预计数量</span>
                       <input name="quantity" type="text" data-text-limit="120" placeholder="1000 件" aria-labelledby="inquiry-quantity-label" aria-describedby="inquiry-quantity-hint" autocomplete="off" />
                       <small class="inquiry-field-hint" id="inquiry-quantity-hint">填写整单预计总量，例如 1,000 件。点“添加商品”可分别填写每款数量。</small>
+                      <small id="inquiry-plan-delta" class="inquiry-field-hint" role="status" hidden data-plan-terms="{&quot;variety&quot;:&quot;综合百货&quot;,&quot;homeCategory&quot;:&quot;家居生活&quot;,&quot;careCategory&quot;:&quot;美妆洗护&quot;,&quot;pantry&quot;:&quot;零食饮料&quot;,&quot;toys&quot;:&quot;玩具礼品&quot;,&quot;kitchen&quot;:&quot;杯壶餐具&quot;,&quot;homeware&quot;:&quot;家居收纳&quot;,&quot;care&quot;:&quot;洗护清洁&quot;,&quot;beauty&quot;:&quot;美妆个护&quot;,&quot;displayWall&quot;:&quot;挂摆边柜&quot;,&quot;hookWall&quot;:&quot;挂摆边柜挂钩&quot;,&quot;center&quot;:&quot;中柜&quot;,&quot;end&quot;:&quot;封边架&quot;,&quot;table&quot;:&quot;四层流水台&quot;,&quot;steps&quot;:&quot;梯台架&quot;,&quot;round&quot;:&quot;圆架&quot;,&quot;wallSingle&quot;:&quot;单面靠墙架&quot;,&quot;doubleIsland&quot;:&quot;双面中岛架&quot;,&quot;makeupStand&quot;:&quot;双面美妆试用台&quot;,&quot;toyStand&quot;:&quot;玩具礼品展台&quot;,&quot;shopDesign&quot;:&quot;门店陈列方案&quot;,&quot;manualPlan&quot;:&quot;申请人工排架&quot;,&quot;rackTotal&quot;:&quot;{0} 节货架及展台（不含收银台）&quot;,&quot;manualQty&quot;:&quot;待人工排架后确认&quot;,&quot;manualNote&quot;:&quot;自动排架未放下货架，请协助规划后再报价。&quot;,&quot;theme&quot;:&quot;主营品类&quot;,&quot;spacing&quot;:&quot;目标间距&quot;,&quot;tightAisle&quot;:&quot;相对架面净距 {0} m，未达目标 {1} m。&quot;,&quot;minFacing&quot;:&quot;相对架面最小测量净距：{0} m&quot;,&quot;wallUnits&quot;:&quot;靠墙货架&quot;,&quot;fixtureUnits&quot;:&quot;中柜与展台&quot;,&quot;checkout&quot;:&quot;收银台&quot;,&quot;departments&quot;:&quot;分区陈列&quot;,&quot;style&quot;:&quot;装修样式&quot;,&quot;modern&quot;:&quot;现代商超&quot;,&quot;wood&quot;:&quot;暖木百货&quot;,&quot;plannedQty&quot;:&quot;方案用量&quot;,&quot;color&quot;:&quot;主色&quot;,&quot;accent&quot;:&quot;配色&quot;,&quot;levelCount&quot;:&quot;每面层数：{0}&quot;,&quot;deckCount&quot;:&quot;层数：{0}&quot;,&quot;hookInfo&quot;:&quot;2 层底板、48 钩位&quot;,&quot;racksOnly&quot;:&quot;仅询货架，不含商品&quot;,&quot;noStock&quot;:&quot;因商品尺寸不合而留空的层位：{0}&quot;,&quot;askedQty&quot;:&quot;实际询价&quot;,&quot;qtyDelta&quot;:&quot;与方案相差 {0} 节&quot;,&quot;checkPlanQty&quot;:&quot;请核对数量。备注中保留原方案。&quot;,&quot;noQty&quot;:&quot;未填写&quot;,&quot;roundGap&quot;:&quot;圆架最近外缘间距：{0} m&quot;,&quot;roundTight&quot;:&quot;圆架外缘 {0} m，小于目标 {1} m。&quot;}"></small>
                     </label>
                     <label class="field">
                       <span id="inquiry-budget-label">预算范围</span>

@@ -7,6 +7,7 @@ import {displays} from './feature.js';
 import {SPECIALS,PRODUCTS,SHELVES,base,limits,stock,checkSpec} from './models.js';
 import {assemble,soloScene,modelFile,saveBlob} from './library.js';
 import {textToBytes,importItem,assetBytes,maxAssets} from './glb.js';
+import {fitText} from './display-check.js';
 import {bay} from './classic-stock.js';
 import {CATS} from './plan.js';
 import {$} from './editor.js';
@@ -28,6 +29,8 @@ export function frontView(m,r){
  isolated.units=[{...r,c:[0,0],U:[1,0],angle:0,edge:0}];
  if(original.cat===r.cat&&original.fixture===r.fixture)isolated.inventory=m.inventory;
  isolated.bay=bay(m,r);
+ const fit=fitText({...m,inventory:isolated.inventory},r);
+ $('front-fit').textContent=fit.text;$('front-fit').classList.toggle('warn',!!fit.misses);
  $('front-caption').textContent=base(id).name+' · '+CATS[r.cat].name;
  dlg.classList.toggle('long-bay',r.w>r.size*1.2);
  $('front-preview').append(container);
@@ -154,10 +157,15 @@ export function modelStudio(getOptions,commit,toast){
  }
  function preview(recenter=false){
   clearTimeout(delay);
+  const hint=$('trial-fit');hint.hidden=true;hint.textContent='';
   try{
    const data=form(),spec=base(id),ref=assets[id]||realMeshes[id]||displays[id],library={...custom,[id]:data};
    const m=soloScene(id,library,trial.value!=='-1',Math.max(0,+trial.value),getOptions().style,assets);
    draw.update(m,recenter);cache=m;
+   if(m.isolated.stocked&&m.units[0]&&id!=='counter'){
+    const fit=fitText(m,m.units[0]);hint.hidden=false;
+    hint.textContent=fit.text;hint.classList.toggle('warn',!!fit.misses);
+   }
    $('model-code').textContent=(ref?'Blender / GLB':uiText.parameters)+'   ·   '+id.toUpperCase();
    $('model-dim').textContent=[data.w,data.d,data.h].join(' × ')+' mm';
    $('model-info').textContent=ref?(format(uiText.triangles,ref.triangles.toLocaleString(document.documentElement.lang))+' '+(data.levels?(ref.levels.length===data.levels?uiText.meshLevels:uiText.evenlySpaced):uiText.importedGeometry)):

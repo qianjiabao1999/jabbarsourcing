@@ -84,12 +84,13 @@ function guessDoor(P,bits,w,h,thickness){
    let hits=0;
    for(let k=-thickness;k<=thickness;k++){
     const [x,z]=plus(p,mul(v,k)).map(Math.round);
-    if(bits[z*w+x])hits++;
+    if(x>=0&&x<w&&z>=0&&z<h&&bits[z*w+x])hits++;
    }
    if(hits<1){if(start===-1)start=j;continue}
    if(start<0)continue;
    const span=j-start;
-   if(start>=.025*l&&j<.975*l&&span>Math.max(6,thickness*1.7)&&span<l*.64){
+   // 宽店面也有门洞；只有两端均有墙段支撑时才自动量取，不能用整边缺墙猜门。
+   if(start>=Math.max(.025*l,thickness)&&j<l-Math.max(.025*l,thickness)&&span>Math.max(6,thickness*1.7)&&span<l*.94){
      openings.push({edge:i,t:(start+j-.5)/2/l,ratio:span/l});
    }
    start=-1;
@@ -148,7 +149,7 @@ export function trace(source,correct=true){
   }
  }
  const {x0,y0,x1,y1,width:W,height:H,count}=choice;
- const thick=clamp(Math.round(count/(2*(W+H))),1,12);
+ let thick=clamp(Math.round(count/(2*(W+H))),1,12);
  const polys=[path(choice,w,h),path(choice,w,h,true)].filter(P=>!validate(P));
  // 入口会使某些扫描线中断，优先采用被实际墙线支持的转角，避免错把门洞边缘当作折角。
  function score(poly){
@@ -174,6 +175,16 @@ export function trace(source,correct=true){
  const confident=!ambiguous&&!!P&&score(P)>.74;
  if(!P)P=[[x0,y0],[x1,y0],[x1,y1],[x0,y1]];
  if(signed(P)<0)P.reverse();
+ // 宽门洞占去的像素不属于墙。按余下的墙线长度再估一次厚度，避免
+ // 外轮廓内缩不足，也避免把门洞两侧的墙脚识别成独立禁放区。
+ if(P.length===4){
+  const gaps=guessDoor(P,mask,w,h,thick+2);
+  if(gaps.some(d=>d.ratio>.60)){
+   const sides=edges(P),missing=gaps.reduce((n,d)=>n+d.ratio*dist(...sides[d.edge]),0);
+   const solid=2*(W+H)-missing;
+   if(solid>W+H)thick=clamp(Math.round(count/solid),thick,12);
+  }
+ }
  const fine=P.map((a,i)=>{
   const e=norm(minus(a,P[(i+P.length-1)%P.length])),f=norm(minus(P[(i+1)%P.length],a));
   return plus(a,mul(plus(perpendicular(e),perpendicular(f)),(thick-1)/2));

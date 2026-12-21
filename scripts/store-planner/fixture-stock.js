@@ -99,7 +99,7 @@ function onTable(level,types,density,rule,i,f){
 
 export function positions(id,category,catalog,density=2,variant=0){
  const f=fixtures[id],output=[];
- const empty=[];
+ const empty=[],checks=[];
  for(let i=0;i<f.decks.length;i++){
   const rule=deckSpec(id,i);
   if(!rule.clearance)continue;
@@ -121,9 +121,13 @@ export function positions(id,category,catalog,density=2,variant=0){
    }
   }
   else onTable(level,types,density,rule,i,f);
-  if(output.length===start)empty.push(i+1);
+  const ok=output.length>start;
+  // 圆层按半径显示，实际可摆深度还与包装宽度和立柱相关。
+  const d=rule.radius|| (f.wall?275:f.key==='center'?266:Math.ceil(rule.d/2-22)-1);
+  checks.push({level:i+1,h:Math.floor(rule.clearance-6),d,round:!!rule.radius,ok});
+  if(!ok)empty.push(i+1);
  }
- return {output,misses:empty.length,empty};
+ return {output,checks,misses:empty.length,empty};
 }
 
 // 清单不依赖绘制精度或 WebGL。每种架型与品类仅排一次，按实际摆放节数累加。

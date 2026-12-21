@@ -72,7 +72,11 @@ export function renderBill(root,m,rows,graphics){
    if(!modelIcon(m,id,thumb))return;
    gallery.set(sketch,thumb);sketch.replaceWith(thumb);
   });
-  info.append(label,detail);card.append(picture,info,n);root.append(card);
+  info.append(label,detail);
+  if(item.spec){
+   const spec=document.createElement('small');spec.textContent=item.spec;info.append(spec);
+  }
+  card.append(picture,info,n);root.append(card);
  }
  // 审阅和复制先可用；按帧渲染，关闭或切换方案会停止旧任务。
  const top=root.firstChild;

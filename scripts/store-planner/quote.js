@@ -1,7 +1,7 @@
 import {uiText,format} from './uiText.js';
-import {THEMES,CATS} from './plan.js';
+import {themes,departments,names} from './quote-terms.mjs';
 import {FIXTURES} from './fixtures.js';
-import {base} from './models.js';
+import {base,stock} from './models.js';
 import {renderBill} from './bill-view.js';
 
 // 方案型号使用模型库的稳定标识；不冒充采购商的 SKU。按实际渲染尺寸合并同款。
@@ -19,25 +19,52 @@ export function bill(m){
 }
 
 
-function summary(m,items){
- const product=(m.info.count?uiText.shopDesign:uiText.manualPlan)+' · '+m.area+' m²';
- const quantity=m.info.count?format(uiText.rackTotal,m.info.count):uiText.manualQty;
- const lines=[product,uiText.theme+': '+THEMES[m.config.theme].name,uiText.spacing+': '+m.config.spacing.toFixed(2)+' m'];
- const totals=CATS.map(()=>0);
- for(const row of m.units)if(row.type!=='counter')totals[row.cat]++;
- if(m.facing)lines.push(m.facing.d<m.config.spacing-1e-5?
-  format(uiText.tightAisle,m.facing.d.toFixed(3),m.config.spacing.toFixed(2)):
-  format(uiText.minFacing,m.facing.d.toFixed(3)));
- if(!m.info.count)lines.push(uiText.manualNote);
- lines.push(quantity);
- lines.push(uiText.wallUnits+': '+m.info.wall+' · '+uiText.fixtureUnits+': '+m.info.island+' · '+uiText.checkout+': '+m.info.cash);
- for(const {name,code,dims,qty} of items){
-  lines.push(name+' · '+code+' ('+dims.join(' × ')+' mm) × '+qty);
+const label=(k,...args)=>[k,...args];
+function render(parts){
+ return parts.map(part=>Array.isArray(part)?format(uiText[part[0]],...part.slice(1)):part).join('');
+}
+function options(m,id){
+ const model=stock(m.config.custom,id),spec=[];
+ if(model.levels)spec.push(label('levelCount',model.levels));
+ else if(model.decks)spec.push(model.key==='hook'?label('hookInfo'):label('deckCount',model.decks.length));
+ if(model.levels||m.config.custom?.[id]){
+  if(spec.length)spec.push(' · ');
+  spec.push(label('color'),' '+model.color+' · ',label('accent'),' '+model.accent);
  }
- const categories=[];
- totals.forEach((n,i)=>{if(n)categories.push(CATS[i].name+' × '+n)});
- if(categories.length)lines.push(uiText.departments+': '+categories.join(' · '));
- return {product,quantity,note:lines.join('\n')};
+ return spec;
+}
+function summary(m,items,only=false){
+ const n=m.info.count;
+ const title=[label(n?'shopDesign':'manualPlan'),' · '+m.area+' m²'];
+ const amount=[n?label('rackTotal',n):label('manualQty')];
+ const parts=[...title,'\n',label('theme'),': ',label(themes[m.config.theme]),'\n',label('style'),': ',label(m.config.style==='warm'?'wood':'modern'),
+  '\n',label('spacing'),': '+m.config.spacing.toFixed(2)+' m'];
+ const totals=departments.map(()=>0);
+ for(const row of m.units)if(row.type!=='counter')totals[row.cat]++;
+ if(m.facing)parts.push('\n',m.facing.d<m.config.spacing-1e-5?
+  label('tightAisle',m.facing.d.toFixed(3),m.config.spacing.toFixed(2)):label('minFacing',m.facing.d.toFixed(3)));
+ if(m.radial)parts.push('\n',m.radial.d<m.config.spacing-1e-5?
+  label('roundTight',m.radial.d.toFixed(3),m.config.spacing.toFixed(2)):label('roundGap',m.radial.d.toFixed(3)));
+ if(!n)parts.push('\n',label('manualNote'));
+ if(only)parts.push('\n',label('racksOnly'));
+ if(m.inventory?.misses)parts.push('\n',label('noStock',m.inventory.misses));
+ parts.push('\n',label('plannedQty'),': ',...amount,'\n',label('wallUnits'),': '+m.info.wall+' · ',label('fixtureUnits'),': '+m.info.island+' · ',label('checkout'),': '+m.info.cash);
+ for(const item of items){
+  const {id,code,dims,qty}=item,spec=options(m,id);
+  item.spec=render(spec);
+  parts.push('\n',label(names[id]),' · '+code+' ('+dims.join(' × ')+' mm) × '+qty);
+  if(spec.length)parts.push(' · ',...spec);
+ }
+ if(n)parts.push('\n',label('departments'),': ');
+ let first=true;
+ totals.forEach((count,i)=>{
+  if(!count)return;
+  if(!first)parts.push(' · ');
+  first=false;parts.push(label(departments[i]),' × '+count);
+ });
+ // 仅携带确认过的文字及其分段词条，不含坐标、文件名、图纸、模型或输入内容。
+ return {product:render(title),quantity:render(amount),note:render(parts),count:n,
+  tokens:{product:title,quantity:amount,note:parts}};
 }
 
 // 仅在买家确认后使用同源、一次性的标签页通道。地址、持久存储和消息均不含图纸或文件名。
@@ -46,11 +73,11 @@ export function setupQuote(read,graphics){
  const manual=$('quote-manual'),next=$('quote-next');
  let data,channel,timer,feedback;
  function retry(){
-  next.disabled=false;manual.hidden=false;msg.textContent=uiText.quoteRetry;
+  $('only-racks').disabled=false;next.disabled=false;manual.hidden=false;msg.textContent=uiText.quoteRetry;
   if(dialog.open)manual.scrollIntoView({block:'nearest'});
  }
  function stop(){
-  clearTimeout(feedback);clearTimeout(timer);channel?.close();channel=null;next.disabled=false;manual.hidden=true;
+  clearTimeout(feedback);clearTimeout(timer);channel?.close();channel=null;next.disabled=false;manual.hidden=true;$('only-racks').disabled=false;
  }
  function open(event){
   event.preventDefault();
@@ -58,7 +85,13 @@ export function setupQuote(read,graphics){
   $('details').close();
   // 先结束上次交接，避免延迟送达的 close 或回执清空刚重开的方案。
   const items=bill(model);
-  stop();data=summary(model,items);note.value=data.note;msg.textContent='';
+  stop();msg.textContent='';
+  const only=$('only-racks'),warning=$('quote-stock');
+  warning.hidden=!model.inventory?.misses;
+  warning.textContent=warning.hidden?'':format(uiText.noStock,model.inventory.misses)+' · '+uiText.stockCheck;
+  only.closest('label').hidden=!model.info.count;
+  only.checked=false;only.onchange=()=>{data=summary(model,items,only.checked);note.value=data.note;msg.textContent=''};
+  only.onchange();
   $('quote-title').textContent=model.info.count?uiText.quotePreview:uiText.manualPlan;
   const overview=$('quote-overview');
   if(model.info.count){
@@ -73,10 +106,15 @@ export function setupQuote(read,graphics){
  for(const button of [$('quote-plan'),$('quote-list'),$('quote-details'),document.querySelector('.planner-footer .main')])button.onclick=open;
  $('quote-copy').onclick=async()=>{
   try{await navigator.clipboard.writeText(note.value);msg.textContent=uiText.quoteCopied}
-  catch{note.focus();note.select();if(document.execCommand?.('copy'))msg.textContent=uiText.quoteCopied}
+  catch{
+   note.focus();note.select();
+   let copied=false;
+   try{copied=!!document.execCommand?.('copy')}catch{}
+   msg.textContent=copied?uiText.quoteCopied:uiText.copyManually;
+  }
  };
  next.onclick=()=>{
-  stop();msg.textContent='';next.disabled=true;
+  stop();msg.textContent='';next.disabled=true;$('only-racks').disabled=true;
   feedback=setTimeout(retry,9000);
   try{
    const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');

@@ -47,17 +47,17 @@ export async function readLibrary(txt,previous={}){
  if(data?.format!=='jabbar.library'||data?.version!==REVISION)throw Error(uiText.libraryOnly);
  return restoreLibrary(data);
 }
-export function writeProject(source,model){
+export function writeProject(source,model,local=false){
  const {outline,blocks,door}=source;
  const opening=({edge,t,ratio,fixed})=>({edge,t,ratio,fixed});
  const plan={outline,blocks,door:{...opening(door),extra:(door.extra||[]).map(opening)}};
  const assignments=model.units.filter(r=>r.type!=='counter').map(({id,cat,fixture})=>fixture?[id,cat,fixture]:[id,cat]);
- const meshes=Object.fromEntries(Object.entries(model.config.assets||{}).map(([k,v])=>[k,bytesToText(v.data)]));
+ const meshes=local?undefined:Object.fromEntries(Object.entries(model.config.assets||{}).map(([k,v])=>[k,bytesToText(v.data)]));
  const options=Object.fromEntries(Object.keys(CONFIG).map(k=>[k,model.config[k]]));
  const manual=model.units.filter(r=>r.manual).map(r=>r.id);
  return JSON.stringify({format:FORMAT,version:REVISION,plan,options,assignments,manual,placements:placements(model),meshes,custom:model.config.custom||{}},null,2);
 }
-export async function readProject(text){
+export async function readProject(text,meshes){
  let data;
  try{data=JSON.parse(text)}catch{throw Error(uiText.badProject)}
  if(data?.format!==FORMAT||data?.version!==REVISION)throw Error(uiText.projectVersion);
@@ -80,12 +80,18 @@ export async function readProject(text){
   !['modern','warm'].includes(o.style)||!Number.isFinite(o.spacing)||o.spacing<.9||o.spacing>1.8||
   typeof o.exhibits!=='boolean'||typeof o.walls!=='boolean'||typeof o.cash!=='boolean'||!custom||Array.isArray(custom)||typeof custom!=='object')throw Error(uiText.badOptions);
  const opts=Object.fromEntries(Object.keys(CONFIG).map(k=>[k,o[k]]));
- Object.assign(opts,await restoreLibrary(data));
+ Object.assign(opts,await restoreLibrary(meshes?{...data,meshes}:data));
  const spec=site(plan,opts);
- const {x,z}=bounds(plan.outline);
+ const {x,z,w,d}=bounds(plan.outline);
  const rel=p=>p.map((n,i)=>(n-(i%2?z:x))*spec.scale);
  const source=sampleSource({outline:plan.outline.map(rel),blocks:plan.blocks.map(rel),door:spec.door,area:opts.area,name:uiText.savedPlan,precise:true});
- source.isSample=false;source.saved=true;
+ // 只缩放重建的示意底图。几何运算始终沿用存档原坐标，否则临界墙长
+ // 在二次缩放后可能从恰好六节变成 5.999999… 节，改变原有节号。
+ const scale=920/Math.max(w,d);
+ const opening=({edge,t,ratio,fixed})=>({edge,t,ratio,fixed});
+ Object.assign(source,{isSample:false,saved:true,paper:{scale,origin:[x-105/scale,z-105/scale]},
+  outline:plan.outline,blocks:plan.blocks,
+  door:{...opening(plan.door),extra:(plan.door.extra||[]).map(opening)}});
  const model=restorePlacements(layout(source,opts),data.placements);
  if(!Array.isArray(assignments)||assignments.length>3000||assignments.some(a=>!Array.isArray(a)))throw Error(uiText.mismatchCount);
  // 旧项目可能包含被新连通性检查排除的货架，不能因此丢弃其余已保存的设置。
@@ -93,11 +99,12 @@ export async function readProject(text){
  if(active.length!==model.info.count)throw Error(uiText.mismatchCount);
  const manual=new Set(Array.isArray(data.manual)?data.manual:[]);
  const entries=new Map(active.map(([id,k,fixture])=>[id,{k,fixture}]));
+ if(entries.size!==active.length)throw Error(uiText.mismatchCount);
  for(const row of model.units){
   if(row.type==='counter')continue;
   const {k,fixture}=entries.get(row.id)||{};
   if(row.placed&&(row.cat!==k||row.fixture!==fixture))throw Error(uiText.badPlan);
-  row.manual=!!row.placed||manual.has(row.id)||k!==row.cat||fixture!==row.fixture;
+  row.manual=!!row.manual||manual.has(row.id)||k!==row.cat||fixture!==row.fixture;
   if(fixture!==row.fixture){
    const def=fixtures[fixture];
    if(!row.fixture||!def||!def.wall||row.type!=='wall')throw Error(uiText.mismatchModel);

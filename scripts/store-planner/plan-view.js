@@ -37,7 +37,7 @@ export function planView(canvas,getMap,getModel,paint,inspect){
  function near(p,limit){
   const m=getMap();if(!m)return [];
   const v=m.from(p);
-  return getModel().units.map(r=>({r,d:touches(v,r)?0:nearest(footprint(r),v).d*m.s}))
+  return getModel().units.map(r=>({r,d:r.fixture==='real_round'?Math.max(0,dist(v,r.c)-r.w/2)*m.s:touches(v,r)?0:nearest(footprint(r),v).d*m.s}))
     .filter(t=>t.d<=limit).sort((a,b)=>a.d-b.d);
  }
  function choose(r){

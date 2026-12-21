@@ -1198,6 +1198,85 @@
     var draftNoticeText = draftNotice ? draftNotice.textContent : "";
     var draftLastSignature = "";
     var draftLastSavedAt = 0;
+    // 只翻译设计室原样生成的片段。客户改过的字段、备注前后追加的文字保持原样。
+    var planDelta = form.querySelector("#inquiry-plan-delta");
+    var planTerms, storePlan = null;
+    try { planTerms = JSON.parse(planDelta.getAttribute("data-plan-terms")); } catch (_) { planTerms = null; }
+    function localizedPlan(plan) {
+      if (!planTerms || !plan || !plan.tokens || !Number.isInteger(plan.count) || plan.count < 0 || plan.count > 3000) return null;
+      var result = { count: plan.count, tokens: plan.tokens };
+      try {
+        ["product", "quantity", "note"].forEach(function (name) {
+          var parts = plan.tokens[name];
+          if (typeof plan[name] !== "string" || !plan[name] || plan[name].length > textLimits[name] ||
+              !Array.isArray(parts) || parts.length > 240) throw Error();
+          result[name] = parts.map(function (part) {
+            if (typeof part === "string" && part.length <= 120) return part;
+            if (!Array.isArray(part) || typeof part[0] !== "string" || !Object.hasOwn(planTerms, part[0]) ||
+                part.length > 3 || !part.slice(1).every(function (a) { return /^\d{1,6}(?:\.\d{1,3})?$/.test(String(a)); })) throw Error();
+            return planTerms[part[0]].replace(/\{(\d+)\}/g, function (_, n) { return String(part[1 + Number(n)]); });
+          }).join("");
+          if (!result[name] || result[name].length > textLimits[name] || (name !== "note" && /[\r\n]/.test(result[name]))) throw Error();
+        });
+      } catch (_) { return null; }
+      return result;
+    }
+
+    function translatePlan(record) {
+      var previous = record.storePlan, next = localizedPlan(previous);
+      if (!next) return null;
+      var fields = record.fields;
+      if (fields.product === previous.product) fields.product = next.product;
+      if (fields.quantity === previous.quantity) fields.quantity = next.quantity;
+      var note = fields.note, at = note.indexOf(previous.note);
+      if (at !== -1 && at === note.lastIndexOf(previous.note)) {
+        var translated = note.slice(0, at) + next.note + note.slice(at + previous.note.length);
+        if (translated.length <= textLimits.note) fields.note = translated;
+      }
+      return next;
+    }
+    function comparePlanQuantity() {
+      if (!planDelta) return;
+      var actual = readValue("quantity");
+      var hint = form.querySelector("#inquiry-quantity-hint");
+      var quantityField = form.elements.namedItem("quantity");
+      if (hint && hint.dataset.planHidden) {
+        hint.hidden = false;
+        hint.classList.add("inquiry-field-hint");
+        if (quantityField) quantityField.setAttribute("aria-describedby", hint.id);
+        delete hint.dataset.planHidden;
+      }
+      planDelta.hidden = true;
+      planDelta.textContent = "";
+      if (!storePlan || !storePlan.count || !planTerms || items.firstIsItem() ||
+          (hint && hint.closest(".inquiry-item-counts")) ||
+          (readValue("product") !== storePlan.product && !readValue("note").includes(storePlan.note))) return;
+      if (actual === storePlan.quantity) return;
+      var normalized = actual.normalize("NFKC").replace(/[٠-٩۰-۹]/g, function (c) { return c.charCodeAt(0) & 15; });
+      var number = normalized.match(/^(\d{1,6})(?:\s*[^\d.,٫٬+\-/]*)?$/);
+      var values = document.createElement("strong");
+      values.textContent = planTerms.plannedQty + ": " + storePlan.count + " · " + planTerms.askedQty + ": ";
+      var output = document.createElement("bdi");
+      output.textContent = actual || planTerms.noQty;
+      values.append(output);
+      if (number) {
+        var difference = Number(number[1]) - storePlan.count;
+        if (!difference) return;
+        var words = planTerms.qtyDelta.split("{0}"), diff = document.createElement("bdi");
+        diff.dir = "ltr";
+        diff.textContent = (difference > 0 ? "+" : "") + difference;
+        values.append(" · " + words[0], diff, words[1] || "");
+      }
+      planDelta.append(values, " ", planTerms.checkPlanQty);
+      planDelta.hidden = false;
+      if (hint && !hint.hidden) {
+        hint.dataset.planHidden = "1";
+        // 通用提示样式会覆盖 hidden 的 display:none，差异与填写说明不能同屏挤占空间。
+        hint.classList.remove("inquiry-field-hint");
+        hint.hidden = true;
+        if (quantityField) quantityField.setAttribute("aria-describedby", planDelta.id);
+      }
+    }
     var draftStorageReadable = true;
     var draftRemovalPending = false;
     var restoringClearedPage = false;
@@ -1719,6 +1798,7 @@
     }
 
     function updateDraftControls() {
+      comparePlanQuantity();
       updateImportCapacity();
       if (refreshDisclosureLabels) refreshDisclosureLabels();
       if (draftClearButton) draftClearButton.hidden = !estimateText && !pendingEstimate && !hasDraftContent(draftFields());
@@ -1793,7 +1873,8 @@
           return null;
         }
         var restored = savedEstimate && localEstimate(savedEstimate, product, record.estimateReport);
-        return { fields: fields, estimate: restored ? restored.text : "", estimateProduct: product, estimateReport: restored && restored.report, pending: pending, detailsOpen: record.detailsOpen === true, referenceOpen: record.referenceOpen, savedAt: Number(record.savedAt) };
+        var localized = translatePlan({ fields: fields, storePlan: record.storePlan });
+        return { fields: fields, storePlan: localized, estimate: restored ? restored.text : "", estimateProduct: product, estimateReport: restored && restored.report, pending: pending, detailsOpen: record.detailsOpen === true, referenceOpen: record.referenceOpen, savedAt: Number(record.savedAt) };
       } catch (error) {
         // 损坏的草稿或禁用存储不影响表单、原生校验和安全提交。
         removeDraft();
@@ -1816,6 +1897,7 @@
       if (signature === draftLastSignature) return;
       draftLastSignature = signature;
       if (!estimateText && !pendingEstimate && !hasDraftContent(fields)) {
+        storePlan = null;
         removeDraft();
         form.removeAttribute("data-calculator-prefill");
         draftLastSavedAt = 0;
@@ -1825,6 +1907,7 @@
         var savedAt = Date.now();
         // 手填字段与可移除的计算摘要分开，不保存验证令牌或提交标识。
         var record = { version: 1, savedAt: savedAt, detailsOpen: detailsOpen, referenceOpen: referenceOpen(), fields: fields };
+        if (storePlan) record.storePlan = storePlan;
         if (estimateText) record.estimate = estimateText;
         if (estimateReport) record.estimateReport = estimateReport;
         if (estimateProduct) record.estimateProduct = estimateProduct;
@@ -1844,6 +1927,7 @@
       var record = draftPanel ? readDraft() : null;
       var browserRestoredDetails = false;
       if (record) {
+        storePlan = record.storePlan;
         var newerDraft = forceStored === true || (previousSavedAt > 0 && record.savedAt > previousSavedAt);
         FIELD_NAMES.forEach(function (name) {
           var field = form.elements[name];
@@ -1882,6 +1966,7 @@
       } else {
         // 同标签页另一语言已清除/过期：BFCache 的旧表单不得复活该草稿。
         if (draftStorageReadable && (previousSavedAt > 0 || forceStored === true)) {
+          storePlan = null;
           FIELD_NAMES.forEach(function (name) {
             if (form.elements[name]) form.elements[name].value = "";
           });
@@ -1986,6 +2071,7 @@
       }
       if (clearConfirm) clearConfirm.addEventListener("click", function () {
         if (submitting || clearPrompt.hidden) return;
+        storePlan = null;
         rejectedCheck = false;
         closeClearPrompt(false);
         clearEstimate();
@@ -2635,6 +2721,7 @@
     function completeSubmission(message, submittedContentKey, statusCode, startedAt, requestId, submissionId) {
       var hasNewEdits = Boolean(submittedContentKey && contentKey() !== submittedContentKey);
       if (!hasNewEdits) {
+        storePlan = null;
         form.reset();
         items.restore([]);
         closeImport();
@@ -3160,6 +3247,8 @@
             finish(false);
             return;
           }
+          var source = localizedPlan(plan);
+          storePlan = source && source.product === plan.product && source.note === plan.note && source.quantity === plan.quantity ? source : null;
           form.elements.product.value = plan.product;
           form.elements.quantity.value = plan.quantity;
           form.elements.note.value = plan.note;

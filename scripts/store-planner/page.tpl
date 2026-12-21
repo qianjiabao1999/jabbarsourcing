@@ -33,7 +33,10 @@
   </div>
  </div>
 </header>
-<div id="loading" class="container-wide" role="status"><span>{{t.building}}</span><a href="{{PATH}}">{{t.reload}}</a></div>
+<div id="loading" class="container-wide" role="status">
+ <span>{{t.building}}</span><a href="{{PATH}}">{{t.reload}}</a>
+ <progress id="building-progress" aria-label="{{t.building}}"></progress>
+</div>
 <main class="container-wide" inert>
  <div class="intro">
   <div><h1>{{t.heading}}</h1><small>{{t.subtitle}}</small></div>
@@ -45,7 +48,19 @@
   </div>
   <input type="file" id="file" hidden accept="image/jpeg,image/png,image/webp,application/pdf,.pdf,.png,.jpg,.jpeg,.webp">
  </div>
- <p class="local-info"><i data-ic="lock"></i>{{t.uploadHint}}</p>
+ <div class="local-info"><span><i data-ic="lock"></i> {{t.uploadHint}}</span>
+  <button id="draft-open" aria-haspopup="dialog" class="link">{{t.drafts}}</button>
+ </div>
+ <div id="draft-notice" class="plan-notice" hidden>
+  <div id="draft-info" role="status"></div>
+  <button id="draft-resume" class="bare">{{t.resumeDraft}}</button>
+  <button id="draft-dismiss" class="action">{{t.close}}</button>
+ </div>
+ <div id="file-alert" class="plan-notice" hidden tabindex="-1">
+  <div role="alert"><strong id="file-active"></strong><div id="file-error"></div></div>
+  <button id="retry-file" class="bare">{{t.pickAgain}}</button>
+  <button id="keep-plan" class="action">{{t.useCurrent}}</button>
+ </div>
  <div class="workspace">
   <section class="drawing" id="preview" tabindex="-1" aria-label="{{t.preview}}">
    <div class="toolbar">
@@ -62,6 +77,7 @@
    <div id="feedback" hidden>
     <div id="notes" role="status" hidden></div>
     <div class="find-clearance">
+     <button id="fix-gap" class="action" aria-haspopup="dialog" hidden>{{t.fixGap}}</button>
      <button id="locate-aisle" class="action" hidden>{{t.locateAisle}}</button>
      <button id="locate-gap" class="action" hidden><i data-ic="map"></i>{{t.locate}}</button>
     </div>
@@ -92,6 +108,7 @@
     <button class="bare" aria-pressed="false" id="overlay-btn">{{t.showZones}}</button>
    </div>
    <div class="placement-row">
+    <span id="plan-label"></span>
     <button id="add-rack" class="bare" aria-haspopup="dialog"><i data-ic="plus"></i>{{t.addRack}}</button>
     <button id="undo-placement" class="action" hidden><i data-ic="reset"></i>{{t.undo}}</button>
    </div>
@@ -113,6 +130,7 @@
     <label>{{t.theme}}<select id="theme"></select></label>
    </div>
    <div id="area-info" aria-live="polite"></div>
+   <button id="apply-area" class="main" hidden>{{t.applyArea}}</button>
    <button id="restore-area" class="quiet" hidden>{{t.restoreArea}}</button>
    <label>{{t.series}}<select id="series">
     <option value="real">{{t.mixed}}</option>
@@ -132,6 +150,7 @@
    <input id="gap" type="range" min="90" step="5" max="180" value="120" aria-describedby="gap-measured">
    <div class="scale"><small>{{t.compact}}</small><small>{{t.spacious}}</small></div>
    <button id="gap-measured" class="bare" hidden></button>
+   <button id="gap-round" class="bare" hidden></button>
    <div class="switches">
     <label><input id="walls" type="checkbox" role="switch" checked>{{t.wallUnitsShort}}</label>
     <label><input id="cash" type="checkbox" role="switch" checked>{{t.checkout}}</label>
@@ -145,6 +164,7 @@
   <div class="inventory-title"><h2>{{t.departments}}</h2><span id="count-total"></span></div>
   <div id="categories"></div>
   <div class="inventory-actions">
+   <button id="check-stock" class="action" aria-haspopup="dialog">{{t.stockCheck}}</button>
    <button id="details-button" class="action">{{t.details}}<i data-ic="right"></i></button>
    <button id="quote-list" class="main">{{t.quotePlan}}</button>
   </div>
@@ -159,6 +179,13 @@
  <a href="{{HOME}}inquiry/" target="_blank" rel="noopener noreferrer" class="link main">{{t.quote}}</a>
 </footer>
 
+<dialog id="draft-manager" aria-labelledby="draft-title">
+ <div class="modal-title"><h2 id="draft-title">{{t.drafts}}</h2><button data-close class="icon" aria-label="{{t.close}}"><i data-ic="close"></i></button></div>
+ <label class="stock-filter"><input type="checkbox" id="draft-enabled">{{t.autoSave}}</label>
+ <p>{{t.draftPolicy}}</p>
+ <p id="draft-status" role="status"></p>
+ <div id="draft-list"></div>
+</dialog>
 <dialog id="samples-dlg" aria-labelledby="samples-h">
  <div class="modal-title"><h2 id="samples-h">{{t.chooseExample}}</h2><button data-close class="icon" aria-label="{{t.cancel}}"><i data-ic="close"></i></button></div>
  <div id="sample-list" class="option-list"></div>
@@ -211,6 +238,12 @@
   <button id="apply" class="main"><i data-ic="cube"></i>{{t.generate}}</button>
  </div>
 </dialog>
+<dialog id="stock-check" aria-labelledby="stock-title">
+ <div class="modal-title"><h2 id="stock-title">{{t.stockCheck}}</h2><button data-close class="icon" aria-label="{{t.close}}"><i data-ic="close"></i></button></div>
+ <strong id="stock-result" role="status"></strong>
+ <label class="stock-filter"><input type="checkbox" id="issues-only">{{t.stockOnly}}</label>
+ <div id="stock-list" tabindex="0"></div>
+</dialog>
 <dialog id="details" aria-labelledby="detail-title">
  <div class="modal-title"><h2 id="detail-title">{{t.details}}</h2><button data-close class="icon" aria-label="{{t.close}}"><i data-ic="close"></i></button></div>
  <div class="list-scroll" tabindex="0">
@@ -222,7 +255,10 @@
 <dialog id="quote-review" aria-labelledby="quote-title">
  <div class="modal-title"><h2 id="quote-title">{{t.quotePreview}}</h2><button data-close class="icon" aria-label="{{t.close}}"><i data-ic="close"></i></button></div>
  <div class="list-scroll" tabindex="0">
+  <small id="quote-source"></small>
   <p id="quote-overview"></p>
+  <button id="quote-stock" class="action" hidden></button>
+  <label class="stock-filter" hidden><input type="checkbox" id="only-racks">{{t.racksOnly}}</label>
   <ul id="quote-items"></ul>
   <p id="quote-privacy">{{t.quotePrivacy}}</p>
   <textarea id="quote-summary" aria-labelledby="quote-title" rows="9" readonly></textarea>
@@ -249,6 +285,7 @@
  </div>
  <label id="same-size" hidden>{{t.swapShelf}}<select id="same-id"></select></label>
  <label>{{t.productGroup}}<select id="shelf-cat"></select></label>
+ <button id="follow-theme" class="link" hidden>{{t.followTheme}}</button>
  <p>{{t.oneOnly}}</p>
  <button class="main" id="save-shelf">{{t.applyShelf}}</button>
 </dialog>
@@ -276,8 +313,11 @@
     <button data-nudge="1,0" class="icon bare" aria-label="{{t.moveRight}}"><i data-ic="right"></i></button>
     <select id="move-step" aria-label="{{t.moveStep}}"><option value=".01">1 cm</option><option value=".05" selected>5 cm</option><option value=".1">10 cm</option><option value=".5">50 cm</option></select>
    </div>
-   <div id="position-note" role="status"></div>
   </div>
+ </div>
+ <div class="position-check">
+  <div id="position-note" role="status"></div>
+  <button class="action" id="suggest-rack">{{t.bestPlace}}</button>
  </div>
  <div class="position-actions">
   <button class="bare" id="rotate-rack"><i data-ic="reset"></i>{{t.rotateRack}}</button>
@@ -292,6 +332,7 @@
   <button id="front-minus" class="icon bare" aria-label="{{t.zoomOut}}"><i data-ic="minus"></i></button>
   <button id="front-plus" class="icon bare" aria-label="{{t.zoomIn}}"><i data-ic="plus"></i></button>
  </div>
+ <div id="front-fit"></div>
  <small>{{t.frontHint}}</small>
 </dialog>
 <dialog id="lab" aria-labelledby="lab-h">
@@ -304,6 +345,7 @@
     <button id="bench-reset" class="icon" title="{{t.resetCamera}}" aria-label="{{t.resetCamera}}"><i data-ic="reset"></i></button>
     <span id="model-code"></span><span id="model-dim"></span>
    </div>
+   <small id="trial-fit" role="status" hidden></small>
    <div class="model-tools">
     <button id="save-glb" class="bare"><i data-ic="download"></i>{{t.exportGlb}}</button>
     <button id="load-glb" class="bare"><i data-ic="upload"></i>{{t.importGlb}}</button>

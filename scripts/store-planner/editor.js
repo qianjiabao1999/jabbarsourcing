@@ -9,13 +9,29 @@ function measurement(s,min,max){
  const v=String(s).trim().normalize('NFKC').replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)&15)).replace(/[,٫]/g,'.');
  return /^\d{1,4}(?:\.\d{1,2})?$/.test(v)&&+v>=min&&+v<=max?+v:NaN;
 }
-export const readArea=s=>measurement(s,8,1500);
+export function readArea(s){
+ // 只认当前语言的千位符，保留一至两位小数的逗号/点；门宽不使用千位分组。
+ const raw=String(s).trim().normalize('NFKC').replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)&15));
+ const lang=document.documentElement.lang.split('-')[0];
+ const separator=({zh:',',en:',',ar:'٬',fr:' ',ru:' '})[lang]||'.';
+ if(raw[1]===separator&&/^1.\d{3}(?:[.,٫]\d{1,2})?$/.test(raw)&&raw[5]!==separator){
+  return measurement(raw[0]+raw.slice(2),8,1500);
+ }
+ return measurement(raw,8,1500);
+}
+// 从原始图纸坐标到画布一次映射。重开方案的示意底图有自己的像素比例。
+function viewport(src,w,h,margin,zoom=1,pan=[0,0]){
+ const {width,height}=src.image,{scale,origin}=src.paper||{scale:1,origin:[0,0]};
+ const factor=zoom*Math.min((w-margin)/width,(h-margin)/height)*scale;
+ const at=plus([w/2,h/2],pan),center=plus(origin,mul([width,height],.5/scale));
+ const to=p=>plus(at,mul(minus(p,center),factor));
+ const from=p=>plus(center,mul(minus(p,at),1/factor));
+ return {to,from,factor,origin,limit:plus(origin,mul([width,height],1/scale))};
+}
 export function thumbnail(c,src,area){
  const w=c.width,h=c.height,g=c.getContext('2d');
  g.fillStyle='#fff';g.fillRect(0,0,w,h);
- const factor=Math.min((w-8)/src.image.width,(h-8)/src.image.height);
- const to=([x,y])=>[w/2+(x-src.image.width/2)*factor,h/2+(y-src.image.height/2)*factor];
- inkPlan(g,src,{to,factor,area},false);
+ inkPlan(g,src,{...viewport(src,w,h,8),area},false);
 }
 const copy=({outline,blocks,door,confident,found,skipped,ambiguous,initialBlocks,isSample,saved})=>structuredClone({outline,blocks,door,confident,found,skipped,ambiguous,initialBlocks,isSample,saved});
 export function editor(commit){
@@ -48,7 +64,7 @@ export function editor(commit){
  verified.onchange=()=>check();
  const read=()=>readArea(area.value);
  const error=msg=>{$('edit-msg').textContent=msg||''};
- function save(){changes.push({shape:copy(draft),redrawing,image:draft.image});if(changes.length>100)changes.shift()}
+ function save(){changes.push({shape:copy(draft),redrawing,image:draft.image,paper:draft.paper});if(changes.length>100)changes.shift()}
 
  function check(show=false){
   const value=read(),P=draft.outline;
@@ -75,14 +91,9 @@ export function editor(commit){
  }
  function paint(){
   const w=c.clientWidth,h=c.clientHeight;if(!dlg.open||!w||!h||!draft)return;
-  const {width,height}=draft.image;
-  const factor=zoom*Math.min((w-18)/width,(h-18)/height);
-  const at=plus([w/2,h/2],pan),center=[width/2,height/2];
-  const to=p=>plus(at,mul(minus(p,center),factor));
-  const from=p=>plus(center,mul(minus(p,at),1/factor));
-  transform={to,from,factor};
+  transform=viewport(draft,w,h,18,zoom,pan);
   fitView(g,w,h);
-  inkPlan(g,draft,{to,factor,mode,area:read()||120,box},true);
+  inkPlan(g,draft,{...transform,mode,area:read()||120,box},true);
   $('clear-blocks').disabled=!draft.blocks.length;
   $('undo').disabled=!changes.length&&!box;
   $('blue-plus').disabled=zoom>=9;$('blue-minus').disabled=zoom<=1;
@@ -113,7 +124,7 @@ export function editor(commit){
   else if(changes.length){
    const prev=changes.pop();
    if(prev.image!==draft.image){zoom=1;pan=[0,0];mode='edge';selected=0}
-   Object.assign(draft,prev.shape);draft.image=prev.image;redrawing=prev.redrawing;verified.checked=false;
+   Object.assign(draft,prev.shape);draft.image=prev.image;draft.paper=prev.paper;redrawing=prev.redrawing;verified.checked=false;
    if(redrawing||draft.outline.length<3)mode='edge';
   }
   refresh();
@@ -129,7 +140,7 @@ export function editor(commit){
  $('clear-blocks').onclick=()=>{save();draft.blocks=[];box=null;refresh()};
  function scanInfo(){
   const msg=(draft.pages?format(uiText.pdfPage,draft.pages)+' ':'')+(draft.skipped?format(uiText.omitted,draft.skipped)+' ':'');
-  $('verify-box').hidden=!draft.skipped&&(draft.confident||draft.isSample||draft.saved);
+  $('verify-box').hidden=!draft.skipped&&(draft.confident&&draft.found||draft.isSample||draft.saved);
   if(draft.isSample||draft.saved){
    $('scan-status').textContent=msg+(draft.isSample?uiText.moveCorners:uiText.restoredOutline)+' '+uiText.keepClear+' ('+draft.blocks.length+')';
    return;
@@ -143,7 +154,7 @@ export function editor(commit){
   save();
   // 历史允许逐步撤销，但限制大图副本，避免手机反复选区占满内存。
   while(new Set(changes.map(item=>item.image)).size>3)changes.shift();
-  Object.assign(draft,{image},next,{isSample:false,saved:false});
+  Object.assign(draft,{image},next,{isSample:false,saved:false,paper:null});
   selected=0;verified.checked=false;redrawing=!draft.outline.length;zoom=1;pan=[0,0];setMode('edge');
  }
  $('auto').onclick=()=>rescan(draft.image);
@@ -163,7 +174,7 @@ export function editor(commit){
  $('blue-reset').onclick=home;
  c.addEventListener('wheel',e=>{if(!e.ctrlKey){e.preventDefault();zoomAt(Math.exp(-clamp(e.deltaY,-200,200)*.002),pt(e))}},{passive:false});
 
- function point(p){return transform.from(p).map((v,i)=>clamp(v,0,i?draft.image.height:draft.image.width))}
+ function point(p){return transform.from(p).map((v,i)=>clamp(v,transform.origin[i],transform.limit[i]))}
  c.onpointerdown=e=>{
   if(e.button!==0)return;
   const p=pt(e);touches.set(e.pointerId,p);c.setPointerCapture(e.pointerId);

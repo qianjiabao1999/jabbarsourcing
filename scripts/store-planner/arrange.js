@@ -2,7 +2,7 @@ import {uiText} from './uiText.js';
 import {fixtures,specFor} from './fixtures.js';
 import {rackDef} from './models.js';
 import {routeMap} from './route.js';
-import {CATS,overlap,fits,summarize} from './plan.js';
+import {CATS,THEMES,overlap,fits,summarize} from './plan.js';
 
 const added=/^extra-[1-9]\d{0,3}$/;
 const pair=x=>Array.isArray(x)&&x.length===2&&x.every(n=>Number.isFinite(n)&&Math.abs(n)<=180);
@@ -40,7 +40,7 @@ function revise(model,units,dropped){
  delete result.tour;delete result.inventory;
  return summarize(result);
 }
-const position=r=>({...r,c:[...r.c],U:[...r.U],angle:Math.atan2(r.U[1],r.U[0]),edge:undefined,placed:true,manual:true});
+const position=r=>({...r,c:[...r.c],U:[...r.U],angle:Math.atan2(r.U[1],r.U[0]),edge:undefined,placed:true});
 export function adjustRack(model,r,remove=false){
  const dropped=[...(model.dropped||[])],units=model.units.slice(),i=units.findIndex(u=>u.id===r.id);
  if(remove){
@@ -50,7 +50,7 @@ export function adjustRack(model,r,remove=false){
  }else{
   const warning=obstruction(model,r);
   if(warning)throw Error(warning);
-  if(i>=0)units[i]=position(r);
+  if(i>=0)units[i]=position({...r,manual:!!units[i].manual||units[i].cat!==r.cat});
   else{
    if(!added.test(r.id)||units.length>=1800)throw Error(uiText.badPlan);
    units.push(position(r));
@@ -62,12 +62,15 @@ export function adjustRack(model,r,remove=false){
 export function placements(m){
  const rows=m.units.filter(r=>r.placed).map(r=>[r.id,r.fixture||r.type,r.cat,r.c,r.U]);
  const dropped=m.dropped||[];
- return rows.length||dropped.length?{dropped,rows}:undefined;
+ const follow=m.units.filter(r=>r.placed&&!r.manual).map(r=>r.id);
+ return rows.length||dropped.length?{dropped,rows,...(follow.length?{follow}:{})}:undefined;
 }
 // 存档只记录型号、分区与位姿。尺寸始终从本机模型库取得，并在完整布局上重新验碰撞。
 export function restorePlacements(m,edits){
  if(edits===undefined)return m;
- const {rows,dropped}=edits||{};
+ const {rows,dropped,follow=[]}=edits||{};
+ if(!Array.isArray(follow)||follow.length>1800)throw Error(uiText.badPlan);
+ const unlocked=new Set(follow);
  if(!Array.isArray(rows)||!Array.isArray(dropped)||rows.length>1800||dropped.length>m.units.length)throw Error(uiText.badPlan);
  const table=new Map(m.units.map(r=>[r.id,r])),seen=new Set();
  for(const id of dropped){
@@ -81,8 +84,13 @@ export function restorePlacements(m,edits){
      !Number.isInteger(cat)||!CATS[cat]||!pair(c)||!pair(U)||Math.abs(Math.hypot(...U)-1)>1e-7)throw Error(uiText.badPlan);
   const r=createRack(m,key,cat);
   if(original&&(original.type!==r.type||r.type==='island'&&original.fixture!==r.fixture))throw Error(uiText.mismatchModel);
+  // 旧版手调行仍锁定品类；新文件显式记录“只锁位置”的货架。
+  if(unlocked.delete(id)){
+   r.manual=false;r.cat=original?.cat??THEMES[m.config.theme].categories[0];
+  }
   table.set(id,position({...r,id,c,U}));seen.add(id);
  }
+ if(unlocked.size)throw Error(uiText.badPlan);
  const units=Array.from(table.values());
  if(units.length>1800)throw Error(uiText.badPlan);
  const site={...m,units};

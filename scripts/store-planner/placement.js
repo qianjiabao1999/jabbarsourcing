@@ -1,49 +1,87 @@
-import {uiText} from './uiText.js';
+import {uiText,format} from './uiText.js';
 import {FIXTURES} from './fixtures.js';
 import {SHELVES} from './models.js';
-import {CATS,footprint,plus,minus,mul,perpendicular,dist,clamp} from './plan.js';
+import {CATS,footprint,plus,minus,mul,perpendicular,dist,clamp,facingGap,roundGap,mix} from './plan.js';
 import {drawPlan,fitView,poly,tag} from './draw.js';
 import {adjustRack,createRack,obstruction,canReachAll} from './arrange.js';
 
 const $=id=>document.getElementById(id);
 const orientation=r=>Math.atan2(r.U[1],r.U[0]);
-function suggest(m,r,origin,reachable){
- // 优先推荐既不相撞又不封路的位置。限制大型门店的自动寻位耗时。
- let fallback,checked=0;
- function valid(p){
-  if(checked>=6)return false;
+// 仅计算与待放货架有关的间距。大店先缩小候选邻域，确认前重新检查完整布局。
+function localGap(m,r,limit=Infinity){
+ const units=m.units.filter(u=>u.id!==r.id&&dist(u.c,r.c)<=limit+(u.w+u.d+r.w+r.d)/2);
+ units.push(r);
+ const face=facingGap(units,m.blocks,m.outline,r),radial=roundGap(units,r);
+ return !face||radial&&radial.d<face.d?radial:face;
+}
+function suggest(m,r,origin,reachable,refine=false){
+ const goal=m.config.spacing,b=m.box,valid=[],seen=new Set();
+ let tried=0;
+ function probe(p){
+  const key=p.map(x=>x.toFixed(3)).join(':');
+  if(seen.has(key))return;
+  seen.add(key);
   const candidate={...r,c:p};
-  if(obstruction(m,candidate))return false;
-  fallback??=p;checked++;
-  return reachable(candidate);
+  if(obstruction(m,candidate))return;
+  const d=localGap(m,candidate,goal+.025)?.d??Infinity;
+  valid.push({candidate,d});
+  if(d>=goal-1e-5&&tried++<10&&reachable(candidate))return p;
  }
+ const pts=[];
  if(origin){
-  for(const dir of [1,-1]){
-   const p=plus(origin.c,mul(origin.U,r.w*dir));
-   if(valid(p))return p;
-  }
+  for(const dir of [1,-1])pts.push(plus(origin.c,mul(origin.U,(r.w+origin.w)*dir/2)));
  }
- // 优先在入口两侧或后场寻找空位，不把自动建议放进门洞。
- const b=m.box;
+ const start=refine?r.c:[b.x+b.w*.24,b.z+b.d*.76];
+ if(refine)for(const delta of [.05,.1,.25,.5,.75,1,1.5,2]){
+  for(const u of [[-1,0],[1,0],[0,1],[0,-1]])pts.push(plus(start,mul(u,delta)));
+ }
  for(const t of [.76,.27,.54,.86,.14,.39,.65]){
-  for(const f of [.24,.76,.38,.62,.12,.88,.5]){
-   const p=[b.x+b.w*f,b.z+b.d*t].map(x=>Math.round(x*100)/100);
-   if(valid(p))return p;
+  for(const f of [.24,.76,.38,.62,.12,.88,.5])pts.push([b.x+b.w*f,b.z+b.d*t]);
+ }
+ // 按真实占地补取临近墙边的可用空档，尤其是入口两边较浅的区域；
+ // 与普通候选一样检查边界、入口避让及所有货架的可达性。
+ const [ux,uy]=r.U.map(Math.abs),dx=(ux*r.w+uy*r.d)/2+.08,dy=(uy*r.w+ux*r.d)/2+.08;
+ for(const f of [.24,.76,.38,.62,.12,.88,.5]){
+  for(const t of [dy,b.d-dy])pts.push([b.x+b.w*f,b.z+t]);
+  for(const x of [dx,b.w-dx])pts.push([b.x+x,b.z+b.d*f]);
+ }
+ // 开放边界、边柜前沿与中间空档均匀取样；保留原朝向，避免以旋转换取“达标”。
+ const n=m.units.length>300?14:refine?34:22;
+ for(let j=1;j<n;j++)for(let i=1;i<n;i++)pts.push([b.x+i/n*b.w,b.z+j/n*b.d]);
+ for(const p of pts){
+  const found=probe(p.map(v=>Math.round(v*100)/100));
+  if(found)return found;
+  if(valid.length>=60)break;
+ }
+ // 在最宽的几个候选附近细找，避免厘米级的临界空位落在采样格之间。
+ const ranked=()=>valid.sort((a,b)=>b.d-a.d||dist(a.candidate.c,start)-dist(b.candidate.c,start));
+ if(m.units.length<=300){
+  for(const step of [.12,.04,.01]){
+   for(const {candidate} of ranked().slice(0,4)){
+    for(const u of [[-1,0],[1,0],[0,1],[0,-1]]){
+     const found=probe(plus(candidate.c,mul(u,step)).map(v=>Math.round(v*100)/100));
+     if(found)return found;
+    }
+   }
   }
  }
- return fallback||[...b.c];
+ for(const {candidate} of ranked().slice(0,10)){
+  if(reachable(candidate))return candidate.c;
+ }
+ return null;
 }
 
 export function placementTool(commit){
  const dialog=$('position'),c=$('position-map'),g=c.getContext('2d');
  const kind=$('position-model'),section=$('position-cat'),submit=$('place-rack'),note=$('position-note');
- let m,r,origin,zoom,center,map,drag,checked;
+ let m,r,origin,zoom,center,map,drag,checked,adjusted,pinch;
+ const fingers=new Map();
  // 复用上次位置的可达性结果。移动、旋转都会替换坐标或方向数组。
  function reachable(row){
-  if(checked?.c===row.c&&checked.U===row.U)return checked.ok;
+  if(checked?.c===row.c&&checked.U===row.U&&checked.fixture===row.fixture)return checked.ok;
   const others=m.units.filter(t=>t.id!==row.id);
   const ok=canReachAll(m,others.concat(row));
-  checked={c:row.c,U:row.U,ok};
+  checked={c:row.c,U:row.U,fixture:row.fixture,ok};
   return ok;
  }
  for(const [i,k] of CATS.entries())section.add(new Option(k.name,String(i)));
@@ -55,13 +93,24 @@ export function placementTool(commit){
   const error=obstruction(m,r)||(!drag&&!reachable(r)?uiText.noAccess:'');
   fitView(g,w,h);
   map=drawPlan(g,{...m,units:m.units.filter(x=>x.id!==r.id)},w,h,{zoom,center,route:false,compact:true});
-  const color=error?'#ab3019':'#00695d';
-  poly(g,footprint(r).map(map.to),color+'ac',color,2.5);
+  const gap=error||drag||pinch?null:localGap(m,r);
+  const tight=gap&&gap.d<m.config.spacing-1e-5;
+  const color=error?'#ab3019':tight?'#a3530c':'#00695d';
+  if(r.fixture==='real_round'){
+   g.beginPath();g.arc(...map.to(r.c),r.w*map.s/2,0,2*Math.PI);
+   g.fillStyle=color+'ac';g.fill();g.strokeStyle=color;g.lineWidth=2.5;g.stroke();
+  }else poly(g,footprint(r).map(map.to),color+'ac',color,2.5);
+  if(gap){
+   const line=[gap.p,gap.point].map(map.to);
+   poly(g,line,null,color,3,false);
+   for(const v of line)tag(g,...v,3,color,'#fff',1);
+  }
   const p=map.to(r.c),face=map.to(plus(r.c,mul(perpendicular(r.U),r.d/2)));
   poly(g,[p,face],null,'#ffffff',2,false);
   tag(g,...face,5,color,'#fff',2);
-  submit.disabled=!!error||!!drag;note.textContent=error||uiText.placeHint;
-  note.classList.toggle('warn',!!error);
+  submit.disabled=!!error||!!drag||!!pinch;
+  note.textContent=error||(gap?format(uiText.projected,gap.d.toFixed(3),m.config.spacing.toFixed(2)):uiText.placeHint);
+  note.classList.toggle('warn',!!error||!!tight);
   $('position-minus').disabled=zoom===1;$('position-plus').disabled=zoom>=12;
   const angle=(Math.round(orientation(r)*180/Math.PI)+360)%360;
   $('position-values').value='X '+(r.c[0]-m.box.x).toFixed(2)+' m  ·  Y '+(r.c[1]-m.box.z).toFixed(2)+' m  ·  '+angle+'°';
@@ -71,6 +120,7 @@ export function placementTool(commit){
  }
  function move(p){
   const {x,z,w,d}=m.box;
+  adjusted=true;
   r.c=[clamp(p[0],x,x+w),clamp(p[1],z,z+d)];
   if(zoom>1&&!drag)center=r.c;
   paint();
@@ -80,7 +130,19 @@ export function placementTool(commit){
  $('position-reset').onclick=()=>recenter(1);
  $('position-plus').onclick=()=>recenter(zoom*1.6);
  $('position-minus').onclick=()=>recenter(zoom/1.6);
- $('rotate-rack').onclick=()=>{r.U=perpendicular(r.U);r.angle=orientation(r);paint()};
+ $('suggest-rack').onclick=()=>{
+  const result=suggest(m,r,null,reachable,true);
+  if(!result||dist(result,r.c)<.001){
+   paint();note.textContent=uiText.noBetter+' · '+note.textContent;return;
+  }
+  const previous=localGap(m,r)?.d??Infinity;
+  if(!obstruction(m,r)&&reachable(r)&&previous<m.config.spacing&&
+     (localGap(m,{...r,c:result})?.d??Infinity)<=previous+1e-6){
+   paint();note.textContent=uiText.noBetter+' · '+note.textContent;return;
+  }
+  move(result);
+ };
+ $('rotate-rack').onclick=()=>{adjusted=true;r.U=perpendicular(r.U);r.angle=orientation(r);paint()};
  function local(e){
   const rect=c.getBoundingClientRect();
   return map.from([e.clientX-rect.left,e.clientY-rect.top]);
@@ -89,15 +151,45 @@ export function placementTool(commit){
   const p=minus(local(e),drag.offset);
   move(p.map(n=>Math.round(n*100)/100));
  }
+ function pixel(e){
+  const a=c.getBoundingClientRect();return [e.clientX-a.left,e.clientY-a.top];
+ }
+ function cancelDrag(){
+  if(drag){r.c=drag.start;adjusted=drag.adjusted;drag=null}
+ }
  c.onpointerdown=e=>{
-  if(drag||e.button!==0||!map)return;
+  if(e.button!==0||!map)return;
+  fingers.set(e.pointerId,pixel(e));c.setPointerCapture(e.pointerId);
+  if(fingers.size>=2){
+   cancelDrag();
+   const [a,b]=fingers.values();
+   pinch={a,b};paint();return;
+  }
   const p=local(e);
-  drag={id:e.pointerId,offset:dist(p,r.c)*map.s<13?minus(p,r.c):[0,0]};
-  c.setPointerCapture(e.pointerId);point(e);
+  drag={id:e.pointerId,offset:dist(p,r.c)*map.s<13?minus(p,r.c):[0,0],start:r.c,adjusted};
+  point(e);
  };
- c.onpointermove=e=>{if(e.pointerId===drag?.id)point(e)};
+ c.onpointermove=e=>{
+  if(!fingers.has(e.pointerId))return;
+  fingers.set(e.pointerId,pixel(e));
+  if(pinch&&fingers.size===2){
+   const [a,b]=fingers.values(),next=clamp(zoom*dist(a,b)/Math.max(1,dist(pinch.a,pinch.b)),1,12);
+   const anchor=map.from(mix(pinch.a,pinch.b,.5));
+   const offset=minus(mix(a,b,.5),[c.clientWidth/2,c.clientHeight/2]),box=m.box;
+   const q=minus(anchor,mul(offset,zoom/(map.s*next)));
+   center=next===1?box.c:[clamp(q[0],box.x,box.x+box.w),clamp(q[1],box.z,box.z+box.d)];
+   zoom=next;pinch={a,b};paint();return;
+  }
+  if(e.pointerId===drag?.id)point(e);
+ };
  c.onpointercancel=c.onlostpointercapture=c.onpointerup=e=>{
-  if(e.pointerId===drag?.id){drag=null;paint()}
+  if(!fingers.delete(e.pointerId))return;
+  if(e.pointerId===drag?.id){
+   if(e.type==='pointerup')drag=null;else cancelDrag();
+  }
+  if(!fingers.size)pinch=null;
+  if(fingers.size===2){const [a,b]=fingers.values();pinch={a,b}}
+  paint();
  };
  c.onkeydown=e=>{
   const steps={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
@@ -109,21 +201,27 @@ export function placementTool(commit){
   e.preventDefault();
  };
  kind.onchange=()=>{
+  const previous=adjusted?r:null;
   r=createRack(m,kind.value,+section.value);
-  if(origin)r.U=[...origin.U];
-  r.c=suggest(m,r,origin,reachable);recenter(1);
+  if(previous||origin)r.U=[...(previous||origin).U];
+  r.c=previous?[...previous.c]:suggest(m,r,origin,reachable)||[...m.box.c];
+  if(previous)paint();else recenter(1);
  };
  section.onchange=()=>{r.cat=+section.value;paint()};
  submit.onclick=()=>{
   if(!r||submit.disabled)return;
   try{
+   const old=m.units.find(u=>u.id===r.id);
+   if(old&&old.cat===r.cat&&old.fixture===r.fixture&&dist(old.c,r.c)<1e-6&&dist(old.U,r.U)<1e-6){
+    dialog.close();$('shelf').close();return;
+   }
    commit(adjustRack(m,r),r.id);dialog.close();
   }catch(e){note.classList.add('warn');note.textContent=e.message}
  };
  new ResizeObserver(paint).observe(c);
  dialog.addEventListener('close',()=>{if(!dialog.open)m=r=origin=drag=map=checked=null});
- return (model,row,duplicate=false)=>{
-  m=model;origin=row;drag=checked=null;
+ return (model,row,duplicate=false,correct=false)=>{
+  m=model;origin=row;drag=pinch=checked=null;adjusted=false;fingers.clear();
   const isMove=!!row&&!duplicate;
   $('position-title').textContent=isMove?uiText.moveRack:duplicate?uiText.copyRack:uiText.addRack;
   const list=m.config.series==='classic'?Object.values(SHELVES):FIXTURES;
@@ -134,6 +232,7 @@ export function placementTool(commit){
   if(!dialog.open)dialog.showModal();
   if(isMove){r={...row};recenter(1)}
   else kind.onchange();
+  if(correct&&isMove)$('suggest-rack').click();
   c.focus({preventScroll:true});
  };
 }

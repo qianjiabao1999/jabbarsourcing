@@ -180,11 +180,11 @@ export function site(plan,options){
  return {...m,door,blocks,area,openings,apron:openings[0].pad};
 }
 // 只量相向、正面有重叠且中间没有第三组设施的架面；不把转角或并排接缝当过道。
-export function facingGap(groups,blocks,P){
+export function facingGap(groups,blocks,P,focus=null){
  let best=null;
  const faces=[];
  for(const rack of groups){
-  if(rack.type==='counter')continue;
+  if(rack.type==='counter'||rack.fixture==='real_round')continue;
   const {U,c,w,d,type,fixture}=rack,V=perpendicular(U);
   const add=(axis,size,depth)=>faces.push({rack,axis,c:plus(c,mul(axis,depth/2)),size});
   add(V,w,d);
@@ -196,7 +196,8 @@ export function facingGap(groups,blocks,P){
  const occupied=groups.concat(blocks);
  for(let i=0;i<faces.length;i++){
   const {rack:a,axis,c,size}=faces[i],along=perpendicular(axis);
-  for(let j=i+1;j<faces.length;j++){
+  if(focus&&a!==focus)continue;
+  for(let j=focus?0:i+1;j<faces.length;j++){
    const b=faces[j];
    if(a===b.rack||dot(axis,b.axis)>-.9999999)continue;
    const diff=minus(b.c,c),d=dot(diff,axis);
@@ -209,6 +210,28 @@ export function facingGap(groups,blocks,P){
     if(occupied.some(s=>s!==a&&s!==b.rack&&overlap(ray,s))||!fits(P,ray))continue;
     best={p,point,d,rack:a.id,opposite:b.rack.id};break;
    }
+  }
+ }
+ return best;
+}
+// 圆架没有四个平直的正面。圆对圆取圆心连线，圆对矩形取局部坐标投影；
+// 此读数独立于相对架面间距，不把斜角最近点当作整条过道。
+function rim(a,b){
+ const circular=b.fixture==='real_round',radius=a.w/2,other=circular?b.w/2:0;
+ const [x,y]=local(a.c,b);
+ const target=circular?b.c:plus(b.c,plus(mul(b.U,clamp(x,-b.w/2,b.w/2)),mul(perpendicular(b.U),clamp(y,-b.d/2,b.d/2))));
+ const axis=norm(minus(target,a.c));
+ return {rack:a.id,opposite:b.id,p:plus(a.c,mul(axis,radius)),point:minus(target,mul(axis,other)),d:Math.max(0,dist(target,a.c)-radius-other)};
+}
+export function roundGap(groups,focus=null){
+ let best=null;
+ for(const a of groups){
+  if(a.fixture!=='real_round')continue;
+  for(const b of groups){
+   if(a===b||b.type==='counter'||focus&&a!==focus&&b!==focus)continue;
+   if(best&&dist(a.c,b.c)>a.w/2+best.d+Math.hypot(b.w,b.d)/2)continue;
+   const gap=rim(a,b);
+   if(!best||gap.d<best.d-1e-7)best=gap;
   }
  }
  return best;
@@ -382,6 +405,11 @@ export function summarize(m){
  let closest=null;
  for(const r of groups)for(const b of blocks){
   if(!overlap(r,b,closest?.d??gap))continue;
+  if(r.fixture==='real_round'){
+   const hit=rim(r,b);
+   if(hit.d<(closest?.d??gap))closest=hit;
+   continue;
+  }
   const A=footprint(r),B=footprint(b);
   for(const [corners,other] of [[A,B],[B,A]])for(const p of corners){
    const {d,point}=nearest(other,p);
@@ -389,7 +417,8 @@ export function summarize(m){
   }
  }
  if(closest)notes.push(format(uiText.blockDistance,closest.d.toFixed(2)));
- const facing=facingGap(units,blocks,P);
+ const facing=facingGap(units,blocks,P),radial=roundGap(units);
+ if(radial&&radial.d<gap-1e-5)notes.unshift(format(uiText.roundTight,radial.d.toFixed(3),gap.toFixed(2)));
  if(facing&&facing.d<gap-1e-5)notes.unshift(format(uiText.tightAisle,facing.d.toFixed(3),gap.toFixed(2)));
- return classify({...m,notes,info,closest,facing});
+ return classify({...m,notes,info,closest,facing,radial});
 }

@@ -28,9 +28,10 @@ export function fitView(g,w,h){
  g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);
 }
 export function inkPlan(g,draft,view,editing){
- const {image,outline:P,blocks,door}=draft,{to,factor}=view;
+ const {image,outline:P,blocks,door}=draft,{to}=view;
+ const factor=view.factor/(draft.paper?.scale||1);
  g.save();
- const [x,z]=to([0,0]);
+ const [x,z]=to(draft.paper?.origin||[0,0]);
  g.fillStyle='#fff';g.fillRect(x,z,image.width*factor,image.height*factor);
  g.drawImage(image,x,z,image.width*factor,image.height*factor);
  const closed=P.length>=3;
@@ -120,16 +121,23 @@ export function drawPlan(g,m,w,h,options={}){
   const tint=r.type==='counter'?'#304653':CATS[r.cat].color;
   const p=to(r.c);g.save();g.translate(...p);g.rotate(r.angle);
   const L=r.w*s,D=r.d*s;
-  g.fillStyle=technical?'#23444f':tint;g.fillRect(-L*.5,-D*.5,L,D);
-  g.strokeStyle=technical?'#b6dadd':'#ffffffe6';g.lineWidth=thin;g.strokeRect(-L*.5,-D*.5,L,D);
+  const round=r.fixture==='real_round';
+  g.fillStyle=technical?'#23444f':tint;
+  g.strokeStyle=technical?'#b6dadd':'#ffffffe6';g.lineWidth=thin;
+  g.beginPath();
+  if(round)g.arc(0,0,L/2,0,Math.PI*2);
+  else g.rect(-L*.5,-D*.5,L,D);
+  g.fill();g.stroke();
   if(r.fixture==='real_round'){
    g.beginPath();g.arc(0,0,L*.37,0,2*Math.PI);g.strokeStyle='#fff';g.lineWidth=thin;g.stroke();
   }else if(r.fixture==='real_hook'){
    for(let j=-2;j<=2;j++)poly(g,[[L*j/6,-D*.22],[L*j/6,D*.26]],null,'#fff',thin,false);
   }else if(r.type==='island')poly(g,[[-L*.5,0],[L*.5,0]],null,technical?'#bfdddf':'#ffffffaa',thin,false);
-  if(technical&&s>25)for(let j=-1;j<2;j++)poly(g,[[j*L/4,-D*.5],[j*L/4,D*.5]],null,'#84a8b67d',thin*.6,false);
+  if(!round&&technical&&s>25)for(let j=-1;j<2;j++)poly(g,[[j*L/4,-D*.5],[j*L/4,D*.5]],null,'#84a8b67d',thin*.6,false);
   if(r.id===selection){
-   g.strokeStyle='#ffab26';g.lineWidth=3;g.strokeRect(-L/2-2,-D/2-2,L+4,D+4);
+   g.strokeStyle='#ffab26';g.lineWidth=3;
+   if(round){g.beginPath();g.arc(0,0,L/2+2,0,2*Math.PI);g.stroke()}
+   else g.strokeRect(-L/2-2,-D/2-2,L+4,D+4);
   }
   if(!technical&&r.type==='counter'&&L>font*2.2)text(g,uiText.till,0,1,Math.min(D*.58,font),'#fff','center',500,L*.94);
   g.restore();
@@ -156,7 +164,7 @@ export function drawPlan(g,m,w,h,options={}){
   poly(g,[A,B],null,'#aa3016',3,false);
   for(const v of [A,B])tag(g,...v,4,'#aa3016','#fff',1.5);
   rounded(g,x-38,y-33,76,24,6,'#792812');
-  text(g,d.toFixed(mark==='facing'?3:2)+' m',x,y-21,14,'#fff','center',700);
+  text(g,d.toFixed(mark==='closest'?2:3)+' m',x,y-21,14,'#fff','center',700);
  }
  if(!technical){
   g.font='700 '+font+'px '+FONT;
