@@ -95,7 +95,7 @@ async function expiredQuote(p){
  await p.check('#only-racks');
 }
 
-async function sheetLabels(p,msg){
+async function sheetLabels(p,msg,edited=false){
  if(!await p.isVisible('#view'))return;
  await p.click('#export');
  await p.evaluate(()=>{
@@ -110,7 +110,10 @@ async function sheetLabels(p,msg){
  const lines=await p.evaluate(()=>window.finishSheet());
  assert((await readFile(await file.path())).length>1000);
  assert(lines.includes(msg.fixtureUnits),'原图必须按中柜与展台的统一口径输出');
- assert(lines.some(t=>t.includes(msg.cadOriginal)),'方案图不能沿用上一方案的方向');
+ if(edited){
+  assert(lines.some(t=>t.includes(msg.revisedPlan)),'改动柜位须标明手动校准');
+  assert(!lines.some(t=>t.includes(msg.cadOriginal)),'校准后的方案图不能再标为原图');
+ }else assert(lines.some(t=>t.includes(msg.cadOriginal)),'方案图不能沿用上一方案的方向');
 }
 
 // 测试的是实际选择文件、浏览器中的 PDF.js、渲染和工程交接，不从页面直接调用识别函数。
@@ -269,6 +272,17 @@ export async function recognitionCases(browser,base){
   await load(upper);
   await p.waitForFunction(()=>document.querySelector('#source-name').textContent===JSON.parse(document.querySelector('#messages').textContent).savedPlan);
   assert.deepEqual((await read()).plan.door,upper.plan.door);
+  // 面积不变、仅移除一节。编辑后的工程、方案图、报价应共用校准状态。
+  const edited=structuredClone(upper);
+  const [removed]=edited.assignments.shift();
+  edited.placements={dropped:[removed],rows:[]};
+  await load(edited);
+  await p.waitForFunction(label=>document.querySelector('#cad-result').textContent.includes(label),msg.revisedPlan);
+  assert.equal((await read()).assignments.length,30);
+  await sheetLabels(p,msg,true);
+  await click('quote-plan');
+  assert((await $('quote-summary').inputValue()).includes(msg.revisedPlan));
+  await p.keyboard.press('Escape');
   await upload({dimensions:false});
   assert(await $('cad-tools').isHidden());
   assert.equal(await $('target').inputValue(),'');

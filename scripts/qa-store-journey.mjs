@@ -420,6 +420,12 @@ export async function geometryCases(browser){
    return [count(a,b),count(a,b,c,extra),count(a,c),count(a,turn,c),count(a,table),G.sameRun([a,b,c,extra],c).length];
   });
   assert.deepEqual(rows,[1,2,2,3,1,3]);
+  const origins=await p.evaluate(()=>{
+   const basis=patch=>window.plannerCheck.drawingBasis({drawn:true,area:56,paperArea:56,units:[],...patch});
+   return [basis({}),basis({units:[{manual:true}]}),basis({units:[{placed:true}]}),
+    basis({dropped:['a']}),basis({area:51}),basis({drawn:false})];
+  });
+  assert.deepEqual(origins,['cadOriginal','cadOriginal','revisedPlan','revisedPlan','revisedPlan','cadAuto']);
   const cases=['clean','border','frame','two','L','U','skew','square','outline','narrow','wide','many','wall','partition','storefront','title'];
   for(const kind of cases){
    const row=await sketch(p,kind,true);
