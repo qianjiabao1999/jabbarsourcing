@@ -10,9 +10,10 @@ const frame=(w,h)=>{
  const c=document.createElement('canvas');c.width=w;c.height=h;
  return c.getContext('2d');
 };
-export async function savePNG(canvas,name){
+export async function savePNG(canvas,name,check){
  const b=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
  if(!b)throw Error(uiText.imageFailed);
+ check?.();
  saveBlob(b,name+'.png');
 }
 function planar(m,w=2048,h=1440,route=true){
@@ -49,13 +50,24 @@ export function coverPreview(canvas,view,m){
  const image=render(view,m,canvas.width,canvas.height,'inside');
  canvas.getContext('2d').drawImage(image,0,0);
 }
-export function imageOutput(action,view,m,mode,overlay,showPath){
- const prefix='Jabbar-'+m.area+'sqm-';
- if(action==='plan'||action==='current'&&(mode==='plan'||!view))return savePNG(planar(m,2048,1440,action==='plan'||showPath),prefix+'plan');
+export function imageOutput(action,view,m,mode,overlay,plan,prefix,check){
+ const save=(canvas,kind)=>savePNG(canvas,prefix+'-'+kind,check);
+ if(action==='plan')return save(planar(m),'plan');
+ if(action==='current'&&(mode==='plan'||!view)){
+  // 在原视口坐标系中重绘，避免导出分辨率改变缩放中心、边距或平移量。
+  const {clientWidth:w,clientHeight:h}=$('flat');
+  if(!w||!h)throw Error(uiText.imageFailed);
+  const scale=2160/Math.max(w,h);
+  const g=frame(Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)));
+  g.scale(g.canvas.width/w,g.canvas.height/h);
+  flatBackground(g,w,h);
+  drawPlan(g,m,w,h,plan);
+  return save(g.canvas,'plan-view');
+ }
  if(action==='current'){
   const aspect=view.canvas.width/view.canvas.height;
   const [w,h]=aspect>1?[2160,Math.round(2160/aspect)]:[Math.round(2160*aspect),2160];
-  return savePNG(render(view,m,w,h,null,overlay),prefix+mode);
+  return save(render(view,m,w,h,null,overlay),mode);
  }
  const w=2260,h=1580,g=frame(w,h);
  const {info}=m;
@@ -88,7 +100,7 @@ export function imageOutput(action,view,m,mode,overlay,showPath){
   text(g,format(uiText.cadCounts,m.review.rows,m.review.ends)+(count?' · '+format(uiText.cadConflict,count):''),71,1542,28,count?'#a03419':'#08635f','left',600,1620);
  }
  text(g,'JABBAR    /    STORE   STUDIO',w-66,1519,23,'#597172','right',700);
- return savePNG(g.canvas,prefix+'design');
+ return save(g.canvas,'design');
 }
 function getMime(){
  if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream)return;

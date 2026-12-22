@@ -124,7 +124,10 @@
     <button id="mobile-back" class="icon" hidden aria-label="{{t.collapse}}"><i data-ic="close"></i></button>
    </div>
    <button id="quote-preview-cta" class="main" aria-haspopup="dialog" aria-controls="quote-review">{{t.quotePlan}}</button>
-   <div id="plan-bar" hidden><span>{{t.hintPlan}}</span></div>
+   <div id="plan-bar" hidden>
+    <button class="bare" data-stock-map aria-haspopup="dialog" aria-controls="stock-map"><i data-ic="numbers"></i>{{t.stockMap}}</button>
+    <span>{{t.hintPlan}}</span>
+   </div>
    <button id="stock-return" class="bare" hidden>{{t.returnCheck}}</button>
    <div id="spots" aria-label="{{t.spots}}" hidden></div>
    <small id="cover-reset" role="status" hidden>{{t.coverLost}}</small>
@@ -333,7 +336,47 @@
   <div id="parts"></div>
   <p id="parts-tip"></p>
  </div>
- <button id="quote-details" class="main">{{t.quotePlan}}</button>
+ <div class="detail-actions">
+  <button class="bare" data-stock-map aria-haspopup="dialog" aria-controls="stock-map"><i data-ic="numbers"></i>{{t.stockMap}}</button>
+  <button id="quote-details" class="main">{{t.quotePlan}}</button>
+ </div>
+</dialog>
+<dialog id="stock-map" aria-labelledby="stock-map-title">
+ <div class="modal-title">
+  <div><h2 id="stock-map-title">{{t.stockMap}}</h2><small id="stock-map-context"></small></div>
+  <button data-close class="icon" aria-label="{{t.close}}"><i data-ic="close"></i></button>
+ </div>
+ <div class="number-body">
+  <section class="number-plan" aria-label="{{t.plan}}">
+   <div class="number-toolbar">
+    <select id="number-filter" aria-label="{{t.stockFilter}}" title="{{t.stockFilter}}"></select>
+    <button class="icon" id="number-out" aria-label="{{t.zoomOut}}"><i data-ic="minus"></i></button>
+    <button class="icon" id="number-in" aria-label="{{t.zoomIn}}"><i data-ic="plus"></i></button>
+    <button class="icon" id="number-reset" aria-label="{{t.resetView}}"><i data-ic="reset"></i></button>
+   </div>
+   <div class="number-pad"><canvas id="number-map" tabindex="0" aria-label="{{t.stockMap}}" aria-describedby="number-help"></canvas></div>
+   <small id="number-help"><b id="number-shown" hidden></b>{{t.stockMapHint}}</small>
+  </section>
+  <section class="number-panel" aria-label="{{t.stockByRack}}">
+   <div class="number-picker">
+    <button id="number-prev" class="icon" aria-label="{{t.stockBack}}"><i data-ic="left"></i></button>
+    <label><span>{{t.rackNo}}</span><input id="number-find" type="search" inputmode="numeric" maxlength="7" dir="ltr" aria-label="{{t.rackNumber}}" autocomplete="off" aria-describedby="number-error"></label>
+    <button id="number-next" class="icon" aria-label="{{t.stockForward}}"><i data-ic="right"></i></button>
+   </div>
+   <small role="status" id="number-error"></small>
+   <div id="number-info" aria-live="polite" aria-atomic="true"></div>
+   <div class="number-actions">
+    <button class="bare" id="number-locate"><i data-ic="scan"></i>{{t.locate}}</button>
+    <button class="bare" id="number-edit" aria-haspopup="dialog" aria-controls="shelf"><i data-ic="edit"></i>{{t.changeDisplay}}</button>
+   </div>
+   <div id="number-layers" tabindex="0" role="region" aria-label="{{t.stockLevelsList}}"></div>
+  </section>
+ </div>
+ <div class="number-downloads">
+  <small role="status" id="number-status">{{t.stockLimit}}</small>
+  <button class="bare" data-out="numbered"><i data-ic="download"></i>{{t.stockMap}} · PNG</button>
+  <button class="main" data-out="workbook"><i data-ic="grid"></i>{{t.prepBook}} · Excel</button>
+ </div>
 </dialog>
 <dialog id="quote-review" aria-labelledby="quote-title">
  <div class="modal-title"><h2 id="quote-title">{{t.quotePreview}}</h2>  <button id="read-quote" class="action" aria-haspopup="dialog" aria-controls="quote-reading">{{t.readQuote}}</button><button data-close class="icon" aria-label="{{t.close}}"><i data-ic="close"></i></button></div>
@@ -504,6 +547,10 @@
    <label id="batch-options" hidden>{{t.glbBatch}}<select id="export-batch"></select><small>{{t.batchHelp}}</small></label>
   <button data-out="portion" hidden><i data-ic="download"></i><span><b>{{t.batchDownload}}</b></span></button>
    <button data-out="manifest" hidden><i data-ic="copy"></i><span><b>{{t.batchManifest}}</b></span></button>
+  </div>
+  <div class="option-list export-stock">
+   <button data-stock-map aria-haspopup="dialog" aria-controls="stock-map"><i data-ic="numbers"></i><span><b>{{t.stockMap}}</b><small>{{t.stockMapHelp}}</small></span></button>
+   <button data-out="stockbook"><i data-ic="grid"></i><span><b>{{t.prepBook}} · Excel</b><small>{{t.prepHelp}}</small></span></button>
   </div>
   <div class="option-list export-other">
   <button data-out="project"><i data-ic="copy"></i><span><b>{{t.projectJson}}</b><small>{{t.projectHelp}}</small></span></button>

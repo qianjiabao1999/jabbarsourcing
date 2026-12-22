@@ -1,4 +1,5 @@
 import {drawnName} from './drawn-layout.js';
+import {rackQuery,rackIndex} from './rack-label.js';
 import {uiText,format} from './uiText.js';
 import {CATS} from './plan.js';
 import {stock,base,PRODUCTS,assortment,UNASSIGNED} from './models.js';
@@ -189,8 +190,7 @@ export function displayCheck(read,locate,inspect,source,resumeQuote){
   const awaiting=units.filter(r=>r.cat===UNASSIGNED).length;
   if(!awaiting&&tab==='pending')tab='';
   pending.hidden=!awaiting;pending.textContent=uiText.unassigned+' · '+awaiting;
-  const query=search.value.trim().normalize('NFKC').replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)&15)).replace(/^#/,'');
-  const index=/^[0-9]{1,4}$/.test(query)?Number(query)-1:-1;
+  const query=rackQuery(search.value),index=rackIndex(query);
   filter.disabled=!missing.size;filter.checked=!query&&!!missing.size&&(tab==='pending'||(preference??true));
   next.hidden=missing.size<2||!!query||tab==='pending';
   products(m,missing.size);

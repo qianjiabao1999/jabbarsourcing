@@ -4,7 +4,10 @@ import {FIXTURES,fixtures,realMeshes,faceSpan} from './fixtures.js';
 import {displays,classify} from './feature.js';
 import {importItem,textToBytes} from './glb.js';
 import {MODELS,stock,UNASSIGNED} from './models.js';
-import {fixtureInventory} from './fixture-stock.js';
+import {fixtureInventory,hookCount,showsHanging} from './fixture-stock.js';
+import {stockMap} from './stock-map.js';
+import {stockList,stockWorkbook} from './stock-list.js';
+import {numberedCanvas} from './stock-drawing.js';
 import {classicInventory} from './classic-stock.js';
 import {CATS,SAMPLES,CONFIG,THEMES,layout,areaLabel,referenceLabel} from './plan.js';
 import {placementTool} from './placement.js';
@@ -226,9 +229,20 @@ function commitPlacement(model,id){
  notify(uiText.layoutSaved);
 }
 const place=placementTool(commitPlacement,inspectShelf);
-const syncCheck=displayCheck(()=>state.model,rack=>{
+function locateRack(rack){
  mode('plan');chart.focusRack(rack);previewTop();flat.focus({preventScroll:true});
-},inspectShelf,()=>state.source,scroll=>resumeQuote(scroll));
+}
+const syncCheck=displayCheck(()=>state.model,locateRack,inspectShelf,()=>state.source,scroll=>resumeQuote(scroll));
+const openStock=stockMap(locateRack,inspectShelf);
+const stockData=set=>set.stockData??=stockList(set);
+for(const button of document.querySelectorAll('[data-stock-map]'))button.onclick=()=>{
+ if(reading||failedFile||exporting||!state.model?.info.count||!currentPlan())return;
+ try{
+  const data=stockData(edition);
+  button.closest('dialog')?.close();
+  openStock(data,chart.view.selection);
+ }catch(e){notify(e.message)}
+};
 $('add-rack').onclick=()=>{if(currentPlan())place(state.model)};
 // 小屏底部编辑面板借用同一组输入控件。关闭面板也保留待确认的面积。
 const quickPanel=$('quick-panel'),quickFields=$('quick-fields');
@@ -469,6 +483,10 @@ function updateActions(){
  if(failedFile&&state.model)$('file-active').textContent=format(uiText.openFailed,sourceType()+' · '+state.config.area+' m² · '+format(uiText.totalCount,state.model.info.count));
  const locked=stale||!!failedFile||reading||!$('loading').hidden;
  $('export').disabled=locked||exporting;
+ for(const b of document.querySelectorAll('[data-stock-map],.export-stock [data-out],.number-downloads [data-out]')){
+  b.disabled=locked||exporting||!state.model?.info.count;
+ }
+ document.querySelector('.export-stock').hidden=!state.model?.info.count;
  $('movie').disabled=locked||failed||exporting;
  $('fix-gap').disabled=$('add-rack').disabled=stale;
  $('quote-preview-cta').disabled=$('quote-plan').disabled=$('quote-details').disabled=$('quote-list').disabled=locked;
@@ -609,7 +627,7 @@ function sync(preserveArea=false){
    const tr=make('tr');
    tr.append(make('td',p.name),make('td',[p.w,p.d,p.h].join(' × ')),make('td',num));
    grid.append(tr);
-   if(p.key==='hook')$('parts-tip').textContent+=' '+format(uiText.pegsIncluded,num*48);
+   if(p.key==='hook')$('parts-tip').textContent+=' '+format(uiText.pegsIncluded,num*hookCount);
   }
   $('parts').prepend(grid);
  }
@@ -635,6 +653,8 @@ function sync(preserveArea=false){
   if(view?.shop.sampled)$('parts-tip').textContent+=' '+uiText.simplifiedView;
   $('parts').append(list);
  }
+ const hanging=m.units.filter(r=>showsHanging(r,o)).length*hookCount;
+ if(hanging)$('parts').append(make('p',uiText.stockHooks+': '+hanging+' · '+uiText.pegHint));
  if(inventory?.shortages.length){
   const gaps=make('details'),title=make('summary',emptyLabel);
   gaps.className='empty-levels';gaps.append(title);
@@ -691,6 +711,12 @@ function apply(source,config,model=null,keep=false,record=true,restoredTag=null)
   state.exportTag=edition.common.edition;
  }
  state.source=source;state.config=config;state.model=next;
+ if($('stock-map').open){
+  if(same&&keep&&$('shelf').open&&chosen&&next.info.count){
+   try{openStock(stockData(edition),chosen.id)}
+   catch(e){$('stock-map').close();notify(e.message)}
+  }else $('stock-map').close();
+ }
  $('cover-reset').hidden=!cover||!!locked;
  sync(preserveArea);
  const current=state.mode==='inside'&&!next.tour.spots.length?'orbit':state.mode;
@@ -1021,11 +1047,6 @@ function batchStatus(){
  const total=batches.length;
  $('edition-label').textContent=uiText.exportEdition+' · '+common.edition;
  $('export-plan').textContent=common.area+' m² · '+format(uiText.totalCount,common.unitCount);
- const estimate=edition.estimate();
- for(const kind of ['kit','store']){
-  const mb=estimate[kind];
-  $(kind+'-size').textContent=edition.sizes?.[kind]||'≈ '+Math.max(1,Math.floor(mb*.7))+'–'+Math.ceil(mb*1.35)+' MB';
- }
  $('batch-options').hidden=total<2;
  document.querySelector('.export-parts').hidden=total<2;
  for(const k of ['portion','kit','manifest'])document.querySelector('[data-out="'+k+'"]').hidden=total<2;
@@ -1037,6 +1058,12 @@ function batchStatus(){
 }
 $('export').onclick=()=>{
  if(reading||failedFile||exporting||!currentPlan())return;
+ // 只有导出时需要逐柜统计模型复用，避免每次改动陈列都再遍历全部商品。
+ const estimate=edition.estimate();
+ for(const kind of ['kit','store']){
+  const mb=estimate[kind];
+  $(kind+'-size').textContent=edition.sizes?.[kind]||'≈ '+Math.max(1,Math.floor(mb*.7))+'–'+Math.ceil(mb*1.35)+' MB';
+ }
  $('cover-box').hidden=true;
  if(view&&!failed&&state.model.tour.spots.length){
   try{
@@ -1049,7 +1076,11 @@ $('export').onclick=()=>{
 let cancelled=false;
 $('cancel-export').onclick=()=>{cancelled=true;$('cancel-export').disabled=true};
 for(const b of document.querySelectorAll('[data-out]')){
- const k=b.dataset.out;
+ const k=b.dataset.out,inMap=!!b.closest('#stock-map');
+ const report=msg=>{
+  if(inMap&&$('stock-map').open)$('number-status').textContent=msg;
+  else notify(msg);
+ };
 
  b.onclick=async()=>{
   const m=state.model;
@@ -1066,15 +1097,33 @@ for(const b of document.querySelectorAll('[data-out]')){
      saveBlob(new Blob([edition.manifest],{type:'application/json'}),edition.prefix+'-manifest.json');
      return;
     }
-    if(['store','portion','shell','kit'].includes(k)){
-    if(k==='store'&&m.info.count>220)throw Error(uiText.glbLimit);
-    const batch=k==='portion',index=+$('export-batch').value,set=edition,rev=revision;
+    const set=edition,rev=revision;
     const check=()=>{
      if(cancelled)throw Error(uiText.exportCancelled);
-     if(set!==edition||m!==state.model)throw Error(uiText.batchStale);
+     if(set!==edition||m!==state.model)throw Error(['store','portion','shell','kit'].includes(k)?uiText.batchStale:uiText.exportInterrupted);
      if(reading||failedFile||pendingInput()||revision!==rev)throw Error(uiText.exportInterrupted);
     };
     exporting=true;cancelled=false;updateActions();
+    if(['stockbook','numbered','workbook'].includes(k)){
+     report(uiText.stockPreparing);
+     await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+     check();
+     const data=stockData(set),canvas=numberedCanvas(data);
+     const png=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+     check();
+     if(!png)throw Error(uiText.imageFailed);
+     const image=k==='numbered',name=set.prefix+(image?'-numbered.png':'-stock.xlsx');
+     const file=image?png:stockWorkbook(data,{width:canvas.width,height:canvas.height,data:new Uint8Array(await png.arrayBuffer())});
+     check();saveBlob(file,name);
+     report(format(uiText.checkDownload,name));
+     return;
+    }
+    if(!['store','portion','shell','kit'].includes(k)){
+     await imageOutput(k,view,m,state.mode,state.zones,{route:state.path,...chart.view},set.prefix,check);
+     return;
+    }
+    if(k==='store'&&m.info.count>220)throw Error(uiText.glbLimit);
+    const batch=k==='portion',index=+$('export-batch').value;
     const progress=$('export-progress');
     $('cancel-export').disabled=false;$('export-process').hidden=false;
     $('export-stage').textContent=uiText.prepareGlb;
@@ -1098,11 +1147,12 @@ for(const b of document.querySelectorAll('[data-out]')){
     batchStatus();
     const total=set.batches.length;
     notify(k==='kit'?format(uiText.kitReady,total):batch?format(uiText.batchReady,index+1,total):uiText.glbReady);
-   }else await imageOutput(k,view,m,state.mode,state.zones,state.path);
-  }catch(e){notify(e.message)}finally{
+  }catch(e){report(e.message)}finally{
    const refocus=exporting&&($('export-process').contains(document.activeElement)||document.activeElement===document.body);
    exporting=false;$('export-process').hidden=true;updateActions();
-   if(refocus)$('export').focus({preventScroll:true});
+   if(inMap&&$('stock-map').open){
+    if(document.activeElement===document.body||document.activeElement===$('stock-map'))b.focus({preventScroll:true});
+   }else if(refocus)$('export').focus({preventScroll:true});
   }
  };
 }

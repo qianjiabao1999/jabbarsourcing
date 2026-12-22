@@ -129,16 +129,20 @@ export function routeLine(g,pts,scale,t,night=false){
  tag(g,...end,thickness*1.72,night?'#fff':'#008998','#ffb044',1.5);
  g.restore();
 }
-export function drawPlan(g,m,w,h,options={}){
- const {dark=false,fraction=1,route=true,technical=false,anchor=0,compact=false}=options;
+export function planProjection(m){
  // 入口是漫游的原点，不应把查看平面图的方向也转到门口。
  // 原图坐标轴只用于显示；点选、拖动、标记和导出共用这对正逆变换。
- g.save();
  const A=m.drawn?m.U:[1,0],B=perpendicular(A);
  const turn=Math.atan2(A[1],A[0]);
  const paper=([x,y])=>[x*A[0]+y*B[0],x*A[1]+y*B[1]];
  const vector=v=>[dot(v,A),dot(v,B)];
  const b=m.drawn?bounds(m.outline.map(paper)):m.box;
+ return {A,B,turn,paper,vector,b};
+}
+export function drawPlan(g,m,w,h,options={}){
+ const {dark=false,fraction=1,route=true,technical=false,compact=false}=options;
+ g.save();
+ const {B,turn,paper,vector,b}=planProjection(m);
  const font=Math.max(11,Math.min(w*.026,h*.034,compact?17:26)),pad=font*(technical?2.2:2.9);
  const {zoom=1,pan=[0,0],selection,mark,center=vector(b.c)}=options;
  const s=Math.max(.1,Math.min((w-pad*2)/b.w,(h-pad*2)/b.d))*zoom;
@@ -230,22 +234,24 @@ export function drawPlan(g,m,w,h,options={}){
   rounded(g,x-38,y-33,76,24,6,'#792812');
   text(g,d.toFixed(mark==='closest'?2:3)+' m',x,y-21,14,'#fff','center',700);
  }
- if(!technical){
+ let entrance;
+ if(!technical&&door[0]>=0&&door[0]<=w&&door[1]>=0&&door[1]<=h){
   g.font='700 '+font+'px '+FONT;
   const width=clamp(g.measureText(uiText.entrance).width+font*1.1,font*3.24,w*.65);
   const xx=clamp(door[0]+B[0]*(width/2+font*.35),width/2+2,w-width/2-2);
   const yy=clamp(door[1]+B[1]*font*1.26,font*.8,h-font*.8);
+  entrance={x:xx,y:yy,w:width,h:font*1.52};
   rounded(g,xx-width/2,yy-font*.75,width,font*1.52,font*.4,'#b4481a');
   text(g,uiText.entrance,xx,yy,font,'white','center',700,width-font*.6);
  }
  const [x,y]=draw([b.x,b.z]);
  function dimension(X,Y,L,val,rotate=false){
-  g.save();g.translate(X,Y);if(rotate)g.rotate(-Math.PI/2);
+  g.save();g.direction='ltr';g.translate(X,Y);if(rotate)g.rotate(-Math.PI/2);
   poly(g,[[0,-font*.25],[0,font*.25],[0,0],[L,0],[L,-font*.25],[L,font*.25]],null,dim,thin,false);
   text(g,Number(val.toFixed(2))+' m',L/2,-font*.77,font,dim,'center',700);g.restore();
  }
  dimension(x,y-font*.68,b.w*s,b.w);dimension(x-font*.68,y+b.d*s,b.d*s,b.d,true);
- g.restore();return {from,to,s,vector};
+ g.restore();return {from,to,s,vector,entrance};
 }
 
 export function flatBackground(g,w,h,night=false){

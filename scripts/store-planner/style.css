@@ -1361,3 +1361,94 @@ body.wide .placement-row{display:flex}
  #feedback .action{padding-inline:5px}
  #feedback .find-clearance:has(#review-stock:not([hidden])):has(#cad-locate:not([hidden])):has(#locate-aisle:not([hidden])):has(#locate-gap[hidden]) #fix-gap{grid-column:1/-1}
 }
+
+/* 编号图与备货：在原方案的比例下查柜，下载始终覆盖整份当前方案。 */
+#plan-bar>[data-stock-map]{flex:none;color:#08645d;border-color:#bad6cf;max-width:50%;line-height:1.24;padding:5px 10px}
+#plan-bar>span{min-width:0;overflow-wrap:anywhere}
+.detail-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:10px;margin-top:12px;flex:none}
+.detail-actions #quote-details{margin-top:0}
+#exports .export-stock{margin-top:11px}
+#exports .export-stock button{background:#f2f8f6;border-color:#cde2dc}
+#exports .export-stock button:hover{background:#e3f2ed}
+#stock-map{width:min(1120px,calc(100% - 36px));height:min(768px,calc(100dvh - 32px));padding:0;overflow:hidden}
+#stock-map[open]{display:flex;flex-direction:column}
+#stock-map .modal-title{flex:none;margin:0;padding:15px 20px 14px}
+#stock-map .modal-title>div{min-width:0}
+#stock-map-context{margin-top:2px}
+.number-body{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(318px,1fr);flex:1;min-height:0;border-block:1px solid var(--line)}
+.number-plan,.number-panel{display:flex;flex-direction:column;min-height:0;min-width:0}
+.number-plan{background:#f4f7f6;padding:12px 16px 8px;border-inline-end:1px solid var(--line)}
+.number-toolbar,.number-picker,.number-downloads{display:flex;align-items:center;gap:6px;flex:none}
+.number-toolbar select{flex:1;width:100%;height:44px;text-overflow:ellipsis;padding-block:0;margin:0;background-color:white}
+.number-toolbar .icon,.number-picker .icon{background:white;border-color:var(--line)}
+#stock-map .icon:hover:enabled{background:#e6f1ed}
+.number-pad{position:relative;flex:1;min-height:0;margin-block:10px 6px}
+#number-map{position:absolute;inset:0;width:100%;height:100%;border-radius:12px;box-shadow:inset 0 0 0 1px #1c453617;cursor:pointer;touch-action:pan-y}
+#number-map.magnified{touch-action:none;cursor:grab}
+#number-map.magnified:active{cursor:grabbing}
+#number-help{font-size:13px;line-height:1.42}
+#number-shown{margin-inline-end:7px;color:#075e56;font-variant-numeric:tabular-nums}
+.number-panel{padding:12px 16px;overflow:auto}
+.number-picker label{display:flex;flex:1;align-items:center;background:white;border:1px solid #b5ccc5;min-height:44px;border-radius:11px;padding-inline-start:12px;gap:6px;font-size:14px;color:var(--muted);font-weight:600}
+.number-picker label:focus-within{outline:2px solid var(--focus);outline-offset:1px}
+.number-picker label:has([aria-invalid=true]){border-color:#a3391c}
+#number-find{flex:1;min-width:56px;padding:0 5px;height:42px;border:0;background:transparent;outline:none;line-height:1.2;color:var(--ink);font-size:18px;font-weight:700;text-align:center;font-variant-numeric:tabular-nums}
+[dir=rtl] :is(#number-prev,#number-next) svg{transform:scaleX(-1)}
+#number-error:empty,#number-info:empty{display:none}
+#number-error{margin-top:10px;color:#8f3819}
+#number-info{display:grid;gap:4px;padding:14px 0 12px;line-height:1.42;overflow-wrap:anywhere;flex:none}
+#number-info strong{font-size:18px}
+#number-info small b{color:#075e56}
+#number-info i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:6px}
+#number-layers{flex:1;overflow:auto;min-height:70px;outline-offset:-3px;overscroll-behavior:contain}
+#number-layers:empty{visibility:hidden}
+#number-layers>div{display:grid;align-items:center;grid-template-columns:minmax(58px,auto) 1fr auto;gap:10px;border-top:1px solid var(--line);font-size:15px;padding:9px 0;line-height:1.38;overflow-wrap:anywhere}
+#number-layers bdi{color:#075e56;font-weight:700;direction:ltr;font-variant-numeric:tabular-nums}
+#number-layers [aria-current]{background:#e4f5ee;border-inline-start:3px solid var(--brand-teal);padding-inline:7px;font-weight:700}
+#number-layers p{background:#fff1dd;border-radius:9px;padding:9px 10px;font-size:14px;color:#7c3a09;margin-bottom:9px}
+#number-layers>small{padding-block:6px}
+.number-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;flex:none}
+.number-actions button{padding:5px 8px;color:#09635c;font-size:15px}
+.number-downloads{gap:10px;padding:14px 20px}
+.number-downloads .main,.number-downloads .bare{width:auto;min-height:48px;padding:8px 16px}
+#number-status{flex:1;min-width:0;line-height:1.35}
+@media(max-width:990px){
+ #plan-bar{gap:6px}
+ #plan-bar>span{display:none}
+ #plan-bar>[data-stock-map]{max-width:calc(100% - 102px)}
+}
+@media(max-width:780px),(max-height:510px){
+ #stock-map{width:calc(100% - 12px);height:calc(100dvh - 12px);max-height:none;border-radius:14px}
+ #stock-map .modal-title{padding:8px 12px 10px;gap:6px}
+ #stock-map-context{font-size:13px;line-height:1.35}
+ .number-body{display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain;scroll-padding:5px}
+ .number-plan{flex:none;border-inline:0;border-bottom:1px solid var(--line);padding:8px 12px}
+ .number-pad{flex:none;height:clamp(195px,30dvh,330px);margin-block:8px 4px}
+ .number-panel{flex:none;padding:10px 12px;overflow:visible}
+ #number-info{padding:9px 0}
+ #number-layers{max-height:260px;flex:auto;overscroll-behavior:auto}
+ #number-layers>div{padding-block:5px}
+ #number-layers:empty{display:none}
+ .number-actions{margin-bottom:8px}
+ .number-downloads{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:7px 11px max(9px,env(safe-area-inset-bottom));align-items:stretch}
+ #number-status{grid-column:1/-1;font-size:13px}
+ .number-downloads .main,.number-downloads .bare{padding:7px 6px;font-size:14px;line-height:1.28;gap:5px}
+}
+@media(max-width:450px),(max-height:470px){
+ .detail-actions{margin-top:6px;gap:6px}
+ .detail-actions button,.detail-actions #quote-details{font-size:14px;padding:5px;gap:4px}
+ .number-downloads svg{display:none}
+ .number-toolbar select{padding-inline-start:6px}
+}
+@media(max-height:510px){
+ #stock-map .modal-title{padding-block:3px}
+ .number-downloads{display:flex;padding-block:4px}
+ .number-downloads button{max-width:35%}
+ .number-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(255px,1fr);grid-auto-rows:max-content}
+ .number-panel{overflow:visible}
+ .number-pad{height:230px}
+}
+@media(max-width:545px) and (max-height:510px){
+ .number-body{display:flex}
+ .number-downloads{display:grid}
+}

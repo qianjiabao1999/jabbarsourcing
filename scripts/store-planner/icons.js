@@ -17,6 +17,8 @@ const paths={
  lock:'M5 10h14v11H5z M8 10V7a4 4 0 1 1 8 0v3 M12 14v3',
  scan:'M8 3H3v5 M16 3h5v5M8 21H3v-5 M16 21h5v-5M3 12h18',
  paper:'M6 3h9l4 4v14H6z M14 3v6h5M9 13h6 M9 17h6',
+ grid:'M4 4h16v16H4z M4 9h16M4 14h16M11 9v11',
+ numbers:'M10 4 7 20M17 4l-3 16M4 9h17M3 15h17',
  copy:'M8 8h13v13H8z M4 15H3V3h12v1'
 };
 export function icon(name){

@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {uiText} from './uiText.js';
 import {realMeshes} from './fixtures.js';
-import {positions} from './fixture-stock.js';
+import {positions,showsHanging,hookRows,hooksPerRow} from './fixture-stock.js';
 import {classicSlots,decks,bay,adjacent as nextBay} from './classic-stock.js';
 import {displays} from './feature.js';
 import {profiles,shapeItem} from './products.js';
@@ -483,13 +483,12 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
    const fixed=model.config.custom?.[p.id]||['bear','duck'].includes(p.id);
    product(p,x,y,z,az,fixed?p.color:cols[tone],fixed?p.accent:cols[(tone+3)%cols.length]);
   }
-  if(key==='real_hook'&&model.config.showPegs!==false)hangingItems(k);
+  if(showsHanging(r,model.config))hangingItems(k);
   phase=1;
  }
  function hangingItems(k){
-   if(k===UNASSIGNED)return;
    // 圆环套在水平挂杆上，底排包装下缘高于第二层板。48 个实际钩位，不在杆上布置普通层板。
-   for(let row=0;row<6;row++)for(let j=0;j<8;j++){
+   for(let row=0;row<hookRows;row++)for(let j=0;j<hooksPerRow;j++){
     const x=-.41188+.11*j,y=.68114+.22*row,z=.112;
     const tint=COLORS[k][(Math.floor(j/2)+row)%COLORS[k].length];
     if(archive)productId='hanging-'+(++itemNo);

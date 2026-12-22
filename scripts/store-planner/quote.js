@@ -5,16 +5,20 @@ import {base,stock,UNASSIGNED} from './models.js';
 import {renderBill} from './bill-view.js';
 import {checkoutReserve} from './plan.js';
 import {drawingType,endList,drawingBasis} from './drawn-layout.js';
+import {rackKind,rackCode} from './rack-label.js';
 
 // 方案型号使用模型库的稳定标识；不冒充采购商的 SKU。按实际渲染尺寸合并同款。
 const types=[...FIXTURES.map(f=>f.id),'wall','island','beauty','toys','cad_wall','cad_island','cad_acrylic','cad_table','cad_stationery','cad_color','cad_round'];
+export function fixtureLine(r){
+ const id=rackKind(r),dims=[r.w,r.d,r.size].map(x=>Math.round(x*1000));
+ return {id,name:r.drawing?uiText[names[id]]:base(id).name,code:rackCode(id),dims};
+}
 export function bill(m){
  const list=new Map();
  for(const r of m.units){
   if(r.type==='counter')continue;
-  const id=r.drawing?drawingType(r):r.fixture||r.exhibit||r.type,dims=[r.w,r.d,r.size].map(x=>Math.round(x*1000));
-  const key=[id,...dims,r.estimated].join('-');
-  if(!list.has(key))list.set(key,{id,name:r.drawing?uiText[names[id]]:base(id).name,code:id.replaceAll('_','-').toUpperCase(),dims,qty:0,rack:r});
+  const item=fixtureLine(r),key=[item.id,...item.dims,r.estimated].join('-');
+  if(!list.has(key))list.set(key,{...item,qty:0,rack:r});
   list.get(key).qty++;
  }
  return Array.from(list.values()).sort((a,b)=>types.indexOf(a.id)-types.indexOf(b.id));

@@ -1,6 +1,7 @@
 // 仅使用本机绘制的样图和内存中的双页 PDF，不发送表单或读用户资料。
 import { chromium, webkit, firefox } from 'playwright';
 import { recognitionCases } from './qa-store-cad.mjs';
+import { stockCases } from './qa-store-stock.mjs';
 import { plannerUpgrades, multiTabDrafts } from './qa-store-upgrades.mjs';
 import { quoteEntrances, repeatedQuotes, adjustJourney } from './qa-store-editor.mjs';
 import { quoteHandoff, openingCases, geometryCases, cropCase, rackCases } from './qa-store-journey.mjs';
@@ -113,6 +114,7 @@ async function exercise(locale,width,height){
   }
   await p.locator('[data-view=plan]').click();
   assert(await $('flat').isVisible());
+  await stockCases(p,{via,download,messages,fit,full:['zh','ar'].includes(locale)});
   await click('samples');await fit();
   const picture=await download(p,'#sample-download');
   await close('samples-dlg');
