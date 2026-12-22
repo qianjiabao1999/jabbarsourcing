@@ -349,7 +349,13 @@
  <div class="number-body">
   <section class="number-plan" aria-label="{{t.plan}}">
    <div class="number-toolbar">
-    <select id="number-filter" aria-label="{{t.stockFilter}}" title="{{t.stockFilter}}"></select>
+    <div class="number-choice">
+     <select id="number-filter" aria-label="{{t.stockFilter}}" title="{{t.stockFilter}}"></select>
+     <span class="number-current" aria-hidden="true">
+      <span><bdi id="number-name"></bdi><bdi id="number-count"></bdi></span>
+      <i data-ic="down"></i>
+     </span>
+    </div>
     <button class="icon" id="number-out" aria-label="{{t.zoomOut}}"><i data-ic="minus"></i></button>
     <button class="icon" id="number-in" aria-label="{{t.zoomIn}}"><i data-ic="plus"></i></button>
     <button class="icon" id="number-reset" aria-label="{{t.resetView}}"><i data-ic="reset"></i></button>
@@ -374,8 +380,14 @@
  </div>
  <div class="number-downloads">
   <small role="status" id="number-status">{{t.stockLimit}}</small>
-  <button class="bare" data-out="numbered"><i data-ic="download"></i>{{t.stockMap}} · PNG</button>
-  <button class="main" data-out="workbook"><i data-ic="grid"></i>{{t.prepBook}} · Excel</button>
+  <button class="bare" data-out="numbered" aria-label="{{t.stockMap}} · PNG">
+   <i data-ic="download"></i><span class="number-full">{{t.stockMap}} · PNG</span>
+   <span class="number-short">{{t.stockMapShort}} <bdi>PNG</bdi></span>
+  </button>
+  <button class="main" data-out="workbook" aria-label="{{t.prepBook}} · Excel">
+   <i data-ic="grid"></i><span class="number-full">{{t.prepBook}} · Excel</span>
+   <span class="number-short">{{t.prepBookShort}} <bdi>Excel</bdi></span>
+  </button>
  </div>
 </dialog>
 <dialog id="quote-review" aria-labelledby="quote-title">

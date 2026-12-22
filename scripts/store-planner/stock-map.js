@@ -96,14 +96,19 @@ export function stockMap(locate,edit){
   filtered=list.rows.filter(r=>product?product.racks.has(r.number):
    !key||(key==='review'?r.warnings.length:String(r.rack.cat)===key));
   visible=new Set(filtered.map(r=>r.number));
+  // 原生选项供键盘和系统选择器使用；收起时让名称换行，柜数独立显示。
+  $('name').textContent=filter.selectedOptions[0].dataset.name;
+  $('count').textContent=product?format(t.stockMatches,filtered.length):String(filtered.length);
   $('prev').disabled=$('next').disabled=filtered.length===1;
  }
  function choose(row,typing=false){
-  if(row&&!visible.has(row.number)){filter.value='';applyFilter()}
+  // “2” 可能只是 “28” 的第一位，不能用中间值退出商品或品类筛选。
+  const outside=row&&!visible.has(row.number);
+  if(outside&&!typing){filter.value='';applyFilter()}
   if(!typing)search.value=String(row.number);
   active=row;
   render(row);
-  if(row&&view.zoom>1)adjust(center(),1,map.to(row.rack.c));
+  if(row&&view.zoom>1&&(!typing||!outside))adjust(center(),1,map.to(row.rack.c));
   else paint();
  }
  function step(direction){
@@ -114,13 +119,35 @@ export function stockMap(locate,edit){
  $('prev').onclick=()=>step(-1);
  $('next').onclick=()=>step(1);
  filter.onchange=()=>{applyFilter();choose(filtered.includes(active)?active:filtered[0])};
- search.oninput=()=>choose(list.rows[rackIndex(rackQuery(search.value))],true);
+ const entered=()=>list?.rows[rackIndex(rackQuery(search.value))];
+ const preview=e=>{
+  if(list&&!e.isComposing)choose(entered(),true);
+ };
+ search.addEventListener('input',preview);
+ search.addEventListener('compositionend',preview);
  search.onfocus=()=>search.select();
- // 输入过程中保留原文和光标，离开输入框后统一为与图纸、Excel 一致的柜号。
- search.onblur=()=>{if(active)search.value=String(active.number)};
+ // 回车和点到别处走同一个提交入口。仅确认有效的范围外柜号时切换到全部货架。
+ search.onblur=()=>{
+  if(!list)return;
+  const row=entered();
+  // 已预览的柜号只需规范输入。失焦时重建明细会改变滚动位置，吞掉紧接的点击。
+  if(row&&row===active&&visible.has(row.number))search.value=String(row.number);
+  else if(row)choose(row);
+  else if(active)choose(null,true);
+ };
+ // 范围外柜号提交时，长语种的筛选框可能从多行收为一行。
+ // 等点击目标确定后再移交焦点，避免按钮在按下、抬起之间移走。键盘 Tab 仍按原顺序。
+ const pendingButton=e=>document.activeElement===search&&active&&!visible.has(active.number)&&e.target.closest('button');
+ modal.addEventListener('mousedown',e=>{
+  if(e.button===0&&pendingButton(e))e.preventDefault();
+ });
+ modal.addEventListener('click',e=>{
+  const button=pendingButton(e);
+  if(button)button.focus({preventScroll:true});
+ },true);
  search.onkeydown=e=>{
   if(e.isComposing)return;
-  if(e.key==='Enter'&&active){e.preventDefault();search.blur();choose(active)}
+  if(e.key==='Enter'&&active){e.preventDefault();search.blur()}
   if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();step(e.key==='ArrowUp'?-1:1)}
  };
  canvas.onkeydown=e=>{
@@ -151,7 +178,12 @@ export function stockMap(locate,edit){
   context.append(area,' · ',el('bdi',format(t.totalCount,rows.length)));
   context.title=format(t.rackTotal,rows.length);
   $('status').textContent=refresh?t.layoutSaved+' '+t.stockLimit:t.stockLimit;
-  const option=(key,name,n,group=filter)=>{if(n)group.append(new Option(name+' · '+n,key))};
+  const option=(key,name,n,group=filter)=>{
+   if(!n)return;
+   const item=new Option(name+' · '+n,key);
+   item.dataset.name=name;
+   group.append(item);
+  };
   filter.replaceChildren();
   option('',t.stockAll,rows.length);
   option('review',t.stockReview,rows.filter(r=>r.warnings.length).length);
@@ -162,7 +194,7 @@ export function stockMap(locate,edit){
   CATS.forEach((cat,i)=>option(String(i),cat.name,rows.filter(r=>r.rack.cat===i).length,categories));
   if(list.products.length){
    const items=group(t.stockGoods+' · '+t.stockRackCount);
-   for(const {item,racks} of list.products)option('item:'+item.id,item.name,t.stockRackCount+': '+racks.size,items);
+   for(const {item,racks} of list.products)option('item:'+item.id,item.name,racks.size,items);
   }
   active=rows.find(r=>r.rack.id===id);
   // 删除柜体后不能用原柜号代指另一件货架。

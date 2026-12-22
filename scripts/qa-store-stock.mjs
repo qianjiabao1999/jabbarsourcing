@@ -48,6 +48,52 @@ export function checkBook(file,messages,count=36){
  return {fixtures,racks,goods,levels};
 }
 
+async function filterCases(p,find,messages){
+ const filter=p.locator('#number-filter');
+ await filter.selectOption('item:flask');
+ // 逐字输入：第 2 柜不在结果中，第 28 柜在。一次 fill('28') 无法复现。
+ await find.fill('');
+ await find.pressSequentially('2');
+ assert.equal(await filter.inputValue(),'item:flask');
+ await find.pressSequentially('8');
+ await find.press('Enter');
+ assert.equal(await filter.inputValue(),'item:flask');
+ assert.equal(await find.inputValue(),'28');
+ assert.equal(await p.textContent('#number-count'),messages.stockMatches.replace('{0}','8'));
+ assert.deepEqual(await p.locator('#number-layers [aria-current] bdi').allTextContents(),['× 52','× 24']);
+ const label=await p.locator('.number-current').evaluate(box=>{
+  const name=box.querySelector('#number-name'),count=box.querySelector('#number-count');
+  const fits=e=>e.clientWidth>0&&e.scrollWidth<=e.clientWidth+1&&e.scrollHeight<=e.clientHeight+1;
+  return fits(box)&&fits(name)&&fits(count)&&name.textContent===document.querySelector('#number-info b').textContent.split(' × ')[0];
+ });
+ assert(label,'筛选器应完整显示商品名和柜数');
+ await p.click('#number-next');
+ assert.equal(await find.inputValue(),'32');
+ const size=p.viewportSize();
+ if(size.width===390){
+  try{
+   await p.setViewportSize({width:390,height:460});
+   const buttons=await p.locator('.number-downloads button').evaluateAll(nodes=>nodes.map(e=>{
+    const r=e.getBoundingClientRect();
+    return r.width>=160&&r.height>=48&&r.bottom<=innerHeight&&e.scrollWidth<=e.clientWidth+1;
+   }));
+   assert.deepEqual(buttons,[true,true],'短屏下载按钮应平分可用宽度');
+  }finally{await p.setViewportSize(size)}
+ }
+ await find.fill('２８');
+ await find.press('Tab');
+ assert.equal(await find.inputValue(),'28');
+ assert.equal(await filter.inputValue(),'item:flask');
+ await find.fill('٩٩٩');
+ await find.press('Tab');
+ assert.equal(await filter.inputValue(),'item:flask');
+ assert(await p.isDisabled('#number-edit'));
+ await find.fill('٢');
+ await find.press('Enter');
+ assert.equal(await filter.inputValue(),'','确认范围外的有效柜号时才显示全部货架');
+ assert.equal(await find.inputValue(),'2');
+}
+
 export async function stockCases(p,{via,download,messages,fit,full}){
  await p.click('#plan-bar [data-stock-map]');
  await p.waitForSelector('#stock-map[open]');
@@ -60,6 +106,7 @@ export async function stockCases(p,{via,download,messages,fit,full}){
  await find.fill('#١٢');assert.match(await p.textContent('#number-info'),/^#12\b/);
  await p.click('#number-in');assert(await p.isEnabled('#number-out'));
  await p.click('#number-reset');assert(await p.isDisabled('#number-out'));
+ await filterCases(p,find,messages);
  await p.selectOption('#number-filter','item:bowl');
  assert(await p.isVisible('#number-layers [aria-current]'));
  await p.click('#number-next');

@@ -755,6 +755,9 @@ stockMapHint	点选柜号或放大查看，导出包含当前方案全部货架�
 stockLimit	仅用于备货参考，不代表订货量。	For planning only, not an order.	Solo para planificar, no es un pedido.	للتخطيط فقط، وليس طلب شراء.	Pour la préparation uniquement, sans commande.	Apenas para planeamento, não é um pedido.	Только для планирования, не заказ.	Nur zur Planung, keine Bestellung.	Solo per pianificare, non è un ordine.	Yalnızca planlama içindir, sipariş değildir.
 stockPreparing	正在生成备货文件…	Preparing the stocking file…	Generando el archivo…	جارٍ تجهيز الملف…	Préparation du fichier…	A preparar o ficheiro…	Подготовка файла…	Datei wird erstellt…	Creazione del file…	Dosya hazırlanıyor…
 stockRackCount	陈列柜数	Racks used	Estanterías usadas	عدد الوحدات المستخدمة	Meubles utilisés	Estantes usadas	Стеллажей занято	Belegte Regale	Scaffali usati	Kullanılan raflar
+stockMatches	柜数：{0}	Racks: {0}	Estanterías: {0}	الوحدات: {0}	Meubles : {0}	Estantes: {0}	Стеллажей: {0}	Regale: {0}	Scaffali: {0}	Raf sayısı: {0}
+stockMapShort	编号图	Floor plan	Plano	المخطط	Plan	Planta	План	Grundriss	Pianta	Plan
+prepBookShort	备货清单	Stock list	Surtido	قائمة التجهيز	Liste de stock	Lista de stock	Выкладка	Bestückung	Allestimento	Ürün listesi
 stockShown	当前显示 {0}/{1} 个柜号	Showing {0}/{1} rack numbers	Se muestran {0}/{1} números	تظهر أرقام {0} من {1} وحدة	{0}/{1} numéros visibles	{0}/{1} números visíveis	Видно номеров: {0} из {1}	{0} von {1} Nummern sichtbar	Numeri visibili: {0}/{1}	Görünen numara: {0}/{1}
 stockNumbers	所在柜号	Rack numbers	Números de estantería	أرقام الوحدات	Numéros de meubles	Números das estantes	Номера стеллажей	Regalnummern	Numeri degli scaffali	Raf numaraları
 stockFilter	按品类或商品查找	Find by category or product	Buscar por categoría o producto	البحث حسب الفئة أو المنتج	Rechercher par catégorie ou article	Procurar por categoria ou produto	Поиск по категории или товару	Nach Kategorie oder Artikel suchen	Cerca per categoria o articolo	Kategoriye veya ürüne göre bul
