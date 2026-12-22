@@ -900,7 +900,7 @@ for(const id of ['file','project-file']){
 $('models').onclick=modelStudio(()=>state.config,(custom,assets)=>{
  const o={...state.config,custom,assets},next=layout(state.source,o);
  const keep=['wall','island'].every(k=>JSON.stringify(stock(custom,k))===JSON.stringify(stock(state.config.custom,k)));
- if(!carryChanges(state.model,next))throw Error(uiText.cancelled);
+ if(!carryChanges(state.model,next))throw Error(uiText.modelUnchanged);
  apply(state.source,o,next,keep);
 },notify);
 
@@ -1022,7 +1022,7 @@ for(const b of document.querySelectorAll('[data-out]')){
     const batch=k==='portion',index=+$('export-batch').value,set=edition;
     const check=()=>{
      if(set!==edition||m!==state.model)throw Error(uiText.batchStale);
-     if(reading||pendingInput())throw Error(uiText.cancelled);
+     if(reading||pendingInput())throw Error(uiText.exportInterrupted);
     };
     exporting=true;updateActions();notify(uiText.prepareGlb);
     await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
@@ -1037,7 +1037,8 @@ for(const b of document.querySelectorAll('[data-out]')){
     if(k==='kit')set.batches.forEach((_,i)=>set.done.add(i));
     if(set.done.size===set.batches.length)priorEdition=false;
     batchStatus();
-    notify(uiText.glbReady);
+    const total=set.batches.length;
+    notify(k==='kit'?format(uiText.kitReady,total):batch?format(uiText.batchReady,index+1,total):uiText.glbReady);
    }else await imageOutput(k,view,m,state.mode,state.zones,state.path);
   }catch(e){notify(e.message)}finally{exporting=false;updateActions()}
  };

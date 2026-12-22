@@ -541,5 +541,26 @@ export async function rackCases(p,via){
   assert.equal(ids.length,manifest.unitCount);assert.equal(new Set(ids).size,ids.length);
   assert(manifest.batches.every((b,i)=>b.room===(i===0)&&b.name.includes(manifest.edition)));
   assert(!JSON.stringify(manifest).includes('no-public-name'));
+  // 在打包首帧前改变面积，不能发送过期的模型，也不能误报为录像操作。
+  const messages=JSON.parse(await p.textContent('#messages'));
+  const downloads=[],track=d=>downloads.push(d.suggestedFilename());
+  p.on('download',track);
+  try{
+   await p.click('#export');
+   await p.evaluate(()=>{
+    document.querySelector('[data-out=kit]').click();
+    const area=document.querySelector('#area');
+    area.value='661';area.dispatchEvent(new Event('input',{bubbles:true}));
+   });
+   await p.waitForFunction(text=>document.querySelector('#notice').textContent===text,messages.exportInterrupted);
+   assert.notEqual(messages.exportInterrupted,messages.cancelled);
+   assert(await p.isDisabled('#export')&&await p.isDisabled('#quote-plan'));
+   await p.click('#restore-area');
+   assert.equal(await p.inputValue('#area'),'664');
+   assert.deepEqual(downloads,[]);
+  }finally{p.off('download',track)}
+  const part=await via('portion');
+  assert.equal(part.toString('ascii',0,4),'glTF');
+  assert.equal(await p.textContent('#notice'),messages.batchReady.replace('{0}','1').replace('{1}',String(manifest.total)));
  }finally{p.off('dialog',accept)}
 }
