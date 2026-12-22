@@ -152,10 +152,11 @@
   </section>
   <aside>
    <div class="side-head"><h2>{{t.settings}}</h2><button id="undo-design" class="action" hidden>{{t.undo}}</button><button class="action" id="start-over"><i data-ic="reset"></i><span id="reset-text">{{t.reset}}</span></button></div>
-   <button id="calibrate" aria-label="{{t.calibrate}}">
+   <button id="calibrate" aria-describedby="calibrate-help">
     <canvas id="thumb" width="230" height="170"></canvas>
     <span class="source-label"><small id="source-type"></small><b id="source-name"></b><span class="edit-link">{{t.editPlan}}<i data-ic="edit"></i></span></span>
    </button>
+   <span id="calibrate-help" hidden>{{t.calibrate}}</span>
    <div id="cad-result" hidden></div>
    <div class="field-pair">
     <label>{{t.area}} <span class="input-unit"><input id="area" type="text" inputmode="decimal" required value="120" aria-describedby="area-info"><span>m²</span></span></label>
@@ -360,8 +361,18 @@
     <button class="icon" id="number-in" aria-label="{{t.zoomIn}}"><i data-ic="plus"></i></button>
     <button class="icon" id="number-reset" aria-label="{{t.resetView}}"><i data-ic="reset"></i></button>
    </div>
-   <div class="number-pad"><canvas id="number-map" tabindex="0" aria-label="{{t.stockMap}}" aria-describedby="number-help"></canvas></div>
-   <small id="number-help"><b id="number-shown" hidden></b>{{t.stockMapHint}}</small>
+   <div id="number-product" hidden>
+    <strong id="number-total"></strong>
+    <button id="number-toggle" aria-controls="number-distribution" aria-expanded="false">
+     <i data-ic="grid"></i><span>{{t.byLocation}}</span>
+    </button>
+    <button id="number-clear" class="icon" aria-label="{{t.clearProduct}}" title="{{t.clearProduct}}"><i data-ic="close"></i></button>
+   </div>
+   <div class="number-pad">
+    <canvas id="number-map" tabindex="0" aria-label="{{t.stockMap}}" aria-describedby="number-help"></canvas>
+    <div id="number-distribution" hidden role="group" aria-labelledby="number-name number-total"></div>
+   </div>
+   <small id="number-help"><b id="number-shown" hidden></b><span>{{t.stockMapHint}}</span></small>
   </section>
   <section class="number-panel" aria-label="{{t.stockByRack}}">
    <div class="number-picker">
@@ -375,7 +386,8 @@
     <button class="bare" id="number-locate"><i data-ic="scan"></i>{{t.locate}}</button>
     <button class="bare" id="number-edit" aria-haspopup="dialog" aria-controls="shelf"><i data-ic="edit"></i>{{t.changeDisplay}}</button>
    </div>
-   <div id="number-layers" tabindex="0" role="region" aria-label="{{t.stockLevelsList}}"></div>
+   <small id="number-layer-hint" hidden>{{t.layerLinkHint}}</small>
+   <div id="number-layers" tabindex="0" role="region" aria-label="{{t.stockLevelsList}}" aria-describedby="number-layer-hint"></div>
   </section>
  </div>
  <div class="number-downloads">

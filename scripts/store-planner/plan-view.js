@@ -5,6 +5,12 @@ import {fixtures} from './fixtures.js';
 import {uiText} from './uiText.js';
 import {base} from './models.js';
 
+// 两张平面图都按实际柜体边界测量点选距离，而非标签中心或轴对齐的包围框。
+export function rackDistance(r,point,scale){
+ if(isRound(r))return Math.max(0,dist(point,r.c)-r.w/2)*scale;
+ return touches(point,r)?0:nearest(footprint(r),point).d*scale;
+}
+
 // 视口变换只作用于预览，选架和缩放都通过同一逆变换回到米制坐标。
 export function planView(canvas,getMap,getModel,paint,inspect,clearIssue=()=>{}){
  const $=id=>document.getElementById(id);
@@ -42,7 +48,7 @@ export function planView(canvas,getMap,getModel,paint,inspect,clearIssue=()=>{})
  function near(p,limit){
   const m=getMap();if(!m)return [];
   const v=m.from(p);
-  return getModel().units.map(r=>({r,d:isRound(r)?Math.max(0,dist(v,r.c)-r.w/2)*m.s:touches(v,r)?0:nearest(footprint(r),v).d*m.s}))
+  return getModel().units.map(r=>({r,d:rackDistance(r,v,m.s)}))
     .filter(t=>t.d<=limit).sort((a,b)=>a.d-b.d);
  }
  function choose(r){

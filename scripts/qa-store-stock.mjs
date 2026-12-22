@@ -48,13 +48,48 @@ export function checkBook(file,messages,count=36){
  return {fixtures,racks,goods,levels};
 }
 
+async function productCases(p,find,messages){
+ const filter=p.locator('#number-filter'),list=p.locator('#number-distribution');
+ const rows=list.locator('button');
+ await p.click('#number-clear');
+ assert.equal(await filter.inputValue(),'');assert.equal(await find.inputValue(),'28');
+ await p.locator('#number-layers [data-product="flask"]').first().click();
+ assert.equal(await filter.inputValue(),'item:flask');assert.equal(await find.inputValue(),'28');
+ assert.equal(await p.textContent('#number-total'),messages.planSamples.replace('{0}','172'));
+ // 若只打了柜号的首位，直接点分柜入口或列表行都不应把商品筛选清掉。
+ await find.fill('2');
+ await p.click('#number-toggle');
+ assert.equal(await filter.inputValue(),'item:flask');assert.equal(await find.inputValue(),'28');
+ assert(await list.isVisible());assert(!await p.isVisible('#number-map'));
+ assert.deepEqual(await rows.evaluateAll(bs=>bs.map(b=>[+b.dataset.number,b.querySelector('bdi:nth-last-child(2)').textContent])),
+  [[1,'× 8'],[3,'× 16'],[20,'× 8'],[21,'× 16'],[22,'× 16'],[28,'× 76'],[32,'× 16'],[33,'× 16']]);
+ const current=list.locator('[aria-current]');
+ assert.equal(await current.getAttribute('data-number'),'28');
+ assert.equal(await current.locator('span').textContent(),messages.stockLevel+' 1 · 4');
+ assert(await current.evaluate(b=>b===document.activeElement));
+ await p.keyboard.press('End');
+ assert(await rows.last().evaluate(b=>b===document.activeElement));
+ await p.keyboard.press('ArrowUp');await p.keyboard.press('Enter');
+ assert.equal(await find.inputValue(),'32');assert.equal(await filter.inputValue(),'item:flask');
+ assert(await p.isVisible('#number-map'));assert(await list.isHidden());
+ await p.click('#number-prev');
+ assert.equal(await find.inputValue(),'28');
+ await p.locator('#number-layers [data-product="flask"]').first().click();
+ assert(await list.isVisible());
+ await find.fill('2');await list.locator('[data-number="28"]').click();
+ assert.equal(await filter.inputValue(),'item:flask');assert.equal(await find.inputValue(),'28');
+ assert(await list.isHidden());
+}
+
 async function filterCases(p,find,messages){
  const filter=p.locator('#number-filter');
  await filter.selectOption('item:flask');
  // 逐字输入：第 2 柜不在结果中，第 28 柜在。一次 fill('28') 无法复现。
  await find.fill('');
+ assert.equal(await find.getAttribute('aria-invalid'),'false');
  await find.pressSequentially('2');
  assert.equal(await filter.inputValue(),'item:flask');
+ assert.equal(await p.locator('#number-info b').count(),0,'尚未输入完整柜号时不能显示商品数量为零');
  await find.pressSequentially('8');
  await find.press('Enter');
  assert.equal(await filter.inputValue(),'item:flask');
@@ -67,6 +102,7 @@ async function filterCases(p,find,messages){
   return fits(box)&&fits(name)&&fits(count)&&name.textContent===document.querySelector('#number-info b').textContent.split(' × ')[0];
  });
  assert(label,'筛选器应完整显示商品名和柜数');
+ await productCases(p,find,messages);
  await p.click('#number-next');
  assert.equal(await find.inputValue(),'32');
  const size=p.viewportSize();
@@ -92,6 +128,16 @@ async function filterCases(p,find,messages){
  await find.press('Enter');
  assert.equal(await filter.inputValue(),'','确认范围外的有效柜号时才显示全部货架');
  assert.equal(await find.inputValue(),'2');
+ await filter.selectOption('item:duck');
+ const only=await find.inputValue();
+ assert(await p.isDisabled('#number-next'));
+ await find.fill('');await find.press('Tab');
+ assert.equal(await find.inputValue(),only);
+ await find.fill('999');await find.press('Tab');
+ assert(await p.isEnabled('#number-next'));
+ await p.click('#number-next');
+ assert.equal(await find.inputValue(),only);assert.equal(await filter.inputValue(),'item:duck');
+ await p.click('#number-clear');await find.fill('2');await find.press('Enter');
 }
 
 export async function stockCases(p,{via,download,messages,fit,full}){

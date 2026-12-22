@@ -3,7 +3,7 @@ import {CATS,clamp} from './plan.js';
 import {uiText as t,format} from './uiText.js';
 
 // 优先在柜体中心标号。小屏不让字号随缩放缩小：密集处放大再读；打印版用引线排开碰撞。
-export function paintNumbers(g,list,w,h,{zoom=1,pan=[0,0],active,filter,print=false}={}){
+export function paintNumbers(g,list,w,h,{zoom=1,pan=[0,0],active,filter,print=false,byProduct=false}={}){
  const model=list.model;
  const map=drawPlan(g,model,w,h,{zoom,pan,selection:active?.rack.id,route:false,compact:!print});
  const size=print?clamp(map.s*.32,19,36):clamp(map.s*.42,11,14);
@@ -18,12 +18,13 @@ export function paintNumbers(g,list,w,h,{zoom=1,pan=[0,0],active,filter,print=fa
   if(!print&&(x<0||y<0||x>w||y>h))continue;
   const entry={row,x,y,w:Math.max(1.42,n.length*.65+.32)*size,h:1.42*size};
   if(row===active||fits(entry)){labels.push(entry);used.push(entry)}
-  else if(print)pending.push(entry);
+  else if(print||byProduct&&entries.length<=30)pending.push(entry);
  }
  for(const p of pending){
   let callout;
-  // 保留所有能原位显示的柜号，再为偏移的标签找最近的空白。
-  for(let i=1;i<=28&&!callout;i++){
+  // 同款筛选仅在柜体附近补齐少量冲突的编号。密集图仍可用分柜列表完整查询。
+  const rings=print?28:2;
+  for(let i=1;i<=rings&&!callout;i++){
    const count=8*i;
    for(let k=0;k<count;k++){
     const a=k*2*Math.PI/count;
@@ -31,11 +32,15 @@ export function paintNumbers(g,list,w,h,{zoom=1,pan=[0,0],active,filter,print=fa
     if(fits(candidate)){callout=candidate;break}
    }
   }
-  if(!callout)throw Error(t.imageFailed);
+  if(!callout){
+   if(print)throw Error(t.imageFailed);
+   continue;
+  }
   used.push(callout);labels.push(callout);
   g.beginPath();g.moveTo(p.x,p.y);g.lineTo(callout.x,callout.y);
-  g.lineWidth=2;g.strokeStyle='#203d45';g.stroke();
-  rounded(g,p.x-3,p.y-3,6,6,3,'#203d45');
+  g.lineWidth=print?2:1.3;g.strokeStyle='#203d45';g.stroke();
+  const dot=print?3:2;
+  rounded(g,p.x-dot,p.y-dot,dot*2,dot*2,dot,'#203d45');
  }
  for(const {row,x,y,w:width,h:height} of labels){
   const focused=row===active,r=height*.37,alert=row.warnings.length>0;

@@ -1395,6 +1395,42 @@ body.wide .placement-row{display:flex}
  .number-toolbar .icon{width:100%}
 }
 #stock-map .icon:hover:enabled{background:#e6f1ed}
+#number-product{display:flex;align-items:center;gap:6px;flex:none;margin-top:6px;background:#e3f3ee;color:#075a53;padding-inline:12px 0;border-radius:11px}
+#number-total{flex:1;min-width:0;font-size:15px;line-height:1.34;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;padding-block:5px}
+#number-toggle{max-width:51%;font-size:15px;gap:6px;padding:6px 9px;overflow-wrap:anywhere;line-height:1.3}
+#number-toggle svg,#number-clear svg{width:17px;height:17px}
+#number-product #number-toggle[aria-expanded=true]{color:white;background:#096d66;border-color:#096860}
+#number-clear{position:relative;color:#075a53}
+#number-clear::before{content:"";position:absolute;inset-inline-start:-3px;width:1px;height:19px;background:#b4d8ce}
+#number-product button{color:#075a53;background:transparent}
+#number-product :focus-visible{outline-offset:-3px}
+.number-plan:has(#number-distribution:not([hidden])) #number-shown{display:none}
+#number-distribution{position:absolute;inset:0 0 auto;max-height:100%;overflow:auto;scroll-padding:5px;overscroll-behavior:contain;border-radius:12px;border:1px solid var(--line);background:white}
+#number-distribution button,#number-layers button{display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr) auto 16px;gap:10px;padding:6px 9px;width:100%;border:0;border-radius:0;background:white;color:var(--ink);text-align:start;overflow-wrap:anywhere;font-size:15px;line-height:1.4;font-weight:500}
+#number-distribution button+button,#number-layers>div+div{border-top:1px solid var(--line)}
+#number-distribution button{min-height:48px;grid-template-columns:5ch minmax(0,1fr) auto 16px;padding-inline:12px}
+#number-distribution button span{color:var(--muted);font-size:14px}
+#number-distribution button :is(small,i){display:none}
+@container (min-width:510px){
+ #number-distribution button{grid-template-columns:5ch minmax(0,1.3fr) minmax(0,1fr) 23% 6ch 16px}
+ #number-distribution button small{display:block;color:var(--ink);font-size:15px}
+ #number-distribution button i{display:block;height:6px;border-radius:8px;background:#e2ece9}
+ #number-distribution button i::after{content:"";display:block;width:var(--share);min-width:2px;height:100%;border-radius:inherit;background:#138578}
+ #number-distribution bdi:nth-last-child(2){text-align:right}
+ [dir=rtl] #number-distribution bdi:nth-last-child(2){text-align:left}
+}
+#number-distribution bdi,#number-layers bdi{color:#075e56;font-weight:700;direction:ltr;font-variant-numeric:tabular-nums}
+#number-distribution button[aria-current]{background:#daf2eb;border-inline-start:3px solid var(--brand-teal);padding-inline-start:9px;font-weight:700}
+#number-distribution button[aria-current] bdi:first-child{background:#075e56;color:#fff;text-align:center;border-radius:6px;padding-block:3px}
+#number-distribution button:focus-visible,#number-layers button:focus-visible{outline-offset:-3px}
+#number-distribution svg,#number-layers svg{width:16px;height:16px;color:#357265}
+[dir=rtl] :is(#number-distribution,#number-layers) svg{transform:scaleX(-1)}
+@container (max-width:340px){
+ #number-product{padding-inline-start:8px;gap:3px}
+ #number-toggle{padding-inline:4px;font-size:14px}
+ #number-toggle svg{display:none}
+ #number-total{font-size:14px}
+}
 .number-pad{position:relative;flex:1;min-height:0;margin-block:10px 6px}
 #number-map{position:absolute;inset:0;width:100%;height:100%;border-radius:12px;box-shadow:inset 0 0 0 1px #1c453617;cursor:pointer;touch-action:pan-y}
 #number-map.magnified{touch-action:none;cursor:grab}
@@ -1413,11 +1449,18 @@ body.wide .placement-row{display:flex}
 #number-info strong{font-size:18px}
 #number-info small b{color:#075e56}
 #number-info i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-inline-end:6px}
-#number-layers{flex:1;overflow:auto;min-height:70px;outline-offset:-3px;overscroll-behavior:contain}
-#number-layers:empty{visibility:hidden}
-#number-layers>div{display:grid;align-items:center;grid-template-columns:minmax(58px,auto) 1fr auto;gap:10px;border-top:1px solid var(--line);font-size:15px;padding:9px 0;line-height:1.38;overflow-wrap:anywhere}
-#number-layers bdi{color:#075e56;font-weight:700;direction:ltr;font-variant-numeric:tabular-nums}
-#number-layers [aria-current]{background:#e4f5ee;border-inline-start:3px solid var(--brand-teal);padding-inline:7px;font-weight:700}
+#number-layers{flex:0 1 auto;overflow:auto;min-height:60px;outline-offset:-3px;overscroll-behavior:contain}
+#number-layers:empty{display:none}
+#number-layer-hint{font-size:13px;line-height:1.35;margin-bottom:6px}
+#number-layers:not(:empty){border:1px solid var(--line);border-radius:10px}
+#number-layers button{grid-template-columns:minmax(50px,auto) minmax(0,1fr) auto 16px;gap:6px}
+#number-layers [aria-current] button{background:#e4f5ee;border-inline-start:3px solid var(--brand-teal);padding-inline-start:6px;font-weight:700}
+/* 点商品重新排版后，触屏的悬停可能落在另一行；绿色只用于真实匹配。 */
+@media(hover:hover) and (pointer:fine){
+ #number-product button:hover{background:#ccebe3;color:#064e47}
+ #number-layers div:not([aria-current]) button:hover,#number-distribution button:not([aria-current]):hover{background:#f0f4f8}
+ #number-layers button:hover span,#number-distribution button:hover bdi:first-child{text-decoration:underline;text-underline-offset:3px}
+}
 #number-layers p{background:#fff1dd;border-radius:9px;padding:9px 10px;font-size:14px;color:#7c3a09;margin-bottom:9px}
 #number-layers>small{padding-block:6px}
 .number-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;flex:none}
@@ -1440,13 +1483,25 @@ body.wide .placement-row{display:flex}
  .number-pad{flex:none;height:clamp(195px,30dvh,330px);margin-block:8px 4px}
  .number-panel{flex:none;padding:10px 12px;overflow:visible}
  #number-info{padding:9px 0}
- #number-layers{max-height:260px;flex:auto;overscroll-behavior:auto}
- #number-layers>div{padding-block:5px}
- #number-layers:empty{display:none}
+ #number-layers{max-height:260px;min-height:0;flex:auto;overscroll-behavior:auto}
+ .number-plan:has(#number-product:not([hidden])) .number-pad{height:clamp(176px,calc(100dvh - 672px),290px)}
+ .number-plan:has(#number-product:not([hidden])){padding-bottom:5px}
+ .number-plan .number-pad:has(#number-distribution:not([hidden])){height:auto}
+ #stock-map:has(#number-product:not([hidden])) .number-panel{padding-block:6px}
+ #stock-map:has(#number-product:not([hidden])) #number-info{padding-block:6px;gap:2px}
+ #stock-map:has(#number-product:not([hidden])) .number-actions{margin-bottom:6px}
+ #number-distribution{position:relative;max-height:clamp(178px,46dvh,416px);overscroll-behavior:auto}
+ #number-distribution button{min-height:44px}
  .number-actions{margin-bottom:8px}
  .number-downloads{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:7px 11px max(9px,env(safe-area-inset-bottom));align-items:stretch}
  #number-status{grid-column:1/-1;font-size:13px}
  .number-downloads .main,.number-downloads .bare{padding:6px;font-size:16px;line-height:1.25;gap:5px;overflow-wrap:anywhere}
+}
+@media(min-width:781px) and (min-height:511px) and (max-height:640px){
+ #stock-map .modal-title{padding-block:5px}
+ .number-downloads,.number-panel{padding-block:6px}
+ #number-info{padding-block:7px;gap:2px}
+ .number-actions{margin-bottom:6px}
 }
 @media(max-width:450px),(max-height:470px){
  .detail-actions{margin-top:6px;gap:6px}
