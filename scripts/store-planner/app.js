@@ -9,7 +9,7 @@ import {classicInventory} from './classic-stock.js';
 import {CATS,SAMPLES,CONFIG,THEMES,layout,areaLabel,referenceLabel} from './plan.js';
 import {placementTool} from './placement.js';
 import {adjustRack,placements,restorePlacements} from './arrange.js';
-import {auditProducts,displayCheck} from './display-check.js';
+import {auditProducts,displayCheck,displayPreview} from './display-check.js';
 import {drawnName,sameRun,endList,drawingBasis} from './drawn-layout.js';
 import {bill,setupQuote} from './quote.js';
 import {planView} from './plan-view.js';
@@ -20,9 +20,10 @@ import {ModelView} from './scene.js';
 import {drawPlan,fitView} from './draw.js';
 import {icon,icons} from './icons.js';
 import {$,editor,readArea,areaError,thumbnail,scaleText} from './editor.js';
-import {filmController,imageOutput,savePNG} from './output.js';
+import {filmController,imageOutput,savePNG,coverPreview} from './output.js';
 import {labelZones} from './film.js';
 import {modelFile,saveBlob} from './library.js';
+import {exportSet} from './export-kit.js';
 import {writeProject,readProject,sectionSnapshot} from './project.js';
 import {recovery} from './recovery.js';
 import {modelStudio,frontView} from './lab.js';
@@ -31,7 +32,7 @@ icons();
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 let changed=false;
 const historyPlans=[];
-const replaceOK=()=>!changed||confirm(drafts.saved?uiText.replaceSaved:uiText.replacePlan);
+const replaceOK=()=>!changed&&!state.source?.pendingZones?.size||confirm(state.source?.pendingZones?.size||!drafts.saved?uiText.replacePlan:uiText.replaceSaved);
 const inputMarker='jabbar.planner.pendingArea',scopeMarker='jabbar.planner.scopeOnce';
 function pendingInput(){
  return state.config&&readArea(area.value)!==state.config.area;
@@ -47,7 +48,7 @@ function retainInput(){
  }catch{return false}
 }
 window.addEventListener('beforeunload',e=>{
- if(changed&&!drafts.saved||pendingInput()&&!retainInput()){e.preventDefault();e.returnValue=true}
+ if(state.source?.pendingZones?.size||changed&&!drafts.saved||pendingInput()&&!retainInput()){e.preventDefault();e.returnValue=true}
 });
 window.addEventListener('pagehide',()=>{if(state.config)retainInput()});
 const language=document.documentElement.lang.split('-')[0];
@@ -81,7 +82,7 @@ const views=[...document.querySelectorAll('[data-view]')];
 const pressing=(node,active)=>node.setAttribute('aria-pressed',String(!!active));
 const make=(tag,txt)=>{const el=document.createElement(tag);if(txt!=null)el.textContent=txt;return el};
 let noticeTimer,view,map,chosen,revision=0,reading=false,failedFile=null;
-const chart=planView(flat,()=>map,()=>state.model,resize,inspectShelf);
+const chart=planView(flat,()=>map,()=>state.model,resize,inspectShelf,clearIssue);
 function notify(msg){
  const n=$('notice');n.hidden=!msg;n.textContent=msg;
  clearTimeout(noticeTimer);
@@ -100,7 +101,7 @@ function resize(){
   map=drawPlan(g,state.model,w,h,{route:state.path,...chart.view});
  }else view.size(w,h);
 }
-let failed=false,exporting=false;
+let failed=false,exporting=false,edition=null,priorEdition=false;
 try{view=new ModelView($('view'),inspectShelf,notify);view.afterPaint=overlay}
 catch{failed=true;state.mode='plan';$('fallback').hidden=false}
 function syncGraphics(){
@@ -197,6 +198,8 @@ function addSpots(){
  };
  pin.onclick=()=>{
   tour.cover=tour.cover?null:view.pose();
+  state.model.lockedCover=tour.cover;
+  $('cover-reset').hidden=true;drafts.save();
   refresh();
   notify(tour.cover?uiText.viewPinned:uiText.viewAuto);
  };
@@ -239,6 +242,14 @@ function selected(){
  const key=$('same-size').hidden?chosen.fixture:$('same-id').value;
  return {...chosen,cat:+$('shelf-cat').value,fixture:key,levels:fixtures[key]?.decks.length??chosen.levels};
 }
+function displayTargets(){
+ const units=state.model.units,scope=$('bulk-scope').value;
+ return scope==='run'?sameRun(units,chosen):scope==='group'?units.filter(r=>r.type!=='counter'&&r.cat===chosen.cat):[chosen];
+}
+function updateStockPreview(){
+ if(chosen)displayPreview(state.model,displayTargets(),selected());
+}
+$('shelf-cat').onchange=$('same-id').onchange=updateStockPreview;
 $('move-rack').onclick=()=>{if(chosen)place(state.model,selected())};
 $('copy-rack').onclick=()=>{if(chosen)place(state.model,selected(),true)};
 $('delete-rack').onclick=()=>{
@@ -256,6 +267,7 @@ function inspectShelf(row){
   $('shelf-info').textContent=p.name+' · '+[p.w,p.d,p.h].join(' × ')+' mm · '+(p.key==='hook'?uiText.hookInfo:format(uiText.deckCount,p.decks.length));
  }
  if(row.estimated)$('shelf-info').textContent+=' · '+uiText.heightEstimate;
+ $('shelf-info').textContent='#'+(state.model.units.filter(r=>r.type!=='counter').indexOf(row)+1)+' · '+$('shelf-info').textContent;
  $('stock-origin').textContent=row.manual?uiText.byHand:row.use?uiText.fromPlan+' · '+drawnName(row):uiText.suggestedStock;
  const rowSize=sameRun(state.model.units,row).length;
  const groupSize=state.model.units.filter(r=>r.type!=='counter'&&r.cat===row.cat).length;
@@ -271,6 +283,7 @@ function inspectShelf(row){
   $('same-size').hidden=!single||!row.fixture||row.type!=='wall';
   $('follow-theme').hidden=!single||!row.manual;
   $('one-only').hidden=!single;
+  updateStockPreview();
  };
  select.onchange();
  $('front-open').hidden=failed;
@@ -305,7 +318,7 @@ $('save-shelf').onclick=()=>{
  const scope=$('bulk-scope').value;
  if(scope!=='one'){
   const units=state.model.units;
-  const targets=new Set(scope==='run'?sameRun(units,chosen):units.filter(r=>r.type!=='counter'&&r.cat===chosen.cat));
+  const targets=new Set(displayTargets());
   if(!confirm(format(uiText.bulkCheck,targets.size,CATS[k].name)))return;
   const next={...state.model,units:units.map(r=>targets.has(r)?{...r,cat:k,manual:true}:r)};
   try{apply(state.source,state.config,next,true);$('shelf').close();notify(format(uiText.appliedCategory,CATS[k].name))}
@@ -330,6 +343,33 @@ $('save-shelf').onclick=()=>{
  }catch(e){$('shelf').close();notify(e.message)}
 };
 $('review-plan').onclick=()=>{previewTop();$('preview').focus({preventScroll:true})};
+let selectedIssue=null,defaultNotes='';
+function expandNotes(expanded){
+ $('review-notes').setAttribute('aria-expanded',String(expanded));
+ $('feedback').classList.toggle('expanded',expanded);
+}
+$('review-notes').onclick=()=>{
+ if(selectedIssue){
+  clearIssue();chart.reset();expandNotes(true);return;
+ }
+ expandNotes($('review-notes').getAttribute('aria-expanded')!=='true');
+};
+$('review-stock').onclick=()=>$('check-stock').click();
+function clearIssue(){
+ if(!selectedIssue)return;
+ selectedIssue=null;
+ expandNotes(false);
+ $('notes').textContent=defaultNotes;$('notes').hidden=!defaultNotes;
+ $('fix-gap').textContent=uiText.fixGap;
+}
+function chooseIssue(m,id,text,gap){
+ const i=m.units.findIndex(r=>r.id===id&&r.type!=='counter');
+ if(i<0)return;
+ selectedIssue={model:m,id,gap};
+ expandNotes(true);
+ $('notes').hidden=false;$('notes').textContent='#'+(i+1)+' · '+text;
+ $('fix-gap').textContent=uiText.fixGap+' #'+(i+1);
+}
 $('cad-locate').onclick=()=>{
  const m=state.model,ids=[...(m.review?.bad||[])];
  if(!ids.length)return;
@@ -339,14 +379,18 @@ $('cad-locate').onclick=()=>{
  const problem=m.review.conflicts.find(c=>c.id===r.id||c.other===r.id);
  const detail={entry:uiText.moveEntry,overlap:uiText.moveOverlap,outside:uiText.moveOutside,block:uiText.moveBlock};
  mode('plan');chart.focusRack(r);previewTop();flat.focus({preventScroll:true});
- $('notes').textContent=(i+1)+' / '+ids.length+' · #'+(m.units.indexOf(r)+1)+' · '+detail[problem.kind];
+ chooseIssue(m,r.id,(i+1)+' / '+ids.length+' · '+detail[problem.kind]);
 };
-$('locate-gap').onclick=()=>{
- mode('plan');chart.locate(state.model.cashTight?'checkout':'closest');previewTop();
-};
-$('gap-measured').onclick=$('locate-aisle').onclick=()=>{
- mode('plan');chart.locate('facing');previewTop();flat.focus({preventScroll:true});
-};
+function locateIssue(key){
+ const m=state.model,gap=m[key];
+ if(!gap)return;
+ mode('plan');chart.locate(key);
+ const label={facing:uiText.locateAisle,closest:uiText.locate,radial:uiText.round,checkout:uiText.checkout};
+ chooseIssue(m,gap.rack,label[key]+' · '+gap.d.toFixed(3)+' m',gap);
+ previewTop();flat.focus({preventScroll:true});
+}
+$('locate-gap').onclick=()=>locateIssue(state.model.cashTight?'checkout':'closest');
+$('gap-measured').onclick=$('locate-aisle').onclick=()=>locateIssue('facing');
 function narrowest(m){
  if(m.cashTight)return m.checkout;
  return [m.facing,m.radial].filter(g=>g&&g.d<m.config.spacing-1e-5).sort((a,b)=>a.d-b.d)[0];
@@ -354,6 +398,10 @@ function narrowest(m){
 $('fix-gap').onclick=()=>{
  if(!currentPlan())return;
  const m=state.model,g=narrowest(m);
+ if(selectedIssue?.model===m&&selectedIssue.id===chart.view.selection){
+  const r=m.units.find(u=>u.id===selectedIssue.id);
+  if(r)return place(m,r,false,true,selectedIssue.gap);
+ }
  if(m.review?.bad.size){
   const ids=[...m.review.bad],index=Number($('cad-locate').dataset.last)||1;
   const unit=m.units.find(r=>r.id===ids[(index-1)%ids.length]);
@@ -363,11 +411,9 @@ $('fix-gap').onclick=()=>{
  const pair=m.units.filter(u=>u.type!=='counter'&&(u.id===g.rack||u.id===g.opposite));
  // 优先调整手放架或中岛，不在后台挪动另一节，更不覆盖确认前的布局。
  const row=pair.find(u=>u.placed)||pair.find(u=>u.type==='island')||pair[0];
- if(row)place(m,row,false,true);
+ if(row)place(m,row,false,true,g);
 };
-$('gap-round').onclick=()=>{
- mode('plan');chart.locate('radial');previewTop();flat.focus({preventScroll:true});
-};
+$('gap-round').onclick=()=>locateIssue('radial');
 
 let previewTimer;
 function warning(msg=''){
@@ -423,10 +469,11 @@ function updateActions(){
  $('export').disabled=stale||exporting;
  $('movie').disabled=stale||failed;
  $('fix-gap').disabled=$('add-rack').disabled=stale;
- $('quote-plan').disabled=$('quote-details').disabled=$('quote-list').disabled=locked;
+ $('quote-preview-cta').disabled=$('quote-plan').disabled=$('quote-details').disabled=$('quote-list').disabled=locked;
  document.querySelector('.planner-footer .main').setAttribute('aria-disabled',String(locked));
 }
 function sync(preserveArea=false){
+ clearIssue();expandNotes(false);
  const {source,config:o,model:m}=state,{info}=m;
  syncCheck();
  $('source-name').textContent=source.name;
@@ -447,6 +494,8 @@ function sync(preserveArea=false){
  $('cad-result').hidden=!source.cad;
  $('cad-result').textContent=source.cad?[areaLabel(source.cad,source.cad.active,m.role),
   uiText[drawingBasis(m)],
+   m.outlineChanged&&uiText.boundaryEdited,
+   source.pendingZones?.size&&format(uiText.pendingZones,[...source.pendingZones.keys()].map(k=>k+1).join(', ')),
   format(uiText.insideEstimate,m.paperArea),referenceLabel(source.cad),m.sales&&format(uiText.salesReported,m.sales),
   drawn&&format(uiText.cadCounts,m.review.rows,m.review.ends)].filter(Boolean).join(' · '):'';
  $('cad-locate').hidden=!m.review?.bad.size;
@@ -464,7 +513,7 @@ function sync(preserveArea=false){
  const label=info.count?uiText.quotePlan:uiText.manualPlan;
  $('quote-plan').textContent=info.count?uiText.quote:label;
  $('quote-plan').setAttribute('aria-label',label);
- $('quote-list').textContent=$('quote-details').textContent=label;
+ $('quote-preview-cta').textContent=$('quote-list').textContent=$('quote-details').textContent=label;
  document.querySelector('.planner-footer .main').textContent=$('quote-plan').textContent;
  $('cad-locate').dataset.last='0';
  $('fix-gap').hidden=!m.review?.bad.size&&!narrowest(m);
@@ -494,6 +543,11 @@ function sync(preserveArea=false){
  }
  if(!m.tour.spots.length)notes.push(uiText.noEntry);
  const blocked=inventory.audit.blocked;
+ $('cad-locate').textContent=uiText.conflicts+' · '+(m.review?.bad.size||0);
+ $('cad-locate').title=uiText.cadLocate;
+ $('locate-aisle').textContent=m.facing?uiText.locateAisle+' · '+m.facing.d.toFixed(3)+' m':uiText.locateAisle;
+ $('review-stock').hidden=!pending&&!blocked&&!inventory.misses;
+ $('review-stock').textContent=pending?uiText.unassigned+' · '+pending:blocked?uiText.unfit+' · '+blocked:format(uiText.emptyLevelCount,inventory.misses);
  $('check-stock').textContent=[uiText.stockCheck,pending&&uiText.unassigned+' × '+pending,inventory.misses&&format(uiText.emptyLevelCount,inventory.misses),blocked&&format(uiText.noFitCount,blocked)].filter(Boolean).join(' · ');
  $('check-stock').classList.toggle('missing',!!(inventory.misses||blocked||pending));
  $('check-stock').disabled=!info.count;
@@ -501,14 +555,18 @@ function sync(preserveArea=false){
  $('quick-stock').classList.toggle('pending',!!(inventory.misses||blocked||pending));
  const emptyLabel=inventory?.misses?format(uiText.noStock,inventory.misses)+(inventory.ends?' · '+format(uiText.endOnly,inventory.ends):''):'';
  if(emptyLabel)notes.push(emptyLabel);
- $('notes').hidden=!notes.length;$('notes').textContent=notes.join(' ');
- $('feedback').hidden=!notes.length;$('locate-gap').hidden=!m.closest&&!m.cashTight;
+ $('notes').hidden=!notes.length;$('notes').textContent=defaultNotes=notes.join(' ');
+ $('feedback').hidden=!notes.length&&!blocked;$('locate-gap').hidden=!m.closest&&!m.cashTight;
+ $('review-notes').hidden=!notes.length;
+ if(!notes.length||!pending&&!blocked&&!inventory.misses&&!m.review?.bad.size&&!narrowest(m)||m.glazing)expandNotes(true);
  $('mini-stats').textContent=o.area+' m² · '+format(uiText.totalCount,info.count);
  const mini=$('mini-map');drawPlan(mini.getContext('2d'),m,mini.width,mini.height,{compact:true,route:false});
  const oversized=info.count>220;
- const groups=exportGroups(m),batches=$('export-batch');
- $('batch-options').hidden=document.querySelector('[data-out="portion"]').hidden=groups.length<2;
- batches.replaceChildren(...groups.map((items,i)=>new Option((i+1)+' / '+groups.length+' · '+format(uiText.totalCount,items.length),i)));
+ if(edition?.model!==m){
+  priorEdition=priorEdition||!!edition?.done.size;
+  edition=exportSet(m);
+ }
+ batchStatus();
  document.querySelector('[data-out="store"] small').textContent=format(uiText.totalCount,info.count)+' / 220 · '+uiText.shopHelp;
  document.querySelector('[data-out="store"]').disabled=failed||oversized;
  $('export-limit').hidden=!oversized;
@@ -589,7 +647,7 @@ function sync(preserveArea=false){
  }
  const badge=Object.keys(o.assets||{}).length;
  const actualKinds=new Set(m.units.filter(r=>r.fixture).map(r=>r.fixture));
- $('source-type').textContent+=real?' · '+format(uiText.types,actualKinds.size):badge?' · GLB: '+badge:'';
+ $('source-type').textContent+=drawn?' · '+uiText.measuredModel:real?' · '+uiText.catalogModel+' · '+format(uiText.types,actualKinds.size):'';
  $('models').title=real?uiText.realTitle:badge?'GLB: '+badge:uiText.configureModels;
  addSpots();
 }
@@ -597,6 +655,18 @@ function apply(source,config,model=null,keep=false,record=true){
  // 局部编辑只更新已应用的布局，不能把输入中的新面积回写为旧值并解锁报价。
  const preserveArea=source===state.source&&config.area===state.config?.area&&readArea(area.value)!==config.area;
  const next=classify(model||layout(source,config));next.tour=routeMap(next);
+ // 按同一张图的原始坐标保留机位。入口或面积改变时坐标系和朝向要同时转换。
+ const previous=state.model,same=source.image===state.source?.image&&previous?.part===next.part;
+ const base=same?previous:source.cad?state.source?.sections?.get(source.cad.active)?.model:null;
+ const related=base&&(same||state.source.cad?.parts===source.cad.parts);
+ let cover=next.lockedCover;
+ if(related&&record&&base.lockedCover){
+  cover=structuredClone(base.lockedCover);
+  cover.eye=next.toLocal(base.toScreen(cover.eye));
+  cover.yaw+=Math.atan2(base.U[1],base.U[0])-Math.atan2(next.U[1],next.U[0]);
+ }
+ const locked=!!cover&&next.tour.spots.length&&next.tour.canStand(cover.eye);
+ next.lockedCover=next.tour.cover=locked?structuredClone(cover):null;
  if(next.drawn)config=next.config;
  if(next.glazing&&!source.saved)throw Error(uiText.glassOverlap);
  next.inventory=next.config.series==='classic'?classicInventory(next):fixtureInventory(next);
@@ -614,6 +684,7 @@ function apply(source,config,model=null,keep=false,record=true){
  $('undo-placement').hidden=$('undo-design').hidden=!historyPlans.length;
  if(!keep)chart.reset(false);
  state.source=source;state.config=config;state.model=next;
+ $('cover-reset').hidden=!cover||!!locked;
  sync(preserveArea);
  const current=state.mode==='inside'&&!next.tour.spots.length?'orbit':state.mode;
  const restore=before&&current===state.mode&&(current!=='inside'||next.tour.canStand?.(before.eye));
@@ -660,17 +731,20 @@ function update(change){
   apply(state.source,next,m,preserve);
  }catch(e){sync(!explicit&&readArea(area.value)!==state.config.area);warning(e.message)}
 }
-function carryChanges(before,after){
- if(before.drawn&&after.drawn&&before.area!==after.area&&!confirm(scaleText(before,after)))return false;
- const prompt=msg=>confirm((before.area===after.area?'':format(uiText.areaChange,before.area,after.area)+'\n')+msg);
- const edited=placements(before);
- if(edited){
-  // 只改风格、品类、专柜或不影响占地的模型时，保留增删和位姿。
-  const same=!!before.drawn===!!after.drawn&&['area',...(before.drawn?[]:['spacing']),'direction','series','walls','cash'].every(k=>before.config[k]===after.config[k])&&
+function compatibleGeometry(before,after){
+ return !!before.drawn===!!after.drawn&&['area',...(before.drawn?[]:['spacing']),'direction','series','walls','cash'].every(k=>before.config[k]===after.config[k])&&
    JSON.stringify(before.outline)===JSON.stringify(after.outline)&&
    JSON.stringify(before.blocks)===JSON.stringify(after.blocks)&&
    JSON.stringify(before.windows)===JSON.stringify(after.windows)&&
    JSON.stringify(before.openings)===JSON.stringify(after.openings);
+}
+function carryChanges(before,after){
+ if(before.drawn&&after.drawn&&(before.area!==after.area||before.boundary!==after.boundary)&&!confirm(scaleText(before,after)))return false;
+ const prompt=msg=>confirm((before.area===after.area?'':format(uiText.areaChange,before.area,after.area)+'\n')+msg);
+ const edited=placements(before);
+ if(edited){
+  // 只改风格、品类、专柜或不影响占地的模型时，保留增删和位姿。
+  const same=compatibleGeometry(before,after);
   let restored=false;
   if(same){
    try{
@@ -743,7 +817,7 @@ $('start-over').onclick=async()=>{
   if(part){
    if(!currentPlan())return;
    // 只清除本区的几何和陈列调整，其他分区以及用户选择的报价范围不变。
-   target={...partSource(source,cad.active),sections:source.sections,onlyRacks:source.onlyRacks,
+    target={...partSource(source,cad.active),sections:source.sections,pendingZones:source.pendingZones,onlyRacks:source.onlyRacks,
     initialArea:part.area,initialTheme:next.theme,role:source.role};
    target.cad.original=part.marks.length>0;
    if(source.sales<=part.area)target.sales=source.sales;
@@ -758,6 +832,16 @@ $('start-over').onclick=async()=>{
  notify(uiText.defaults);
 };
 
+function designOptions(source,changes,previous){
+ const cfg={...state.config,...previous?.config,custom:state.config.custom,assets:state.config.assets,...changes};
+ if((previous||state.model).drawn&&!source.cad?.original&&Object.keys(realMeshes).length===7)cfg.series='real';
+ return cfg;
+}
+function compareLayout(source,changes,previous){
+ const next=layout(source,designOptions(source,changes,previous));
+ const edits=previous&&placements(previous);
+ return edits&&compatibleGeometry(previous,next)?restorePlacements(next,edits):next;
+}
 const edit=editor((source,changes)=>{
  const freshDrawing=source.image!==state.source.image;
  const sibling=source.cad&&source.cad.parts===state.source.cad?.parts&&source.cad.active!==state.source.cad.active;
@@ -767,13 +851,12 @@ const edit=editor((source,changes)=>{
   source.sections.delete(source.cad.active);
   source.sections.set(state.source.cad.active,sectionSnapshot(state.source,state.model));
  }
- const cfg={...state.config,...previous?.config,custom:state.config.custom,assets:state.config.assets,...changes};
- if((previous||state.model).drawn&&!source.cad?.original&&Object.keys(realMeshes).length===7)cfg.series='real';
+ const cfg=designOptions(source,changes,previous);
  if(!source.initialArea){source.initialArea=cfg.area;source.initialTheme=cfg.theme}
  const prev=state.mode;
  const next=layout(source,cfg);
- if(!previous&&next.drawn&&next.area!==next.paperArea){
-  const original=layout({...source,sales:undefined},{...cfg,area:next.paperArea});
+  if(!previous&&next.drawn&&(next.area!==next.paperArea||next.outlineChanged)){
+   const original=layout({...source,...source.cad.parts[source.cad.active],windows:[],sales:undefined},{...cfg,area:next.paperArea});
   if(!confirm(scaleText(original,next)))return false;
  }
  if(previous){
@@ -782,7 +865,7 @@ const edit=editor((source,changes)=>{
  try{state.mode=failed?'plan':'orbit';apply(source,cfg,next)}catch(e){state.mode=prev;throw e}
  if(freshDrawing)fileAlert();
  requestAnimationFrame(previewTop);
-});
+},compareLayout);
 $('calibrate').onclick=()=>{if(currentPlan())edit(state.source,state.config,state.model)};
 $('upload').onclick=()=>{if(currentPlan())$('file').click()};
 $('open-project').onclick=()=>{if(currentPlan())$('project-file').click()};
@@ -894,12 +977,29 @@ const resumeQuote=setupQuote(()=>{
  $('quote-source').textContent=sourceType();
  return currentPlan()?state.model:null;
 },()=>!failed,()=>state.source,()=>drafts.save());
-function exportGroups(model){
- const items=model.units.filter(r=>r.type!=='counter').sort((a,b)=>a.c[0]-b.c[0]||a.c[1]-b.c[1]);
- const size=36;
- return Array.from({length:Math.ceil(items.length/size)},(_,i)=>items.slice(i*size,(i+1)*size));
+function batchStatus(){
+ const {batches,common,done}=edition,select=$('export-batch');
+ const total=batches.length;
+ $('edition-label').textContent=uiText.exportEdition+' · '+common.edition;
+ $('batch-options').hidden=total<2;
+ for(const k of ['portion','kit','manifest'])document.querySelector('[data-out="'+k+'"]').hidden=total<2;
+ $('batch-alert').hidden=!priorEdition;
+ const first=batches.findIndex((b,i)=>!done.has(i));
+ select.replaceChildren(...batches.map(({units},i)=>new Option((done.has(i)?'✓ ':'')+(i+1)+' / '+total+' · '+format(uiText.totalCount,units.length),i)));
+ select.value=String(Math.max(first,0));
+ $('batch-progress').textContent=format(uiText.batchProgress,done.size,total);
 }
-$('export').onclick=()=>{if(currentPlan())$('output').showModal()};
+$('export').onclick=()=>{
+ if(!currentPlan()||exporting)return;
+ $('cover-box').hidden=true;
+ if(view&&!failed&&state.model.tour.spots.length){
+  try{
+   coverPreview($('cover-preview'),view,state.model);
+   $('cover-box').hidden=false;
+  }catch{/* 导出面板在渲染不可用时仍提供工程与平面图。 */}
+ }
+ $('output').showModal();
+};
 for(const b of document.querySelectorAll('[data-out]')){
  const k=b.dataset.out;
 
@@ -913,15 +1013,30 @@ for(const b of document.querySelectorAll('[data-out]')){
     saveBlob(new Blob([text],{type:'application/json'}),'Jabbar-'+m.area+'sqm-project.json');changed=false;
     return;
    }
-   if(['store','portion','shell'].includes(k)){
+    if(k==='manifest'){
+     saveBlob(new Blob([edition.manifest],{type:'application/json'}),edition.prefix+'-manifest.json');
+     return;
+    }
+    if(['store','portion','shell','kit'].includes(k)){
     if(k==='store'&&m.info.count>220)throw Error(uiText.glbLimit);
-    const batch=k==='portion',index=+$('export-batch').value,groups=exportGroups(m);
-    const selected=batch?new Set(groups[index].map(r=>r.id)):null;
-    if(batch&&!index)for(const r of m.units)if(r.type==='counter')selected.add(r.id);
-    const suffix=batch?'-part-'+(index+1)+'-of-'+groups.length:k==='shell'?'-no-products':'';
+    const batch=k==='portion',index=+$('export-batch').value,set=edition;
+    const check=()=>{
+     if(set!==edition||m!==state.model)throw Error(uiText.batchStale);
+     if(reading||pendingInput())throw Error(uiText.cancelled);
+    };
     exporting=true;updateActions();notify(uiText.prepareGlb);
     await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
-    saveBlob(await modelFile(m,{bare:k==='shell',selected,noRoom:batch&&index>0}),'Jabbar-'+m.area+'sqm'+suffix+'.glb');
+    check();
+    const file=k==='kit'?await set.archive(async part=>{
+     check();notify(uiText.prepareGlb+' · '+part+' / '+set.batches.length);
+     await new Promise(resolve=>setTimeout(resolve,30));
+    }):batch?await set.render(index):await modelFile(m,{bare:k==='shell',meta:{...set.common,part:0}});
+    check();
+    saveBlob(file,k==='kit'?set.prefix+'.zip':batch?set.batches[index].name:set.prefix+(k==='shell'?'-no-products':'')+'.glb');
+    if(batch)set.done.add(index);
+    if(k==='kit')set.batches.forEach((_,i)=>set.done.add(i));
+    if(set.done.size===set.batches.length)priorEdition=false;
+    batchStatus();
     notify(uiText.glbReady);
    }else await imageOutput(k,view,m,state.mode,state.zones,state.path);
   }catch(e){notify(e.message)}finally{exporting=false;updateActions()}

@@ -4,6 +4,7 @@ import {CATS} from './plan.js';
 import {stock,base,PRODUCTS,assortment,UNASSIGNED} from './models.js';
 import {classicSlots} from './classic-stock.js';
 import {positions} from './fixture-stock.js';
+import {classify} from './feature.js';
 
 const $=id=>document.getElementById(id);
 function slots(m,r){
@@ -44,6 +45,7 @@ export function fitText(m,r,only=false){
 // 单款复用实际陈列的碰撞、净高及支撑柱算法；不能用“层上有货”推断每款都上架。
 function trialSKU(m,units,item){
  const library=PRODUCTS.map(()=>item),checked=new Set(),fits=[],gaps=[];
+ let firstFit;
  for(const [i,r] of units.entries()){
   if(r.cat!==item.cat)continue;
   const layout=slots(m,r);
@@ -53,6 +55,7 @@ function trialSKU(m,units,item){
   const name='#'+(i+1)+' · '+(r.drawing?drawnName(r):base(r.fixture||r.exhibit||r.type).name);
   const levels=checks.filter(c=>c.ok);
   if(levels.length){
+    firstFit??=r;
    const faces=checks.some(c=>c.end);
    for(const end of [false,true]){
     const nums=levels.filter(c=>!!c.end===end).map(c=>c.level);
@@ -66,7 +69,7 @@ function trialSKU(m,units,item){
    gaps.push({rack:r,d,h,score:d+h+(reason?0:1000),text:name+' · '+face+uiText.levels+' '+c.level+' — '+(reason||uiText.checkSpace)});
   }
  }
- if(fits.length)return {item,lines:fits.slice(0,3),fits:true};
+ if(fits.length)return {item,lines:fits.slice(0,3),fits:true,rack:firstFit};
  const closest=gaps.sort((a,b)=>a.score-b.score)[0];
  return {item,lines:[closest?.text||uiText.checkSpace],rack:closest?.rack,fits:false,
   depth:Math.ceil(closest?.d||0),height:Math.ceil(closest?.h||0)};
@@ -79,9 +82,43 @@ export function auditProducts(m){
  const blocked=absent.filter(p=>!p.fits).length;
  return {absent,blocked,rotated:absent.length-blocked,dormant:CATS.filter((_,k)=>k!==UNASSIGNED&&!active.has(k))};
 }
+// 两边都用真实试摆结果；变更侧不复用旧柜号的陈列缓存，不修改当前模型。
+export function displayPreview(m,targets,choice){
+ const box=$('display-preview');
+ box.replaceChildren();box.hidden=targets.every(r=>r.cat===choice.cat&&(targets.length>1||r.fixture===choice.fixture));
+ if(box.hidden)return;
+ const proposed=targets.map(r=>targets.length===1?{...choice}:{...r,cat:choice.cat});
+ classify({units:proposed,config:m.config,info:{}});
+ for(const [label,items,plan] of [[uiText.beforeChange,targets,m],[uiText.afterChange,proposed,{...m,inventory:null}]]){
+  const pane=document.createElement('section'),title=document.createElement('strong');
+  title.textContent=label;pane.append(title);
+  const counts=new Map();
+  let qty=0,misses=0,pending=0;
+  for(const row of items){
+   if(row.cat===UNASSIGNED){pending++;continue}
+   const fit=slots(plan,row);
+   for(const {item} of fit.output){
+    if(!counts.has(item.id))counts.set(item.id,{item,n:0});
+    counts.get(item.id).n++;qty++;
+   }
+   misses+=fit.misses;
+  }
+  for(const {item,n} of counts.values()){
+   const line=document.createElement('span'),dot=document.createElement('i');
+   dot.style.backgroundColor=item.color;
+   line.append(dot,item.name+' × '+n);pane.append(line);
+  }
+  const status=document.createElement('small');
+  status.textContent=[pending&&uiText.unassigned+' × '+pending,misses&&format(uiText.emptyLevelCount,misses),
+   format(uiText.sampleUnits,qty)].filter(Boolean).join(' · ');
+  pane.append(status);box.append(pane);
+ }
+}
 export function displayCheck(read,locate,inspect,source,resumeQuote){
  const dlg=$('stock-check'),list=$('stock-list'),filter=$('issues-only');
  const back=$('stock-return'),next=$('stock-next');
+ const search=$('stock-find'),pending=$('stock-pending'),unfit=$('stock-unfit'),alternate=$('stock-alternate');
+ let tab='';
  let current,selected,preference,fromQuote=false,quoteScroll=0,reviewed;
  const make=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el};
  function products(m,missingCount){
@@ -90,15 +127,17 @@ export function displayCheck(read,locate,inspect,source,resumeQuote){
   const caption=[blocked&&format(uiText.noFitCount,blocked),rotated&&format(uiText.rotationCount,rotated)].filter(Boolean).join(' · ')||uiText.noDepartment;
   button.hidden=!absent.length&&!dormant.length;
   function toggle(open){
+   for(const [b,key] of [[pending,'pending'],[unfit,'unfit'],[alternate,'alternate']])b.setAttribute('aria-pressed',String(tab===key));
    list.hidden=tools.hidden=open;panel.hidden=!open;
    button.setAttribute('aria-expanded',String(open));
-   button.textContent=open?uiText.returnCheck:caption;
+   button.textContent=open?uiText.returnCheck:absent.length?format(uiText.notDisplayed,absent.length):uiText.noDepartment;
    // 层位可由其他款补满，不能用“0 节需调整”表示所有商品都能摆下。
-   $('stock-result').textContent=open&&absent.length?caption:blocked?
+   $('stock-result').textContent=open&&absent.length?tab==='unfit'?format(uiText.noFitCount,blocked):tab==='alternate'?format(uiText.rotationCount,rotated):caption:blocked?
     format(uiText.stockLevels,m.info.count,m.inventory.misses):
     format(uiText.stockResult,m.info.count,missingCount);
    if(!open||panel.childElementCount)return;
-   for(const {item:p,lines,fits,rack} of absent){
+   for(const {item:p,lines,fits,rack} of [...absent].sort((a,b)=>Number(a.fits)-Number(b.fits))){
+    if(tab==='unfit'&&fits||tab==='alternate'&&!fits)continue;
     const row=make('details','');
     const title=p.name+' · \u2066'+[p.w,p.d,p.h].join(' × ')+' mm\u2069';
     const status=fits?uiText.replacedSKU:uiText.noFitSKU;
@@ -107,11 +146,13 @@ export function displayCheck(read,locate,inspect,source,resumeQuote){
     if(rack){
      const go=make('button',uiText.locate);go.className='bare';
      go.onclick=()=>{selected=rack.id;back.hidden=false;dlg.close('locate');locate(rack)};
-     row.append(go);
+     const edit=make('button',uiText.productGroup);edit.className='action';
+     edit.onclick=()=>{selected=rack.id;inspect(rack)};
+     row.append(go,edit);
     }
     panel.append(row);
    }
-   if(dormant.length){
+   if(dormant.length&&tab==='products'){
     const row=make('details','');
     row.append(make('summary',uiText.noDepartment));
     for(const cat of dormant){
@@ -121,12 +162,23 @@ export function displayCheck(read,locate,inspect,source,resumeQuote){
     panel.append(row);
    }
   }
-  panel.replaceChildren();toggle(false);
-  button.onclick=()=>toggle(panel.hidden);
+  unfit.hidden=!blocked;alternate.hidden=!rotated;
+  unfit.textContent=uiText.unfit+' · '+blocked;alternate.textContent=uiText.alternate+' · '+rotated;
+  if(tab==='unfit'&&!blocked||tab==='alternate'&&!rotated||tab==='products'&&button.hidden)tab='';
+  panel.replaceChildren();toggle(['unfit','alternate','products'].includes(tab));
+  button.onclick=()=>switchTab(panel.hidden?'products':'');
  }
+ function switchTab(key){
+  tab=tab===key?'':key;search.value='';selected=null;draw();
+ }
+ pending.onclick=()=>switchTab('pending');
+ unfit.onclick=()=>switchTab('unfit');
+ alternate.onclick=()=>switchTab('alternate');
+ search.oninput=()=>{tab='';selected=null;draw()};
+ search.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)list.querySelector('section .bare')?.click()};
  function sync(){
   if(current===source()&&read().info.count)return;
-  current=source();selected=preference=null;
+  current=source();selected=preference=null;search.value='';tab='';
   back.hidden=true;fromQuote=false;quoteScroll=0;
  }
  function draw(){
@@ -134,10 +186,18 @@ export function displayCheck(read,locate,inspect,source,resumeQuote){
   reviewed=m;
   const missing=new Set(m.inventory.shortages.map(s=>s.rack.id));
   for(const r of units)if(r.cat===UNASSIGNED)missing.add(r.id);
-  filter.disabled=!missing.size;filter.checked=!!missing.size&&(preference??true);
-  next.hidden=missing.size<2;
+  const awaiting=units.filter(r=>r.cat===UNASSIGNED).length;
+  if(!awaiting&&tab==='pending')tab='';
+  pending.hidden=!awaiting;pending.textContent=uiText.unassigned+' · '+awaiting;
+  const query=search.value.trim().normalize('NFKC').replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)&15)).replace(/^#/,'');
+  const index=/^[0-9]{1,4}$/.test(query)?Number(query)-1:-1;
+  filter.disabled=!missing.size;filter.checked=!query&&!!missing.size&&(tab==='pending'||(preference??true));
+  next.hidden=missing.size<2||!!query||tab==='pending';
   products(m,missing.size);
-  const rows=units.map((r,i)=>({r,i})).filter(({r})=>!filter.checked||missing.has(r.id));
+  const rows=units.map((r,i)=>({r,i})).filter(({r,i})=>query?i===index:tab==='pending'?r.cat===UNASSIGNED:!filter.checked||missing.has(r.id));
+  search.setAttribute('aria-invalid',String(!!query&&!rows.length));
+  if(query)$('stock-result').textContent=rows.length?'#'+(index+1)+' / '+units.length:format(uiText.invalidRack,units.length);
+  if(tab==='pending')$('stock-result').textContent=uiText.pendingDisplay;
   list.replaceChildren();list.scrollTop=0;
   let cursor=0;
   const more=make('button',uiText.showMoreRacks);more.className='action';
@@ -188,9 +248,10 @@ export function displayCheck(read,locate,inspect,source,resumeQuote){
   $('return-quote').hidden=!quote;
   back.hidden=true;dlg.returnValue='';dlg.showModal();draw();
  }
- filter.onchange=()=>{preference=filter.checked;draw()};
- $('check-stock').onclick=()=>open(!back.hidden&&fromQuote);
+ filter.onchange=()=>{preference=filter.checked;search.value='';tab='';draw()};
+ $('check-stock').onclick=()=>{if(back.hidden){tab='';search.value=''}open(!back.hidden&&fromQuote)};
  $('quote-stock').onclick=()=>{
+  tab='';search.value='';
   open(true);
   const {misses,audit}=read().inventory;
   if(!misses&&audit.blocked&&!read().units.some(r=>r.cat===UNASSIGNED)){

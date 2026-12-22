@@ -7,7 +7,7 @@ import {checkoutReserve} from './plan.js';
 import {drawingType,endList,drawingBasis} from './drawn-layout.js';
 
 // 方案型号使用模型库的稳定标识；不冒充采购商的 SKU。按实际渲染尺寸合并同款。
-const types=[...FIXTURES.map(f=>f.id),'wall','island','beauty','toys','cad_wall','cad_island','cad_acrylic','cad_table','cad_round'];
+const types=[...FIXTURES.map(f=>f.id),'wall','island','beauty','toys','cad_wall','cad_island','cad_acrylic','cad_table','cad_stationery','cad_color','cad_round'];
 export function bill(m){
  const list=new Map();
  for(const r of m.units){
@@ -35,6 +35,19 @@ function options(m,id){
  }
  return spec;
 }
+function assignments(m){
+ // 柜号与陈列检查一致；先列专台，连续同类调整压成号段。
+ const rows=m.units.filter(r=>r.type!=='counter'),lines=[];
+ for(let i=0;i<rows.length;i++){
+  const r=rows[i];
+  if(!r.manual||!r.drawing)continue;
+  const id=drawingType(r),start=i+1;
+  while(rows[i+1]?.manual&&rows[i+1].drawing&&drawingType(rows[i+1])===id&&rows[i+1].cat===r.cat)i++;
+  lines.push({special:!!r.use,n:i+2-start,parts:['\n#'+start+(start===i+1?'':'–'+(i+1))+' ',
+   label(names[id]),' → ',label(departments[r.cat])]});
+ }
+ return lines.sort((a,b)=>Number(b.special)-Number(a.special));
+}
 function summary(m,items,only=false,attach=false){
  const n=m.info.count;
  const title=[label(n?'shopDesign':'manualPlan'),' · '+m.area+' m²'];
@@ -46,6 +59,7 @@ function summary(m,items,only=false,attach=false){
   parts.push('\n',label('cadSection',m.part,m.parts));
   if(m.role)parts.push(' · ',label(m.role));
   parts.push(' · ',label(drawingBasis(m)));
+  if(m.outlineChanged)parts.push(' · ',label('boundaryEdited'));
   if(m.area!==m.paperArea)parts.push('\n',label('insideEstimate',m.paperArea));
   if(m.sales)parts.push('\n',label('salesReported',m.sales));
   if(m.drawn){
@@ -87,12 +101,26 @@ function summary(m,items,only=false,attach=false){
  });
  // 在同一备注框内整行保留型号；超长非标清单改用明确标记的分类汇总。
  // 不能把截断后的商品数量冒充全量，也不能使超长消息卡在交接页。
- if(m.drawn&&(parts.length+detail.length>240||render(parts).length+render(detail).length>1500)){
+ const edits=m.drawn&&!only?assignments(m):[];
+ const over=(a,b)=>a.length+b.length>240||render(a).length+render(b).length>1500;
+ if(m.drawn&&over(parts,[...detail,...edits.flatMap(line=>line.parts)])){
   const counts=new Map();
   for(const item of items)counts.set(item.id,(counts.get(item.id)||0)+item.qty);
   parts.push('\n',label('cadDetailed',items.length));
   for(const [id,qty] of counts)parts.push('\n',label(names[id]),' × '+qty);
  }else parts.splice(itemStart,0,...detail);
+ if(edits.length){
+  let pending=edits.reduce((n,line)=>n+line.n,0);
+  const map=[];
+  for(const line of edits){
+   const remaining=pending-line.n;
+   const tail=remaining?['\n',label('omittedChanges',remaining)]:[];
+   if(over(parts,[...map,...line.parts,...tail]))break;
+   map.push(...line.parts);pending=remaining;
+  }
+  if(pending)map.push('\n',label('omittedChanges',pending));
+  parts.splice(itemStart,0,...map);
+ }
  // 仅携带已确认文字。每款商品整行附加，不截断尺寸或原货架清单。
  let included=0;
  if(attach&&!only){
@@ -117,6 +145,12 @@ export function setupQuote(read,graphics,source,saveScope){
  const manual=$('quote-manual'),next=$('quote-next');
  const attach=$('attach-fit'),partial=$('fit-limit');
  const goods=$('include-goods');
+ $('read-quote').onclick=()=>{
+  const text=$('reading-content');
+  text.textContent=note.value;
+  $('quote-reading').showModal();
+  text.scrollTop=0;text.focus({preventScroll:true});
+ };
  function expand(){
   if(!dialog.open)return;
   note.style.height='1px';
@@ -207,7 +241,7 @@ export function setupQuote(read,graphics,source,saveScope){
   if(restore)(warning.hidden?only:warning).focus({preventScroll:true});
   list.scrollTop=scroll;note.scrollTop=0;
  }
- for(const button of [$('quote-plan'),$('quote-list'),$('quote-details'),document.querySelector('.planner-footer .main')])button.onclick=open;
+ for(const button of [$('quote-preview-cta'),$('quote-plan'),$('quote-list'),$('quote-details'),document.querySelector('.planner-footer .main')])button.onclick=open;
  function reviewed(){
   if($('review-scope').hidden)return true;
   if(!confirm(uiText.confirmScope+'\n'+uiText.scope+': '+(goods.checked?uiText.stockScope:uiText.racksOnly)))return false;

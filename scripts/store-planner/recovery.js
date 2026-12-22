@@ -19,7 +19,7 @@ function digest(model,source){
  const xy=([a,b])=>[Math.round(50+(a-x-w/2)*s),Math.round(50+(b-z-d/2)*s)];
  const racks=model.units.filter((_,i)=>i%Math.ceil(model.units.length/200)===0);
  return {part:model.part,parts:model.parts,role:model.role,conflicts:model.review?.bad.size||0,only:!!source.onlyRacks,review:!!source.reviewScope,
-  edited:!!(source.sales||source.role!=null||model.dropped?.length||model.units.some(r=>r.placed||r.manual||r.fixedFixture)||model.paperArea&&model.area!==model.paperArea),
+  edited:!!(source.sales||source.role!=null||model.siteChanged||model.dropped?.length||model.units.some(r=>r.placed||r.manual||r.fixedFixture)||model.paperArea&&model.area!==model.paperArea),
   outline:model.outline.map(xy),racks:racks.map(r=>footprint(r).map(xy))};
 }
 function tile(row,active){

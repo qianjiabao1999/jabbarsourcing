@@ -40,9 +40,13 @@ export function classicSlots(model,r,library){
   const qty=Math.max(1,Math.min(10,Math.floor(span*1000/(p.w+gap)))),cell=span/qty;
   const cs=Math.cos(angle),sn=Math.sin(angle);
   const rows=front?1:Math.max(1,Math.min(rowsMax,Math.floor(depth/(p.d/1000+.022))));
+   // 长展示台按连续色块陈列。副款必须放得进原格，不能缩放、加深层板或增加数量。
+   const alternate=r.drawing==='table'&&qty>=4?library.find(q=>q.cat===k&&q.id!==p.id&&
+    q.w<=Math.min(p.w,cell*1000-8)&&q.d<=p.d&&q.h<=room*1000-10):null;
   for(let j=0;j<qty;j++)for(let n=0;n<rows;n++){
-   const offset=(j-(qty-1)/2)*cell,forward=-p.d*.0005-.005-(p.d*.001+.014)*n;
-   add(p,x+offset*cs+forward*sn,y,z-offset*sn+forward*cs,angle,level,j,qty,n>0);
+    const item=alternate&&j>=Math.ceil(qty*.6)?alternate:p;
+    const offset=(j-(qty-1)/2)*cell,forward=-item.d*.0005-.005-(item.d*.001+.014)*n;
+    add(item,x+offset*cs+forward*sn,y,z-offset*sn+forward*cs,angle,level,j,qty,n>0);
   }
  }
  const step=pitchFor(r);

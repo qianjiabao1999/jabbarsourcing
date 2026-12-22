@@ -71,6 +71,10 @@ function designData(source,model,local){
  // 只在本机草稿保留布尔选项。外部方案不能预选用户的询价范围。
  if(local&&source.onlyRacks===true)options.onlyRacks=true;
  if(local&&source.reviewScope===true)options.reviewScope=true;
+ if(local&&model.lockedCover){
+  const {eye,yaw,pitch,zoom}=model.lockedCover;
+  options.cover=[...eye,yaw,pitch,zoom];
+ }
  const manual=model.units.filter(r=>r.manual).map(r=>r.id);
  const fixed=model.units.filter(r=>r.fixedFixture&&!r.placed).map(r=>r.id);
  return {plan,options,assignments,manual,...(fixed.length?{fixed}:{}),placements:placements(model)};
@@ -200,6 +204,12 @@ function restoreDesign(data,library,local,section){
   outline:plan.outline,blocks:plan.blocks,windows:windows.map(d=>({...opening(d),sill:d.sill})),
   door:{...opening(plan.door),extra:(plan.door.extra||[]).map(opening)}});
  const model=restorePlacements(layout(source,opts),data.placements);
+ // 机位是本地草稿偏好，外部工程不能向渲染器注入视角或其它属性。
+ if(local&&Array.isArray(o.cover)&&o.cover.length===5&&o.cover.every(Number.isFinite)){
+  const [x,z,yaw,pitch,zoom]=o.cover;
+  if(Math.max(Math.abs(x),Math.abs(z))<180&&Math.abs(yaw)<1e6&&pitch>=-1.09&&pitch<=.86&&zoom>=.81&&zoom<=1.76)
+   model.lockedCover={mode:'inside',eye:[x,z],yaw,pitch,zoom,pan:[0,0],altitude:1.59,progress:1};
+ }
  if(!Array.isArray(assignments)||assignments.length>3000||assignments.some(a=>!Array.isArray(a)))throw Error(uiText.mismatchCount);
  // 旧项目可能包含被新连通性检查排除的货架，不能因此丢弃其余已保存的设置。
  const active=assignments.filter(([id])=>!model.removed.includes(id));

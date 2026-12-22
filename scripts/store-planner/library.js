@@ -23,6 +23,7 @@ export function assemble(model,options={}){
  const root=new T.Group();
  root.name='Jabbar-'+(model.isolated?.id||model.area+'sqm');
  root.userData={version:REVISION,units:'meters',axes:'Y up, +Z front',source:'Jabbar Sourcing | Parametric Retail Studio'};
+ if(options.meta)Object.assign(root.userData,options.meta);
  const mats=new Map(),groups=new Map(),s=new T.Scene();
  const layer=(id,parent=root)=>{
   const key=parent.id+':'+id;
@@ -42,6 +43,24 @@ export function assemble(model,options={}){
   mesh.name=name;mesh.applyMatrix4(matrix);parent.add(mesh);
  }
  const shop=decorate(s,model,model.isolated,exportPiece,options);
+ // 原点共用只适用于整店；每个柜组以自己的落地点为轴，端头、柜体和商品一起转动。
+ // 构造器输出整店坐标，逐级减去父级平移，合并任意批次的世界坐标不变。
+ if(!model.isolated){
+  const bounds=new T.Box3(),center=new T.Vector3();
+  for(const r of model.units){
+   const rack=groups.get(root.id+':'+r.id);
+   if(!rack)continue;
+   for(const part of rack.children)if(part.isGroup){
+    bounds.setFromObject(part);
+    if(bounds.isEmpty())continue;
+    bounds.getCenter(center);
+    part.position.copy(center);
+    for(const mesh of part.children)mesh.position.sub(center);
+   }
+   rack.position.set(r.c[0],0,r.c[1]);
+   for(const piece of rack.children)piece.position.sub(rack.position);
+  }
+ }
  if(!model.isolated&&!options.noRoom){
   for(const obj of [...shop.root.children,...shop.ceiling.children]){
    if(!obj.isMesh||obj.isInstancedMesh)continue;

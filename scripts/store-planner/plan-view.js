@@ -5,7 +5,7 @@ import {uiText} from './uiText.js';
 import {base} from './models.js';
 
 // 视口变换只作用于预览，选架和缩放都通过同一逆变换回到米制坐标。
-export function planView(canvas,getMap,getModel,paint,inspect){
+export function planView(canvas,getMap,getModel,paint,inspect,clearIssue=()=>{}){
  const $=id=>document.getElementById(id);
  const tip=$('rack-hover'),pointers=new Map();
  const view={pan:[0,0],zoom:1,mark:false,selection:null};
@@ -19,6 +19,7 @@ export function planView(canvas,getMap,getModel,paint,inspect){
   tip.hidden=true;view.zoom=next;canvas.classList.toggle('magnified',next>1);paint();
  }
  function reset(draw=true){
+  clearIssue();
   Object.assign(view,{zoom:1,pan:[0,0],mark:false,selection:null});
   tip.hidden=true;canvas.classList.remove('magnified');
   if(draw)paint();
@@ -43,17 +44,18 @@ export function planView(canvas,getMap,getModel,paint,inspect){
  }
  function choose(r){
   if(!r)return;
+  if(view.selection!==r.id){view.mark=false;clearIssue()}
   view.selection=r.id;tip.hidden=true;paint();inspect(r);
  }
  function pick(p,touch){
   const hits=near(p,touch?15:9);
-  if(!hits.length){view.selection=null;paint();return}
+  if(!hits.length){clearIssue();view.mark=false;view.selection=null;paint();return}
   const close=hits.filter(h=>h.d<hits[0].d+3);
   if(hits[0].d<.01||close.length===1)return choose(hits[0].r);
   const dlg=$('rack-choices'),list=$('rack-candidates');list.replaceChildren();
   for(const {r} of close){
    const b=document.createElement('button');b.className='bare';b.textContent=title(r)+' · #'+(getModel().units.indexOf(r)+1);
-   b.onfocus=b.onpointerenter=()=>{view.selection=r.id;paint()};
+   b.onfocus=b.onpointerenter=()=>{if(view.selection!==r.id){clearIssue();view.mark=false}view.selection=r.id;paint()};
    b.onclick=()=>{dlg.close();choose(r)};list.append(b);
   }
   dlg.showModal();
@@ -105,6 +107,7 @@ export function planView(canvas,getMap,getModel,paint,inspect){
   else if(e.key==='0')reset();
   else if(e.key==='Enter'&&view.selection)choose(getModel().units.find(r=>r.id===view.selection));
   else if(e.key.startsWith('Arrow')){
+   clearIssue();view.mark=false;
    const a=getModel().units;if(!a.length)return;
    const i=a.findIndex(r=>r.id===view.selection),step=['ArrowLeft','ArrowUp'].includes(e.key)?-1:1;
    const r=a[((i<0&&step<0?0:i)+step+a.length)%a.length];view.selection=r.id;

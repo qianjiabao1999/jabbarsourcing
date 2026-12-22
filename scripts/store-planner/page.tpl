@@ -88,10 +88,12 @@
    <div id="feedback" hidden>
     <div id="notes" role="status" hidden></div>
     <div class="find-clearance">
+     <button id="review-notes" class="action" aria-expanded="false" aria-controls="notes">{{t.viewNotices}}</button>
      <button id="cad-locate" class="action" hidden>{{t.cadLocate}}</button>
-     <button id="fix-gap" class="action" aria-haspopup="dialog" hidden>{{t.fixGap}}</button>
      <button id="locate-aisle" class="action" hidden>{{t.locateAisle}}</button>
+     <button id="review-stock" class="action" aria-haspopup="dialog" hidden>{{t.stockCheck}}</button>
      <button id="locate-gap" class="action" hidden><i data-ic="map"></i>{{t.locate}}</button>
+     <button id="fix-gap" class="action" aria-haspopup="dialog" hidden>{{t.fixGap}}</button>
     </div>
    </div>
    <div id="stage">
@@ -112,9 +114,11 @@
     <div class="empty" id="empty" hidden></div>
     <button id="mobile-back" class="icon" hidden aria-label="{{t.collapse}}"><i data-ic="close"></i></button>
    </div>
+   <button id="quote-preview-cta" class="main" aria-haspopup="dialog" aria-controls="quote-review">{{t.quotePlan}}</button>
    <div id="plan-bar" hidden><span>{{t.hintPlan}}</span></div>
    <button id="stock-return" class="bare" hidden>{{t.returnCheck}}</button>
    <div id="spots" aria-label="{{t.spots}}" hidden></div>
+   <small id="cover-reset" role="status" hidden>{{t.coverLost}}</small>
    <div class="guide" id="guide">
     <button id="movie" class="movie"><i data-ic="play"></i>{{t.playTour}}<span>{{t.duration}}</span></button>
     <span id="hint"></span>
@@ -229,6 +233,7 @@
      <button id="blue-reset" class="icon" aria-label="{{t.centerPlan}}"><i data-ic="reset"></i></button>
     </div>
     <button id="undo" class="icon" aria-label="{{t.undoEdit}}" title="{{t.undo}}"><i data-ic="undo"></i></button>
+    <button id="redo" class="icon" aria-label="{{t.redoEdit}}" title="{{t.redoEdit}}" disabled><i data-ic="undo"></i></button>
    </div>
    <div class="planbox">
     <canvas id="map" tabindex="0" aria-label="{{t.mapHint}}"></canvas>
@@ -247,6 +252,8 @@
    <div id="cad-tools" hidden>
     <label>{{t.cadPart}}<select id="cad-part" dir="auto"></select></label>
     <label>{{t.cadMode}}<select id="cad-mode"><option value="original">{{t.cadOriginal}}</option><option value="auto">{{t.cadAuto}}</option></select></label>
+    <button id="compare-layouts" class="action" aria-haspopup="dialog" aria-controls="layout-options">{{t.compareDesigns}}</button>
+    <small id="layout-delta" role="status" hidden></small>
     <p id="cad-info" role="status"></p>
    </div>
    <p id="scan-status"></p>
@@ -258,7 +265,9 @@
    <div id="area-extras" hidden>
     <div id="zone-thumbs" role="group" aria-label="{{t.cadPart}}" hidden></div>
     <p id="sheet-area" hidden></p>
+    <p id="pending-zone-note" class="warn" hidden></p>
     <p id="scale-risk" class="warn" role="status" hidden></p>
+    <button id="retain-scale" class="action" hidden></button>
     <button id="original-area" class="action" hidden>{{t.resetScale}}</button>
     <label>{{t.zoneRole}}<select id="zone-role"></select></label>
     <label>{{t.tradingArea}}<span class="input-unit"><input id="sales-area" type="text" inputmode="decimal" autocomplete="off" aria-describedby="sales-help edit-msg"><span>m²</span></span></label>
@@ -295,6 +304,12 @@
  <div class="stock-tools"><strong id="stock-result" role="status"></strong>
   <button id="stock-products" class="action" aria-expanded="false" aria-controls="unshown" hidden></button>
  </div>
+ <div class="stock-query">
+  <label><span>{{t.rackNumber}}</span><input type="search" id="stock-find" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="#" dir="ltr" aria-controls="stock-list"></label>
+  <button id="stock-pending" class="action" aria-pressed="false" hidden></button>
+  <button id="stock-unfit" class="action" aria-pressed="false" hidden></button>
+  <button id="stock-alternate" class="action" aria-pressed="false" hidden></button>
+ </div>
  <div id="unshown" tabindex="0" hidden></div>
  <div class="stock-tools">
   <label class="stock-filter"><input type="checkbox" id="issues-only">{{t.stockOnly}}</label>
@@ -312,7 +327,7 @@
  <button id="quote-details" class="main">{{t.quotePlan}}</button>
 </dialog>
 <dialog id="quote-review" aria-labelledby="quote-title">
- <div class="modal-title"><h2 id="quote-title">{{t.quotePreview}}</h2><button data-close class="icon" aria-label="{{t.close}}"><i data-ic="close"></i></button></div>
+ <div class="modal-title"><h2 id="quote-title">{{t.quotePreview}}</h2>  <button id="read-quote" class="action" aria-haspopup="dialog" aria-controls="quote-reading">{{t.readQuote}}</button><button data-close class="icon" aria-label="{{t.close}}"><i data-ic="close"></i></button></div>
  <div id="quote-scope">
   <p id="quote-overview"></p>
   <div id="quote-options" role="radiogroup" aria-label="{{t.scope}}">
@@ -341,6 +356,15 @@
  <p id="handoff-status" role="status"></p>
  <a id="quote-manual" class="link action" href="{{HOME}}inquiry/" target="_blank" rel="noopener noreferrer" hidden>{{t.manualInquiry}}</a>
 </dialog>
+<dialog id="layout-options" aria-labelledby="comparison-title">
+ <div class="modal-title"><h2 id="comparison-title">{{t.compareDesigns}}</h2><button data-close class="icon" aria-label="{{t.close}}"><i data-ic="close"></i></button></div>
+ <p id="comparison-hint">{{t.compareHint}}</p>
+ <div id="layout-cards"></div>
+</dialog>
+<dialog id="quote-reading" aria-labelledby="reading-title">
+ <div class="modal-title"><h2 id="reading-title">{{t.quotePreview}}</h2><button class="icon" data-close aria-label="{{t.close}}"><i data-ic="close"></i></button></div>
+ <div id="reading-content" tabindex="0"></div>
+</dialog>
 <dialog id="rack-choices" aria-labelledby="pick-title">
  <div class="modal-title"><h2 id="pick-title">{{t.chooseModel}}</h2><button data-close class="icon" aria-label="{{t.cancel}}"><i data-ic="close"></i></button></div>
  <div id="rack-candidates"></div>
@@ -358,6 +382,7 @@
  <label id="same-size" hidden>{{t.swapShelf}}<select id="same-id"></select></label>
  <label>{{t.productGroup}}<select id="shelf-cat"></select></label>
  <label id="bulk-label">{{t.applyTo}}<select id="bulk-scope"></select></label>
+ <div id="display-preview" aria-live="polite" hidden></div>
  <p id="stock-origin"></p>
  <button id="follow-theme" class="link" hidden>{{t.followTheme}}</button>
  <p id="one-only">{{t.oneOnly}}</p>
@@ -391,7 +416,7 @@
   </div>
  </div>
  <div class="position-check">
-  <div id="position-note" role="status"></div>
+  <div><div id="position-note" role="status"></div><div id="position-impact" aria-live="polite" hidden></div></div>
   <button class="action" id="suggest-rack">{{t.bestPlace}}</button>
  </div>
  <div class="position-actions">
@@ -458,13 +483,18 @@
 <dialog id="output" aria-labelledby="export-title">
  <div class="modal-title"><h2 id="export-title">{{t.exports}}</h2><button data-close class="icon" aria-label="{{t.close}}"><i data-ic="close"></i></button></div>
  <p>{{t.exportHint}}</p>
+  <figure id="cover-box" hidden><canvas width="360" height="245" id="cover-preview" aria-hidden="true"></canvas><figcaption>{{t.coverPreview}}</figcaption></figure>
  <p id="export-limit" class="warn" role="status" hidden></p>
+  <p id="batch-alert" class="warn" hidden>{{t.batchStale}}</p>
+  <div id="edition-label" dir="auto"></div>
  <div id="exports" class="option-list">
   <button data-out="project"><i data-ic="copy"></i><span><b>{{t.projectJson}}</b><small>{{t.projectHelp}}</small></span></button>
   <button data-out="store"><i data-ic="cube"></i><span><b>{{t.shopGlb}}</b><small>{{t.shopHelp}}</small></span></button>
   <button data-out="shell"><i data-ic="cube"></i><span><b>{{t.shellGlb}}</b><small>{{t.shellHelp}}</small></span></button>
-  <label id="batch-options" hidden>{{t.glbBatch}}<select id="export-batch"></select><small>{{t.batchHelp}}</small></label>
+   <button data-out="kit" hidden><i data-ic="download"></i><span><b>{{t.allBatches}}</b><small id="batch-progress"></small></span></button>
+   <label id="batch-options" hidden>{{t.glbBatch}}<select id="export-batch"></select><small>{{t.batchHelp}}</small></label>
   <button data-out="portion" hidden><i data-ic="download"></i><span><b>{{t.batchDownload}}</b></span></button>
+   <button data-out="manifest" hidden><i data-ic="copy"></i><span><b>{{t.batchManifest}}</b></span></button>
   <button data-out="film"><i data-ic="play"></i><span><b>{{t.tourVideo}}</b><small>{{t.videoHelp}}</small></span></button>
   <button data-out="sheet"><i data-ic="paper"></i><span><b>{{t.summaryImage}}</b><small>{{t.summaryHelp}}</small></span></button>
   <button data-out="current"><i data-ic="eye"></i><span><b>{{t.snapshot}}</b><small>{{t.snapshotHelp}}</small></span></button>

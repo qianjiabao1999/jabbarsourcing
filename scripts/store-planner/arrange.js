@@ -47,6 +47,18 @@ function revise(model,units,dropped){
  return summarize(result);
 }
 const position=r=>({...r,c:[...r.c],U:[...r.U],angle:Math.atan2(r.U[1],r.U[0]),edge:undefined,placed:true});
+// 同一排作为一个事务进行校验。先替换整排，再检查端头、邻柜、边界和可达性。
+export function shiftRun(model,run,delta){
+ const ids=new Set(run.map(r=>r.id));
+ if(!ids.size||run.some(r=>r.type==='counter'||!model.units.includes(r)))throw Error(uiText.badPlan);
+ const units=model.units.map(r=>ids.has(r.id)?position({...r,c:r.c.map((v,i)=>v+delta[i])}):r);
+ const candidate={...model,units};
+ for(const r of units)if(ids.has(r.id)){
+  const warning=obstruction(candidate,r);
+  if(warning)throw Error(warning);
+ }
+ return revise(model,units,[...(model.dropped||[])]);
+}
 export function adjustRack(model,r,remove=false){
  const dropped=[...(model.dropped||[])],units=model.units.slice(),i=units.findIndex(u=>u.id===r.id);
  if(remove){

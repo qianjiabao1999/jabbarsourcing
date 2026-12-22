@@ -1,13 +1,27 @@
-import {drawnName,accessories,isRound} from './drawn-layout.js';
+import {drawnName,accessories,isRound,sameRun} from './drawn-layout.js';
 import {uiText,format} from './uiText.js';
 import {FIXTURES} from './fixtures.js';
 import {SHELVES} from './models.js';
 import {CATS,bounds,footprint,plus,minus,mul,perpendicular,dist,clamp,facingGap,roundGap,checkoutGap,checkoutReserve,mix} from './plan.js';
 import {drawPlan,fitView,poly,tag} from './draw.js';
-import {adjustRack,createRack,obstruction,canReachAll} from './arrange.js';
+import {adjustRack,createRack,obstruction,canReachAll,shiftRun} from './arrange.js';
 
 const $=id=>document.getElementById(id);
 const orientation=r=>Math.atan2(r.U[1],r.U[0]);
+const distance=g=>g?.d??Infinity;
+const degraded=(before,after)=>['facing','radial','checkout'].some(k=>
+ distance(after[k])+1e-5<Math.min(distance(before[k]),k==='checkout'?checkoutReserve:before.config.spacing))||
+ (after.review?.rows||0)>(before.review?.rows||0);
+function changesText(m,next,r,count){
+ const width=g=>g?g.d.toFixed(3):'—',row=m.units.find(u=>u.id===r.id);
+ return [
+  row&&format(uiText.affectedRacks,count,dist(row.c,r.c).toFixed(2)),
+  m.review&&uiText.conflicts+' '+m.review.bad.size+' → '+next.review.bad.size,
+  (m.facing||next.facing)&&uiText.storeClearance+' '+width(m.facing)+' → '+width(next.facing)+' m',
+  (m.radial||next.radial)&&uiText.round+' '+width(m.radial)+' → '+width(next.radial)+' m',
+  m.review&&uiText.rowCount+' '+m.review.rows+' → '+next.review.rows,
+  count>1&&uiText.rowPreview].filter(Boolean).join(' · ');
+}
 // 仅计算与待放货架有关的间距。大店先缩小候选邻域，确认前重新检查完整布局。
 function localGap(m,r,limit=Infinity){
  const units=m.units.filter(u=>u.id!==r.id&&dist(u.c,r.c)<=limit+(u.w+u.d+r.w+r.d)/2);
@@ -75,10 +89,35 @@ function suggest(m,r,origin,reachable,refine=false){
  return null;
 }
 
+// 优先沿测距线反方向整体平移，保留同排间距、朝向和端头。排列不变时才允许并列最小值。
+function rowSuggestion(m,r,problem){
+ const old=m.units.find(u=>u.id===r.id);
+ if(!old||dist(r.c,old.c)>.0001||dist(r.U,old.U)>.0001||old.cat!==r.cat)return null;
+ const gap=problem||localGap(m,old);
+ if(!gap||gap.d<.001)return null;
+ const run=sameRun(m.units,old);
+ if(!run.length||run.length>48||run.some(u=>u.id===(gap.rack===old.id?gap.opposite:gap.rack)))return null;
+ const axis=gap.rack===r.id?minus(gap.p,gap.point):minus(gap.point,gap.p);
+ const goal=gap===m.checkout||gap.cash?checkoutReserve:m.config.spacing;
+ const step=Math.max(.01,Math.ceil((goal-gap.d)*100-1e-6)/100);
+ for(const d of new Set([step,step*.5,step*.25,.05,.02,.01])){
+  try{
+   const plan=shiftRun(m,run,mul(axis,d/gap.d)),row=plan.units.find(u=>u.id===r.id);
+   if(degraded(m,plan)||(plan.review?.bad.size||0)>(m.review?.bad.size||0))continue;
+   const better=distance(localGap(plan,row))>gap.d+.0001;
+   if(!better&&!(plan.review?.bad.size<m.review?.bad.size))continue;
+   if(!run.every(t=>(checkoutGap(plan.units,plan.units.find(u=>u.id===t.id))?.d??Infinity)>=checkoutReserve-1e-5))continue;
+   return {plan,row,ids:new Set(run.map(u=>u.id))};
+  }catch{/* 这一步超出边界、与现有物件冲突或遮挡路径，继续尝试更小步长。 */}
+ }
+ return null;
+}
 export function placementTool(commit,inspect){
  const dialog=$('position'),c=$('position-map'),g=c.getContext('2d');
  const kind=$('position-model'),section=$('position-cat'),submit=$('place-rack'),note=$('position-note');
  let m,r,origin,zoom,center,map,drag,checked,adjusted,pinch,noBetter;
+ let group,problem,trial;
+ const impact=$('position-impact');
  const unchanged=old=>old&&old.cat===r.cat&&old.fixture===r.fixture&&dist(old.c,r.c)<1e-6&&dist(old.U,r.U)<1e-6;
  const fingers=new Map();
  // 复用上次位置的可达性结果。移动、旋转都会替换坐标或方向数组。
@@ -95,10 +134,12 @@ export function placementTool(commit,inspect){
   const w=c.clientWidth,h=c.clientHeight;
   if(!dialog.open||!w||!h||!r)return;
   // 拖动时仅做即时碰撞检测，松手、微调或旋转后再查完整通道。
-  const error=obstruction(m,r)||(!drag&&!reachable(r)?uiText.noAccess:'');
+  const shown=group?.plan||m;
+  const error=group?'':obstruction(m,r)||(!drag&&!reachable(r)?uiText.noAccess:'');
   fitView(g,w,h);
-  map=drawPlan(g,{...m,units:m.units.filter(x=>x.id!==r.id)},w,h,{zoom,center,route:false,compact:true});
-  const gap=error||drag||pinch?null:localGap(m,r);
+  map=drawPlan(g,{...shown,units:shown.units.filter(x=>x.id!==r.id)},w,h,{zoom,center,route:false,compact:true});
+  if(group)for(const u of shown.units)if(group.ids.has(u.id)&&u.id!==r.id)poly(g,footprint(u).map(map.to),'#00847855','#00695d',2);
+  const gap=error||drag||pinch?null:localGap(shown,r);
   const tight=gap&&gap.d<m.config.spacing-1e-5;
   const color=error?'#ab3019':tight?'#a3530c':'#00695d';
   for(const part of accessories(r))poly(g,footprint(part).map(map.to),color+'ac',color,1.5);
@@ -118,16 +159,29 @@ export function placementTool(commit,inspect){
   const shelving=gap?.cash?gap.shelving:gap;
   const readings=[];
   if(gap?.cash)readings.push(format(uiText.cashTight,gap.d.toFixed(3),checkoutReserve.toFixed(2)));
-  if(shelving)readings.push(format(uiText.rackClearance,shelving.d.toFixed(3),m.config.spacing.toFixed(2)));
+  if(shelving)readings.push(uiText.localGap+' · '+format(uiText.rackClearance,shelving.d.toFixed(3),m.config.spacing.toFixed(2)));
   if(!gap?.cash&&!error&&!drag&&!pinch){
    const nearby=checkoutGap(m.units,r);
    if(nearby)readings.push(format(uiText.cashDistance,nearby.d.toFixed(3),checkoutReserve.toFixed(2)));
   }
   note.textContent=error||readings.join(' · ')||uiText.placeHint;
+  impact.hidden=true;
+  const original=m.units.find(t=>t.id===r.id);
+  if(original&&!drag&&!pinch&&!error&&!unchanged(original)){
+   try{
+    // 预览和提交使用同一完整模型，不以局部净距替代全店复核。
+    if(!trial||trial.c!==r.c||trial.U!==r.U||trial.cat!==r.cat){
+     trial={...r,plan:group?.plan||adjustRack(m,r)};
+    }
+    impact.hidden=false;impact.classList.toggle('warn',degraded(m,trial.plan));
+    impact.textContent=changesText(m,trial.plan,r,group?.ids.size||1);
+   }catch(e){note.textContent=e.message;submit.disabled=true}
+  }
   // 结果是当前姿态的状态，不是一次性的文案，旋屏和画布重绘后仍要可见。
   const limited=noBetter&&unchanged(noBetter);
+  if(limited&&unchanged(original)&&!drag&&!pinch)submit.disabled=false;
   if(limited)note.textContent=uiText.noBetter+' · '+note.textContent;
-  $('suggest-rack').disabled=!!limited;
+  $('suggest-rack').disabled=!!limited||!!group;
   submit.textContent=limited&&unchanged(m.units.find(t=>t.id===r.id))?uiText.rackOptions:uiText.placeRack;
   note.classList.toggle('warn',!!error||!!tight);
   $('position-minus').disabled=zoom===1;$('position-plus').disabled=zoom>=12;
@@ -141,6 +195,7 @@ export function placementTool(commit,inspect){
   zoom=clamp(scale,1,12);center=zoom===1?m.box.c:r.c;paint();
  }
  function move(p){
+  group=null;
   const {x,z,w,d}=m.box;
   adjusted=true;
   r.c=[clamp(p[0],x,x+w),clamp(p[1],z,z+d)];
@@ -153,6 +208,15 @@ export function placementTool(commit,inspect){
  $('position-plus').onclick=()=>recenter(zoom*1.6);
  $('position-minus').onclick=()=>recenter(zoom/1.6);
  $('suggest-rack').onclick=()=>{
+  group=rowSuggestion(m,r,problem);
+  if(group){r={...group.row};adjusted=true;recenter(zoom);return}
+  const old=m.units.find(t=>t.id===r.id);
+  // CAD 识别允许毫米级共边偏差；不能因手放的严格边界检查而拆掉一排已通过复核的柜。
+  const repair=old&&(m.review?m.review.bad.has(old.id):!!obstruction(m,r));
+  if(old&&unchanged(old)&&!repair&&sameRun(m.units,old).length>1){
+   // 保留完整排：不以挪走其中一节（其它节仍在瓶颈处）冒充通道达标。
+   noBetter={...r};paint();return;
+  }
   const result=suggest(m,r,null,reachable,true);
   if(!result||dist(result,r.c)<.001){
    noBetter={...r};paint();return;
@@ -162,9 +226,17 @@ export function placementTool(commit,inspect){
      (localGap(m,{...r,c:result})?.d??Infinity)<=previous+1e-6){
    noBetter={...r};paint();return;
   }
+  if(old&&!repair){
+   try{
+    const test=adjustRack(m,{...r,c:result});
+    if(degraded(m,test)||dist(result,r.c)>2&&distance(test.facing)<=distance(m.facing)+.0001&&distance(test.radial)<=distance(m.radial)+.0001){
+     noBetter={...r};paint();return;
+    }
+   }catch{noBetter={...r};paint();return}
+  }
   move(result);
  };
- $('rotate-rack').onclick=()=>{adjusted=true;r.U=perpendicular(r.U);r.angle=orientation(r);paint()};
+ $('rotate-rack').onclick=()=>{group=null;adjusted=true;r.U=perpendicular(r.U);r.angle=orientation(r);paint()};
  function local(e){
   const rect=c.getBoundingClientRect();
   return map.from([e.clientX-rect.left,e.clientY-rect.top]);
@@ -177,7 +249,7 @@ export function placementTool(commit,inspect){
   const a=c.getBoundingClientRect();return [e.clientX-a.left,e.clientY-a.top];
  }
  function cancelDrag(){
-  if(drag){r.c=drag.start;adjusted=drag.adjusted;drag=null}
+  if(drag){r.c=drag.start;adjusted=drag.adjusted;group=drag.group;trial=null;drag=null}
  }
  c.onpointerdown=e=>{
   if(e.button!==0||!map)return;
@@ -188,7 +260,7 @@ export function placementTool(commit,inspect){
    pinch={a,b};paint();return;
   }
   const p=local(e);
-  drag={id:e.pointerId,offset:dist(p,r.c)*map.s<13?minus(p,r.c):[0,0],start:r.c,adjusted};
+  drag={id:e.pointerId,offset:dist(p,r.c)*map.s<13?minus(p,r.c):[0,0],start:r.c,adjusted,group};
   point(e);
  };
  c.onpointermove=e=>{
@@ -230,7 +302,7 @@ export function placementTool(commit,inspect){
   r.c=previous?[...previous.c]:suggest(m,r,origin,reachable)||[...m.box.c];
   if(previous)paint();else recenter(1);
  };
- section.onchange=()=>{r.cat=+section.value;paint()};
+ section.onchange=()=>{group=null;r.cat=+section.value;paint()};
  submit.onclick=()=>{
   if(!r||submit.disabled)return;
   try{
@@ -243,15 +315,19 @@ export function placementTool(commit,inspect){
     }
     dialog.close();$('shelf').close();return;
    }
-   commit(adjustRack(m,r),r.id);dialog.close();
+   const plan=group?.plan||adjustRack(m,r);
+   if(old&&degraded(m,plan)&&!confirm(impact.textContent+'\n'+uiText.tradeoff))return;
+   commit(plan,r.id);dialog.close();
   }catch(e){note.classList.add('warn');note.textContent=e.message}
  };
  new ResizeObserver(paint).observe(c);
- dialog.addEventListener('close',()=>{if(!dialog.open)m=r=origin=drag=map=checked=null});
- return (model,row,duplicate=false,correct=false)=>{
+ dialog.addEventListener('close',()=>{if(!dialog.open)m=r=origin=drag=map=checked=group=trial=problem=null});
+ return (model,row,duplicate=false,correct=false,gap=null)=>{
+  problem=gap;group=trial=null;
   m=model;origin=row;drag=pinch=checked=noBetter=null;adjusted=false;fingers.clear();
   const isMove=!!row&&!duplicate;
   $('position-title').textContent=isMove?uiText.moveRack:duplicate?uiText.copyRack:uiText.addRack;
+  if(isMove)$('position-title').textContent+=' #'+(m.units.findIndex(u=>u.id===row.id)+1);
   const list=m.config.series==='classic'?Object.values(SHELVES):FIXTURES;
   kind.replaceChildren(...list.map(x=>new Option(x.name,x.id)));
   if(row?.drawing)kind.replaceChildren(new Option(drawnName(row),row.type));

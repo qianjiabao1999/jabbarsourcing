@@ -162,6 +162,13 @@ export const CONFIG={area:120,theme:0,spacing:1.2,style:'modern',direction:'alon
 export const areaRoles=['leftZone','rightZone','lowerFloor','upperFloor'];
 export const areaLabel=(cad,i=cad.active,role=cad.parts[i].role)=>[format(uiText.cadSection,i+1,cad.parts.length),uiText[role]].filter(Boolean).join(' · ');
 export const referenceLabel=cad=>cad.references?.length?format(uiText.sheetArea,cad.references.join(' / ')):'';
+// 与不可变的原测量数据比较，不能从总面积推断是否仍是原图。忽略保存时补齐的空数组。
+export const outlineKey=P=>JSON.stringify(P.map(p=>p.map(n=>Math.round(n*1e6))));
+function featuresKey(plan){
+ const keys=d=>[d.edge,d.t,d.fixed,d.ratio,d.glazed===true,d.landing];
+ return JSON.stringify([plan.blocks,keys(plan.door),(plan.door.extra||[]).map(keys),
+  (plan.windows||[]).map(d=>[...keys(d),d.sill])]);
+}
 export function site(plan,options){
  const shape=validate(plan.outline);
  if(shape)throw Error(shape);
@@ -319,6 +326,11 @@ export function layout(plan,opts={}){
   const current=plan.cad.parts[plan.cad.active];
   m.part=plan.cad.active+1;m.parts=plan.cad.parts.length;
   m.role=plan.role??current.role;m.paperArea=current.area;m.sales=plan.sales;
+   m.boundary=outlineKey(plan.outline);
+   m.outlineChanged=m.boundary!==outlineKey(current.outline);
+   m.siteChanged=m.outlineChanged||featuresKey(plan)!==featuresKey(current);
+   const {w,d}=bounds(plan.outline);
+   m.extent=[w*m.scale,d*m.scale];
   if(m.sales>o.area)throw Error(uiText.salesInvalid);
  }
  const gap=clamp(o.spacing,.88,1.8),middle=Math.max(1.58,gap*1.29,door.width*.9);
