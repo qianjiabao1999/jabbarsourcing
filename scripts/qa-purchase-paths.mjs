@@ -170,6 +170,8 @@ async function checkNumbers(p,lang) {
   const result = p.locator(".calculator-results");
   const quote = result.locator(".calculator-inquiry-cta");
   await qty.fill("1.000");
+  const savedQty = () => qty.evaluate(() => history.state?.jabbarQuickDimensionsV1?.values?.[3]);
+  assert.equal(await savedQty(), "1.000", lang + "：立即刷新前应已保存待确认的箱数原文");
   await p.reload();
   await box.waitFor();
   for (const text of ["1.000","１，０００","+1.000"]) {
@@ -179,6 +181,7 @@ async function checkNumbers(p,lang) {
   }
   await box.locator("button").last().click();
   assert.equal(await qty.inputValue(), "1000");
+  assert.equal(await savedQty(), "1000", lang + "：选择后应立即保存已确认的箱数");
   const volume = await p.locator("[data-total-cbm]").textContent();
   for (const text of ["1 000","١٬٠٠٠","1e3"]) {
     await qty.fill(text);

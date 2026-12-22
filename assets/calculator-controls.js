@@ -118,9 +118,13 @@
   form.addEventListener("keydown", function (e) {
     if (e.key === "Escape" && pending) { e.preventDefault(); complete("cancel"); }
   });
-  // 仅随本条浏览历史保留手算数字，不保存产品、备注、文件或联系方式。
+  // 本页历史只保留手算数字和单位。
   var key = "jabbarQuickDimensionsV1";
   var numeric = dims.concat([form.elements.qty, form.elements.weight]);
+  function needsChoice(field) {
+    return form.cbmNotation?.(field.value) && form.cbmText(field) === null;
+  }
+  var reviewing = numeric.map(needsChoice);
   var timer, restoring = false;
   function saveEntry() {
     clearTimeout(timer);
@@ -160,11 +164,12 @@
       if (v === null) form.setAttribute("data-restore-errors", "");
       f.value = v || "";
     });
+    reviewing = numeric.map(needsChoice);
     applied = d ? d.unit : (unit.value === "in" ? "in" : "cm");
     unit.value = applied;
     announceUnits();
     unit.disabled = submit.disabled = false;
-    // 换语延续选择；刷新和后退仍用已确认的单位，说明没有执行换算。
+    // 仅换语延续待选单位。
     if (d && d.pending && d === form.cbmLanguageEntry) return askUnit(applied === "in" ? "cm" : "in", false);
     if (retained) {
       retained.querySelector("bdi").textContent = applied;
@@ -183,8 +188,12 @@
   if (saved) { applyEntry(saved); if (saved === form.cbmLanguageEntry) saveEntry(); }
   form.addEventListener("change", saveEntry);
   form.addEventListener("input", function (e) {
-    // 提示在单位切换时收起，打字时移除会让正在编辑的输入框向上跳动。
-    if (restoring || numeric.indexOf(e.target) < 0) return;
+    var index = numeric.indexOf(e.target);
+    if (restoring || index < 0) return;
+    // 歧义输入和确认即时保存，避免刷新丢失。
+    var wasReviewing = reviewing[index];
+    reviewing[index] = needsChoice(e.target);
+    if (wasReviewing || reviewing[index]) return saveEntry();
     window.addEventListener("beforeunload", saveEntry);
     clearTimeout(timer);
     timer = setTimeout(saveEntry, 250);
@@ -197,7 +206,7 @@
   window.addEventListener("pageshow", function (e) {
     if (!e.persisted && !resumesEntry()) return;
     var entry = readEntry();
-    // 等浏览器填完表单再发布结果。
+    // 等浏览器回填。
     restoring = true;
     unit.disabled = submit.disabled = true;
     form.setAttribute("data-unit-pending", "");
