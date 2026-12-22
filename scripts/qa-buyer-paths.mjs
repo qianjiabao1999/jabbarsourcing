@@ -8,14 +8,26 @@ const output = process.env.QA_BUYER_OUTPUT_DIR;
 if (output) await mkdir(output, { recursive: true });
 const locales = ["zh","en","ar","de","es","fr","it","pt","ru","tr"];
 
-async function checkMenuExits(page, prefix, scope, sizes) {
-  const menu = page.locator(".site-nav-language");
-  const summary = menu.locator("summary");
-  for (const [width, height] of sizes) {
+// 不让上一尺寸的锚点滚动、同页导航或切语后的历史记录干扰下一次加载。
+// 沿用同一上下文的请求拦截和错误收集，每个场景仍完整加载并检查响应。
+async function menuCases(context, errors, cases, check) {
+  for (const size of cases) {
+    const page = await context.newPage();
+    page.on("pageerror", error => errors.push(error.message));
+    try {
+      await page.setViewportSize({width:size[0], height:size[1]});
+      await check(page, size);
+    } finally { await page.close(); }
+  }
+}
+
+async function checkMenuExits(context, errors, prefix, scope, sizes) {
+  await menuCases(context, errors, sizes, async (page, [width]) => {
+    const menu = page.locator(".site-nav-language");
+    const summary = menu.locator("summary");
     const label = scope + "/" + width;
-    await page.setViewportSize({width, height});
     const url = base + prefix + "#faq";
-    await page.goto(url);
+    assert.equal((await page.goto(url)).status(), 200, label);
     await page.locator(".faq-quick-tag").first().waitFor({state:"attached"});
     const open = async () => {
       await summary.focus();
@@ -38,17 +50,16 @@ async function checkMenuExits(page, prefix, scope, sizes) {
     assert.equal(page.url(), url);
     assert.equal(await menu.evaluate(el => el.open), false, label + ": 重选当前语言应收起而非覆盖章节");
     assert(await summary.evaluate(el => document.activeElement === el), label + ": 返回触发按钮");
-  }
+  });
 }
 
-async function checkLanguagePanel(page, prefix, scope) {
-  for (const [width, height, section, keyboard] of [
+async function checkLanguagePanel(context, errors, prefix, scope) {
+  await menuCases(context, errors, [
     [320, 568, "", true], [320, 568, "inquiry/", false], [320, 568, "calculator/", false],
     [430, 320, "", false], [431, 320, "", true], [1440, 900, "", false],
-  ]) {
+  ], async (page, [width, height, section, keyboard]) => {
     const label = `${scope}/${section || "home"}/${width}×${height}`;
-    await page.setViewportSize({ width, height });
-    await page.goto(base + prefix + section);
+    assert.equal((await page.goto(base + prefix + section)).status(), 200, label);
     await page.evaluate(() => window.scrollTo(0, 320));
     await page.waitForFunction(() => window.scrollY >= 300);
     const trigger = page.locator(".site-nav-language > summary");
@@ -100,7 +111,7 @@ async function checkLanguagePanel(page, prefix, scope) {
     const destination = new URL("/tr/" + section, base).href;
     await Promise.all([page.waitForURL(destination), keyboard ? page.keyboard.press("Enter") : page.touchscreen.tap(point.x, point.y)]);
     assert.equal(await page.locator("html").getAttribute("lang"), "tr", label + ": 实际激活末项应切换到土耳其语同类页面");
-  }
+  });
 }
 
 for (const engine of [chromium, webkit]) {
@@ -182,9 +193,10 @@ for (const engine of [chromium, webkit]) {
         await page.locator(".inquiry-estimate summary").click();
         assert.equal(await page.locator("[name=note]").inputValue(), "");
         assert((await page.locator(".inquiry-estimate-text").innerText()).includes("100"), scope + ": 带结果询价不得丢失尺寸");
-        await checkMenuExits(page, prefix, scope, ["ar","de"].includes(lang)
+        await page.close();
+        await checkMenuExits(context, errors, prefix, scope, ["ar","de"].includes(lang)
           ? [[320,568],[390,844],[844,390],[1024,768],[1440,900]] : [[390,844]]);
-        if (lang === "de" || lang === "ar") await checkLanguagePanel(page, prefix, scope);
+        if (lang === "de" || lang === "ar") await checkLanguagePanel(context, errors, prefix, scope);
         assert.deepEqual(errors, [], scope);
         assert.deepEqual(posts, [], scope);
       } finally { await context.close(); }

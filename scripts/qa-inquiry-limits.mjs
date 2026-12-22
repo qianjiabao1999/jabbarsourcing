@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { activateStableTarget } from "./qa-stable-target.mjs";
 
 // 调用方提供本地预览页、模拟验证器和阻止所有写请求的路由。
 export async function checkInquiryLimits(page, base, path, scope) {
@@ -41,8 +42,15 @@ export async function checkInquiryLimits(page, base, path, scope) {
     await send.click();await page.waitForFunction(n=>document.activeElement.name===n,name);
     await page.evaluate(()=>window.qaSecurityFailure());
     assert.equal(await wa.getAttribute("href"),"#"+await field.getAttribute("id"));
-    if(name==="note")await more.locator("summary").click();
-    await wa.click();assert(await field.evaluate(e=>e===document.activeElement));
+    // 校验失败会滚到状态提示，收起备注也会改变链接位置。停稳后只点一次并确认真实命中。
+    const step=scope+" / "+name+" 超限";
+    if(name==="note"){
+      await activateStableTarget(more.locator("summary"),step+" / 收起备注");
+      assert.equal(await more.evaluate(d=>d.open),false,step+"：备注应已收起");
+    }
+    await activateStableTarget(wa,step+" / 返回修正");
+    if(name==="note")assert.equal(await more.evaluate(d=>d.open),true,step+"：备注应重新展开");
+    assert(await field.evaluate(e=>e===document.activeElement),step+"：修正入口应聚焦原字段");
     await field.fill("a".repeat(limit));assert(await field.evaluate(e=>e.validity.valid));
     const text=new URL(await wa.getAttribute("href")).searchParams.get("text");
     assert(text.includes("a".repeat(limit)) && !text.includes("secure form unavailable"),scope+": 正常草稿需为买家口吻");
