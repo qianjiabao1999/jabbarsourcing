@@ -126,6 +126,7 @@ export async function plannerUpgrades(p,{via,messages,fit,has3d}){
   await p.fill('#area','135');await p.click('#quick-stock');
   await p.locator('#stock-list section .bare').first().click();
   await p.selectOption('#shelf-cat',(await p.inputValue('#shelf-cat'))==='1'?'2':'1');
+  assert.equal(await p.locator('#display-preview section').count(),2);
   await p.click('#save-shelf');await p.keyboard.press('Escape');
   await p.click('#quick-edit');await p.locator('#quick-panel #area').waitFor();
   assert.equal(await p.inputValue('#area'),'135');

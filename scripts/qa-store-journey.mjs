@@ -534,6 +534,12 @@ export async function rackCases(p,via){
   assert(await p.isEnabled('[data-out=project]')&&await p.isEnabled('[data-out=plan]'));
   assert(await p.isVisible('[data-out=shell]')&&await p.isVisible('[data-out=portion]'));
   assert(await p.locator('#export-batch option').count()>1);
+  assert(await p.isVisible('[data-out=kit]')&&await p.isVisible('[data-out=manifest]'));
   await p.locator('#output [data-close]').click();
+  const manifest=JSON.parse((await via('manifest')).toString());
+  const ids=manifest.batches.flatMap(b=>b.units.map(u=>u.id));
+  assert.equal(ids.length,manifest.unitCount);assert.equal(new Set(ids).size,ids.length);
+  assert(manifest.batches.every((b,i)=>b.room===(i===0)&&b.name.includes(manifest.edition)));
+  assert(!JSON.stringify(manifest).includes('no-public-name'));
  }finally{p.off('dialog',accept)}
 }
