@@ -79,7 +79,7 @@ export function recovery(get,accept,notify,fail){
   display(uiText.draftSaving);
   hide();
   try{
-   const {source,model}=get();
+   const {source,model,exportTag}=get();
    const data=writeProject(source,model,true);
    const pack=model.config.assets;
    const library=()=>Object.fromEntries(Object.entries(pack||{}).map(([key,v])=>{
@@ -95,7 +95,7 @@ export function recovery(get,accept,notify,fail){
     const identity=source.cad?.parts||source.image;
     const update=active&&!fork&&identity===activeImage;
     const separate=active&&!update;
-    const row={id:update?active:token(),time:Date.now(),revision:token(),area:model.area,count:model.info.count,...digest(model,source)};
+    const row={id:update?active:token(),time:Date.now(),revision:token(),area:model.area,count:model.info.count,exportTag,...digest(model,source)};
     const written=await db.write(row,data,library,!!update&&assets===pack,update?revision:null,same);
     if(!written){
      if(!same())return false;
@@ -135,7 +135,9 @@ export function recovery(get,accept,notify,fail){
    if(!fresh(row)||!library||typeof data!=='string')throw Error();
    const meshes=Object.fromEntries(Object.entries(library).map(([key,value])=>[key,value===null?nativePack[key]:value]));
    const project=await readProject(data,meshes);
-   if(!accept(project,auto))return;
+   // 导入外部 JSON 不经过此处，不能指定生成记录或伪造已导出批次。
+   const tag=row.area===project.model.area&&row.count===project.model.info.count?row.exportTag:null;
+   if(!accept(project,auto,tag))return;
    seq++;generation++;
    fork=auto?sessionStorage.getItem(copyMarker)===id||!!window.opener:id!==active||fork;
    revision=revisionOf(row);
@@ -206,7 +208,7 @@ export function recovery(get,accept,notify,fail){
  });
  $('draft-resume').onclick=()=>{if(previous)resume(previous)};
  $('draft-dismiss').onclick=hide;
- async function init(native){
+ async function init(native,edit){
   bundled=native;
   try{
    db=await draftStore();
@@ -214,6 +216,15 @@ export function recovery(get,accept,notify,fail){
    const id=sessionStorage.getItem(marker),next=sessionStorage.getItem(switching);
    sessionStorage.removeItem(switching);
    const entries=await rows();
+   if(edit&&!edit.started){
+    // 仅恢复用户明确选择的那一版。不能用“最近使用”猜是哪一张图。
+    const requested=entries.find(row=>row.exportTag===edit.edition);
+    if(toggle.checked&&requested){
+     sessionStorage.setItem(copyMarker,requested.id);
+     await resume(requested.id,true);
+    }
+    return;
+   }
    if(next&&(!toggle.checked||!entries.some(row=>row.id===id))){reset();fail(uiText.draftError);return}
    const current=entries.find(row=>row.id===id);
    // Firefox 有时把刷新报成普通导航。同一标签页的会话引用与数据库记录
@@ -249,6 +260,23 @@ export function recovery(get,accept,notify,fail){
   if(active)fork=true;
   return true;
  }
- return {init,save,carry,beforeReset,pending,get busy(){return busy},get saved(){return committed&&!!db},
+ // 已交接给询价页的版本必须可原样找回。继续编辑时另存，而不额外复制一遍当前文件。
+ function keepQuoted(tag){
+  const mark=()=>{
+   if(!committed||!active||!toggle.checked||tag!==get().exportTag)return;
+   fork=true;
+   try{sessionStorage.setItem(copyMarker,active)}catch{}
+  };
+  if(committed)mark();
+  else if(last)last.then(mark);
+ }
+ return {init,save,carry,beforeReset,pending,keepQuoted,get busy(){return busy},get saved(){return committed&&!!db},
+  get enabled(){return !!db&&toggle.checked},
+  async readyForEdit(){
+   if(!db||!toggle.checked)return false;
+   if(!committed&&!last)save();
+   const write=last;
+   return !!(write&&await write&&write===last&&committed);
+  },
   get snapshot(){return committed&&active&&toggle.checked?active+':'+revision:null}};
 }

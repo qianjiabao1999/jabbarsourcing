@@ -816,6 +816,9 @@ body.wide .placement-row{display:none}
 #apply-area{grid-column:1/-1;order:3;width:100%}
 .plan-notice{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;background:#fff6e5;border:1px solid #ecd2a1;color:#713a12;padding:10px 14px;border-radius:14px;margin-bottom:14px;overflow-wrap:anywhere}
 .plan-notice>div{flex:1 1 330px}
+#return-design.editing{background:#eff9f6;border-color:#b8ded6;color:#154d48}
+#return-status{flex:1 1 220px;min-width:0}
+#return-design #cancel-return{white-space:normal;overflow-wrap:anywhere;min-height:48px}
 .plan-notice button{flex:0 1 auto}
 #quote-source{margin-block-end:2px}
 @media(max-width:600px){.plan-notice>button{flex:1 1 120px}}
@@ -943,6 +946,16 @@ body.wide .placement-row{display:flex}
 }
 #loading{padding-top:clamp(20px,5dvh,64px);text-align:center;font-weight:650}
 #building-progress{display:block;width:min(340px,88%);height:10px;margin:12px auto;accent-color:#0b6961}
+/* 首屏先显示导入要求；模型装配完成前保留主区的 inert 锁。 */
+@media(min-height:541px){
+ body:has(>main[inert]){display:flex;flex-direction:column}
+ body:has(>main[inert]) #loading{order:1;padding:18px 12px 14px;border:1px solid var(--line);border-radius:18px;background:var(--white)}
+ body:has(>main[inert]) .planner-footer{display:none}
+ main[inert]{position:relative;overflow:clip;cursor:progress}
+ main[inert]>.intro,main[inert]>.local-info{visibility:visible}
+ main[inert]>.intro button,main[inert] #draft-open{opacity:.5}
+ main[inert]>:not(.intro,.local-info){position:absolute;inset-inline:0;top:100%}
+}
 /* 询价前先读会传送的文字，型号缩略清单按需展开。 */
 #quote-review #quote-privacy{margin:8px 0 0;line-height:1.4;min-height:0;overflow:auto;flex-shrink:0}
 @media(min-width:520px) and (max-height:450px){
@@ -1255,8 +1268,42 @@ body.wide .placement-row{display:flex}
 
 #edition-label{font-size:14px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;color:var(--muted)}
 #batch-alert{font-size:15px;line-height:1.35}
-#exports [data-out=kit]{background:#075f56;color:#fff}
-#exports [data-out=kit] small{color:#e7f8f4}
+#output{width:min(816px,calc(100% - 22px));padding:18px 20px 14px}
+#output[open]{display:flex;flex-direction:column;overflow:hidden}
+#output .modal-title{margin:0 0 4px}
+#export-context{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;column-gap:12px;margin-bottom:10px}
+#exports{min-height:0;overflow:auto;overscroll-behavior:contain;margin-inline:-5px;padding:5px;scroll-padding:6px}
+#exports .option-list{gap:9px;grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr))}
+#exports .option-list button{padding:11px 12px;gap:10px;line-height:1.32}
+#exports .option-list b{font-size:16px}
+#exports .option-list small{font-weight:500;font-size:14px;line-height:1.38}
+#exports .option-list svg{width:21px;height:21px}
+#exports [data-out=store],#output.oversized [data-out=kit]{background:#075f56;color:white;border-color:#075f56}
+#exports [data-out=store] small,#output.oversized [data-out=kit] small{color:#fff}
+#exports [data-out=store] svg,#output.oversized [data-out=kit] svg{color:inherit}
+#exports [data-out=store]:hover,#output.oversized [data-out=kit]:hover{background:#084942}
+#exports .export-parts{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);margin-top:12px;padding:12px;border-radius:14px;background:#f1f6f4;align-items:stretch}
+#exports .export-parts button{min-height:48px;border-color:#bed9d1}
+#batch-options{grid-row:span 2;border:0;padding:0;min-width:0}
+#batch-options select{width:100%;margin-block:4px}
+#exports .export-other{border-top:1px solid var(--line);margin-top:14px;padding-top:14px}
+#exports #cover-box{margin:0;gap:9px}
+#exports>p{font-size:14px;margin:10px 0 0;line-height:1.42}
+#export-process{display:flex;align-items:center;gap:12px;padding:5px 0 10px}
+#export-process progress{min-width:50px;flex:1;accent-color:var(--brand-teal)}
+#export-process button{flex:0 1 auto;min-height:48px;white-space:normal;overflow-wrap:anywhere}
+#export-stage{min-width:0;overflow-wrap:anywhere}
+@media(max-width:660px){
+ #output{padding:10px 14px;max-height:calc(100dvh - 16px)}
+ #exports .option-list,#exports .export-parts{grid-template-columns:minmax(0,1fr)}
+ #export-context{margin-bottom:4px;font-size:15px}
+ #export-process{font-size:14px;gap:6px}
+}
+@media(max-height:460px) and (min-width:480px){
+ #output{padding:6px 14px;max-height:calc(100dvh - 12px)}
+ #exports .export-models{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #export-context{margin-bottom:0}
+}
 
 #compare-layouts,#layout-delta{white-space:normal;overflow-wrap:anywhere;color:var(--brand-teal)}
 #compare-layouts{width:100%;border:1px solid #bfdcd4;border-radius:10px;background:#f2f8f6;min-height:44px;font-weight:650}

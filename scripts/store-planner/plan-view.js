@@ -1,4 +1,5 @@
 import {isRound,drawnName} from './drawn-layout.js';
+import {rackNumber} from './rack-label.js';
 import {CATS,dist,plus,minus,mul,clamp,mix,footprint,nearest,touches} from './plan.js';
 import {fixtures} from './fixtures.js';
 import {uiText} from './uiText.js';
@@ -54,7 +55,8 @@ export function planView(canvas,getMap,getModel,paint,inspect,clearIssue=()=>{})
   if(hits[0].d<.01||close.length===1)return choose(hits[0].r);
   const dlg=$('rack-choices'),list=$('rack-candidates');list.replaceChildren();
   for(const {r} of close){
-   const b=document.createElement('button');b.className='bare';b.textContent=title(r)+' · #'+(getModel().units.indexOf(r)+1);
+   const b=document.createElement('button');b.className='bare';
+   b.textContent=title(r)+(r.type==='counter'?'':' · #'+rackNumber(getModel(),r.id));
    b.onfocus=b.onpointerenter=()=>{if(view.selection!==r.id){clearIssue();view.mark=false}view.selection=r.id;paint()};
    b.onclick=()=>{dlg.close();choose(r)};list.append(b);
   }

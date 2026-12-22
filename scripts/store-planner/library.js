@@ -2,6 +2,7 @@ import {uiText} from './uiText.js';
 import * as T from 'three';
 import {GLTFExporter} from 'three/examples/jsm/exporters/GLTFExporter.js';
 import {decorate} from './merch.js';
+import {rackLabel} from './rack-label.js';
 import {MODELS,PRODUCTS,rackDef,stock,REVISION,base} from './models.js';
 
 // 本页中的独立预览、货架试排和物料导出由同一个构造器生成，不把截图当作模型。
@@ -47,9 +48,16 @@ export function assemble(model,options={}){
  // 构造器输出整店坐标，逐级减去父级平移，合并任意批次的世界坐标不变。
  if(!model.isolated){
   const bounds=new T.Box3(),center=new T.Vector3();
+  let number=0;
   for(const r of model.units){
+   if(r.type!=='counter')number++;
    const rack=groups.get(root.id+':'+r.id);
    if(!rack)continue;
+   if(r.type!=='counter'){
+    const label=rackLabel(r,number);
+    rack.name=label.node;
+    rack.userData={rackId:r.id,rackNumber:number,rackType:label.kind,batch:options.meta?.part||0};
+   }
    for(const part of rack.children)if(part.isGroup){
     bounds.setFromObject(part);
     if(bounds.isEmpty())continue;

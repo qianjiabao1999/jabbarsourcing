@@ -24,6 +24,7 @@ import {filmController,imageOutput,savePNG,coverPreview} from './output.js';
 import {labelZones} from './film.js';
 import {modelFile,saveBlob} from './library.js';
 import {exportSet} from './export-kit.js';
+import {rackNumber} from './rack-label.js';
 import {writeProject,readProject,sectionSnapshot} from './project.js';
 import {recovery} from './recovery.js';
 import {modelStudio,frontView} from './lab.js';
@@ -108,7 +109,8 @@ function syncGraphics(){
  $('models').disabled=failed;
  updateActions();
  for(const b of document.querySelectorAll('[data-out]')){
-  if(['sheet','film','store','shell','portion'].includes(b.dataset.out))b.disabled=failed||b.dataset.out==='store'&&state.model?.info.count>220;
+  // GLB 模型在 CPU 上构建，不需要 WebGL 预览上下文。
+  if(['sheet','film'].includes(b.dataset.out))b.disabled=failed;
  }
 }
 if(view)view.onContext=ready=>{
@@ -267,7 +269,7 @@ function inspectShelf(row){
   $('shelf-info').textContent=p.name+' · '+[p.w,p.d,p.h].join(' × ')+' mm · '+(p.key==='hook'?uiText.hookInfo:format(uiText.deckCount,p.decks.length));
  }
  if(row.estimated)$('shelf-info').textContent+=' · '+uiText.heightEstimate;
- $('shelf-info').textContent='#'+(state.model.units.filter(r=>r.type!=='counter').indexOf(row)+1)+' · '+$('shelf-info').textContent;
+ $('shelf-info').textContent='#'+rackNumber(state.model,row.id)+' · '+$('shelf-info').textContent;
  $('stock-origin').textContent=row.manual?uiText.byHand:row.use?uiText.fromPlan+' · '+drawnName(row):uiText.suggestedStock;
  const rowSize=sameRun(state.model.units,row).length;
  const groupSize=state.model.units.filter(r=>r.type!=='counter'&&r.cat===row.cat).length;
@@ -363,12 +365,12 @@ function clearIssue(){
  $('fix-gap').textContent=uiText.fixGap;
 }
 function chooseIssue(m,id,text,gap){
- const i=m.units.findIndex(r=>r.id===id&&r.type!=='counter');
- if(i<0)return;
+ const number=rackNumber(m,id);
+ if(!number)return;
  selectedIssue={model:m,id,gap};
  expandNotes(true);
- $('notes').hidden=false;$('notes').textContent='#'+(i+1)+' · '+text;
- $('fix-gap').textContent=uiText.fixGap+' #'+(i+1);
+ $('notes').hidden=false;$('notes').textContent='#'+number+' · '+text;
+ $('fix-gap').textContent=uiText.fixGap+' #'+number;
 }
 $('cad-locate').onclick=()=>{
  const m=state.model,ids=[...(m.review?.bad||[])];
@@ -465,12 +467,19 @@ function updateActions(){
  $('apply-area').hidden=!different||!readArea(area.value);
  if(different)$('restore-area').hidden=false;
  if(failedFile&&state.model)$('file-active').textContent=format(uiText.openFailed,sourceType()+' · '+state.config.area+' m² · '+format(uiText.totalCount,state.model.info.count));
- const locked=stale||!!failedFile||reading;
- $('export').disabled=stale||exporting;
- $('movie').disabled=stale||failed;
+ const locked=stale||!!failedFile||reading||!$('loading').hidden;
+ $('export').disabled=locked||exporting;
+ $('movie').disabled=locked||failed||exporting;
  $('fix-gap').disabled=$('add-rack').disabled=stale;
  $('quote-preview-cta').disabled=$('quote-plan').disabled=$('quote-details').disabled=$('quote-list').disabled=locked;
  document.querySelector('.planner-footer .main').setAttribute('aria-disabled',String(locked));
+}
+function quoteLabels(count){
+ const label=editActive?uiText.updateDesign:count?uiText.quotePlan:uiText.manualPlan;
+ $('quote-plan').textContent=!editActive&&count?uiText.quote:label;
+ $('quote-plan').setAttribute('aria-label',label);
+ $('quote-preview-cta').textContent=$('quote-list').textContent=$('quote-details').textContent=label;
+ document.querySelector('.planner-footer .main').textContent=$('quote-plan').textContent;
 }
 function sync(preserveArea=false){
  clearIssue();expandNotes(false);
@@ -510,11 +519,7 @@ function sync(preserveArea=false){
  $('wall-n').textContent=info.wall;$('isle-n').textContent=info.island;
  $('cash-n').textContent=info.cash;$('lining').textContent=info.length;
  $('count-total').textContent=format(uiText.totalCount,info.count);
- const label=info.count?uiText.quotePlan:uiText.manualPlan;
- $('quote-plan').textContent=info.count?uiText.quote:label;
- $('quote-plan').setAttribute('aria-label',label);
- $('quote-preview-cta').textContent=$('quote-list').textContent=$('quote-details').textContent=label;
- document.querySelector('.planner-footer .main').textContent=$('quote-plan').textContent;
+ quoteLabels(info.count);
  $('cad-locate').dataset.last='0';
  $('fix-gap').hidden=!m.review?.bad.size&&!narrowest(m);
  $('gap-measured').hidden=!m.facing;
@@ -562,13 +567,10 @@ function sync(preserveArea=false){
  $('mini-stats').textContent=o.area+' m² · '+format(uiText.totalCount,info.count);
  const mini=$('mini-map');drawPlan(mini.getContext('2d'),m,mini.width,mini.height,{compact:true,route:false});
  const oversized=info.count>220;
- if(edition?.model!==m){
-  priorEdition=priorEdition||!!edition?.done.size;
-  edition=exportSet(m);
- }
  batchStatus();
- document.querySelector('[data-out="store"] small').textContent=format(uiText.totalCount,info.count)+' / 220 · '+uiText.shopHelp;
- document.querySelector('[data-out="store"]').disabled=failed||oversized;
+ document.querySelector('[data-out="store"]').disabled=oversized;
+ document.querySelector('[data-out="store"]').hidden=oversized;
+ $('output').classList.toggle('oversized',oversized);
  $('export-limit').hidden=!oversized;
  $('export-limit').textContent=oversized?format(uiText.totalCount,info.count)+' / 220. '+uiText.glbLimit:'';
  $('empty').hidden=!!info.count;
@@ -651,7 +653,7 @@ function sync(preserveArea=false){
  $('models').title=real?uiText.realTitle:badge?'GLB: '+badge:uiText.configureModels;
  addSpots();
 }
-function apply(source,config,model=null,keep=false,record=true){
+function apply(source,config,model=null,keep=false,record=true,restoredTag=null){
  // 局部编辑只更新已应用的布局，不能把输入中的新面积回写为旧值并解锁报价。
  const preserveArea=source===state.source&&config.area===state.config?.area&&readArea(area.value)!==config.area;
  const next=classify(model||layout(source,config));next.tour=routeMap(next);
@@ -683,6 +685,11 @@ function apply(source,config,model=null,keep=false,record=true){
  }
  $('undo-placement').hidden=$('undo-design').hidden=!historyPlans.length;
  if(!keep)chart.reset(false);
+ if(edition?.model!==next){
+  priorEdition=!!(same&&!restoredTag&&(priorEdition||edition?.done.size));
+  edition=exportSet(next,restoredTag);
+  state.exportTag=edition.common.edition;
+ }
  state.source=source;state.config=config;state.model=next;
  $('cover-reset').hidden=!cover||!!locked;
  sync(preserveArea);
@@ -970,27 +977,66 @@ function currentPlan(){
  if(!quickPanel.open&&$('quick-edit').getClientRects().length)$('quick-edit').click();
  area.focus();return false;
 }
+// 初次交接仍走一次性同源通道。回改沿用询价标签页，只传版本号和已确认的报价文字。
+const editKey='jabbar.planner.edit',revisedKey='jabbar.planner.revised';
+function editingRequest(){
+ try{
+  const v=JSON.parse(sessionStorage.getItem(editKey));
+  if(v&&/^[a-f0-9]{16}$/.test(v.edition)&&Date.now()>=v.time&&Date.now()-v.time<1800000)return v;
+  sessionStorage.removeItem(editKey);
+ }catch{}
+ return null;
+}
+let editRequest=editingRequest(),editActive=false;
+const revisionFlow={
+ active:()=>editActive,
+ enabled:()=>drafts.enabled,
+ prepare:()=>{if(drafts.enabled&&!drafts.saved)drafts.save()},
+ keep:edition=>drafts.keepQuoted(edition),
+ async update(data,href,active){
+  const current=editingRequest();
+  if(!editActive||current?.edition!==editRequest.edition||data.edition!==state.exportTag)return false;
+  if(!await drafts.readyForEdit()||!active()||data.edition!==state.exportTag||editingRequest()?.edition!==current.edition)return false;
+  try{
+   sessionStorage.setItem(revisedKey,JSON.stringify({previous:current.edition,time:Date.now(),plan:{...data,canEdit:true}}));
+   sessionStorage.removeItem(editKey);
+   drafts.keepQuoted(data.edition);
+   changed=false;location.replace(href);return true;
+  }catch{return false}
+ }
+};
+$('cancel-return').onclick=()=>{
+ try{sessionStorage.removeItem(editKey);sessionStorage.removeItem(revisedKey)}catch{}
+ location.replace($('quote-manual').href);
+};
 const resumeQuote=setupQuote(()=>{
  if(failedFile){$('file-alert').focus();return null}
  if(reading||$('quote-plan').disabled){area.focus();return null}
  if(state.model.glazing){$('details').close();edit(state.source,state.config);return null}
  $('quote-source').textContent=sourceType();
  return currentPlan()?state.model:null;
-},()=>!failed,()=>state.source,()=>drafts.save());
+},()=>!failed,()=>state.source,()=>drafts.save(),()=>state.exportTag,revisionFlow);
 function batchStatus(){
  const {batches,common,done}=edition,select=$('export-batch');
  const total=batches.length;
  $('edition-label').textContent=uiText.exportEdition+' · '+common.edition;
+ $('export-plan').textContent=common.area+' m² · '+format(uiText.totalCount,common.unitCount);
+ const estimate=edition.estimate();
+ for(const kind of ['kit','store']){
+  const mb=estimate[kind];
+  $(kind+'-size').textContent=edition.sizes?.[kind]||'≈ '+Math.max(1,Math.floor(mb*.7))+'–'+Math.ceil(mb*1.35)+' MB';
+ }
  $('batch-options').hidden=total<2;
+ document.querySelector('.export-parts').hidden=total<2;
  for(const k of ['portion','kit','manifest'])document.querySelector('[data-out="'+k+'"]').hidden=total<2;
- $('batch-alert').hidden=!priorEdition;
+ $('batch-alert').hidden=total<2||!priorEdition||done.size>0;
  const first=batches.findIndex((b,i)=>!done.has(i));
  select.replaceChildren(...batches.map(({units},i)=>new Option((done.has(i)?'✓ ':'')+(i+1)+' / '+total+' · '+format(uiText.totalCount,units.length),i)));
  select.value=String(Math.max(first,0));
  $('batch-progress').textContent=format(uiText.batchProgress,done.size,total);
 }
 $('export').onclick=()=>{
- if(!currentPlan()||exporting)return;
+ if(reading||failedFile||exporting||!currentPlan())return;
  $('cover-box').hidden=true;
  if(view&&!failed&&state.model.tour.spots.length){
   try{
@@ -998,14 +1044,17 @@ $('export').onclick=()=>{
    $('cover-box').hidden=false;
   }catch{/* 导出面板在渲染不可用时仍提供工程与平面图。 */}
  }
- $('output').showModal();
+ $('output').showModal();$('exports').scrollTop=0;
 };
+let cancelled=false;
+$('cancel-export').onclick=()=>{cancelled=true;$('cancel-export').disabled=true};
 for(const b of document.querySelectorAll('[data-out]')){
  const k=b.dataset.out;
 
  b.onclick=async()=>{
   const m=state.model;
   $('output').close();
+  if(reading||failedFile||exporting||!currentPlan())return;
   try{
    if(k==='film')return cinema(m,true);
    if(k==='project'){
@@ -1019,33 +1068,47 @@ for(const b of document.querySelectorAll('[data-out]')){
     }
     if(['store','portion','shell','kit'].includes(k)){
     if(k==='store'&&m.info.count>220)throw Error(uiText.glbLimit);
-    const batch=k==='portion',index=+$('export-batch').value,set=edition;
+    const batch=k==='portion',index=+$('export-batch').value,set=edition,rev=revision;
     const check=()=>{
+     if(cancelled)throw Error(uiText.exportCancelled);
      if(set!==edition||m!==state.model)throw Error(uiText.batchStale);
-     if(reading||pendingInput())throw Error(uiText.exportInterrupted);
+     if(reading||failedFile||pendingInput()||revision!==rev)throw Error(uiText.exportInterrupted);
     };
-    exporting=true;updateActions();notify(uiText.prepareGlb);
+    exporting=true;cancelled=false;updateActions();
+    const progress=$('export-progress');
+    $('cancel-export').disabled=false;$('export-process').hidden=false;
+    $('export-stage').textContent=uiText.prepareGlb;
+    progress.removeAttribute('value');progress.max=set.batches.length||1;
+    $('cancel-export').focus({preventScroll:true});
+    notify(uiText.prepareGlb);
     await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
     check();
     const file=k==='kit'?await set.archive(async part=>{
-     check();notify(uiText.prepareGlb+' · '+part+' / '+set.batches.length);
+     check();progress.value=part-1;
+     $('export-stage').textContent=uiText.prepareGlb+' · '+part+' / '+set.batches.length;
+     notify($('export-stage').textContent);
      await new Promise(resolve=>setTimeout(resolve,30));
+     check();
     }):batch?await set.render(index):await modelFile(m,{bare:k==='shell',meta:{...set.common,part:0}});
     check();
     saveBlob(file,k==='kit'?set.prefix+'.zip':batch?set.batches[index].name:set.prefix+(k==='shell'?'-no-products':'')+'.glb');
-    if(batch)set.done.add(index);
-    if(k==='kit')set.batches.forEach((_,i)=>set.done.add(i));
-    if(set.done.size===set.batches.length)priorEdition=false;
+    if(batch||k==='kit')set.generated(batch?index:null,drafts.enabled);
+    (set.sizes??={})[k]=(file.size/1e6).toFixed(1)+' MB';
+    if(k==='store'||set.done.size===set.batches.length)priorEdition=false;
     batchStatus();
     const total=set.batches.length;
     notify(k==='kit'?format(uiText.kitReady,total):batch?format(uiText.batchReady,index+1,total):uiText.glbReady);
    }else await imageOutput(k,view,m,state.mode,state.zones,state.path);
-  }catch(e){notify(e.message)}finally{exporting=false;updateActions()}
+  }catch(e){notify(e.message)}finally{
+   const refocus=exporting&&($('export-process').contains(document.activeElement)||document.activeElement===document.body);
+   exporting=false;$('export-process').hidden=true;updateActions();
+   if(refocus)$('export').focus({preventScroll:true});
+  }
  };
 }
-const drafts=recovery(()=>state,({source,opts,model},auto)=>{
+const drafts=recovery(()=>state,({source,opts,model},auto,tag)=>{
  if(reading||!auto&&(!currentPlan()||!replaceOK()))return false;
- apply(source,opts,model,false,!auto);
+ apply(source,opts,model,false,!auto,tag);
  changed=false;if(!auto)fileAlert();return true;
 },notify,message=>fileAlert('project-file',message));
 async function boot(){
@@ -1086,7 +1149,33 @@ async function boot(){
   starter=library;
  }catch{notify(uiText.useLite)}
  sample(0);
- await drafts.init(starter?.assets);
+ await drafts.init(starter?.assets,editRequest);
+ if(editRequest){
+  editActive=!!drafts.snapshot&&(editRequest.started===true||state.exportTag===editRequest.edition);
+  try{
+   if(editActive)sessionStorage.setItem(editKey,JSON.stringify({...editRequest,started:true}));
+  }catch{editActive=false}
+  $('return-design').hidden=false;
+  $('return-design').classList.toggle('editing',editActive);
+  $('return-status').textContent=editActive?uiText.editSession:uiText.cannotEdit;
+  if(!editActive){
+   // 报价对应的版本不可用时，不把启动用的示例当作客户的方案展示、导出或另行询价。
+   const main=document.querySelector('main');
+   for(const node of document.querySelectorAll('main > :not(.notices),.notices > :not(#return-design),.planner-footer .main,.header-actions'))node.hidden=true;
+   document.querySelector('.planner-footer .locale').disabled=true;
+   main.inert=false;$('loading').hidden=true;
+   $('quote-plan').disabled=$('export').disabled=$('open-project').disabled=true;
+   $('cancel-return').focus();return;
+  }else{
+   if(!editRequest.started&&typeof editRequest.onlyRacks==='boolean'){
+    state.source.onlyRacks=editRequest.onlyRacks;
+    state.source.attachFit=!editRequest.onlyRacks&&editRequest.attachFit===true;
+    state.source.reviewScope=false;
+   }
+   quoteLabels(state.model.info.count);
+   if($('notice').textContent===uiText.draftRestored)notify('');
+  }
+ }
  try{
   const temporary=sessionStorage.getItem(inputMarker),scope=sessionStorage.getItem(scopeMarker);
   sessionStorage.removeItem(inputMarker);sessionStorage.removeItem(scopeMarker);
@@ -1109,7 +1198,8 @@ async function boot(){
  starter=null;
  syncGraphics();
  $('loading').hidden=true;
- $('open-project').disabled=$('export').disabled=false;
+ $('open-project').disabled=false;
+ updateActions();
  document.querySelector('main').inert=false;
  if(failedFile)$('file-alert').focus();
 }

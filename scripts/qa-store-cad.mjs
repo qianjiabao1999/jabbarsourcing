@@ -211,8 +211,12 @@ export async function recognitionCases(browser,base){
   const extras=nodes.find(n=>n.name?.startsWith('Jabbar-')).extras;
   assert(extras.edition&&shell.suggestedFilename().includes(extras.edition));
   assert.equal(extras.unitCount,20);
-  const groups=nodes.filter(n=>/^cad-\d+$/.test(n.name));
+  const groups=nodes.filter(n=>/^cad-\d+$/.test(n.extras?.rackId));
   assert.equal(groups.length,20);
+  const assignmentIds=original.assignments.map(a=>a[0]);
+  assert.deepEqual(groups.map(g=>g.extras.rackId).sort(),assignmentIds.slice().sort());
+  assert(groups.every(g=>g.extras.rackNumber===assignmentIds.indexOf(g.extras.rackId)+1&&
+   g.name.startsWith('#'+g.extras.rackNumber+' · ')&&g.name.endsWith(g.extras.rackId)&&g.extras.rackType));
   assert.equal(new Set(groups.map(g=>JSON.stringify(g.translation))).size,20);
   assert(groups.every(g=>g.translation?.[1]===0&&g.children.length));
   const marks=original.plan.cad.parts[1].marks.filter(r=>r.kind==='island');

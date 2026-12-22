@@ -50,9 +50,9 @@ export async function readLibrary(txt,previous={}){
 const opening=({edge,t,ratio,fixed,glazed,landing})=>({edge,t,ratio,fixed,...(landing?{landing}:{}),...(glazed===true?{glazed:true}:{})});
 // 分区只保留已应用的设计。共享原始柜位、模型库，不嵌套其它分区的副本、图片或渲染缓存。
 export function sectionSnapshot(source,model){
- const {outline,door,blocks,windows,initialArea,initialTheme,refine,onlyRacks,reviewScope,cad}=source;
+ const {outline,door,blocks,windows,initialArea,initialTheme,refine,onlyRacks,attachFit,reviewScope,cad}=source;
  const {tour,inventory,...layout}=model;
- return {source:{outline,door,blocks,windows,initialArea,initialTheme,refine,onlyRacks,reviewScope,cad,sales:source.sales,role:source.role},model:layout};
+ return {source:{outline,door,blocks,windows,initialArea,initialTheme,refine,onlyRacks,attachFit,reviewScope,cad,sales:source.sales,role:source.role},model:layout};
 }
 function designData(source,model,local){
  const {outline,blocks,door}=source;
@@ -70,6 +70,7 @@ function designData(source,model,local){
  if(source.role!=null)options.role=source.role;
  // 只在本机草稿保留布尔选项。外部方案不能预选用户的询价范围。
  if(local&&source.onlyRacks===true)options.onlyRacks=true;
+ if(local&&source.attachFit===true&&!source.onlyRacks)options.attachFit=true;
  if(local&&source.reviewScope===true)options.reviewScope=true;
  if(local&&model.lockedCover){
   const {eye,yaw,pitch,zoom}=model.lockedCover;
@@ -190,6 +191,7 @@ function restoreDesign(data,library,local,section){
   [source.initialArea,source.initialTheme]=o.initial;
  }
  if(local&&o.onlyRacks===true)source.onlyRacks=true;
+ if(local&&o.attachFit===true&&!source.onlyRacks)source.attachFit=true;
  if(!local||o.reviewScope===true)source.reviewScope=true;
  if(source.cad&&(o.role===''||areaRoles.includes(o.role)))source.role=o.role;
  if(o.sales!==undefined){

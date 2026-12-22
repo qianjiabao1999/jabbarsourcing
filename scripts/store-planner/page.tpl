@@ -29,11 +29,16 @@
   <a class="brand" href="{{HOME}}" aria-label="{{t.home}}"><img src="/assets/jabbar-sourcing-mark-72.webp" alt="" width="38" height="38"><b dir="ltr">Jabbar Sourcing</b></a>
   <div class="header-actions">
    <select class="locale" aria-label="{{t.language}}">{{OPTIONS}}</select>
-   <button disabled id="open-project" class="action"><i data-ic="copy"></i>{{t.open}}</button>
+   <button disabled id="open-project" class="action"><svg aria-hidden="true" data-ic="copy"></svg>{{t.open}}</button>
    <input type="file" id="project-file" hidden accept=".json,application/json">
-   <span class="privacy"><i data-ic="lock"></i>{{t.localOnly}}</span>
-   <button disabled id="export" class="main"><i data-ic="download"></i>{{t.export}}</button>
+   <span class="privacy"><svg aria-hidden="true" data-ic="lock"></svg>{{t.localOnly}}</span>
+   <button disabled id="export" class="main"><svg aria-hidden="true" data-ic="download"></svg>{{t.export}}</button>
   </div>
+ </div>
+ <div class="container-wide" id="export-process" hidden>
+  <span role="status" id="export-stage"></span>
+  <progress id="export-progress" aria-label="{{t.prepareGlb}}"></progress>
+  <button class="action" type="button" id="cancel-export">{{t.cancel}}</button>
  </div>
 </header>
 <div id="loading" class="container-wide" role="status">
@@ -44,17 +49,21 @@
  <div class="intro">
   <div><h1>{{t.heading}}</h1><small>{{t.subtitle}}</small></div>
   <div class="intro-actions">
-   <button id="models" class="bare"><i data-ic="cube"></i>{{t.models}}</button>
-   <button id="samples" class="bare"><i data-ic="copy"></i>{{t.examples}}<i data-ic="down"></i></button>
-   <button id="upload" class="action"><i data-ic="upload"></i>{{t.upload}}</button>
+   <button id="models" class="bare"><svg aria-hidden="true" data-ic="cube"></svg>{{t.models}}</button>
+   <button id="samples" class="bare"><svg aria-hidden="true" data-ic="copy"></svg>{{t.examples}}<svg aria-hidden="true" data-ic="down"></svg></button>
+   <button id="upload" class="action"><svg aria-hidden="true" data-ic="upload"></svg>{{t.upload}}</button>
    <button id="quote-plan" class="main" aria-haspopup="dialog" aria-controls="quote-review" aria-label="{{t.quotePlan}}">{{t.quote}}</button>
   </div>
   <input type="file" id="file" hidden accept="image/jpeg,image/png,image/webp,application/pdf,.pdf,.png,.jpg,.jpeg,.webp">
  </div>
- <div class="local-info"><span><i data-ic="lock"></i> {{t.uploadHint}}</span>
+ <div class="local-info"><span><svg aria-hidden="true" data-ic="lock"></svg> {{t.uploadHint}}</span>
   <button id="draft-open" aria-haspopup="dialog" class="link">{{t.drafts}}</button>
  </div>
  <div class="notices">
+ <div id="return-design" class="plan-notice" hidden>
+  <span id="return-status" role="status"></span>
+  <button id="cancel-return" type="button" class="action">{{t.backInquiry}}</button>
+ </div>
  <div id="draft-notice" class="plan-notice" hidden>
   <div id="draft-info" role="status"></div>
   <button id="draft-resume" class="bare">{{t.resumeDraft}}</button>
@@ -482,23 +491,29 @@
 </dialog>
 <dialog id="output" aria-labelledby="export-title">
  <div class="modal-title"><h2 id="export-title">{{t.exports}}</h2><button data-close class="icon" aria-label="{{t.close}}"><i data-ic="close"></i></button></div>
- <p>{{t.exportHint}}</p>
-  <figure id="cover-box" hidden><canvas width="360" height="245" id="cover-preview" aria-hidden="true"></canvas><figcaption>{{t.coverPreview}}</figcaption></figure>
- <p id="export-limit" class="warn" role="status" hidden></p>
+ <div id="export-context"><bdi id="export-plan"></bdi><bdi id="edition-label"></bdi></div>
+ <div id="exports">
+  <div class="option-list export-models">
+   <button data-out="store"><i data-ic="cube"></i><span><b>{{t.shopGlb}}</b><small>{{t.shopHelp}}</small><small id="store-size" dir="ltr"></small></span></button>
+   <button data-out="kit" hidden><i data-ic="download"></i><span><b>{{t.allBatches}}</b><small id="batch-progress"></small><small id="kit-size" dir="ltr"></small></span></button>
+   <button data-out="shell"><i data-ic="cube"></i><span><b>{{t.shellGlb}}</b><small>{{t.shellHelp}}</small></span></button>
+  </div>
+  <p id="export-limit" class="warn" role="status" hidden></p>
   <p id="batch-alert" class="warn" hidden>{{t.batchStale}}</p>
-  <div id="edition-label" dir="auto"></div>
- <div id="exports" class="option-list">
-  <button data-out="project"><i data-ic="copy"></i><span><b>{{t.projectJson}}</b><small>{{t.projectHelp}}</small></span></button>
-  <button data-out="store"><i data-ic="cube"></i><span><b>{{t.shopGlb}}</b><small>{{t.shopHelp}}</small></span></button>
-  <button data-out="shell"><i data-ic="cube"></i><span><b>{{t.shellGlb}}</b><small>{{t.shellHelp}}</small></span></button>
-   <button data-out="kit" hidden><i data-ic="download"></i><span><b>{{t.allBatches}}</b><small id="batch-progress"></small></span></button>
+  <div class="option-list export-parts">
    <label id="batch-options" hidden>{{t.glbBatch}}<select id="export-batch"></select><small>{{t.batchHelp}}</small></label>
   <button data-out="portion" hidden><i data-ic="download"></i><span><b>{{t.batchDownload}}</b></span></button>
    <button data-out="manifest" hidden><i data-ic="copy"></i><span><b>{{t.batchManifest}}</b></span></button>
+  </div>
+  <div class="option-list export-other">
+  <button data-out="project"><i data-ic="copy"></i><span><b>{{t.projectJson}}</b><small>{{t.projectHelp}}</small></span></button>
   <button data-out="film"><i data-ic="play"></i><span><b>{{t.tourVideo}}</b><small>{{t.videoHelp}}</small></span></button>
   <button data-out="sheet"><i data-ic="paper"></i><span><b>{{t.summaryImage}}</b><small>{{t.summaryHelp}}</small></span></button>
   <button data-out="current"><i data-ic="eye"></i><span><b>{{t.snapshot}}</b><small>{{t.snapshotHelp}}</small></span></button>
   <button data-out="plan"><i data-ic="map"></i><span><b>{{t.planImage}}</b><small>{{t.planHelp}}</small></span></button>
+  <figure id="cover-box" hidden><canvas width="360" height="245" id="cover-preview" aria-hidden="true"></canvas><figcaption>{{t.coverPreview}}</figcaption></figure>
+  </div>
+  <p>{{t.exportHint}}</p>
  </div>
 </dialog>
 <dialog id="screening" aria-label="{{t.video}}">

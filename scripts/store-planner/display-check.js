@@ -7,7 +7,7 @@ import {positions} from './fixture-stock.js';
 import {classify} from './feature.js';
 
 const $=id=>document.getElementById(id);
-function slots(m,r){
+export function slots(m,r){
  const k=r.fixture?r.fixture+'-'+r.cat+'-'+assortment(r):r.id;
  const saved=m.inventory?.rows.get(k);
  if(saved)return saved;

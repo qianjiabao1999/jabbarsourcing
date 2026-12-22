@@ -1207,22 +1207,172 @@
     var unlinkPlan = document.createElement("button");
     unlinkPlan.type = "button";
     unlinkPlan.id = "inquiry-plan-unlink";
-    unlinkPlan.className = "calculator-secondary-button";
+    unlinkPlan.className = "plan-unlink";
     unlinkPlan.hidden = true;
     if (draftPanel && planTerms && planTerms.unlinkPlan) {
       unlinkPlan.textContent = planTerms.unlinkPlan;
-      draftPanel.appendChild(unlinkPlan);
+      var quantityField = planDelta.closest("label");
+      var planQuantity = document.createElement("div");
+      planQuantity.className = "plan-quantity";
       unlinkPlan.addEventListener("click", function () {
         if (submitting) return;
-        storePlan = null;
+        // 关闭数量比较不应抹掉系统摘要的出处，否则之后替换清单无法安全拆分。
+        if (storePlan) storePlan.detached = true;
         draftLastSignature = "";
         saveDraft();
-        form.elements.product.focus();
+        form.elements.quantity.focus();
       });
     }
+    // 方案只传已确认的短文本；草稿键、客户联系信息及图纸不进入网址。
+    var editKey = "jabbar.planner.edit", revisedKey = "jabbar.planner.revised";
+    var planCard, planWidgets, mergePanel, mergeReview;
+    function clearPlanReview() {
+      mergePanel?.remove();
+      mergePanel = mergeReview = null;
+    }
+    function planNode(tag, cls, text) {
+      var node = document.createElement(tag);
+      node.className = cls;
+      if (tag === "button") node.type = "button";
+      if (text) node.textContent = text;
+      return node;
+    }
+
+    function buildPlanCard() {
+      var main = form.closest(".inquiry-panel").querySelector(".inquiry-copy-intro");
+      var desktop = window.matchMedia("(min-width:1024px)");
+      planCard = planNode("section", "inquiry-plan-card field-wide");
+      planCard.id = "inquiry-plan-card";
+      planCard.setAttribute("aria-label", planTerms.shopDesign);
+      var title = planNode("strong","plan-caption");
+      var info = planNode("div","plan-facts");
+      var compare = planNode("div","plan-difference");
+      var actions = planNode("div","plan-buttons");
+      var open = planNode("button","plan-toggle",planTerms.planView);
+      var edit = planNode("button","plan-edit",planTerms.editDesign);
+      edit.id = "inquiry-plan-edit";
+      var view = planNode("div","plan-full");
+      var display = planNode("div","plan-body");
+      display.dir = "auto";
+      var copy = planNode("button","plan-copy",planTerms.quoteCopy);
+      var feedback = planNode("small","plan-feedback");
+      feedback.setAttribute("role","status");
+      view.id = "inquiry-plan-full";
+      view.hidden = true;
+      open.setAttribute("aria-controls",view.id);
+      open.setAttribute("aria-expanded","false");
+      open.addEventListener("click",function () {
+        view.hidden = !view.hidden;
+        open.setAttribute("aria-expanded",String(!view.hidden));
+        open.textContent = view.hidden ? planTerms.planView : planTerms.planHide;
+        if (view.hidden) feedback.textContent = "";
+      });
+      copy.addEventListener("click",async function () {
+        try {
+          await navigator.clipboard.writeText(display.textContent);
+          feedback.textContent = planTerms.quoteCopied;
+        } catch (_) {
+          var range = document.createRange();
+          range.selectNodeContents(display);
+          window.getSelection().removeAllRanges();
+          window.getSelection().addRange(range);
+          feedback.textContent = planTerms.copyManually;
+        }
+      });
+      edit.addEventListener("click",function () {
+        if (!storePlan || submitting) return;
+        try {
+          if (!storePlan.edition || !storePlan.canEdit || !draftStorageReadable) throw Error();
+          draftLastSignature = "";
+          saveDraft();
+          var record = JSON.parse(sessionStorage.getItem(DRAFT_KEY));
+          if (!record || record.storePlan?.edition !== storePlan.edition || Date.now()-record.savedAt >= DRAFT_MAX_AGE ||
+            JSON.stringify(record.fields) !== JSON.stringify(draftFields())) throw Error();
+          var onlyRacks = storePlan.tokens.note.some(part => Array.isArray(part) && part[0] === "racksOnly");
+          sessionStorage.setItem(editKey, JSON.stringify({edition:storePlan.edition,onlyRacks:onlyRacks,
+            attachFit:!onlyRacks && storePlan.attachFit === true,time:Date.now()}));
+          location.assign((locale === "zh" ? "/" : "/"+locale+"/")+"store-planner/");
+        } catch (_) { feedback.textContent = planTerms.cannotEdit; }
+      });
+      actions.append(open,edit);
+      view.append(display,copy);
+      planCard.append(title,info,compare,actions,view,feedback);
+      function position() {
+        if (desktop.matches && main) main.after(planCard);
+        else draftPanel.before(planCard);
+      }
+      position();
+      desktop.addEventListener("change",position);
+      var label = form.elements.note.closest("label");
+      var caption = label.querySelector("span").firstChild;
+      var memoBox = planNode("label","plan-memo field-wide");
+      var memo = planNode("textarea","plan-message");
+      memo.id = "inquiry-plan-memo";
+      memo.rows = 2;
+      memo.dir = "auto";
+      memo.placeholder = form.elements.note.placeholder;
+      var space = planNode("small","plan-space");
+      var warning = planNode("small","plan-review-warning field-wide",planTerms.planChanged);
+      memoBox.append(planNode("span","",planTerms.planMemo),memo,space);
+      label.before(memoBox,warning);
+      memo.addEventListener("input",function () {
+        if (!storePlan || memoBox.hidden) return;
+        form.elements.note.value = storePlan.note + (memo.value ? "\n"+memo.value : "");
+        form.elements.note.dispatchEvent(new Event("input",{bubbles:true}));
+      });
+      planWidgets = { title,info,compare,edit,open,view,display,feedback,memoBox,memo,space,warning,caption,original:caption.data };
+    }
+    function updatePlanCard() {
+      if (!planCard && !storePlan) return;
+      if (!planCard) buildPlanCard();
+      var w = planWidgets, field = form.elements.note;
+      planCard.hidden = !storePlan;
+      w.memoBox.hidden = w.warning.hidden = !storePlan;
+      if (!storePlan) {
+        if (planQuantity.isConnected) planQuantity.replaceWith(quantityField);
+        w.view.hidden = true;
+        w.open.setAttribute("aria-expanded","false");
+        w.open.textContent = planTerms.planView;
+        w.title.textContent = w.info.textContent = w.compare.textContent = w.display.textContent = "";
+        w.feedback.textContent = w.memo.value = "";
+        w.caption.data = w.original;
+        clearPlanReview();
+        return;
+      }
+      if (!planQuantity.isConnected) {
+        quantityField.before(planQuantity);
+        planQuantity.append(quantityField,unlinkPlan);
+      }
+      w.title.textContent = storePlan.product;
+      var tokens = storePlan.tokens.note;
+      var zone = tokens.find(t => Array.isArray(t) && t[0] === "cadSection");
+      var summary = [storePlan.quantity];
+      if (zone) summary.push(planTerms.cadSection.replace("{0}",zone[1]).replace("{1}",zone[2]));
+      if (storePlan.count) summary.push(tokens.some(t => t[0] === "racksOnly") ? planTerms.racksOnly : planTerms.stockScope);
+      w.info.textContent = summary.join(" · ");
+      w.compare.textContent = planDelta.hidden ? "" : planDelta.textContent;
+      w.display.textContent = storePlan.note;
+      w.edit.disabled = submitting || !!pendingItems || !!pendingEstimate || !!mergePanel;
+      w.caption.data = planTerms.planSubmitText;
+      var exact = field.value === storePlan.note;
+      var separate = exact || field.value.startsWith(storePlan.note+"\n");
+      w.memoBox.hidden = !separate;
+      w.warning.hidden = separate;
+      if (separate) {
+        var val = exact ? "" : field.value.slice(storePlan.note.length+1);
+        if (w.memo.value !== val) w.memo.value = val;
+        w.space.textContent = planTerms.planRemaining.replace("{0}",Math.max(0,textLimits.note-storePlan.note.length-1-val.length));
+      }
+    }
+
     function localizedPlan(plan) {
       if (!planTerms || !plan || !plan.tokens || !Number.isInteger(plan.count) || plan.count < 0 || plan.count > 3000) return null;
-      var result = { count: plan.count, tokens: plan.tokens };
+      var result = { count: plan.count, tokens: plan.tokens, detached: plan.detached === true };
+      if (typeof plan.edition === "string" && /^[0-9a-f]{16}$/.test(plan.edition)) {
+        result.edition = plan.edition;
+        result.canEdit = plan.canEdit === true;
+        result.attachFit = plan.attachFit === true;
+      }
       try {
         ["product", "quantity", "note"].forEach(function (name) {
           var parts = plan.tokens[name];
@@ -1327,8 +1477,8 @@
       planDelta.hidden = true;
       planDelta.textContent = "";
       // 包括多商品场景在内，均以第一项和原方案比较，不比较整单总量。
-      unlinkPlan.hidden = !storePlan || !storePlan.count;
-      if (!storePlan || !storePlan.count || !planTerms || !readValue("product")) return;
+      unlinkPlan.hidden = !hasStorePlan() || !storePlan.count;
+      if (!hasStorePlan() || !storePlan.count || !planTerms || !readValue("product")) return;
       if (actual === storePlan.quantity) return;
       var normalized = actual.normalize("NFKC").replace(/[٠-٩۰-۹]/g, function (c) { return c.charCodeAt(0) & 15; });
       // 仅接受纯整数、明确的货架单位或原摘要中的数量模板。不能把箱、重量、百分比当成节。
@@ -1410,7 +1560,7 @@
     var verificationFailed = false;
     var interactiveCheck = false;
     var refreshDisclosureLabels = arrangeNarrowInquiry(form, additionalDetails, locale);
-    function hasStorePlan() { return Boolean(storePlan); }
+    function hasStorePlan() { return Boolean(storePlan && !storePlan.detached); }
     var items = productList(form, locale, referenceError, completedReference, textCopy[0], function () {
       validateTextFields();
       saveDraft();
@@ -1418,7 +1568,7 @@
       forgetEditedRetry();
       updateStatusForDraftEdit();
       refreshDisclosureLabels();
-    }, hasStorePlan);
+    }, function () { return !!storePlan; });
     keepNarrowFocusVisible(form);
 
     function analyticsParams(extra) {
@@ -1564,18 +1714,69 @@
       (productLabel.previousElementSibling?.closest(".inquiry-review") || productLabel).before(importPanel);
     }
 
-    function acceptLines(lines, append) {
+    // 只拆除唯一、完整匹配的系统段；不按关键词猜测用户写了什么。
+    function planRemainder() {
+      var value = form.elements.note.value;
+      if (!storePlan || !value) return value;
+      var index = value.indexOf(storePlan.note);
+      if (index < 0 || index !== value.lastIndexOf(storePlan.note)) return null;
+      var before = value.slice(0, index), after = value.slice(index + storePlan.note.length);
+      if (!before && after.startsWith("\n")) after = after.slice(1);
+      else if (!after && before.endsWith("\n")) before = before.slice(0, -1);
+      return before + after;
+    }
+
+    function planChoice(panel) {
+      if (!storePlan) return null;
+      var choice = document.createElement("label");
+      choice.className = "plan-replace-choice";
+      var keep = document.createElement("input");
+      keep.type = "checkbox";
+      keep.setAttribute("data-keep-plan-note", "");
+      choice.append(keep, document.createTextNode(planTerms.keepPlanText));
+      panel.appendChild(choice);
+      return keep;
+    }
+
+    function detachReplacedPlan(keep) {
+      if (!storePlan) return true;
+      if (!keep || !keep.checked) {
+        var personal = planRemainder();
+        if (personal === null) {
+          // 有人直接改了原文，不覆盖改动。让用户在原备注中核对，再明确选择。
+          if (additionalDetails) additionalDetails.open = true;
+          var field = form.elements.note;
+          var help = document.getElementById("inquiry-plan-review");
+          if (!help) {
+            help = document.createElement("p");
+            help.className = "field-wide plan-review-warning";
+            help.id = "inquiry-plan-review";
+            help.setAttribute("role", "alert");
+            help.textContent = planTerms.reviewEditedPlan;
+            field.closest("label").before(help);
+          }
+          field.focus();
+          return false;
+        }
+        form.elements.note.value = personal;
+      }
+      storePlan = null;
+      draftLastSignature = "";
+      return true;
+    }
+
+    function acceptLines(lines, append, keepPlan) {
       var extra = items.values();
       var total = items.overall();
       if (append && extra.length + lines.length > 9) return;
       if (append) {
-        if (!extra.length && !hasStorePlan() && !items.firstIsItem() && readValue("quantity") && !total) {
+        if (!extra.length && !storePlan && !items.firstIsItem() && readValue("quantity") && !total) {
           total = readValue("quantity");
           form.elements.quantity.value = "";
         }
         items.restore(extra.concat(lines),total,true);
       } else {
-        storePlan = null;
+        if (!detachReplacedPlan(keepPlan)) return false;
         form.elements.product.value = lines[0].product;
         referenceField.value = lines[0].referenceUrl;
         form.elements.quantity.value = lines[0].quantity;
@@ -1612,7 +1813,7 @@
       pendingItems = lines;
       importPanel.removeAttribute("role");
       var guide = document.createElement("p");
-      guide.textContent = importCopy[1];
+      guide.textContent = storePlan ? planTerms.planImport : importCopy[1];
       var list = document.createElement("ol");
       lines.forEach(function (line) {
         var li = document.createElement("li");
@@ -1621,6 +1822,7 @@
         list.appendChild(li);
       });
       importPanel.append(guide,list);
+      var keepPlan = planChoice(importPanel);
       function action(name, label, choose) {
         var button = document.createElement("button");
         button.type = "button";
@@ -1628,7 +1830,7 @@
         button.textContent = label;
         button.addEventListener("click",function () {
           if (pendingItems !== lines || submitting) return;
-          choose();
+          if (choose() === false) return;
           updateStatusForDraftEdit();
           if (importPanel) importPanel.focus();
           else form.elements.product.focus();
@@ -1637,7 +1839,7 @@
       }
       action("keep",QUANTITY_LABELS[locale][5],function () { closeImport(); saveDraft(); refreshVerificationFallback(); });
       action("append",importCopy[2],function () { acceptLines(lines,true); });
-      action("replace",importCopy[3],function () { acceptLines(lines,false); });
+      action("replace",importCopy[3],function () { return acceptLines(lines,false,keepPlan); });
       var limit = document.createElement("small");
       limit.textContent = ITEM_LABELS[locale][6];
       importPanel.appendChild(limit);
@@ -1802,6 +2004,7 @@
       }[locale]));
       option.appendChild(document.createElement("small"));
       decisionPanel.appendChild(option);
+      var keepPlan = planChoice(decisionPanel);
       updateReuseChoice();
       [false, true].forEach(function (use) {
         var button = document.createElement("button");
@@ -1825,7 +2028,7 @@
         button.addEventListener("click", function () {
           if (use) {
             var chosen = pendingEstimate || result;
-            storePlan = null;
+            if (!detachReplacedPlan(keepPlan)) return;
             field.value = chosen.product;
             if (!reuse.checked) {
               items.clearFirstDetails();
@@ -1865,7 +2068,8 @@
       return panel ? panel.open : undefined;
     }
     function draftSignature(values, detailsOpen) {
-      return JSON.stringify({ fields: values, detailsOpen: Boolean(detailsOpen), referenceOpen: referenceOpen(), estimate: estimateText, product: estimateProduct, pending: pendingEstimate });
+      return JSON.stringify({ fields: values, detailsOpen: Boolean(detailsOpen), referenceOpen: referenceOpen(), estimate: estimateText, product: estimateProduct, pending: pendingEstimate,
+        review: storePlan && mergeReview ? [mergeReview.next.edition, mergeReview.memo] : null });
     }
 
     function showDraftFeedback(kind) {
@@ -1885,7 +2089,9 @@
     }
 
     function updateDraftControls() {
+      if (!storePlan || (!pendingItems && !pendingEstimate)) document.getElementById("inquiry-plan-review")?.remove();
       comparePlanQuantity();
+      updatePlanCard();
       updateNoteChoice();
       updateImportCapacity();
       if (refreshDisclosureLabels) refreshDisclosureLabels();
@@ -1962,7 +2168,7 @@
         }
         var restored = savedEstimate && localEstimate(savedEstimate, product, record.estimateReport);
         var localized = translatePlan({ fields: fields, storePlan: record.storePlan });
-        return { fields: fields, storePlan: localized, estimate: restored ? restored.text : "", estimateProduct: product, estimateReport: restored && restored.report, pending: pending, detailsOpen: record.detailsOpen === true, referenceOpen: record.referenceOpen, savedAt: Number(record.savedAt) };
+        return { fields: fields, storePlan: localized, planReview: record.planReview, estimate: restored ? restored.text : "", estimateProduct: product, estimateReport: restored && restored.report, pending: pending, detailsOpen: record.detailsOpen === true, referenceOpen: record.referenceOpen, savedAt: Number(record.savedAt) };
       } catch (error) {
         // 损坏的草稿或禁用存储不影响表单、原生校验和安全提交。
         removeDraft();
@@ -1986,7 +2192,7 @@
       draftLastSignature = signature;
       if (!estimateText && !pendingEstimate && !hasDraftContent(fields)) {
         storePlan = null;
-        comparePlanQuantity();
+        updateDraftControls();
         removeDraft();
         form.removeAttribute("data-calculator-prefill");
         draftLastSavedAt = 0;
@@ -1997,6 +2203,7 @@
         // 手填字段与可移除的计算摘要分开，不保存验证令牌或提交标识。
         var record = { version: 1, savedAt: savedAt, detailsOpen: detailsOpen, referenceOpen: referenceOpen(), fields: fields };
         if (storePlan) record.storePlan = storePlan;
+        if (storePlan && mergeReview) record.planReview = mergeReview;
         if (estimateText) record.estimate = estimateText;
         if (estimateReport) record.estimateReport = estimateReport;
         if (estimateProduct) record.estimateProduct = estimateProduct;
@@ -2048,6 +2255,15 @@
           refPanel.open = Boolean(referenceError(referenceField.value)) || record.referenceOpen === true ||
             (record.referenceOpen === undefined && Boolean(referenceField.value));
         }
+        // 核对中的候选跟随本标签页的询价草稿，一并过期和清除。恢复时绝不自动采用。
+        if (newerDraft || !mergePanel) {
+          clearPlanReview();
+          var review = record.planReview;
+          if (storePlan?.edition && review?.previous === storePlan.edition && typeof review.memo === "string") {
+            var proposal = localizedPlan(review.next);
+            if (proposal?.edition) reviewRevision(proposal,review.memo);
+          }
+        }
         draftLastSignature = draftSignature(record.fields, record.detailsOpen);
         draftLastSavedAt = record.savedAt;
         scheduleDraftExpiry(record.savedAt);
@@ -2074,7 +2290,7 @@
       if (calculatorPrefilled) closeImport();
       if (calculatorPrefilled && "lines" in calculatorPrefilled) {
         if (!calculatorPrefilled.lines) importNotice(importCopy[5]);
-        else if (readValue("product") || readValue("referenceUrl") || readValue("quantity") || items.values().length ||
+        else if (storePlan || readValue("product") || readValue("referenceUrl") || readValue("quantity") || items.values().length ||
             estimateText || pendingEstimate || items.overall()) {
           offerImport(calculatorPrefilled.lines);
           saveDraft();
@@ -2249,12 +2465,15 @@
     }
     refreshReceipt();
     restoreInquiryContext(staleHistoryEntry());
+    receiveRevision();
     restoreRetry();
     restoreWait();
     document.addEventListener("visibilitychange", function () {
       if (!document.hidden) { refreshDirectButton(); refreshReceipt(); }
     });
     window.addEventListener("pageshow", function (event) {
+      // 从设计器用浏览器返回相当于取消回改，不得影响同标签页随后打开的其他设计。
+      try { sessionStorage.removeItem(editKey); } catch (_) {}
       var stale = staleHistoryEntry();
       if (stale && status.classList.contains("is-success")) setStatus("", "");
       refreshReceipt();
@@ -2490,6 +2709,7 @@
           whatsapp.className = "inquiry-status-whatsapp";
           configureWhatsApp(whatsapp);
           whatsapp.addEventListener("click", function (event) {
+            if (mergePanel) { event.preventDefault(); mergePanel.focus(); return; }
             if (pendingItems || items.blocked()) {
               event.preventDefault();
               if (pendingItems) importPanel.focus();
@@ -2560,6 +2780,8 @@
 
     function setSubmitting(value) {
       submitting = value;
+      if (planWidgets) planWidgets.edit.disabled = value || !!pendingItems || !!pendingEstimate || !!mergePanel;
+      unlinkPlan.disabled = value;
       if (value) activityAtSubmit = buyerActivity;
       if (draftClearButton) draftClearButton.disabled = value;
       refreshDirectButton();
@@ -3012,6 +3234,7 @@
       event.preventDefault();
       if (submitting) return;
       if (remainingWait()) { refreshDirectButton(); return; }
+      if (mergePanel) { mergePanel.focus(); return; }
       if (items.blocked()) return;
       if (pendingItems) { importPanel.focus(); return; }
 
@@ -3291,10 +3514,104 @@
 
     // 设计室在另一标签页等待确认。仅凭一次性、同源通道读取经过买家确认的文字；
     // 不从地址接收字段，不触发提交，不覆盖草稿或在等待时手动输入的内容。
+    function receiveRevision() {
+      var update;
+      try {
+        update = JSON.parse(sessionStorage.getItem(revisedKey));
+        if (!update) return;
+        sessionStorage.removeItem(revisedKey);
+      } catch (_) { return; }
+      var prior = storePlan, next = localizedPlan(update.plan);
+      if (mergePanel || !prior || prior.edition !== update.previous || !next?.edition ||
+          !Number.isFinite(update.time) || update.time > Date.now() || Date.now()-update.time > 90000 ||
+          update.plan.note !== next.note || update.plan.product !== next.product || update.plan.quantity !== next.quantity) {
+        reportRevision(planTerms.cannotEdit);
+        return;
+      }
+      reviewRevision(next);
+    }
+    function reportRevision(text) {
+      var notice = form.querySelector("#inquiry-plan-notice");
+      notice.textContent = text;
+      notice.hidden = false;
+    }
+    function reviewRevision(next,savedMemo) {
+      var prior = storePlan;
+      // 修订只换自动生成的段落；用户调整过的数量、商品名、联系方式和附加商品保留。
+      function commit(text) {
+        // pageshow 会重读草稿，不能按 JS 对象引用比较同一个版本。
+        if (submitting || storePlan?.edition !== prior.edition || storePlan.note !== prior.note ||
+            text.length > textLimits.note) return false;
+        if (form.elements.product.value === prior.product) form.elements.product.value = next.product;
+        if (form.elements.quantity.value === prior.quantity) form.elements.quantity.value = next.quantity;
+        next.detached = !!storePlan.detached;
+        storePlan = next;
+        form.elements.note.value = text;
+        if (additionalDetails) additionalDetails.open = true;
+        clearPlanReview();
+        validateTextFields();
+        forgetEditedRetry();
+        draftLastSignature = "";
+        saveDraft();
+        refreshVerificationFallback();
+        reportRevision(planTerms.planUpdated);
+        return true;
+      }
+      var merged = replaceSummary(form.elements.note.value,prior.note,next.note);
+      if (savedMemo === undefined && merged !== null && commit(merged)) return;
+      // 无法无损合并时，保留整张旧表单。必须明确确认后才采用候选。
+      mergePanel = planNode("section","plan-merge field-wide");
+      mergePanel.id = "inquiry-plan-merge";
+      mergePanel.tabIndex = -1;
+      mergePanel.setAttribute("aria-label",planTerms.mergePlan);
+      var field = planNode("textarea","plan-message");
+      field.rows = 5;
+      field.value = savedMemo ?? planRemainder() ?? form.elements.note.value;
+      mergeReview = { previous:prior.edition, next:next, memo:field.value };
+      field.setAttribute("aria-label",planTerms.planMemo);
+      var proposed = planNode("details","plan-proposed");
+      proposed.append(planNode("summary","",next.product),planNode("div","plan-body",next.note));
+      var keep = planNode("button","plan-toggle",planTerms.keepCurrent);
+      var use = planNode("button","plan-edit",planTerms.updateDesign);
+      var measure = planNode("small","plan-space");
+      var originalText = form.elements.note.value;
+      function candidate() { return next.note+(field.value ? "\n"+field.value : ""); }
+      function check() {
+        measure.textContent = candidate().length+" / "+textLimits.note;
+        use.disabled = candidate().length>textLimits.note || form.elements.note.value!==originalText;
+      }
+      field.addEventListener("input",function () {
+        mergeReview.memo = field.value;
+        check();
+        saveDraft();
+      });
+      keep.addEventListener("click",function () {
+        clearPlanReview();
+        saveDraft();
+        form.elements.product.focus();
+      });
+      use.addEventListener("click",function () {
+        check();
+        if (!use.disabled && commit(candidate())) form.elements.product.focus();
+      });
+      check();
+      mergePanel.append(planNode("strong","",planTerms.mergePlan),proposed,field,measure,use,keep);
+      draftPanel.before(mergePanel);
+      if (savedMemo === undefined) saveDraft();
+      else updatePlanCard();
+    }
+
     function receiveStorePlan() {
       var match = /^#plan-([0-9a-f]{32})$/.exec(window.location.hash);
       var notice = form.querySelector("#inquiry-plan-notice");
-      if (!match || !notice) return;
+      if (!notice) return;
+      function hideNotice() { notice.hidden = true; }
+      if (clearConfirm) clearConfirm.addEventListener("click", hideNotice);
+      form.addEventListener("reset", hideNotice);
+      form.addEventListener("input", function (event) {
+        if (["product","note","quantity"].includes(event.target.name)) hideNotice();
+      });
+      if (!match) return;
       try {
         history.replaceState(history.state, "", location.pathname + location.search);
       } catch (_) {}
@@ -3310,8 +3627,6 @@
         notice.textContent = notice.getAttribute(applied ? "data-plan-ready" : "data-plan-retry");
         notice.hidden = false;
       }
-      function hideNotice() { notice.hidden = true; }
-      if (clearConfirm) clearConfirm.addEventListener("click", hideNotice);
       form.addEventListener("reset", function () {
         if (!done) finish(false);
         hideNotice();
@@ -3319,7 +3634,6 @@
       form.addEventListener("input", function (event) {
         // 买家已开始录入时取消本次交接。即使随后清空字段，也不能让迟到的方案重新填表。
         if (!done && event.isTrusted) finish(false);
-        if (event.target.name === "product" || event.target.name === "note" || event.target.name === "quantity") hideNotice();
       });
       window.addEventListener("pagehide", function () {
         done = true;

@@ -1,4 +1,5 @@
 import {drawnName,accessories,isRound,sameRun} from './drawn-layout.js';
+import {rackNumber} from './rack-label.js';
 import {uiText,format} from './uiText.js';
 import {FIXTURES} from './fixtures.js';
 import {SHELVES} from './models.js';
@@ -327,7 +328,7 @@ export function placementTool(commit,inspect){
   m=model;origin=row;drag=pinch=checked=noBetter=null;adjusted=false;fingers.clear();
   const isMove=!!row&&!duplicate;
   $('position-title').textContent=isMove?uiText.moveRack:duplicate?uiText.copyRack:uiText.addRack;
-  if(isMove)$('position-title').textContent+=' #'+(m.units.findIndex(u=>u.id===row.id)+1);
+  if(isMove&&row.type!=='counter')$('position-title').textContent+=' #'+rackNumber(m,row.id);
   const list=m.config.series==='classic'?Object.values(SHELVES):FIXTURES;
   kind.replaceChildren(...list.map(x=>new Option(x.name,x.id)));
   if(row?.drawing)kind.replaceChildren(new Option(drawnName(row),row.type));

@@ -12,7 +12,7 @@ const output=join(root,'assets/store-planner');
 const read=p=>readFile(join(src,p),'utf8');
 const pkg=JSON.parse(await read('../../package.json'));
 const origin='https://www.jabbarsourcing.com';
-const version='studio-20261222f';
+const version='studio-20261222h';
 const codes=['zh','en','es','ar','fr','pt','ru','de','it','tr'];
 const languages=['中文','English','Español','العربية','Français','Português','Русский','Deutsch','Italiano','Türkçe'];
 const home=l=>l==='zh'?'/':'/'+l+'/';
@@ -38,15 +38,18 @@ for(const [key,...row] of rows){
   messages[i][key]=value;
  });
 }
+// 只打包各语言的词条长度，生成摘要时一次计算换语后的上限，不加载其余九份字典。
+const quoteLengths=Object.fromEntries(terms.map(key=>[key,messages.map(t=>t[key].replace(/\{\d+\}/g,'').length)]));
 await mkdir(output,{recursive:true});
 const app=await build({
  absWorkingDir:src,entryPoints:['app.js'],outfile:join(output,'app.js'),bundle:true,format:'esm',platform:'browser',
+ define:{__QUOTE_LENGTHS__:JSON.stringify(quoteLengths)},
  external:['/assets/store-planner/*'],charset:'utf8',target:'es2022',minify:true,legalComments:'inline',metafile:true,write:false
 });
 // 去除内嵌着色器的行尾空白，保留换行与许可声明。
 await writeFile(join(output,'app.js'),app.outputFiles[0].text.replace(/[ \t]+\n/g,'\n').replace(/^ +(?=\t)/gm,''));
 for(const file of Object.keys(app.metafile.inputs)){
- if(file.startsWith('../'))continue;
+ if(file.startsWith('../')||file==='<define:__QUOTE_LENGTHS__>')continue;
  const source=await read(file);
  for(const [,key] of source.matchAll(/(?<!\/)\buiText\.(\w+)/g))assert(Object.hasOwn(messages[0],key),file+': '+key);
 }

@@ -79,13 +79,14 @@ export async function plannerUpgrades(p,{via,messages,fit,has3d}){
   assert.deepEqual(again.assignments,storefront.assignments);
   const invalid=boundary(false);invalid.assignments[1]=invalid.assignments[0];
   await upload(invalid);await p.locator('#file-alert').waitFor();
-  for(const id of ['quote-plan','quote-list','quote-details'])assert(await p.isDisabled('#'+id));
+  for(const id of ['quote-plan','quote-list','quote-details','quote-preview-cta','export','movie'])assert(await p.isDisabled('#'+id));
   assert.equal(await p.getAttribute('footer .main','aria-disabled'),'true');
   await p.reload();await p.waitForFunction(()=>!document.querySelector('main').inert);
   await p.locator('#keep-plan').waitFor();
-  for(const id of ['quote-plan','quote-list','quote-details'])assert(await p.isDisabled('#'+id));
+  for(const id of ['quote-plan','quote-list','quote-details','quote-preview-cta','export','movie'])assert(await p.isDisabled('#'+id));
   assert.equal(await p.getAttribute('footer .main','aria-disabled'),'true');
   await p.click('#keep-plan');assert(await p.isEnabled('#quote-plan'));
+  assert(await p.isEnabled('#export'));
   await choose(0);
   await p.click('#calibrate');await p.fill('#target','8');await p.click('#apply');
   assert.equal(await p.textContent('#edit-msg'),messages.obstruction);
@@ -190,6 +191,11 @@ export async function plannerUpgrades(p,{via,messages,fit,has3d}){
    const spec=messages.gift+' · 400 × 370 × 400 mm';
    assert(!(await p.inputValue('#quote-summary')).includes(spec));
    await p.check('#attach-fit');assert((await p.inputValue('#quote-summary')).includes(spec));
+   await p.keyboard.press('Escape');await saved();
+   assert(!Object.hasOwn(JSON.parse((await via('project')).toString()).options,'attachFit'));
+   await p.click('#quote-plan');
+   assert(await p.isChecked('#attach-fit'));
+   assert((await p.inputValue('#quote-summary')).includes(spec));
    await p.check('#only-racks');assert((await p.inputValue('#quote-summary')).includes(messages.racksOnly));
    assert(await p.isHidden('#attach-fit')&&!await p.isChecked('#attach-fit'));
    assert.equal(await p.textContent('#quote-stock'),messages.localStock);

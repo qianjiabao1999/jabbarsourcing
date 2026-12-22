@@ -12,7 +12,11 @@ export const terms=[...new Set([...themes,...departments,...Object.values(names)
  'leftZone','rightZone','lowerFloor','upperFloor','insideEstimate','salesReported','revisedPlan','boundaryEdited',
  'notebook','pencilBox','penCase','suggestedStock','omittedChanges',
  'heightEstimate','endAccessory','fromPlan','defaultSize',
- 'noteLimit','refreshNote',
+ 'noteLimit','refreshNote','exportEdition','stockScope','quoteCopy','quoteCopied','copyManually',
+ 'planHide',
+ 'planView','planMemo','planSubmitText','planRemaining','planChanged',
+ 'editDesign','backInquiry','editSession','cannotEdit','updateDesign','planUpdated','mergePlan','keepCurrent',
+ 'keepPlanText','planImport','reviewEditedPlan',
  'shopDesign','manualPlan','rackTotal','manualQty','manualNote','theme','spacing','tightAisle','minFacing',
  'wallUnits','fixtureUnits','checkout','departments','style','modern','wood','plannedQty','endOnly','cashTight','noFitCount','unlinkPlan',
  'color','accent','levelCount','deckCount','hookInfo','racksOnly','noStock','askedQty','qtyDelta','checkPlanQty','checkUnits','noQty','roundGap','roundTight'])];

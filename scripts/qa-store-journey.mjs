@@ -5,7 +5,7 @@ import {createRequire} from 'node:module';
 import {build} from 'esbuild';
 
 // 从无来源的设计器弹窗进入体积工具再回来，不能误删同标签页新选中的商品。
-async function appendSheet(q,base,prefix,qty,note){
+async function importSheet(q,base,prefix){
  const XLSX=createRequire(import.meta.url)('../assets/vendor/xlsx.full.min.js');
  const book=XLSX.utils.book_new();
  const rows=[['Product','SKU','Quantity (pcs)','Unit price (USD)'],['Cup','C-01',500,2]];
@@ -19,6 +19,14 @@ async function appendSheet(q,base,prefix,qty,note){
  });
  await q.click('[data-order-items]');await q.locator('.order-item-line input').first().check();
  await q.click('[data-order-import]');await q.waitForURL(base+prefix+'inquiry/');
+}
+async function appendSheet(q,base,prefix,qty,note,original){
+ // 保持询价页不动，原标签页先改到下一版，之后仍须取回报价时的版本。
+ const switchStyle=page=>page.locator('#style').evaluate(el=>{
+  el.value=el.value==='modern'?'warm':'modern';el.dispatchEvent(new Event('change',{bubbles:true}));
+ });
+ await switchStyle(original);
+ await importSheet(q,base,prefix);
  await q.click('[data-import-append]');await q.reload();
  await q.locator('[data-item-field=quantity]').waitFor({state:'attached'});
  assert.equal(await q.inputValue('[name=quantity]'),qty);
@@ -26,6 +34,64 @@ async function appendSheet(q,base,prefix,qty,note){
  assert.match(await q.inputValue('[data-item-field=quantity]'),/^500\s/);
  assert.equal(await q.inputValue('[name=note]'),note);
  assert(await q.isHidden('#inquiry-plan-delta'));
+ // 带有附加商品的询价，回改时只更新方案，不改姓名、留言、买家数量或附加商品。
+ const contact='fixture@example.invalid',personal='Keep aisle 2 clear.';
+ await q.fill('[name=contact]',contact);await q.fill('[name=quantity]','75 racks');
+ await q.fill('#inquiry-plan-memo',personal);
+ assert.equal(await q.inputValue('[name=note]'),note+'\n'+personal);
+ await q.click('#inquiry-plan-edit');await q.waitForURL(base+prefix+'store-planner/');
+ await q.waitForFunction(()=>!document.querySelector('main').inert);
+ const messages=JSON.parse(await q.textContent('#messages'));
+ assert.equal(await q.textContent('#return-status'),messages.editSession);
+ assert.notEqual(await q.inputValue('#style'),await original.inputValue('#style'));
+ await switchStyle(q);
+ await q.click('#quote-plan');
+ assert.equal(await q.textContent('#quote-privacy'),messages.revisePrivacy);
+ const revised=await q.inputValue('#quote-summary');
+ assert.notEqual(revised,note);
+ assert.equal(await q.textContent('#quote-next'),messages.updateDesign);
+ await q.click('#quote-next');await q.waitForURL(base+prefix+'inquiry/');
+ await q.locator('#inquiry-plan-card').waitFor();
+ assert.equal(await q.inputValue('[name=note]'),revised+'\n'+personal);
+ assert.equal(await q.inputValue('[name=contact]'),contact);
+ assert.equal(await q.inputValue('[name=quantity]'),'75 racks');
+ assert.match(await q.inputValue('[data-item-field=quantity]'),/^500\s/);
+ // 重新打开设计室并另作编辑，不能覆盖刚刚交接的修订版。
+ await q.goto(base+prefix+'store-planner/');
+ await q.waitForFunction(()=>!document.querySelector('main').inert);
+ await switchStyle(q);
+ await q.waitForFunction(text=>document.querySelector('#draft-open').textContent===text,messages.draftReady);
+ await q.goto(base+prefix+'inquiry/');
+ await q.locator('#inquiry-plan-edit').waitFor();
+ assert.equal(await q.inputValue('[name=note]'),revised+'\n'+personal);
+ await q.fill('[name=note]','Edited by buyer: '+personal);
+ await q.click('#inquiry-plan-edit');
+ await q.waitForURL(base+prefix+'store-planner/');
+ await q.waitForFunction(()=>!document.querySelector('main').inert);
+ assert.equal(await q.textContent('#return-status'),messages.editSession);
+ await q.click('#quote-plan');
+ assert.equal(await q.inputValue('#quote-summary'),revised);
+ await q.click('#quote-next');await q.waitForURL(base+prefix+'inquiry/');
+ const review=q.locator('#inquiry-plan-merge');
+ await review.locator('textarea').fill(personal);
+ await q.reload();await review.waitFor();
+ assert.equal(await review.locator('textarea').inputValue(),personal);
+ assert(await q.isDisabled('#inquiry-plan-edit'));
+ assert.equal(await q.inputValue('[name=note]'),'Edited by buyer: '+personal);
+ await review.locator('.plan-edit').click();
+ await q.reload();await q.locator('#inquiry-plan-card').waitFor();
+ assert(!await review.count());
+ assert.equal(await q.inputValue('[name=note]'),revised+'\n'+personal);
+ assert.equal(await q.inputValue('[name=quantity]'),'75 racks');
+ assert.equal(await q.inputValue('[name=contact]'),contact);
+ await importSheet(q,base,prefix);
+ assert(!(await q.isChecked('[data-keep-plan-note]')));
+ await q.click('[data-import-replace]');await q.reload();
+ await q.locator('[name=product]').waitFor();
+ assert.match(await q.inputValue('[name=product]'),/Cup/);
+ assert.equal(await q.inputValue('[name=note]'),personal);
+ assert.equal(await q.inputValue('[name=contact]'),contact);
+ assert(await q.isHidden('#inquiry-plan-card'));
 }
 
 export async function quoteHandoff(p,{base,prefix,messages,fit,label}){
@@ -67,6 +133,11 @@ export async function quoteHandoff(p,{base,prefix,messages,fit,label}){
   await q.locator('#inquiry-plan-notice').waitFor({timeout:18000});
   assert.equal(await q.textContent('#inquiry-plan-notice'),messages.quoteReady,label);
   assert.equal(await q.inputValue('[name=note]'),data,label);
+  assert(data.length<=1300,label+' 方案要给买家留出留言空间');
+  assert(await q.isVisible('#inquiry-plan-card'));
+  assert.equal(await q.inputValue('#inquiry-plan-memo'),'');
+  await q.click('.plan-toggle');assert.equal(await q.textContent('.plan-body'),data);
+  await q.click('.plan-toggle');assert(await q.isHidden('.plan-body'));
   assert.equal(await q.inputValue('[name=product]'),data.split('\n')[0]);
   const qty=await q.inputValue('[name=quantity]');
   assert(qty&&data.includes(qty));
@@ -95,7 +166,7 @@ export async function quoteHandoff(p,{base,prefix,messages,fit,label}){
   await q.fill('[name=product]',data.split('\n')[0]);
   assert(await q.isHidden('#inquiry-plan-delta'));
   if(prefix==='/en/'){
-   await appendSheet(q,base,prefix,qty,data);
+   await appendSheet(q,base,prefix,qty,data,p);
    assert.deepEqual(posts,[]);assert.deepEqual(errors,[]);
   }
   if(prefix==='/'){
@@ -131,6 +202,10 @@ export async function quoteHandoff(p,{base,prefix,messages,fit,label}){
    await q.fill('[name=quantity]',revised);
    await q.click('#inquiry-plan-unlink');
    assert(await delta.isHidden());
+   await q.click('.inquiry-product-add');
+   assert.equal(await q.inputValue('#inquiry-overall-quantity'),'');
+   assert.equal(await q.inputValue('[name=quantity]'),revised);
+   await q.click('.inquiry-item-remove');
    assert.equal(await q.inputValue('[name=note]'),details);
    assert.equal(await q.inputValue('[name=quantity]'),revised);
    await q.click('.inquiry-draft-clear');await q.click('.inquiry-clear-confirm');
@@ -530,6 +605,7 @@ export async function rackCases(p,via){
   assert(first>0&&second>=first,'预览精度不应减少明细');
   await goods(664);await p.click('#export');
   assert(await p.isDisabled('[data-out=store]'));
+  assert(await p.isHidden('[data-out=store]'));
   assert(await p.isVisible('#export-limit'));
   assert(await p.isEnabled('[data-out=project]')&&await p.isEnabled('[data-out=plan]'));
   assert(await p.isVisible('[data-out=shell]')&&await p.isVisible('[data-out=portion]'));
@@ -546,6 +622,14 @@ export async function rackCases(p,via){
   const downloads=[],track=d=>downloads.push(d.suggestedFilename());
   p.on('download',track);
   try{
+   await p.click('#export');
+   await p.evaluate(()=>{
+    document.querySelector('[data-out=kit]').click();
+    document.querySelector('#cancel-export').click();
+   });
+   await p.waitForFunction(text=>document.querySelector('#notice').textContent===text,messages.exportCancelled);
+   assert(await p.isEnabled('#export')&&await p.isHidden('#export-process'));
+   assert.deepEqual(downloads,[]);
    await p.click('#export');
    await p.evaluate(()=>{
     document.querySelector('[data-out=kit]').click();
