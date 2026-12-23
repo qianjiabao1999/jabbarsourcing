@@ -190,7 +190,24 @@ export function setupQuote(read,graphics,source,saveScope,version,revision,picke
  new ResizeObserver(([entry])=>{
   if(entry.contentRect.width!==measuredWidth){measuredWidth=entry.contentRect.width;expand()}
  }).observe(dialog.querySelector('.list-scroll'));
- let data,channel,timer;
+ let data,channel,timer,invoker,returnOnFocus;
+ // 成功交接后，新标签页的首次输入不能被原生 dialog.close() 的焦点恢复抢走。
+ // 只暂时排除原入口；主动取消、Esc 和交接失败仍由浏览器处理。
+ function finishHandoff(){
+  const target=invoker;
+  if(!target?.isConnected||target.inert){dialog.close();return}
+  target.inert=true;
+  try{
+   if(dialog.contains(document.activeElement))document.activeElement.blur();
+   dialog.close();
+  }finally{target.inert=false}
+  if(document.hidden||!document.hasFocus())returnOnFocus=target;
+ }
+ window.addEventListener('focus',()=>{
+  const target=returnOnFocus;
+  returnOnFocus=null;
+  if(target?.isConnected&&document.activeElement===document.body&&!dialog.open)target.focus({preventScroll:true});
+ });
  function retry(){
   stop();
   manual.hidden=false;msg.textContent=uiText.quoteRetry;
@@ -284,6 +301,8 @@ export function setupQuote(read,graphics,source,saveScope,version,revision,picke
   breakdown.hidden=!items.length;
   if(!restore)breakdown.open=false;
   $('quote-types').textContent=items.length?format(uiText.types,items.length):'';
+  returnOnFocus=null;
+  invoker=document.activeElement===document.body?null:document.activeElement;
   dialog.showModal();
   expand();
   if(restore)(warning.hidden?only:warning).focus({preventScroll:true});
@@ -351,7 +370,7 @@ export function setupQuote(read,graphics,source,saveScope,version,revision,picke
      stop();
      if(e.data==='received'){
       revision.keep(confirmed.edition);
-      dialog.close();
+      finishHandoff();
      }
      else retry();
     }

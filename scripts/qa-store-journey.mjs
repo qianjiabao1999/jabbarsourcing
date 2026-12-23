@@ -28,6 +28,10 @@ export async function selectionCases(browser,base){
  try{
   await p.goto(base+'/store-planner/');
   await p.waitForFunction(()=>!document.querySelector('main').inert);
+  await p.focus('#quote-plan');await p.keyboard.press('Enter');
+  await p.waitForSelector('#quote-review[open]');await p.keyboard.press('Escape');
+  await p.locator('#quote-review').waitFor({state:'hidden'});
+  assert.equal(await p.evaluate(()=>document.activeElement.id),'quote-plan','主动取消后焦点回到原入口');
   await p.click('#quote-plan');await p.click('#quote-picks > summary');
   await p.check('[data-pick-product=flask]');
   assert.equal(await p.inputValue(qty),'','陈列量不能预填采购量');
@@ -56,6 +60,11 @@ export async function selectionCases(browser,base){
   assert(await p.isHidden('#pick-preview'));
   const plain=await launch();
   assert.equal(await plain.locator('.inquiry-product-row').count(),0);
+  // 不能先调用 focus/fill：设计页收到回执关窗，曾使新标签页第一次点击丢失焦点。
+  await plain.click('#inquiry-plan-memo');
+  await plain.keyboard.insertText('First input');
+  assert.equal(await plain.inputValue('#inquiry-plan-memo'),'First input','新询价页第一次点留言就能输入');
+  assert((await plain.inputValue('[name=note]')).endsWith('\nFirst input'));
   assert.equal(await plain.evaluate(()=>{
    const key='jabbar.planner.edit';
    sessionStorage.setItem(key,'cancelled');
@@ -71,6 +80,8 @@ export async function selectionCases(browser,base){
   assert.equal(await first.locator('[data-item-field=quantity]').inputValue(),'12');
   const other=items.filter({hasNotText:'#28, #32'});
   assert.equal(await other.locator('[data-item-field=quantity]').inputValue(),'20');
+  await q.click('[name=contact]');await q.keyboard.insertText('qa@example.invalid');
+  assert.equal(await q.inputValue('[name=contact]'),'qa@example.invalid','选品后第一次点联系方式就能输入');
   await other.locator('[data-item-field=quantity]').fill('888');
   await q.fill('[name=quantity]','41');
   const memo=q.locator('#inquiry-plan-memo');
