@@ -42,6 +42,15 @@ export function checkBook(file,messages,count=36){
   assert.equal(byRack.get(i+1),row[8]);
  }
  const zip=unzipSync(file);
+ const xml=k=>Buffer.from(zip['xl/'+k+'.xml']).toString();
+ const workbook=xml('workbook');
+ assert.equal(workbook.split('_xlnm.Print_Titles').length-1,4);
+ for(const i of [0,2,3,4]){
+  assert(workbook.includes('name="_xlnm.Print_Titles" localSheetId="'+i+'">'));
+  assert(workbook.includes(book.SheetNames[i])&&workbook.includes('!$1:$4'));
+  const sheet=xml('worksheets/sheet'+(i+1));
+  assert(sheet.includes('&amp;P / &amp;N')&&sheet.includes('autoFilter')&&sheet.includes('state="frozen"'));
+ }
  assert(!Object.keys(zip).some(k=>/externalLinks|vbaProject/i.test(k)));
  const pictures=Object.keys(zip).filter(k=>k.endsWith('.png'));
  assert.equal(pictures.length,1);assert(Buffer.from(zip[pictures[0]]).readUInt32BE(16)>=2480);
@@ -67,6 +76,14 @@ async function productCases(p,find,messages){
  assert.equal(await current.getAttribute('data-number'),'28');
  assert.equal(await current.locator('span').textContent(),messages.stockLevel+' 1 · 4');
  assert(await current.evaluate(b=>b===document.activeElement));
+ assert((await current.locator('i').getAttribute('title')).includes('76 / 172'));
+ await p.selectOption('#number-sort','most');
+ assert.equal(await rows.first().getAttribute('data-number'),'28');
+ await p.selectOption('#number-sort','least');
+ assert.equal(await rows.last().getAttribute('data-number'),'28');
+ assert.equal(await current.getAttribute('data-number'),'28');
+ await p.selectOption('#number-sort','number');
+ await current.focus();
  await p.keyboard.press('End');
  assert(await rows.last().evaluate(b=>b===document.activeElement));
  await p.keyboard.press('ArrowUp');await p.keyboard.press('Enter');
@@ -95,6 +112,18 @@ async function filterCases(p,find,messages){
  assert.equal(await filter.inputValue(),'item:flask');
  assert.equal(await find.inputValue(),'28');
  assert.equal(await p.textContent('#number-count'),messages.stockMatches.replace('{0}','8'));
+ for(const [key,button,n] of [['ArrowDown','next','32'],['ArrowUp','prev','22']]){
+  for(const control of [key,button]){
+   await find.fill('2');
+   assert.equal(await p.locator('#number-info strong bdi').first().innerText(),'#28');
+   assert.equal(await p.locator('#number-info b').count(),0);
+   if(control===key)await find.press(key);
+   else await p.click('#number-'+button);
+   assert.equal(await find.inputValue(),n);
+   assert.equal(await filter.inputValue(),'item:flask');
+   await find.fill('28');await find.press('Enter');
+  }
+ }
  assert.deepEqual(await p.locator('#number-layers [aria-current] bdi').allTextContents(),['× 52','× 24']);
  const label=await p.locator('.number-current').evaluate(box=>{
   const name=box.querySelector('#number-name'),count=box.querySelector('#number-count');

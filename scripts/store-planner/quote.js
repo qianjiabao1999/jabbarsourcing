@@ -170,14 +170,14 @@ function summary(m,items,only=false,attach=false,edition){
 }
 
 // 仅在买家确认后使用同源、一次性的标签页通道。地址、持久存储和消息均不含图纸或文件名。
-export function setupQuote(read,graphics,source,saveScope,version,revision){
+export function setupQuote(read,graphics,source,saveScope,version,revision,picker){
  const $=id=>document.getElementById(id),dialog=$('quote-review'),note=$('quote-summary'),msg=$('handoff-status');
  const manual=$('quote-manual'),next=$('quote-next');
  const attach=$('attach-fit'),partial=$('fit-limit');
  const goods=$('include-goods');
  $('read-quote').onclick=()=>{
   const text=$('reading-content');
-  text.textContent=note.value;
+  text.textContent=note.value+picker.text();
   $('quote-reading').showModal();
   text.scrollTop=0;text.focus({preventScroll:true});
  };
@@ -197,25 +197,31 @@ export function setupQuote(read,graphics,source,saveScope,version,revision){
   if(dialog.open)manual.scrollIntoView({block:'nearest'});
  }
  function stop(){
+  picker.lock(false);
   clearTimeout(timer);channel?.close();channel=null;next.disabled=false;manual.hidden=true;goods.disabled=$('only-racks').disabled=attach.disabled=false;
  }
  function open(event,restore=false,scroll=0){
   event?.preventDefault();
   const model=read();if(!model)return;
+  revision.checkTime();
   const list=dialog.querySelector('.list-scroll');
   const design=source();
   $('details').close();
   // 先结束上次交接，避免延迟送达的 close 或回执清空刚重开的方案。
   const items=bill(model);
   stop();msg.textContent='';
-  $('quote-privacy').textContent=revision.active()?uiText.revisePrivacy:uiText.quotePrivacy;
   const only=$('only-racks'),warning=$('quote-stock');
   $('quote-options').hidden=!model.info.count;
   $('review-scope').hidden=!model.info.count||!design.reviewScope;
   only.checked=!!model.info.count&&design.onlyRacks===true;
   goods.checked=!only.checked;
   attach.checked=design.attachFit===true;
+  let rows=[];
+  try{if(model.info.count)rows=revision.stock()}catch{msg.textContent=uiText.mismatchCount}
+  picker.start(rows,version(),revision.selection());
   const refresh=()=>{
+   picker.scope(only.checked);
+   $('quote-privacy').textContent=revision.active()?uiText.revisePrivacy:rows.length&&!only.checked?uiText.pickPrivacy:uiText.quotePrivacy;
    const {misses,ends,audit}=model.inventory;
    const pending=model.units.filter(r=>r.type!=='counter'&&r.cat===UNASSIGNED).length;
    warning.hidden=!misses&&!audit.blocked&&!pending;
@@ -228,12 +234,15 @@ export function setupQuote(read,graphics,source,saveScope,version,revision){
    const {payload,included}=summary(model,items,only.checked,attach.checked,version());
    partial.hidden=!attach.checked||included===audit.blocked;
    partial.textContent=partial.hidden?'':format(uiText.fitLimit,included,audit.blocked);
-   data=payload;note.value=data.note;msg.textContent='';
+   data=payload;note.value=data.note;msg.textContent=model.info.count&&!rows.length&&model.inventory.counts.size?uiText.mismatchCount:'';
    next.textContent=!model.info.count?uiText.quoteGo:only.checked?uiText.racksCta:uiText.goodsCta;
    next.setAttribute('aria-label',uiText.quoteGo+(model.info.count?' · '+(only.checked?uiText.racksOnly:uiText.stockScope):''));
    if(revision.active()){
     next.textContent=uiText.updateDesign;
     next.setAttribute('aria-label',uiText.updateDesign);
+   }else if(revision.expired()){
+    next.textContent=uiText.editRestart;
+    next.setAttribute('aria-label',uiText.editRestart);
    }
    expand();
   };
@@ -290,9 +299,16 @@ export function setupQuote(read,graphics,source,saveScope,version,revision){
   return true;
  }
  $('quote-copy').onclick=async()=>{
-  if(!reviewed())return;
-  try{await navigator.clipboard.writeText(note.value);msg.textContent=uiText.quoteCopied}
+  if(!picker.valid()||!reviewed())return;
+  const picks=picker.text();
+  try{await navigator.clipboard.writeText(note.value+picks);msg.textContent=uiText.quoteCopied}
   catch{
+   if(picks){
+    $('read-quote').click();
+    const range=document.createRange();range.selectNodeContents($('reading-content'));
+    const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);
+    msg.textContent=uiText.copyManually;return;
+   }
    note.focus();note.select();
    let copied=false;
    try{copied=!!document.execCommand?.('copy')}catch{}
@@ -300,19 +316,25 @@ export function setupQuote(read,graphics,source,saveScope,version,revision){
   }
  };
  next.onclick=()=>{
+  const updating=revision.active();
+  revision.checkTime();
+  if(updating&&revision.expired()){msg.textContent=uiText.editExpired;return}
   const model=read();if(!model)return;
   if(model.review?.bad.size&&!confirm(uiText.cadConfirm))return;
-  if(!reviewed())return;
+  if(!picker.valid()||!reviewed())return;
+  data={...data,picks:picker.value()};
   if(revision.active()){
+   picker.lock(true);
    const confirmed=data,active=()=>dialog.open&&data===confirmed;
    next.disabled=goods.disabled=$('only-racks').disabled=attach.disabled=true;
    revision.update(confirmed,manual.href,active).then(ok=>{
-    if(!ok&&active()){stop();msg.textContent=uiText.cannotEdit}
+    if(!ok&&active()){stop();revision.checkTime();msg.textContent=revision.expired()?uiText.editExpired:uiText.cannotEdit}
    });
    return;
   }
   revision.prepare();
   stop();msg.textContent='';next.disabled=true;goods.disabled=$('only-racks').disabled=attach.disabled=true;
+  picker.lock(true);
   // 确认时固定本次摘要；超时必须先关通道，迟到的标签页不得读取下一次编辑。
   const confirmed={...data,canEdit:revision.enabled(),expires:Date.now()+9000};
   try{

@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "order-20261220c";
+  var VERSION = "order-20261223a";
   var MAX_FILE_BYTES = 50 * 1024 * 1024;
   // Main-thread parsing is an emergency compatibility path. Keep its memory
   // ceiling well below the Worker limit so older mobile browsers stay usable.
@@ -1070,6 +1070,26 @@
     t.warnings.carton_price_multiplied = t.amount + " = " + t.cartons + " × " + labels[1];
   });
 
+  // 备货表与通用采购单不同，客户填写的采购列是唯一数量来源。
+  var STOCK_COPY = {
+    zh:["仅统计计划采购量。未填数量的行不预选。","尚未填写计划采购量。陈列和方案用量不是订单。","请选择带有计划采购量列的货架用量或商品汇总表。"],
+    en:["Only planned order quantities count. Blank quantities are not preselected.","No planned order quantities yet. Display and plan counts are not orders.","Choose Fixture totals or Product totals with a single Planned order qty column."],
+    es:["Solo se cuenta la cantidad prevista de compra. No se preseleccionan filas sin cantidad.","Aún no hay cantidades de compra. Las muestras y el plano no son pedidos.","Elige Totales de mobiliario o Total de productos con una sola columna de cantidad prevista."],
+    ar:["تُحتسب كمية الشراء المخططة فقط. لا تُحدّد الصفوف الفارغة مسبقًا.","لم تُدخل كمية الشراء بعد. كميات العرض والمخطط ليست طلبًا.","اختر إجمالي التجهيزات أو ملخص المنتجات بعمود واحد لكمية الشراء المخططة."],
+    fr:["Seules les quantités à commander comptent. Les lignes sans quantité ne sont pas présélectionnées.","Aucune quantité à commander. Les quantités exposées ou prévues au plan ne sont pas une commande.","Choisissez Totaux du mobilier ou Totaux des articles avec une seule colonne Quantité à commander."],
+    pt:["Só conta a quantidade a encomendar. Linhas sem quantidade não são pré-selecionadas.","Sem quantidades a encomendar. A exposição e o projeto não são encomendas.","Escolha Totais de mobiliário ou Total de produtos com uma única coluna de quantidade a encomendar."],
+    ru:["Учитывается только план закупки. Строки без количества не отмечаются заранее.","План закупки не заполнен. Выкладка и проект не являются заказом.","Выберите «Оборудование» или «Итоги по товарам» с одним столбцом «План закупки»."],
+    de:["Nur die geplante Bestellmenge zählt. Zeilen ohne Menge werden nicht vorausgewählt.","Noch keine Bestellmenge. Ausstellungs- und Planmengen sind keine Bestellung.","Regalbedarf oder Artikelsummen mit genau einer Spalte „Geplante Bestellmenge“ wählen."],
+    it:["Conta solo la quantità da ordinare. Le righe senza quantità non sono preselezionate.","Nessuna quantità da ordinare. I pezzi esposti e le quantità di progetto non sono un ordine.","Scegli Totali arredi o Totali articoli con una sola colonna Qtà da ordinare."],
+    tr:["Yalnızca planlanan sipariş miktarı sayılır. Miktarı boş satırlar önceden seçilmez.","Sipariş miktarı henüz girilmedi. Teşhir ve plan miktarları sipariş değildir.","Tek bir Planlanan sipariş sütunu olan Raf ihtiyacı veya Ürün toplamları sayfasını seçin."]
+  };
+  function stockTip(file, lang) {
+    if (!file.stockKind) return "";
+    var index = file.stockKind === "reference" || file.stockKind === "ambiguous" ? 2 :
+      file.result.items.some(function (row) { return row.quantity > 0; }) ? 0 : 1;
+    return (STOCK_COPY[lang] || STOCK_COPY.en)[index];
+  }
+
   var IMPORT_COPY = {
     zh: ["只附估算汇总","预览并导入商品明细","核对商品、数量和链接。最多选 10 款，只导入勾选的明细，不附估算或原文件。","已选 {n} / {all} 款","导入询价单","请检查商品名（含 SKU 最多 300 字）和链接（最多 500 字）。","当前浏览器无法暂存明细，请允许此网站使用会话存储后重试。","件","箱","上一页","下一页","关闭预览"],
     en: ["Summary only","Preview and import items","Check items, quantities and links. Select up to 10. Only selected lines are imported, without the estimate or source file.","{n} of {all} selected","Import into inquiry","Check name (300 characters including SKU) and link (500 characters).","Allow session storage in this browser, then try again.","pcs","cartons","Previous","Next","Close preview"],
@@ -1556,7 +1576,7 @@
     });
     this.applyButton.disabled = Boolean(busy);
     this.sheetSelect.disabled = Boolean(busy);
-    this.mappingGrid.querySelectorAll("select").forEach(function (select) { select.disabled = Boolean(busy); });
+    this.mappingGrid.querySelectorAll("select").forEach(function (select) { select.disabled = Boolean(busy) || select.hasAttribute("data-stock-column"); });
     if (busy) {
       this.exportButton.disabled = true;
     } else if (this.payload) {
@@ -2337,7 +2357,9 @@
   };
 
   Analyzer.prototype.renderSheetControl = function (payload) {
-    this.sheetNotice.hidden = !payload.result.pending.sheet;
+    var tip = stockTip(payload, this.lang);
+    this.sheetNotice.textContent = [payload.result.pending.sheet && this.copy.checkSheet,tip].filter(Boolean).join(" ");
+    this.sheetNotice.hidden = !this.sheetNotice.textContent;
     this.sheetSelect.innerHTML = "";
     this.sheetSelect.disabled = this.busy;
     payload.sheetNames.forEach(function (name) { var node = option(name, name); node.selected = name === payload.sheetName; this.sheetSelect.appendChild(node); }, this);
@@ -2398,6 +2420,11 @@
       select.appendChild(option("", self.copy.ignore));
       FIELD_KEYS.forEach(function (field) { select.appendChild(option(field, self.copy.fields[field] || EN.fields[field] || field)); });
       select.value = reverse[header.index] || "";
+      if (payload.stockKind) {
+        select.setAttribute("data-stock-column", "");
+        select.disabled = true;
+        if (select.value === "sku") select.selectedOptions[0].textContent = header.label;
+      }
       label.appendChild(select);
       self.mappingGrid.appendChild(label);
     });
@@ -2714,10 +2741,11 @@
     var state = this.itemSelection = previous || {chosen:new Set(), page:0};
     var chosen = state.chosen;
     files.forEach(function (file) {
-      file.result.items.forEach(function (row) { entries.push({file:file.fileName,row:row}); });
+      file.result.items.forEach(function (row) { entries.push({file:file.fileName,row:row,stock:file.stockKind}); });
     });
-    function productLine(row) {
-      var product = [row.product, row.sku && row.sku !== row.product ? "SKU: " + row.sku : ""].filter(Boolean).join(" · ");
+    function productLine(entry) {
+      var row = entry.row;
+      var product = [row.product, row.sku && row.sku !== row.product ? (entry.stock ? "" : "SKU: ") + row.sku : ""].filter(Boolean).join(" · ");
       var referenceUrl = row.referenceUrl || "";
       if (/^www\./i.test(referenceUrl)) referenceUrl = "https://" + referenceUrl;
       else referenceUrl = referenceUrl.replace(/^https?(?=:\/\/)/i, function (s) { return s.toLowerCase(); });
@@ -2762,9 +2790,14 @@
         chosen.size > 0 && chosen.size <= 10;
     }
     var page = state.page, pageSize = 10;
-    if (!previous && entries.length <= 10) entries.forEach(function (entry,i) {
-      if (!entry.row.differentLink && eligible(productLine(entry.row))) chosen.add(i);
-    });
+    if (!previous) {
+      var defaults = [];
+      entries.forEach(function (entry,i) {
+        if (entry.stock ? !(entry.row.quantity > 0) : entries.length > 10) return;
+        if (!entry.row.differentLink && eligible(productLine(entry))) defaults.push(i);
+      });
+      if (defaults.length <= 10) defaults.forEach(function (i) { chosen.add(i); });
+    }
     var picker = this.picker;
     var heading = element("h4","",t[1]);
     heading.tabIndex = -1;
@@ -2809,7 +2842,7 @@
       number.textContent = self.formatNumber(page+1,0) + " / " + self.formatNumber(Math.ceil(entries.length/pageSize),0);
       var start = page * pageSize;
       entries.slice(start,start+pageSize).forEach(function (entry,i) {
-        var index = start+i, line = productLine(entry.row);
+        var index = start+i, line = productLine(entry);
         var label = element("label","order-item-line");
         var box = element("input","");
         box.type = "checkbox";
@@ -2841,7 +2874,7 @@
     }
     function importChosen(event) {
       if (!valid() || !window.jabbarQuoteHandoff?.(event)) { event.preventDefault(); return; }
-      var lines = Array.from(chosen).sort(function (a,b) { return a-b; }).map(function (i) { return productLine(entries[i].row); });
+      var lines = Array.from(chosen).sort(function (a,b) { return a-b; }).map(function (i) { return productLine(entries[i]); });
       var handoff = { savedAt:Date.now(), kind:"excel-items-v1", items:lines };
       try {
         var raw = JSON.stringify(handoff);
@@ -2857,7 +2890,8 @@
     }
     apply.addEventListener("click",importChosen);
     bottom.addEventListener("click",importChosen);
-    picker.replaceChildren(heading,element("p","",t[2]),primary,list,nav,actions);
+    var stockHints = Array.from(new Set(files.map(function (file) { return stockTip(file, self.lang); }))).filter(Boolean);
+    picker.replaceChildren(heading,element("p","",[t[2]].concat(stockHints).join(" ")),primary,list,nav,actions);
     picker.hidden = false;
     this.importOpen.setAttribute("aria-expanded","true");
     this.importOpen.textContent = t[11];

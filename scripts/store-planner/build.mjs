@@ -4,7 +4,7 @@ import {join,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
-import {terms} from './quote-terms.mjs';
+import {terms,productTerms} from './quote-terms.mjs';
 
 const src=fileURLToPath(new URL('.',import.meta.url));
 const root=join(src,'../..');
@@ -12,7 +12,7 @@ const output=join(root,'assets/store-planner');
 const read=p=>readFile(join(src,p),'utf8');
 const pkg=JSON.parse(await read('../../package.json'));
 const origin='https://www.jabbarsourcing.com';
-const version='studio-20261223a';
+const version='studio-20261223b';
 const codes=['zh','en','es','ar','fr','pt','ru','de','it','tr'];
 const languages=['中文','English','Español','العربية','Français','Português','Русский','Deutsch','Italiano','Türkçe'];
 const home=l=>l==='zh'?'/':'/'+l+'/';
@@ -38,6 +38,16 @@ for(const [key,...row] of rows){
   messages[i][key]=value;
  });
 }
+// 订单工具也要识别旧版导出的十语清单，无需额外联网读取模板。
+const workerPath=join(root,'assets/calculator-order-worker.js');
+const worker=await readFile(workerPath,'utf8');
+const stockKeys=['modelCode','modelType','stockGoods','plannedQty','stockOrder','stockSample','stockRackCount',
+ 'stockSummary','stockFixtures','stockByRack','stockLevelsList','stockMap'];
+const columns=Object.fromEntries(stockKeys.map(key=>[key,messages.map(t=>t[key])]));
+const marker=/  var STOCK_LABELS = [\s\S]*?; \/\/ stock-labels/;
+assert(marker.test(worker));
+const updated=worker.replace(marker,()=> '  var STOCK_LABELS = '+JSON.stringify(columns,null,2).replaceAll('\n','\n  ')+'; // stock-labels');
+if(updated!==worker)await writeFile(workerPath,updated);
 // 只打包各语言的词条长度，生成摘要时一次计算换语后的上限，不加载其余九份字典。
 const quoteLengths=Object.fromEntries(terms.map(key=>[key,messages.map(t=>t[key].replace(/\{\d+\}/g,'').length)]));
 await mkdir(output,{recursive:true});
@@ -93,7 +103,7 @@ for(const [i,l] of codes.entries()){
  assert(inquiry.includes('data-plan-ready="'+escape(t.quoteReady)+'" data-plan-retry="'+escape(t.quoteRetry)+'"'),l+' 询价页提示与设计室不同步');
  // 共享少量本地词条供询价草稿切换语言；不向设计页或服务器回传草稿。
  const dictionary=Object.fromEntries(terms.map(k=>{assert(t[k],k);return [k,t[k]]}));
- const item='                      <small id="inquiry-plan-delta" class="inquiry-field-hint" role="status" hidden data-plan-terms="'+escape(JSON.stringify(dictionary))+'"></small>';
+ const item='                      <small id="inquiry-plan-delta" class="inquiry-field-hint" role="status" hidden data-product-keys="'+productTerms.join(' ')+'" data-plan-terms="'+escape(JSON.stringify(dictionary))+'"></small>';
  const localized=inquiry.replace(/^ +<small id="inquiry-plan-delta".*<\/small>\n/m,'')
   .replace(/^( +<small [^>]*id="inquiry-quantity-hint".*<\/small>)$/m,(_,hint)=>hint+'\n'+item);
  assert(localized.includes(item),l+' 数量提示缺失');

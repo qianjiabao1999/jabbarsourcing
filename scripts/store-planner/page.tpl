@@ -125,7 +125,7 @@
    </div>
    <button id="quote-preview-cta" class="main" aria-haspopup="dialog" aria-controls="quote-review">{{t.quotePlan}}</button>
    <div id="plan-bar" hidden>
-    <button class="bare" data-stock-map aria-haspopup="dialog" aria-controls="stock-map"><i data-ic="numbers"></i>{{t.stockMap}}</button>
+    <button class="bare" data-stock-map aria-haspopup="dialog" aria-controls="stock-map"><i data-ic="numbers"></i><span>{{t.stockMap}}<bdi id="stock-selection" hidden></bdi></span></button>
     <span>{{t.hintPlan}}</span>
    </div>
    <button id="stock-return" class="bare" hidden>{{t.returnCheck}}</button>
@@ -360,6 +360,11 @@
     <button class="icon" id="number-out" aria-label="{{t.zoomOut}}"><i data-ic="minus"></i></button>
     <button class="icon" id="number-in" aria-label="{{t.zoomIn}}"><i data-ic="plus"></i></button>
     <button class="icon" id="number-reset" aria-label="{{t.resetView}}"><i data-ic="reset"></i></button>
+    <select id="number-sort" aria-label="{{t.stockSort}}" hidden>
+     <option value="number">{{t.rackNo}} ↑</option>
+     <option value="most">{{t.quantity}} ↓</option>
+     <option value="least">{{t.quantity}} ↑</option>
+    </select>
    </div>
    <div id="number-product" hidden>
     <strong id="number-total"></strong>
@@ -368,11 +373,12 @@
     </button>
     <button id="number-clear" class="icon" aria-label="{{t.clearProduct}}" title="{{t.clearProduct}}"><i data-ic="close"></i></button>
    </div>
+   <div id="number-columns" aria-hidden="true" hidden><span>#</span><span>{{t.modelType}}</span><span>{{t.stockLevel}}</span><span>{{t.stockShare}}</span><span>{{t.quantity}}</span></div>
    <div class="number-pad">
     <canvas id="number-map" tabindex="0" aria-label="{{t.stockMap}}" aria-describedby="number-help"></canvas>
     <div id="number-distribution" hidden role="group" aria-labelledby="number-name number-total"></div>
    </div>
-   <small id="number-help"><b id="number-shown" hidden></b><span>{{t.stockMapHint}}</span></small>
+   <small id="number-help"><button class="bare" id="number-whole" hidden>{{t.wholeMap}}</button><b id="number-shown" hidden></b><span>{{t.stockMapHint}}</span></small>
   </section>
   <section class="number-panel" aria-label="{{t.stockByRack}}">
    <div class="number-picker">
@@ -413,11 +419,19 @@
  </div>
  <div class="list-scroll" tabindex="0">
   <small id="quote-source"></small>
+  <p id="quote-expiry" role="status" class="warn" hidden></p>
   <small id="review-scope" class="warn" hidden>{{t.confirmScope}}</small>
   <p id="quote-cad" class="warn" hidden></p>
   <button id="quote-stock" class="action" hidden></button>
   <label class="stock-filter" hidden><input type="checkbox" id="attach-fit">{{t.attachFit}}</label>
   <small id="fit-limit" class="warn" role="status" hidden></small>
+  <details id="quote-picks" hidden>
+   <summary>{{t.pickTitle}} <bdi id="pick-count"></bdi></summary>
+   <p id="pick-help"></p>
+   <div id="pick-options"></div>
+  </details>
+  <div id="pick-preview" hidden></div>
+  <small id="pick-feedback" class="warn" role="status" hidden></small>
   <details id="quote-breakdown">
    <summary>{{t.details}} <bdi id="quote-types"></bdi></summary>
    <ul id="quote-items"></ul>

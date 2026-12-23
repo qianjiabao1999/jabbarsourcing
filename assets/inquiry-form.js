@@ -640,7 +640,7 @@
     tr: ["Dolu satırları daralt","Tümünü aç","Düzenle","Daralt","Ürünleri kontrol et","Belirlenecek"]
   };
 
-  function productList(form, locale, urlError, completeUrl, tooLong, changed, hasPlan) {
+  function productList(form, locale, urlError, completeUrl, tooLong, changed, getPlan) {
     var controls = ITEM_CONTROLS[locale] || ITEM_CONTROLS.en;
     var t = ITEM_LABELS[locale] || ITEM_LABELS.en;
     var q = QUANTITY_LABELS[locale] || QUANTITY_LABELS.en;
@@ -810,6 +810,19 @@
       var action = row.box.open ? controls[3] : controls[2];
       var group = rows.some(function (r) { return !r.box.open; }) ? controls[1] : controls[0];
       if (row.brief.textContent !== line) row.brief.textContent = line;
+      // 单行输入框在手机上只能显示商品名前半段。整行柜号独立换行，不改变提交字段。
+      var pick = getPlan()?.picks?.find(p => p.product === row.product.value);
+      if (!pick) row.location.remove();
+      else if (!row.location.isConnected) row.summary.after(row.location);
+      if (pick && row.location.textContent !== pick.product) {
+        var pos = pick.product.indexOf(" · #");
+        if (pos < 0) row.location.textContent = pick.product;
+        else {
+          var numbers = el("bdi","",pick.product.slice(pos+3));
+          numbers.dir = "ltr";
+          row.location.replaceChildren(pick.product.slice(0,pos+3),numbers);
+        }
+      }
       if (row.action.textContent !== action) row.action.textContent = action;
       if (collapse.textContent !== group) collapse.textContent = group;
     }
@@ -856,11 +869,11 @@
       else if (add.parentNode !== tools) tools.appendChild(add);
       // 单款页面提示客户填写总量。新增商品不代表客户已把总量分配给第一款。
       // 门店方案的节数始终属于第一项，不能和后来添加的商品共用整单单位。
-      if (rows.length && !restored && counts.hidden && !firstIsItem && !hasPlan() && qty.value.trim()) {
+      if (rows.length && !restored && counts.hidden && !firstIsItem && !getPlan() && qty.value.trim()) {
         total.value = qty.value;
         qty.value = "";
       }
-      if (!rows.length && !hasPlan() && !qty.value.trim() && total.value.trim()) {
+      if (!rows.length && !getPlan() && !qty.value.trim() && total.value.trim()) {
         qty.value = total.value;
         firstIsItem = false;
         total.value = "";
@@ -923,6 +936,7 @@
       fields.setAttribute("aria-labelledby", row.legend.id);
       row.feedback.setAttribute("aria-live", "polite");
       row.summary.append(row.legend,row.brief,row.capacity,row.action);
+      row.location = el("small","inquiry-field-hint inquiry-pick-location");
       fieldset.append(row.summary,fields);
       row.summary.addEventListener("click",function (event) {
         if (fieldset.open && !canFold(row)) {
@@ -1251,6 +1265,8 @@
       var open = planNode("button","plan-toggle",planTerms.planView);
       var edit = planNode("button","plan-edit",planTerms.editDesign);
       edit.id = "inquiry-plan-edit";
+      var editHint = planNode("small","plan-feedback");
+      editHint.id = "inquiry-plan-edit-hint";
       var view = planNode("div","plan-full");
       var display = planNode("div","plan-body");
       display.dir = "auto";
@@ -1289,14 +1305,16 @@
           if (!record || record.storePlan?.edition !== storePlan.edition || Date.now()-record.savedAt >= DRAFT_MAX_AGE ||
             JSON.stringify(record.fields) !== JSON.stringify(draftFields())) throw Error();
           var onlyRacks = storePlan.tokens.note.some(part => Array.isArray(part) && part[0] === "racksOnly");
+          var selection = separatePicks(storePlan);
           sessionStorage.setItem(editKey, JSON.stringify({edition:storePlan.edition,onlyRacks:onlyRacks,
-            attachFit:!onlyRacks && storePlan.attachFit === true,time:Date.now()}));
+            picks:selection.picks,locked:selection.locked,limit:9-selection.other.length,
+            attachFit:!onlyRacks && storePlan.attachFit === true,time:record.savedAt}));
           location.assign((locale === "zh" ? "/" : "/"+locale+"/")+"store-planner/");
         } catch (_) { feedback.textContent = planTerms.cannotEdit; }
       });
       actions.append(open,edit);
       view.append(display,copy);
-      planCard.append(title,info,compare,actions,view,feedback);
+      planCard.append(title,info,compare,actions,editHint,view,feedback);
       function position() {
         if (desktop.matches && main) main.after(planCard);
         else draftPanel.before(planCard);
@@ -1312,6 +1330,9 @@
       memo.dir = "auto";
       memo.placeholder = form.elements.note.placeholder;
       var space = planNode("small","plan-space");
+      space.id = "inquiry-plan-space";
+      memo.setAttribute("aria-describedby",space.id);
+      memo.setAttribute("aria-label",planTerms.planMemo);
       var warning = planNode("small","plan-review-warning field-wide",planTerms.planChanged);
       memoBox.append(planNode("span","",planTerms.planMemo),memo,space);
       label.before(memoBox,warning);
@@ -1320,7 +1341,15 @@
         form.elements.note.value = storePlan.note + (memo.value ? "\n"+memo.value : "");
         form.elements.note.dispatchEvent(new Event("input",{bubbles:true}));
       });
-      planWidgets = { title,info,compare,edit,open,view,display,feedback,memoBox,memo,space,warning,caption,original:caption.data };
+      planWidgets = { title,info,compare,edit,editHint,open,view,display,feedback,memoBox,memo,space,warning,caption,original:caption.data };
+    }
+    function updatePlanEdit() {
+      if (!planWidgets || !storePlan) return;
+      var w = planWidgets;
+      var canEdit = storePlan.edition && storePlan.canEdit && draftStorageReadable;
+      w.edit.hidden = !canEdit;
+      w.edit.disabled = !canEdit || submitting || !!pendingItems || !!pendingEstimate || !!mergePanel;
+      w.editHint.textContent = canEdit ? "" : planTerms.cannotEdit;
     }
     function updatePlanCard() {
       if (!planCard && !storePlan) return;
@@ -1335,6 +1364,8 @@
         w.open.textContent = planTerms.planView;
         w.title.textContent = w.info.textContent = w.compare.textContent = w.display.textContent = "";
         w.feedback.textContent = w.memo.value = "";
+        w.memo.setCustomValidity("");
+        w.memo.removeAttribute("aria-invalid");
         w.caption.data = w.original;
         clearPlanReview();
         return;
@@ -1352,19 +1383,60 @@
       w.info.textContent = summary.join(" · ");
       w.compare.textContent = planDelta.hidden ? "" : planDelta.textContent;
       w.display.textContent = storePlan.note;
-      w.edit.disabled = submitting || !!pendingItems || !!pendingEstimate || !!mergePanel;
+      updatePlanEdit();
       w.caption.data = planTerms.planSubmitText;
       var exact = field.value === storePlan.note;
       var separate = exact || field.value.startsWith(storePlan.note+"\n");
       w.memoBox.hidden = !separate;
       w.warning.hidden = separate;
+      var excess = separate ? Math.max(0,field.value.length-textLimits.note) : 0;
+      var error = excess ? planTerms.planExcess.replace("{0}",localCount(excess,locale)) : "";
+      w.memo.setCustomValidity(error);
+      if (excess) w.memo.setAttribute("aria-invalid","true");
+      else w.memo.removeAttribute("aria-invalid");
+      w.space.className = excess ? "inquiry-required-error" : "plan-space";
+      if (excess) w.space.setAttribute("role","status");
+      else w.space.removeAttribute("role");
       if (separate) {
         var val = exact ? "" : field.value.slice(storePlan.note.length+1);
         if (w.memo.value !== val) w.memo.value = val;
-        w.space.textContent = planTerms.planRemaining.replace("{0}",Math.max(0,textLimits.note-storePlan.note.length-1-val.length));
+        w.space.textContent = error || planTerms.planRemaining.replace("{0}",localCount(Math.max(0,textLimits.note-storePlan.note.length-1-val.length),locale));
       }
     }
 
+    // 设计页只移交公开模型的词条、已确认的柜号与采购件数。商品名称在本页重建。
+    function planPicks(plan) {
+      if (plan.picks === undefined) return [];
+      if (!Array.isArray(plan.picks) || plan.picks.length > 9) throw Error();
+      if (!plan.picks.length) return [];
+      if (!plan.count || plan.tokens.note.some(t => Array.isArray(t) && t[0] === "racksOnly")) throw Error();
+      var allowed = new Set(planDelta.dataset.productKeys.split(" "));
+      return plan.picks.map(function (p) {
+        if (!p || !allowed.delete(p.key) || !Object.hasOwn(planTerms,p.key) ||
+            typeof p.quantity !== "string" || !/^[1-9]\d{0,5}$/.test(p.quantity) ||
+            !Array.isArray(p.racks) || p.racks.length > plan.count ||
+            !p.racks.every((n,i) => Number.isInteger(n) && n > (i ? p.racks[i-1] : 0) && n <= plan.count)) throw Error();
+        var positions = p.racks.length ? p.racks.map(n => "#"+n).join(", ") : planTerms.pickAll;
+        var name = planTerms[p.key]+" · "+positions;
+        if (positions.length > 210 || name.length > textLimits.product) throw Error();
+        return {key:p.key, quantity:p.quantity, racks:p.racks, product:name};
+      });
+    }
+    function pickLines(plan) {
+      return plan.picks.map(p => ({product:p.product,quantity:p.quantity,referenceUrl:""}));
+    }
+    // 只替换仍与上次交接逐字一致的商品。客户改过的数量、链接和手填行仍属于询价单。
+    function separatePicks(plan) {
+      var other = items.values(), picks = [], locked = [];
+      (plan.picks || []).forEach(function (p) {
+        var at = other.findIndex(row => row.product === p.product && row.quantity === p.quantity && !row.referenceUrl);
+        if (at >= 0) {
+          other.splice(at,1);
+          picks.push({key:p.key,quantity:p.quantity,racks:p.racks});
+        } else if (other.some(row => row.product === p.product)) locked.push(p.key);
+      });
+      return {other:other,picks:picks,locked:locked};
+    }
     function localizedPlan(plan) {
       if (!planTerms || !plan || !plan.tokens || !Number.isInteger(plan.count) || plan.count < 0 || plan.count > 3000) return null;
       var result = { count: plan.count, tokens: plan.tokens, detached: plan.detached === true };
@@ -1386,6 +1458,7 @@
           }).join("");
           if (!result[name] || (name !== "note" && (result[name].length > textLimits[name] || /[\r\n]/.test(result[name])))) throw Error();
         });
+        result.picks = planPicks(plan);
       } catch (_) { return null; }
       return result;
     }
@@ -1401,6 +1474,13 @@
       if (!next) return null;
       var fields = record.fields;
       if (fields.product === previous.product) fields.product = next.product;
+      if (next.picks.length && fields.additionalProducts) {
+        next.picks.forEach(function (p,i) {
+          var before = previous.picks[i].product;
+          var row = fields.additionalProducts.find(r => before && r?.product === before);
+          if (row) row.product = p.product;
+        });
+      }
       function translatedQuantity(value) {
         if (value === previous.quantity) return next.quantity;
         if (!previous.count || previous.tokens.quantity.length !== 1 || previous.tokens.quantity[0][0] !== "rackTotal") return "";
@@ -1568,7 +1648,7 @@
       forgetEditedRetry();
       updateStatusForDraftEdit();
       refreshDisclosureLabels();
-    }, function () { return !!storePlan; });
+    }, function () { return storePlan; });
     keepNarrowFocusVisible(form);
 
     function analyticsParams(extra) {
@@ -2084,6 +2164,7 @@
 
     function draftStorageUnavailable() {
       draftStorageReadable = false;
+      updatePlanEdit();
       if (draftNotice && draftPanel) draftNotice.textContent = draftPanel.getAttribute("data-draft-unavailable") || "";
       if (draftFeedback) draftFeedback.hidden = true;
     }
@@ -2212,6 +2293,7 @@
         draftLastSavedAt = savedAt;
         if (!draftStorageReadable && draftNotice) draftNotice.textContent = draftNoticeText;
         draftStorageReadable = true;
+        updatePlanEdit();
         if (draftFeedback) draftFeedback.hidden = true;
         scheduleDraftExpiry(savedAt);
       } catch (error) { draftStorageUnavailable(); }
@@ -2780,7 +2862,7 @@
 
     function setSubmitting(value) {
       submitting = value;
-      if (planWidgets) planWidgets.edit.disabled = value || !!pendingItems || !!pendingEstimate || !!mergePanel;
+      updatePlanEdit();
       unlinkPlan.disabled = value;
       if (value) activityAtSubmit = buyerActivity;
       if (draftClearButton) draftClearButton.disabled = value;
@@ -3542,10 +3624,18 @@
         // pageshow 会重读草稿，不能按 JS 对象引用比较同一个版本。
         if (submitting || storePlan?.edition !== prior.edition || storePlan.note !== prior.note ||
             text.length > textLimits.note) return false;
+        if (prior.picks?.length || next.picks.length) {
+          var selection = separatePicks(prior);
+          if (selection.other.length + next.picks.length > 9 || next.picks.some(p => selection.locked.includes(p.key))) {
+            reportRevision(planTerms.pickReview);
+            return false;
+          }
+        }
         if (form.elements.product.value === prior.product) form.elements.product.value = next.product;
         if (form.elements.quantity.value === prior.quantity) form.elements.quantity.value = next.quantity;
         next.detached = !!storePlan.detached;
         storePlan = next;
+        if (selection) items.restore(pickLines(next).concat(selection.other),items.overall(),true);
         form.elements.note.value = text;
         if (additionalDetails) additionalDetails.open = true;
         clearPlanReview();
@@ -3658,9 +3748,11 @@
           }
           var source = localizedPlan(plan);
           storePlan = source && source.product === plan.product && source.note === plan.note && source.quantity === plan.quantity ? source : null;
+          if (plan.picks !== undefined && !storePlan) { finish(false); return; }
           form.elements.product.value = plan.product;
           form.elements.quantity.value = plan.quantity;
           form.elements.note.value = plan.note;
+          if (storePlan?.picks.length) items.restore(pickLines(storePlan),"",true);
           if (additionalDetails) additionalDetails.open = true;
           ["product", "quantity", "note"].forEach(function (name) {
             form.elements[name].dispatchEvent(new Event("input", { bubbles:true }));

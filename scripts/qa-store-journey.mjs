@@ -4,6 +4,94 @@ import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {build} from 'esbuild';
 
+// 独立浏览器上下文：选品、修改、撤销与原报价的字段隔离。不允许真实提交。
+export async function selectionCases(browser,base){
+ const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,serviceWorkers:'block',reducedMotion:'reduce'});
+ const errors=[];
+ context.on('page',page=>page.on('pageerror',e=>errors.push(e.message)));
+ await context.route('**/*',r=>{
+  const req=r.request(),u=new URL(req.url());
+  if(['data:','blob:','about:'].includes(u.protocol))return r.continue();
+  if(req.method()!=='GET'){errors.push(req.method());return r.abort()}
+  if(u.origin!==base)return r.abort();
+  if(u.pathname==='/api/consent-region')return r.fulfill({json:{policy:'quiet-denied',gpc:true}});
+  if(u.pathname.startsWith('/api/'))return r.abort();
+  return r.continue();
+ });
+ const p=await context.newPage(),qty='[data-pick-qty="flask"]';
+ const launch=async()=>{
+  const [q]=await Promise.all([context.waitForEvent('page'),p.click('#quote-next')]);
+  await q.waitForSelector('#inquiry-plan-card');
+  await p.locator('#quote-review').waitFor({state:'hidden'});
+  return q;
+ };
+ try{
+  await p.goto(base+'/store-planner/');
+  await p.waitForFunction(()=>!document.querySelector('main').inert);
+  await p.click('#quote-plan');await p.click('#quote-picks > summary');
+  await p.check('[data-pick-product=flask]');
+  assert.equal(await p.inputValue(qty),'','陈列量不能预填采购量');
+  for(const value of ['','0','1.5','1000000']){
+   await p.fill(qty,value);await p.click('#quote-next');
+   assert(await p.isVisible('#pick-error-flask'));
+   assert.equal(context.pages().length,1);
+  }
+  await p.fill(qty,'１２');
+  const field=p.locator('#pick-options section:has([data-pick-product=flask])');
+  await field.locator('summary').click();
+  for(const n of [32,28])await field.locator('[data-rack="'+n+'"]').click();
+  await p.check('[data-pick-product=bowl]');await p.fill('[data-pick-qty=bowl]','٢٠');
+  assert((await p.innerText('#pick-preview')).includes('#28, #32'));
+  const tag=(await p.inputValue('#quote-summary')).match(/[a-f0-9]{16}/)[0];
+  for(const [locale,path] of [['ar','/ar/'],['zh','/']]){
+   await p.click('#quote-review [data-close]');
+   await Promise.all([p.waitForURL(base+path+'store-planner/'),p.selectOption('header .locale',locale)]);
+   await p.waitForFunction(()=>!document.querySelector('main').inert);
+   await p.click('#quote-plan');
+   assert((await p.inputValue('#quote-summary')).includes(tag));
+   assert.equal(await p.inputValue(qty),'12');
+   assert((await p.innerText('#pick-preview')).includes('#28, #32'));
+  }
+  await p.check('#only-racks');
+  assert(await p.isHidden('#pick-preview'));
+  const plain=await launch();
+  assert.equal(await plain.locator('.inquiry-product-row').count(),0);
+  await plain.close();
+  await p.click('#quote-plan');await p.check('#include-goods');
+  const q=await launch();
+  const items=q.locator('.inquiry-product-row');
+  assert.equal(await items.count(),2);
+  const first=items.filter({hasText:'#28, #32'});
+  assert.equal(await first.locator('[data-item-field=quantity]').inputValue(),'12');
+  const other=items.filter({hasNotText:'#28, #32'});
+  assert.equal(await other.locator('[data-item-field=quantity]').inputValue(),'20');
+  await other.locator('[data-item-field=quantity]').fill('888');
+  await q.fill('[name=quantity]','41');
+  const memo=q.locator('#inquiry-plan-memo');
+  const allowance=1499-(await q.inputValue('[name=note]')).length;
+  await memo.fill('a'.repeat(allowance+9));
+  assert.equal(await memo.getAttribute('aria-invalid'),'true');
+  assert((await q.textContent('#inquiry-plan-space')).includes('9'));
+  await memo.fill('QA only');
+  assert.equal(await memo.getAttribute('aria-invalid'),null);
+  await q.click('#inquiry-plan-edit');
+  await q.waitForURL(base+'/store-planner/');
+  await q.waitForFunction(()=>!document.querySelector('main').inert);
+  await q.click('#quote-plan');await q.click('#quote-picks > summary');
+  assert.equal(await q.inputValue(qty),'12');
+  assert(await q.isDisabled('[data-pick-product=bowl]'));
+  await q.fill(qty,'44');await q.click('#quote-next');
+  await q.waitForURL(base+'/inquiry/');
+  await q.waitForSelector('#inquiry-plan-card');
+  assert.equal(await items.count(),2);
+  assert.equal(await first.locator('[data-item-field=quantity]').inputValue(),'44');
+  assert.equal(await other.locator('[data-item-field=quantity]').inputValue(),'888');
+  assert.equal(await q.inputValue('[name=quantity]'),'41');
+  assert.equal(await memo.inputValue(),'QA only');
+  assert.deepEqual(errors,[]);
+ }finally{await context.close()}
+}
+
 // 从无来源的设计器弹窗进入体积工具再回来，不能误删同标签页新选中的商品。
 async function importSheet(q,base,prefix){
  const XLSX=createRequire(import.meta.url)('../assets/vendor/xlsx.full.min.js');

@@ -15,6 +15,7 @@ import {adjustRack,placements,restorePlacements} from './arrange.js';
 import {auditProducts,displayCheck,displayPreview} from './display-check.js';
 import {drawnName,sameRun,endList,drawingBasis} from './drawn-layout.js';
 import {bill,setupQuote} from './quote.js';
+import {quotePicks} from './quote-picks.js';
 import {planView} from './plan-view.js';
 import {routeMap} from './route.js';
 import {loadDrawing,sampleSource,partSource} from './input.js';
@@ -56,6 +57,7 @@ window.addEventListener('beforeunload',e=>{
 });
 window.addEventListener('pagehide',()=>{if(state.config)retainInput()});
 const language=document.documentElement.lang.split('-')[0];
+const picker=quotePicks(language);
 for(const select of document.querySelectorAll('.locale')){
  select.value=language;
  select.onchange=async()=>{
@@ -65,9 +67,12 @@ for(const select of document.querySelectorAll('.locale')){
   if(reading||drafts.busy||!state.model)return;
   if(failedFile&&!rememberFailure(failedFile)){$('file-alert').focus();return}
   if(pendingInput()){currentPlan();return}
-  if(!await drafts.carry(next)){
+  const picked=picker.pending(state.exportTag).length>0;
+  if(picked&&drafts.enabled&&!drafts.saved)drafts.save();
+  if(await drafts.carry(next))picker.carry(next,state.exportTag);
+  else{
    const only=state.source.onlyRacks===true;
-   if(changed||!state.source.isSample||historyPlans.length){
+   if(changed||picked||!state.source.isSample||historyPlans.length){
     if(!confirm(only?uiText.switchScope:uiText.confirmSwitch))return;
    }else if(only){
     // 关闭自动保存时只传给下一份相同示例，不开启草稿、不保存工程。
@@ -97,12 +102,16 @@ function overlay(){
  const g=labels.getContext('2d'),w=stage.clientWidth,h=stage.clientHeight;
  fitView(g,w,h);labelZones(g,view,state.model,w,h);
 }
+let stockLocation=null;
 function resize(){
  if(!state.model||$('screening').open||!stage.clientWidth||!stage.clientHeight)return;
  const w=stage.clientWidth,h=stage.clientHeight;
  if(state.mode==='plan'){
   const g=flat.getContext('2d');fitView(g,w,h);
   map=drawPlan(g,state.model,w,h,{route:state.path,...chart.view});
+  if(stockLocation&&(stockLocation.model!==state.model||stockLocation.id!==chart.view.selection)){
+   stockLocation=null;$('stock-selection').hidden=true;
+  }
  }else view.size(w,h);
 }
 let failed=false,exporting=false,edition=null,priorEdition=false;
@@ -229,8 +238,14 @@ function commitPlacement(model,id){
  notify(uiText.layoutSaved);
 }
 const place=placementTool(commitPlacement,inspectShelf);
-function locateRack(rack){
- mode('plan');chart.focusRack(rack);previewTop();flat.focus({preventScroll:true});
+function locateRack(rack,caption){
+ mode('plan');chart.focusRack(rack);
+ if(typeof caption==='string'){
+  stockLocation={model:state.model,id:rack.id};
+  $('stock-selection').textContent=caption;$('stock-selection').hidden=false;
+  flat.setAttribute('aria-label',uiText.plan+' · '+caption);
+ }
+ previewTop();flat.focus({preventScroll:true});
 }
 const syncCheck=displayCheck(()=>state.model,locateRack,inspectShelf,()=>state.source,scroll=>resumeQuote(scroll));
 const openStock=stockMap(locateRack,inspectShelf);
@@ -1005,17 +1020,56 @@ function currentPlan(){
 }
 // 初次交接仍走一次性同源通道。回改沿用询价标签页，只传版本号和已确认的报价文字。
 const editKey='jabbar.planner.edit',revisedKey='jabbar.planner.revised';
+const editLifetime=30*60000,warningTime=2*60000;
 function editingRequest(){
  try{
   const v=JSON.parse(sessionStorage.getItem(editKey));
-  if(v&&/^[a-f0-9]{16}$/.test(v.edition)&&Date.now()>=v.time&&Date.now()-v.time<1800000)return v;
+  if(v&&/^[a-f0-9]{16}$/.test(v.edition)&&Number.isFinite(v.time)&&Date.now()>=v.time&&Date.now()-v.time<editLifetime)return v;
   sessionStorage.removeItem(editKey);
  }catch{}
  return null;
 }
-let editRequest=editingRequest(),editActive=false;
+let editRequest=editingRequest(),editActive=false,editExpired=false,expiryTimer;
+// 只依据原询价的时限切换入口，不续期、不从设计室访问联系资料。
+function checkEditTime(){
+ if(!editActive)return;
+ clearTimeout(expiryTimer);
+ const remaining=editRequest.time+editLifetime-Date.now();
+ const warning=remaining<=warningTime;
+ if(remaining>0&&remaining<=editLifetime){
+  expiryTimer=setTimeout(checkEditTime,warning?remaining:remaining-warningTime);
+  $('return-status').textContent=warning?uiText.editSoon:uiText.editSession;
+ }else{
+  editActive=false;editExpired=true;
+  picker.reset();
+  if($('quote-review').open&&state.model.info.count){
+   try{picker.start(stockData(edition).products,state.exportTag)}catch{}
+  }
+  try{sessionStorage.removeItem(editKey)}catch{}
+  $('return-status').textContent=uiText.editExpired;
+  $('cancel-return').textContent=uiText.editRestart;
+  quoteLabels(state.model.info.count);
+ }
+ $('return-design').classList.toggle('editing',!warning&&!editExpired);
+ if(warning||editExpired){
+  $('quote-expiry').hidden=false;
+  $('quote-expiry').textContent=$('return-status').textContent;
+  if(editExpired){
+   $('quote-privacy').textContent=uiText.quotePrivacy;
+   $('quote-next').textContent=uiText.editRestart;
+   $('quote-next').setAttribute('aria-label',uiText.editRestart);
+  }
+ }
+}
+window.addEventListener('pageshow',checkEditTime);
+window.addEventListener('focus',checkEditTime);
+document.addEventListener('visibilitychange',checkEditTime);
 const revisionFlow={
+ stock:()=>stockData(edition).products,
+ selection:()=>editActive?editRequest:null,
  active:()=>editActive,
+ checkTime:checkEditTime,
+ expired:()=>editExpired,
  enabled:()=>drafts.enabled,
  prepare:()=>{if(drafts.enabled&&!drafts.saved)drafts.save()},
  keep:edition=>drafts.keepQuoted(edition),
@@ -1032,6 +1086,8 @@ const revisionFlow={
  }
 };
 $('cancel-return').onclick=()=>{
+ checkEditTime();
+ if(editExpired){$('quote-plan').click();return}
  try{sessionStorage.removeItem(editKey);sessionStorage.removeItem(revisedKey)}catch{}
  location.replace($('quote-manual').href);
 };
@@ -1041,7 +1097,7 @@ const resumeQuote=setupQuote(()=>{
  if(state.model.glazing){$('details').close();edit(state.source,state.config);return null}
  $('quote-source').textContent=sourceType();
  return currentPlan()?state.model:null;
-},()=>!failed,()=>state.source,()=>drafts.save(),()=>state.exportTag,revisionFlow);
+},()=>!failed,()=>state.source,()=>drafts.save(),()=>state.exportTag,revisionFlow,picker);
 function batchStatus(){
  const {batches,common,done}=edition,select=$('export-batch');
  const total=batches.length;
@@ -1223,6 +1279,7 @@ async function boot(){
     state.source.reviewScope=false;
    }
    quoteLabels(state.model.info.count);
+   checkEditTime();
    if($('notice').textContent===uiText.draftRestored)notify('');
   }
  }

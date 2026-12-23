@@ -41,6 +41,7 @@ export function planView(canvas,getMap,getModel,paint,inspect,clearIssue=()=>{})
  function focusRack(r){
   reset();view.selection=r.id;
   adjust(center(),3,getMap().to(r.c));
+  canvas.setAttribute('aria-label',title(r));
  }
  const title=r=>r.type==='counter'?uiText.checkout:[
   '#'+rackNumber(getModel(),r.id),r.drawing?drawnName(r):r.fixture?fixtures[r.fixture].name:base(r.exhibit||r.type).name,CATS[r.cat].name
@@ -54,11 +55,11 @@ export function planView(canvas,getMap,getModel,paint,inspect,clearIssue=()=>{})
  function choose(r){
   if(!r)return;
   if(view.selection!==r.id){view.mark=false;clearIssue()}
-  view.selection=r.id;tip.hidden=true;paint();inspect(r);
+  view.selection=r.id;tip.hidden=true;canvas.setAttribute('aria-label',title(r));paint();inspect(r);
  }
  function pick(p,touch){
   const hits=near(p,touch?15:9);
-  if(!hits.length){clearIssue();view.mark=false;view.selection=null;paint();return}
+  if(!hits.length){clearIssue();view.mark=false;view.selection=null;canvas.setAttribute('aria-label',initialTitle);paint();return}
   const close=hits.filter(h=>h.d<hits[0].d+3);
   if(hits[0].d<.01||close.length===1)return choose(hits[0].r);
   const dlg=$('rack-choices'),list=$('rack-candidates');list.replaceChildren();

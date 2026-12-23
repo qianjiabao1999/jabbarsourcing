@@ -12,7 +12,7 @@ function parse(...rows) {
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), "订单");
   const session = self.JabbarOrderWorkerCore.createSession();
   const { result, mapping, overrides } = session.parse(XLSX.write(wb, { type: "array" }), XLSX, "order.xlsx");
-  return { ...result, remap: (changes, options) => session.remap({ ...mapping, ...changes }, { ...overrides, mappingConfirmed: true, ...options }).result };
+  return { ...result, mapping, remap: (changes, options) => session.remap({ ...mapping, ...changes }, { ...overrides, mappingConfirmed: true, ...options }).result };
 }
 function priced(result, amount) {
   assert.equal(result.metrics.amounts[0]?.value, amount);
@@ -262,4 +262,36 @@ assert.equal(linked.items[0].differentLink,"");
 assert.equal(linked.items[1].referenceUrl,itemURL);
 assert.equal(linked.items[1].differentLink,"https://example.org/other");
 assert.equal(linked.items[2].referenceUrl,"");
+
+// 实际导出表头由同一份十语文案生成。换列、改页签名或从旧文件复制时也不能用陈列数替代采购数。
+const [, ...catalog] = readFileSync(new URL("./store-planner/messages.tsv",import.meta.url),"utf8").trim().split("\n").map(line=>line.split("\t"));
+for(let locale=1;locale<=10;locale++){
+  const t=Object.fromEntries(catalog.map(([key,...values])=>[key,values[locale-1]]));
+  for(const goods of [false,true]){
+    const name=goods?t.stockSummary:t.stockFixtures;
+    const header=[t.modelCode,goods?t.stockGoods:t.modelType,goods?t.stockRackCount:t.plannedQty,t.stockOrder,t.stockNotes];
+    if(goods)header.push(t.stockSample);
+    const test=(cols,first=20,second=12)=>{
+      const make=(id,q)=>cols.map(c=>[id,"Bottle",8,q,"",76][c]);
+      return parse(["Jabbar Sourcing  /  "+name],["36"],[t.stockComment],cols.map(i=>header[i]),make("X",first),make("Y",second));
+    };
+    const cols=header.map((_,i)=>i);
+    for(const order of [cols,[...cols].reverse()]){
+      const file=test(order);
+      assert.equal(file.mapping.qty,order.indexOf(3),name);
+      assert.equal(file.mapping.product,order.indexOf(1),name);
+      assert.equal(file.metrics.quantity,32,name);
+      assert.equal(file.metrics.volume,null);
+      assert.equal(file.remap({qty:order.indexOf(2)}).metrics.quantity,32);
+      assert.equal(test(order,null,null).metrics.quantity,null);
+      assert.equal(test(order,0,3).metrics.quantity,3);
+      assert.equal(test(order,null,12).metrics.quantity,12);
+      assert(test(order,"abc",3).pending.quantityValue);
+    }
+    assert.equal(test(cols.filter(i=>i!==3)).metrics.quantity,null);
+    assert.equal(test([...cols,3]).metrics.quantity,null);
+    assert.equal(parse(["Jabbar Sourcing  /  "+t.stockByRack],[],[],header,["X","Bottle",8,76]).metrics.quantity,null);
+  }
+}
+console.log("十语备货清单核对通过：只读计划采购量，缺列或重名时不猜测。");
 console.log("计价基数、装箱单位、整数件数、百分比、数字歧义、箱规区间、合计冲突、缺失币种和尺寸含义核对通过。");

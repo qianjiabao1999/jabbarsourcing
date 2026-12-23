@@ -4,7 +4,7 @@ import { recognitionCases } from './qa-store-cad.mjs';
 import { stockCases } from './qa-store-stock.mjs';
 import { plannerUpgrades, multiTabDrafts } from './qa-store-upgrades.mjs';
 import { quoteEntrances, repeatedQuotes, adjustJourney } from './qa-store-editor.mjs';
-import { quoteHandoff, openingCases, geometryCases, cropCase, rackCases } from './qa-store-journey.mjs';
+import { quoteHandoff, openingCases, geometryCases, cropCase, rackCases, selectionCases } from './qa-store-journey.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 const base=new URL(process.env.BASE_URL||'http://127.0.0.1:4173').origin;
@@ -170,6 +170,7 @@ async function exercise(locale,width,height){
  }finally{await p.close()}
 }
 try{
+ await selectionCases(browser,base);
  await geometryCases(browser);
  await recognitionCases(browser,base);
  await multiTabDrafts(browser,base);

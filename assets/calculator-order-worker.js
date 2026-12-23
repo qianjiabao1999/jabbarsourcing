@@ -6,7 +6,7 @@
 (function (scope) {
   "use strict";
 
-  var VERSION = "order-20261220c";
+  var VERSION = "order-20261223a";
   var MAX_ROWS = 10000;
   var MAX_COLUMNS = 100;
   var XLSX_URL = "/assets/vendor/xlsx.full.min.js?v=0.20.3";
@@ -485,6 +485,184 @@
     return unit === "mm" ? 0.001 : unit === "cm" ? 0.01 : unit === "in" ? 0.0254 : 1;
   }
 
+  // 由 build:planner 生成。先按表格签名识别，再按完整列名读取；
+  // 不让通用分析器把陈列柜数、模型尺寸或方案用量推断成客户订单。
+  var STOCK_LABELS = {
+    "modelCode": [
+      "模型编号",
+      "Model ID",
+      "ID de modelo",
+      "رمز النموذج",
+      "Réf. du modèle",
+      "ID do modelo",
+      "Код модели",
+      "Modell-ID",
+      "ID modello",
+      "Model kodu"
+    ],
+    "modelType": [
+      "实物款型",
+      "Fixture",
+      "Modelo",
+      "الطراز",
+      "Modèle",
+      "Modelo",
+      "Модель",
+      "Modell",
+      "Modello",
+      "Model"
+    ],
+    "stockGoods": [
+      "商品",
+      "Product",
+      "Producto",
+      "المنتج",
+      "Article",
+      "Produto",
+      "Товар",
+      "Artikel",
+      "Prodotto",
+      "Ürün"
+    ],
+    "plannedQty": [
+      "方案用量",
+      "Plan quantity",
+      "Cantidad del plano",
+      "كمية المخطط",
+      "Quantité du plan",
+      "Quantidade do projeto",
+      "По проекту",
+      "Planmenge",
+      "Quantità da progetto",
+      "Plan miktarı"
+    ],
+    "stockOrder": [
+      "计划采购量",
+      "Planned order qty",
+      "Cantidad prevista",
+      "كمية الشراء المخططة",
+      "Quantité à commander",
+      "Qtd. a encomendar",
+      "План закупки",
+      "Geplante Bestellmenge",
+      "Qtà da ordinare",
+      "Planlanan sipariş"
+    ],
+    "stockSample": [
+      "层板陈列（组）",
+      "Shelf samples",
+      "Muestras en balda",
+      "عينات الرفوف",
+      "Échantillons en rayon",
+      "Amostras na prateleira",
+      "Образцы на полках",
+      "Regalmuster",
+      "Campioni su ripiano",
+      "Raftaki örnekler"
+    ],
+    "stockRackCount": [
+      "陈列柜数",
+      "Racks used",
+      "Estanterías usadas",
+      "عدد الوحدات المستخدمة",
+      "Meubles utilisés",
+      "Estantes usadas",
+      "Стеллажей занято",
+      "Belegte Regale",
+      "Scaffali usati",
+      "Kullanılan raflar"
+    ],
+    "stockSummary": [
+      "商品汇总",
+      "Product totals",
+      "Total de productos",
+      "ملخص المنتجات",
+      "Totaux des articles",
+      "Total de produtos",
+      "Итоги по товарам",
+      "Artikelsummen",
+      "Totali articoli",
+      "Ürün toplamları"
+    ],
+    "stockFixtures": [
+      "货架用量",
+      "Fixture totals",
+      "Totales de mobiliario",
+      "إجمالي التجهيزات",
+      "Totaux du mobilier",
+      "Totais de mobiliário",
+      "Оборудование",
+      "Regalbedarf",
+      "Totali arredi",
+      "Raf ihtiyacı"
+    ],
+    "stockByRack": [
+      "逐柜明细",
+      "By rack",
+      "Por estantería",
+      "التفاصيل حسب الوحدة",
+      "Par meuble",
+      "Por estante",
+      "По стеллажам",
+      "Nach Regal",
+      "Per scaffale",
+      "Rafa göre"
+    ],
+    "stockLevelsList": [
+      "分层陈列",
+      "By level",
+      "Por nivel",
+      "حسب الرف",
+      "Par niveau",
+      "Por nível",
+      "По полкам",
+      "Nach Ebene",
+      "Per ripiano",
+      "Kata göre"
+    ],
+    "stockMap": [
+      "编号平面图",
+      "Numbered plan",
+      "Plano numerado",
+      "مخطط مرقّم",
+      "Plan numéroté",
+      "Planta numerada",
+      "План с номерами",
+      "Nummernplan",
+      "Pianta numerata",
+      "Numaralı plan"
+    ]
+  }; // stock-labels
+
+  function stockSheet(rows) {
+    var labels = STOCK_LABELS;
+    var title = rows.slice(0, 4).flat().map(textValue).find(function (v) { return /^Jabbar Sourcing\s*\/\s*/i.test(v); });
+    var name = title && title.replace(/^Jabbar Sourcing\s*\/\s*/i, "");
+    if (name && ["stockByRack","stockLevelsList","stockMap"].some(function (key) { return labels[key].includes(name); })) {
+      return { kind:"reference", row:3, mapping:{} };
+    }
+    var known = name && (labels.stockSummary.includes(name) || labels.stockFixtures.includes(name));
+    for (var i = 0; i < Math.min(30, rows.length); i++) {
+      var cells = (rows[i] || []).map(textValue);
+      var indices = function (key) {
+        return cells.reduce(function (acc,v,j) { if (labels[key].includes(v)) acc.push(j); return acc; }, []);
+      };
+      var ids = indices("modelCode"), order = indices("stockOrder");
+      var goods = indices("stockGoods"), fixtures = indices("modelType");
+      var itemSheet = indices("stockRackCount").length && indices("stockSample").length;
+      var rackSheet = indices("plannedQty").length && fixtures.length;
+      if (!(known && (goods.length || fixtures.length || order.length)) &&
+          !(ids.length && (itemSheet || rackSheet || order.length && (goods.length || fixtures.length)))) continue;
+      var product = fixtures.concat(goods), mapping = {};
+      if (product.length === 1) mapping.product = product[0];
+      if (ids.length === 1) mapping.sku = ids[0];
+      if (order.length === 1) mapping.qty = order[0];
+      var valid = product.length === 1 && order.length === 1;
+      return { kind:valid ? (fixtures.length ? "fixtures" : "goods") : "ambiguous", row:i, mapping:valid ? mapping : {} };
+    }
+    return known ? {kind:"ambiguous",row:3,mapping:{}} : null;
+  }
+
   function findHeaderRow(rows) {
     var best = { index: 0, score: -1, matches: 0 };
     var limit = Math.min(30, rows.length);
@@ -603,11 +781,12 @@
       blankrows: true
     });
     if (!matrix.length) return { headerRow: 0, headers: [], rows: [], truncatedRows: false, truncatedColumns: false };
-    var headerRow = findHeaderRow(matrix);
+    var stock = stockSheet(matrix);
+    var headerRow = stock ? stock.row : findHeaderRow(matrix);
     var headerValues = matrix[headerRow] || [];
     var ignoredImageColumns = {};
     headerValues.forEach(function (value, index) {
-      if (matchHeader(value) === "image") ignoredImageColumns[index] = true;
+      if (!stock && matchHeader(value) === "image") ignoredImageColumns[index] = true;
     });
     var lastColumn = 0;
     matrix.slice(headerRow).forEach(function (row) {
@@ -653,6 +832,7 @@
       return entry.cells.some(function (cell) { return !isBlank(cell); });
     });
     return {
+      stock: stock,
       headerRow: range.s.r + headerRow + 1,
       headers: headers,
       rows: rows,
@@ -1065,6 +1245,7 @@
       var sku = textValue(skuDisplay && Number.isSafeInteger(skuValue) &&
         !rowEntry.dates[mapping.sku] && !rowEntry.percentages[mapping.sku] &&
         /0\d/.test(skuDisplay) && Number(skuDisplay.replace(/\D/g,"")) === skuValue ? skuDisplay : skuValue);
+      if (table.stock && sku === "—") sku = "";
       var rawUnitPrice = valueAt(row, mapping, "unitPrice");
       var priceUnit = headerBasis;
       var inline = inlinePrice(rawUnitPrice);
@@ -1576,11 +1757,14 @@
   }
 
   function publicPayload(session, mapping, overrides) {
+    var stock = session.table.stock;
+    if (stock) mapping = Object.assign({}, stock.mapping);
     var result = aggregate(session.table, mapping, overrides || {});
     if (session.reviewSheet && overrides.confirmedSheet !== session.sheetName) result.pending.sheet = true;
     return {
       version: VERSION,
       fileName: session.fileName,
+      stockKind: stock && stock.kind,
       sheetName: session.sheetName,
       sheetNames: session.visibleSheets.slice(),
       headerRow: session.table.headerRow,
@@ -1602,7 +1786,7 @@
       }) || session.visibleSheets[0];
       session.sheetName = selected;
       session.table = buildTable(session.workbook.Sheets[selected], XLSX);
-      session.mapping = refineMapping(session.table, createMapping(session.table.headers));
+      session.mapping = session.table.stock ? session.table.stock.mapping : refineMapping(session.table, createMapping(session.table.headers));
       session.overrides = deriveAutoOverrides(session.table, session.mapping);
       return publicPayload(session, session.mapping, session.overrides);
     }

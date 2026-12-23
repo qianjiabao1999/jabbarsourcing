@@ -17,9 +17,23 @@ export function stockPositions(pick){
  const toggle=$('toggle'),pane=$('distribution'),canvas=$('map');
  const plan=pane.closest('.number-plan'),body=plan.closest('.number-body');
  const tools=plan.querySelectorAll('.number-toolbar>.icon');
+ const percent=new Intl.NumberFormat(document.documentElement.lang,{style:'percent',maximumFractionDigits:1});
  const help=$('help').querySelector('span');
  let product,filtered,active;
  const buttons=new Map();
+ // 屏幕旋转或软键盘改变高度时，内层清单和外层弹窗的可见范围都会变化。
+ function align(){
+  if(pane.hidden||!pane.clientHeight)return;
+  const focus=document.activeElement;
+  const target=pane.contains(focus)?focus:buttons.get(active);
+  if(!target)return;
+  pane.scrollTop+=target.getBoundingClientRect().top-pane.getBoundingClientRect().top-(pane.clientHeight-target.offsetHeight)/2;
+  const edge=body.getBoundingClientRect(),r=target.getBoundingClientRect();
+  if(r.top<edge.top)body.scrollTop+=r.top-edge.top-5;
+  else if(r.bottom>edge.bottom)body.scrollTop+=r.bottom-edge.bottom+5;
+ }
+ const observer=new ResizeObserver(align);
+ observer.observe(pane);observer.observe(body);
  function reveal(target){
   // 只移动弹窗内的内容，不滚动下方的设计页或唤起数字键盘。
   body.scrollTop=0;
@@ -53,7 +67,8 @@ export function stockPositions(pick){
    const n=document.createElement('bdi'),where=document.createElement('span'),q=document.createElement('bdi');
    const kind=document.createElement('small'),share=document.createElement('i');
    kind.textContent=row.fixture.name;
-   share.setAttribute('aria-hidden','true');
+   share.textContent=percent.format(qty/product.qty);
+   share.title=t.stockShare+' · '+qty+' / '+product.qty;
    share.style.setProperty('--share',(qty/product.qty*100)+'%');
    n.textContent='#'+row.number;
    where.textContent=t.stockLevel+' '+levels.join(' · ');
@@ -77,6 +92,9 @@ export function stockPositions(pick){
   canvas.inert=expanded;
   canvas.style.visibility=expanded?'hidden':'';
   for(const b of tools)b.hidden=expanded;
+  $('sort').hidden=$('columns').hidden=!expanded;
+  if(expanded)$('sort').disabled=filtered.length<2;
+  $('whole').hidden=expanded||!canvas.classList.contains('magnified');
   toggle.setAttribute('aria-expanded',String(expanded));
   toggle.replaceChildren(icon(expanded?'map':'grid'),expanded?t.backToMap:t.byLocation);
   help.textContent=expanded?t.rackListHint:t.stockMapHint;

@@ -5,15 +5,17 @@ export const names={cad_round:'round',cad_table:'cadTable',cad_wall:'wallSingle'
 export const products={bowl:'bowls',lidded:'storage',wash:'shampoo',compact:'compactCase'};
 names.cad_stationery='stationeryTable';
 names.cad_color='colorTable';
-export const terms=[...new Set([...themes,...departments,...Object.values(names),
+export const productTerms=[
  ...Object.values(products),'mug','flask','basket','towel','cleaner','pump','perfume','cream','lipstick','snack','can','cereal',
- 'gift','bear','duck','pocketCup','organizer','travel','miniTin','roadster','depthShort','heightShort','checkSpace',
+ 'gift','bear','duck','pocketCup','organizer','travel','miniTin','roadster','notebook','pencilBox','penCase'];
+export const terms=[...new Set([...themes,...departments,...Object.values(names),...productTerms,
+ 'depthShort','heightShort','checkSpace',
  'cadSection','cadCounts','cadQuote','cadConflict','cadLoose','cadMissed','cadAuto','cadOriginal','cadDetailed',
  'leftZone','rightZone','lowerFloor','upperFloor','insideEstimate','salesReported','revisedPlan','boundaryEdited',
- 'notebook','pencilBox','penCase','suggestedStock','omittedChanges',
+ 'suggestedStock','omittedChanges',
  'heightEstimate','endAccessory','fromPlan','defaultSize',
  'noteLimit','refreshNote','exportEdition','stockScope','quoteCopy','quoteCopied','copyManually',
- 'planHide',
+ 'planHide','planExcess','pickAll','pickReady','pickReview','pickQuantity',
  'planView','planMemo','planSubmitText','planRemaining','planChanged',
  'editDesign','backInquiry','editSession','cannotEdit','updateDesign','planUpdated','mergePlan','keepCurrent',
  'keepPlanText','planImport','reviewEditedPlan',

@@ -52,8 +52,9 @@ function sheet({name,headers,widths,rows=[],input=0,alert=-1,hint,image},context
   '<cols>'+widths.map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('')+
   '</cols><sheetData>'+header+body+'</sheetData>'+filters+
   '<mergeCells count="3">'+[1,2,3].map(i=>'<mergeCell ref="A'+i+':'+last+i+'"/>').join('')+'</mergeCells>'+
-  '<pageMargins left="0.3" right="0.3" top="0.4" bottom="0.4" header="0.2" footer="0.2"/>'+
+  '<pageMargins left="0.3" right="0.3" top="0.4" bottom="0.5" header="0.2" footer="0.22"/>'+
   '<pageSetup orientation="landscape" paperSize="9" fitToWidth="1" fitToHeight="'+(image?1:0)+'"/>'+
+  '<headerFooter><oddFooter>&amp;LJabbar Sourcing&amp;C&amp;A&amp;R&amp;P / &amp;N</oddFooter></headerFooter>'+
   (image?'<drawing r:id="rId1"/>':'')+'</worksheet>');
 }
 
@@ -70,7 +71,7 @@ function drawing({width,height}){
 
 // 一张内嵌的本地示意图，所有编号和颜色来自生成后的模型。原始图纸不进入压缩包。
 export function workbook(tabs,context){
- const entries={},types=[],parts=[],names=[];
+ const entries={},types=[],parts=[],names=[],titles=[];
  const add=(file,type,data)=>{
   entries['xl/'+file]=data;
   const isDrawing=type==='drawing';
@@ -83,6 +84,9 @@ export function workbook(tabs,context){
   add('worksheets/'+file,'worksheet',sheet(tab,context));
   parts.push(['worksheet','worksheets/'+file]);
   names.push('<sheet name="'+esc(tab.name)+'" sheetId="'+num+'" r:id="rId'+parts.length+'"/>');
+  // 数据页续打前四行（含版本和表头），单页图片不重复标题。工作表名必须按本地编号引用。
+  if(!tab.image)titles.push('<definedName name="_xlnm.Print_Titles" localSheetId="'+i+'">'+
+   esc("'"+tab.name.replaceAll("'","''")+"'!$1:$4")+'</definedName>');
   if(tab.image){
    entries['xl/worksheets/_rels/'+file+'.rels']=links([['drawing','../drawings/drawing1.xml']]);
    add('drawings/drawing1.xml','drawing',drawing(tab.image));
@@ -90,7 +94,8 @@ export function workbook(tabs,context){
    entries['xl/media/plan.png']=[tab.image.data,{level:0}];
   }
  }
- add('workbook.xml','sheet.main',xml('<workbook xmlns="'+sheetNS+'" xmlns:r="'+rel+'"><bookViews><workbookView/></bookViews><sheets>'+names.join('')+'</sheets></workbook>'));
+ add('workbook.xml','sheet.main',xml('<workbook xmlns="'+sheetNS+'" xmlns:r="'+rel+'"><bookViews><workbookView/></bookViews><sheets>'+
+  names.join('')+'</sheets><definedNames>'+titles.join('')+'</definedNames></workbook>'));
  entries['_rels/.rels']=links([['officeDocument','xl/workbook.xml']]);
  entries['xl/_rels/workbook.xml.rels']=links(parts);
  entries['[Content_Types].xml']=xml('<Types xmlns="'+ns+'package/2006/content-types">'+

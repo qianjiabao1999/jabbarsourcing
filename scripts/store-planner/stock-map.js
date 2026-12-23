@@ -17,7 +17,7 @@ export function stockMap(locate,edit){
  const modal=document.getElementById('stock-map'),canvas=$('map'),g=canvas.getContext('2d');
  const filter=$('filter'),search=$('find'),info=$('info'),layers=$('layers');
  const view={zoom:1,pan:[0,0]};
- let list,active,filtered,visible,map,product,lastMatch;
+ let list,active,filtered,visible,map,product,lastMatch,pending,back;
  const positions=stockPositions(row=>choose(row));
  function paint(){
   if(!modal.open||!list)return;
@@ -31,6 +31,7 @@ export function stockMap(locate,edit){
   if(!counter.hidden)counter.textContent=format(t.stockShown,map.labels.length,filtered.length);
   $('in').disabled=view.zoom>=10;
   $('out').disabled=view.zoom<=1;
+  $('whole').hidden=view.zoom<=1||!$('distribution').hidden;
  }
  function pick(p,touch){
   // 先匹配可见标签；留出更大的触屏命中区，但不把远处的点击算作选中。
@@ -64,11 +65,19 @@ export function stockMap(locate,edit){
  $('in').onclick=()=>zoom(1.5);
  $('out').onclick=()=>zoom(1/1.5);
  $('reset').onclick=reset;
+ $('whole').onclick=()=>{reset();canvas.focus({preventScroll:true})};
+ function centerHit(row){
+  if(!row||!map||!$('distribution').hidden)return;
+  // 按米制投影与标签密度决定倍率，不把小店的可读全图放大。
+  const dense=list.rows.length>60&&map.s<38;
+  const ratio=view.zoom===1&&dense?Math.min(7,Math.max(1.6,48/Math.max(map.s,1))):1;
+  if(view.zoom>1||ratio>1)adjust(center(),ratio,map.to(row.rack.c));
+ }
  function render(row){
   layers.replaceChildren();layers.scrollTop=0;info.replaceChildren();
   const invalid=!row&&search.value.trim()!=='';
   search.setAttribute('aria-invalid',String(invalid));
-  $('error').textContent=invalid?format(t.invalidRack,list.rows.length):'';
+  $('error').textContent=invalid?format(t.invalidRack,list.rows.length):pending?format(t.confirmRack,pending.number):'';
   $('layer-hint').hidden=!row?.layers.length||!!product;
   // 仅有一个匹配柜也能在误输或清空后，用前后键回到该柜。
   $('prev').disabled=$('next').disabled=filtered.length===1&&filtered[0]===row;
@@ -78,6 +87,7 @@ export function stockMap(locate,edit){
   const {rack,number,category,fixture,qty,hanging,warnings}=row;
   const heading=el('strong','');
   heading.append(el('bdi','#'+number),' · '+fixture.name);
+  if(product)heading.append(el('bdi',(filtered.indexOf(row)+1)+' / '+filtered.length));
   const tag=el('span',category),dot=el('i','');
   dot.style.backgroundColor=CATS[rack.cat].color;tag.prepend(dot);
   const size=el('bdi',fixture.dims.join(' × ')+' mm');size.dir='ltr';
@@ -85,7 +95,7 @@ export function stockMap(locate,edit){
   meta.append(tag,' · ',size);
   if(rack.estimated)meta.append(' · '+t.heightEstimate);
   const summary=el('small',[t.stockSample+': '+qty,hanging&&t.stockHooks+': '+hanging,list.batches>1&&t.stockBatch+' '+row.batch].filter(Boolean).join('  ·  '));
-  if(product&&product.racks.has(number)){
+  if(!pending&&product&&product.racks.has(number)){
    summary.prepend(el('b',product.item.name+' × '+onRack(row,product).qty),' · ');
   }
   info.append(heading,meta,summary);
@@ -116,11 +126,19 @@ export function stockMap(locate,edit){
   if(match)layers.scrollTop=Math.max(0,match.getBoundingClientRect().top-layers.getBoundingClientRect().top-6);
   if(!warnings.length&&!row.layers.length&&!hanging)layers.append(el('small',t.emptyShelf));
  }
- function applyFilter(){
+ function applyFilter(order='number'){
   const key=filter.value;
   product=list.products.find(p=>key==='item:'+p.item.id);
   filtered=list.rows.filter(r=>product?product.racks.has(r.number):
    !key||(key==='review'?r.warnings.length:String(r.rack.cat)===key));
+  $('sort').value=product?order:'number';
+  if(product&&order!=='number'){
+   const sign=order==='most'?-1:1;
+   const counts=new Map(filtered.map(row=>[row,onRack(row,product).qty]));
+   filtered.sort((a,b)=>sign*(counts.get(a)-counts.get(b))||a.number-b.number);
+  }
+  $('prev').setAttribute('aria-label',product?t.prevMatch:t.stockBack);
+  $('next').setAttribute('aria-label',product?t.nextMatch:t.stockForward);
   visible=new Set(filtered.map(r=>r.number));
   // 原生选项供键盘和系统选择器使用；收起时让名称换行，柜数独立显示。
   $('name').textContent=filter.selectedOptions[0].dataset.name;
@@ -131,21 +149,28 @@ export function stockMap(locate,edit){
  function choose(row,typing=false){
   // “2” 可能只是 “28” 的第一位，不能用中间值退出商品或品类筛选。
   const outside=row&&!visible.has(row.number);
+  pending=outside&&typing?row:null;
+  if(pending)row=lastMatch;
   if(outside&&!typing){filter.value='';applyFilter()}
   if(row&&visible.has(row.number))lastMatch=row;
   if(!typing)search.value=String(row.number);
   active=row;
   render(row);
-  if(row&&view.zoom>1&&(!typing||!outside))adjust(center(),1,map.to(row.rack.c));
-  else paint();
+  if(row&&!typing&&$('distribution').hidden)centerHit(row);
+  if(!row||typing||view.zoom===1||!$('distribution').hidden)paint();
  }
  function step(direction){
-  let index=filtered.indexOf(active);
+  let index=filtered.indexOf(active||(!search.value.trim()?lastMatch:null));
   if(index===-1&&direction===-1)index=0;
   choose(filtered[(index+direction+filtered.length)%filtered.length]);
  }
  $('prev').onclick=()=>step(-1);
  $('next').onclick=()=>step(1);
+ $('sort').onchange=()=>{
+  const row=active||lastMatch;
+  applyFilter($('sort').value);
+  choose(row);
+ };
  filter.onchange=()=>{applyFilter();choose(filtered.includes(active)?active:filtered[0])};
  $('clear').onclick=()=>{
   const row=active||lastMatch;
@@ -159,32 +184,42 @@ export function stockMap(locate,edit){
  search.addEventListener('input',preview);
  search.addEventListener('compositionend',preview);
  search.onfocus=()=>search.select();
- // 回车和点到别处走同一个提交入口。仅确认有效的范围外柜号时切换到全部货架。
- search.onblur=()=>{
+ // 范围外的数字可能只是前缀。确认或明确定位/调整时才离开筛选。
+ search.onblur=e=>{
   if(!list)return;
   const row=entered();
+  if(pending){
+   choose(e.relatedTarget?.closest?.('#number-locate,#number-edit')?pending:lastMatch);
+   return;
+  }
   // 已预览的柜号只需规范输入。失焦时重建明细会改变滚动位置，吞掉紧接的点击。
   if(!search.value.trim())choose(lastMatch);
-  else if(row&&row===active&&visible.has(row.number))search.value=String(row.number);
+  else if(row&&row===active&&visible.has(row.number)){
+   search.value=String(row.number);
+   centerHit(row);
+  }
   else if(row)choose(row);
   else if(active)choose(null,true);
  };
  // 范围外柜号提交时，长语种的筛选框可能从多行收为一行。
  // 等点击目标确定后再移交焦点，避免按钮在按下、抬起之间移走。键盘 Tab 仍按原顺序。
- const pendingButton=e=>document.activeElement===search&&active&&!visible.has(active.number)&&e.target.closest('button');
+ const pendingButton=e=>document.activeElement===search&&pending&&e.target.closest('button');
  modal.addEventListener('mousedown',e=>{
   if(e.button===0&&pendingButton(e))e.preventDefault();
  });
  modal.addEventListener('click',e=>{
   const button=pendingButton(e);
   if(!button)return;
-  // 点分柜明细或明细中的柜号，是继续看当前商品，而非提交输入到一半的柜号。
-  if(button.closest('#number-distribution,#number-toggle'))choose(lastMatch);
+  choose(button.matches('#number-locate,#number-edit')?pending:lastMatch);
   button.focus({preventScroll:true});
  },true);
  search.onkeydown=e=>{
   if(e.isComposing)return;
-  if(e.key==='Enter'&&(active||!search.value.trim())){e.preventDefault();search.blur()}
+  if(e.key==='Enter'&&(active||!search.value.trim())){
+   e.preventDefault();
+   if(pending)choose(pending);
+   search.blur();
+  }
   if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();step(e.key==='ArrowUp'?-1:1)}
  };
  canvas.onkeydown=e=>{
@@ -198,18 +233,26 @@ export function stockMap(locate,edit){
  };
  $('locate').onclick=()=>{
   if(!active)return;
-  const {rack}=active;modal.close();locate(rack);
+  const {rack,number,fixture}=active;
+  back={edition:list.edition,id:rack.id,key:filter.value,zoom:view.zoom,order:$('sort').value,
+   details:!$('distribution').hidden,scroll:$('distribution').scrollTop};
+  const label=['#'+number,fixture.name,product?.item.name,product&&format(t.stockMatches,filtered.length)].filter(Boolean).join(' · ');
+  modal.close();locate(rack,label);
  };
  $('edit').onclick=()=>{if(active)edit(active.rack)};
  modal.addEventListener('close',()=>{
   if(!modal.open){
    positions.set(null,[]);
-   list=active=filtered=visible=map=product=lastMatch=null;
+   list=active=filtered=visible=map=product=lastMatch=pending=null;
   }
  });
  return (data,id)=>{
-  const refresh=modal.open,priorFilter=filter.value;
-  list=data;
+  const refresh=modal.open;
+  const restore=!refresh&&id===back?.id&&data.edition===back?.edition?back:null;
+  back=null;
+  const priorFilter=restore?.key??filter.value;
+  const order=restore?.order??(refresh?$('sort').value:'number');
+  list=data;pending=null;
   const {model,rows,section}=list;
   const context=document.getElementById('stock-map-context');
   const area=el('bdi',model.area+' m²');area.dir='ltr';
@@ -240,8 +283,8 @@ export function stockMap(locate,edit){
   // 删除柜体后不能用原柜号代指另一件货架。
   if(refresh&&!active){modal.close();return}
   active??=rows[0];
-  if(refresh&&[...filter.options].some(o=>o.value===priorFilter))filter.value=priorFilter;
-  applyFilter();
+  if((refresh||restore)&&[...filter.options].some(o=>o.value===priorFilter))filter.value=priorFilter;
+  applyFilter(order);
   if(!filtered.includes(active)){filter.value='';applyFilter()}
   lastMatch=active;
   search.value=String(active.number);render(active);
@@ -253,5 +296,13 @@ export function stockMap(locate,edit){
   modal.showModal();
   modal.querySelector('.number-body').scrollTop=0;
   reset();
+  if(restore){
+   if(restore.zoom>1)adjust(center(),restore.zoom,map.to(active.rack.c));
+   if(restore.details&&product){
+    positions.display(true);
+    $('distribution').scrollTop=restore.scroll;
+    positions.select(active);
+   }
+  }
  };
 }

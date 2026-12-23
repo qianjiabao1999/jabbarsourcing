@@ -243,11 +243,13 @@ export function recovery(get,accept,notify,fail){
   finally{ready=true}
  }
  async function carry(next){
-  if(!active||!last||!toggle.checked)return false;
+  const saving=last;
+  if(!saving||!toggle.checked)return false;
   try{
-   if(!await last||!active)return false;
+   // 第一次选品后立即换语时，首份草稿的 id 要等写入校验成功才可用。
+   if(!await saving||saving!==last||!active||!toggle.checked)return false;
    const [row]=await db.read(active,true);
-   if(!fresh(row)||revisionOf(row)!==revision)return false;
+   if(saving!==last||!active||!toggle.checked||!fresh(row)||revisionOf(row)!==revision)return false;
    sessionStorage.setItem(switching,next);
    return true;
   }catch{error();return false}
