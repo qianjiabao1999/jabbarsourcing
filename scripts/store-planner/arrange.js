@@ -1,3 +1,4 @@
+import {MAX_RACKS} from './limits.js';
 import {accessories,isRound} from './drawn-layout.js';
 import {uiText} from './uiText.js';
 import {fixtures,specFor} from './fixtures.js';
@@ -6,7 +7,7 @@ import {routeMap} from './route.js';
 import {CATS,THEMES,placementOverlap,fits,inside,nearest,summarize,coversWindow} from './plan.js';
 
 const added=/^extra-[1-9]\d{0,3}$/;
-const pair=x=>Array.isArray(x)&&x.length===2&&x.every(n=>Number.isFinite(n)&&Math.abs(n)<=180);
+const pair=x=>Array.isArray(x)&&x.length===2&&x.every(n=>Number.isFinite(n)&&Math.abs(n)<=250);
 const spec=(model,key)=>{
  const real=model.config.series!=='classic';
  if(real&&Object.hasOwn(fixtures,key))return specFor(fixtures[key]);
@@ -70,7 +71,7 @@ export function adjustRack(model,r,remove=false){
   if(warning)throw Error(warning);
   if(i>=0)units[i]=position({...r,manual:!!units[i].manual||units[i].cat!==r.cat});
   else{
-   if(!added.test(r.id)||units.length>=1800)throw Error(uiText.badPlan);
+   if(!added.test(r.id)||units.length>=MAX_RACKS+Number(units.some(r=>r.type==='counter')))throw Error(uiText.badPlan);
    units.push(position(r));
   }
  }
@@ -87,9 +88,9 @@ export function placements(m){
 export function restorePlacements(m,edits){
  if(edits===undefined)return m;
  const {rows,dropped,follow=[]}=edits||{};
- if(!Array.isArray(follow)||follow.length>1800)throw Error(uiText.badPlan);
+ if(!Array.isArray(follow)||follow.length>MAX_RACKS)throw Error(uiText.badPlan);
  const unlocked=new Set(follow);
- if(!Array.isArray(rows)||!Array.isArray(dropped)||rows.length>1800||dropped.length>m.units.length)throw Error(uiText.badPlan);
+ if(!Array.isArray(rows)||!Array.isArray(dropped)||rows.length>MAX_RACKS||dropped.length>m.units.length)throw Error(uiText.badPlan);
  const table=new Map(m.units.map(r=>[r.id,r])),seen=new Set();
  for(const id of dropped){
   if(!table.has(id)||table.get(id).type==='counter')throw Error(uiText.badPlan);
@@ -114,7 +115,7 @@ export function restorePlacements(m,edits){
  }
  if(unlocked.size)throw Error(uiText.badPlan);
  const units=Array.from(table.values());
- if(units.length>1800)throw Error(uiText.badPlan);
+ if(units.length>MAX_RACKS+Number(units.some(r=>r.type==='counter')))throw Error(uiText.badPlan);
  const site={...m,units};
  for(const r of units)if(r.placed){
   const warning=obstruction(site,r);

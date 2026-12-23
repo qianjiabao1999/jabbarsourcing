@@ -9,9 +9,9 @@ const ENDPOINT = "https://inquiry-api.jabbarsourcing.com/inquiry";
 const SITEKEY = "0x4AAAAAADz9u67h7xPWOdMV";
 const TURNSTILE_ACTION = "turnstile-spin-v1";
 const PRIVACY_VERSION = "2026-12-02";
-const CSS_VERSION = "apple-219";
+const CSS_VERSION = "apple-220";
 const CONSENT_VERSION = "consent-20261215a";
-const JS_VERSION = "inquiry-20261223b";
+const JS_VERSION = "inquiry-20261224a";
 
 const PAGES = [
   { file: "inquiry/index.html", locale: "zh", source: "/inquiry/" },

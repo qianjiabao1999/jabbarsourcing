@@ -6,10 +6,23 @@ import {uiText as t,format} from './uiText.js';
 export function paintNumbers(g,list,w,h,{zoom=1,pan=[0,0],active,filter,print=false,byProduct=false}={}){
  const model=list.model;
  const map=drawPlan(g,model,w,h,{zoom,pan,selection:active?.rack.id,route:false,compact:!print});
- const size=print?clamp(map.s*.32,19,36):clamp(map.s*.42,11,14);
- const labels=[],used=map.entrance?[map.entrance]:[],gap=print?3:1;
- const fits=box=>box.x>=box.w/2&&box.y>=box.h/2&&box.x<=w-box.w/2&&box.y<=h-box.h/2&&
-  !used.some(u=>Math.abs(u.x-box.x)*2<box.w+u.w+gap&&Math.abs(u.y-box.y)*2<box.h+u.h+gap);
+ const dense=print&&list.rows.length>700;
+ const size=print?(dense?clamp(map.s*.30,6,18):clamp(map.s*.32,19,36)):clamp(map.s*.42,11,14);
+ const labels=[],cells=new Map(),gap=print&&!dense?3:1;
+ // 只检查与当前文字框相交的网格，避免数千柜的引线逐个扫描全店。
+ function nearby(box,insert=false){
+  const dx=box.w/2+gap,dy=box.h/2+gap;
+  for(let x=Math.floor((box.x-dx)/48);x<=Math.floor((box.x+dx)/48);x++){
+   for(let y=Math.floor((box.y-dy)/48);y<=Math.floor((box.y+dy)/48);y++){
+    const key=x*1024+y,cell=cells.get(key);
+    if(insert){if(cell)cell.push(box);else cells.set(key,[box])}
+    else if(cell?.some(u=>Math.abs(u.x-box.x)*2<box.w+u.w+gap&&Math.abs(u.y-box.y)*2<box.h+u.h+gap))return true;
+   }
+  }
+  return false;
+ }
+ if(map.entrance)nearby(map.entrance,true);
+ const fits=box=>box.x>=box.w/2&&box.y>=box.h/2&&box.x<=w-box.w/2&&box.y<=h-box.h/2&&!nearby(box);
  const entries=list.rows.filter(row=>!filter||filter.has(row.number));
  if(active)entries.sort((a,b)=>Number(b===active)-Number(a===active));
  const pending=[];
@@ -17,7 +30,7 @@ export function paintNumbers(g,list,w,h,{zoom=1,pan=[0,0],active,filter,print=fa
   const [x,y]=map.to(row.rack.c),n=String(row.number);
   if(!print&&(x<0||y<0||x>w||y>h))continue;
   const entry={row,x,y,w:Math.max(1.42,n.length*.65+.32)*size,h:1.42*size};
-  if(row===active||fits(entry)){labels.push(entry);used.push(entry)}
+  if(row===active||fits(entry)){labels.push(entry);nearby(entry,true)}
   else if(print||byProduct&&entries.length<=30)pending.push(entry);
  }
  for(const p of pending){
@@ -36,7 +49,7 @@ export function paintNumbers(g,list,w,h,{zoom=1,pan=[0,0],active,filter,print=fa
    if(print)throw Error(t.imageFailed);
    continue;
   }
-  used.push(callout);labels.push(callout);
+  nearby(callout,true);labels.push(callout);
   g.beginPath();g.moveTo(p.x,p.y);g.lineTo(callout.x,callout.y);
   g.lineWidth=print?2:1.3;g.strokeStyle='#203d45';g.stroke();
   const dot=print?3:2;
@@ -56,8 +69,10 @@ export function paintNumbers(g,list,w,h,{zoom=1,pan=[0,0],active,filter,print=fa
 export function numberedCanvas(list){
  const m=list.model,{b}=planProjection(m);
  // 长条形门店裁掉纸张的空白边，始终保持相同的米制横纵比例。
- const landscape=b.w>=b.d,width=landscape?3400:2480;
- const height=landscape?Math.round(clamp(650+(width-265)*b.d/b.w,1480,2830)):3400;
+ const landscape=b.w>=b.d,dense=list.rows.length>700;
+ const width=dense?Math.round(clamp(265+3400*b.w/b.d,2480,4000)):landscape?3400:2480;
+ const height=dense?Math.round(clamp(650+(width-265)*b.d/b.w,1480,4050)):
+  landscape?Math.round(clamp(650+(width-265)*b.d/b.w,1480,2830)):3400;
  const canvas=document.createElement('canvas');
  canvas.width=width;canvas.height=height;
  const g=canvas.getContext('2d'),rtl=document.dir==='rtl',align=rtl?'right':'left';

@@ -1,6 +1,7 @@
 import {uiText} from './uiText.js';
 import * as T from 'three';
 import {decorate} from './merch.js';
+import {nearby} from './nearby.js';
 import {clamp,plus,minus,mul,norm,dist,inside,nearest,touches,footprint} from './plan.js';
 export class ModelView{
  constructor(canvas,interaction,explain){
@@ -31,7 +32,7 @@ export class ModelView{
   this.scene.add(sky,this.sun,this.sun.target,this.rim);
   this.sky=sky;
   this.ortho=new T.OrthographicCamera(-1,1,1,-1,.01,600);
-  this.persp=new T.PerspectiveCamera(60,1,.05,220);
+  this.persp=new T.PerspectiveCamera(60,1,.05,400);
   this.marker=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry()),new T.LineBasicMaterial({color:'#ef752d',transparent:true,depthTest:false}));
   this.marker.visible=false;this.marker.renderOrder=10;
   this.scene.add(this.marker);
@@ -56,6 +57,7 @@ export class ModelView{
    throw Error(uiText.tooComplex);
   }
   this.shop?.dispose();this.model=m;this.shop=next;
+  this.obstacles=nearby(m.units.concat(m.blocks).map(r=>({...r,w:r.w+.29,d:r.d+.29})));
   this.marker.visible=false;
   const [x,z]=m.box.c,b=Math.max(6,m.box.w,m.box.d)*.94;
   this.sun.target.position.set(x,0,z);
@@ -142,9 +144,14 @@ export class ModelView{
   this.renderer.render(this.scene,c);this.afterPaint?.();
  }
  zoomBy(k){
-  const inner=this.mode==='inside';this.zoom=clamp(this.zoom*k,inner?.81:.69,inner?1.76:4.5);
+  const inner=this.mode==='inside',box=this.model.box;
+  const maxZoom=clamp(Math.max(box.w,box.d)/6,4.5,36);
+  const old=this.zoom;
+  this.zoom=clamp(this.zoom*k,inner?.81:.69,inner?1.76:maxZoom);
+  if(!inner)this.pan=this.pan.map(x=>clamp(x*this.zoom/old,-this.panLimit(),this.panLimit()));
   this.schedule();
  }
+ panLimit(){return Math.max(2,(this.zoom-1)*.5)}
  rotate(dx,dy){
   const a=this.mode==='inside';
   this.yaw-=dx;
@@ -158,7 +165,7 @@ export class ModelView{
   const shift=plus(mul(U,step),mul(V,strafe));
   const move=mul(shift,1/8),model=this.model;
   const allowed=p=>inside(model.outline,p)&&nearest(model.outline,p).d>.125&&
-    !model.units.concat(model.blocks).some(r=>touches(p,{...r,w:r.w+.29,d:r.d+.29}));
+    !this.obstacles.around({c:p,w:0,d:0}).some(r=>touches(p,r));
   let moved=false;
   for(let i=0;i<8;i++){
    let next=plus(this.eye,move);
@@ -195,7 +202,11 @@ export class ModelView{
    this.moved=true;
    const w=el.clientWidth,h=el.clientHeight;
    const shift=[(p[0]-from[0])/w,(p[1]-from[1])/h];
-   const pan=k=>{this.pan[0]=clamp(this.pan[0]-shift[0]*k,-2,2);this.pan[1]=clamp(this.pan[1]+shift[1]*k,-2,2);this.schedule()};
+   const pan=k=>{
+    const limit=this.panLimit();
+    this.pan[0]=clamp(this.pan[0]-shift[0]*k,-limit,limit);
+    this.pan[1]=clamp(this.pan[1]+shift[1]*k,-limit,limit);this.schedule();
+   };
    if(ps.size===2){
     this.zoomBy(Math.max(1,dist(...ps.values()))/Math.max(1,dist(...old)));
     if(this.mode==='orbit')pan(.5);

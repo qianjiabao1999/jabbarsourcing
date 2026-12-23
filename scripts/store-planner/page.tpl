@@ -50,7 +50,7 @@
   <div><h1>{{t.heading}}</h1><small>{{t.subtitle}}</small></div>
   <div class="intro-actions">
    <button id="models" class="bare"><svg aria-hidden="true" data-ic="cube"></svg>{{t.models}}</button>
-   <button id="samples" class="bare"><svg aria-hidden="true" data-ic="copy"></svg>{{t.examples}}<svg aria-hidden="true" data-ic="down"></svg></button>
+   <button id="samples" class="bare" aria-haspopup="dialog" aria-controls="samples-dlg"><svg aria-hidden="true" data-ic="copy"></svg>{{t.areaExamples}}<svg aria-hidden="true" data-ic="down"></svg></button>
    <button id="upload" class="action"><svg aria-hidden="true" data-ic="upload"></svg>{{t.upload}}</button>
    <button id="quote-plan" class="main" aria-haspopup="dialog" aria-controls="quote-review" aria-label="{{t.quotePlan}}">{{t.quote}}</button>
   </div>
@@ -127,6 +127,7 @@
    <div id="plan-bar" hidden>
     <button class="bare" data-stock-map aria-haspopup="dialog" aria-controls="stock-map"><i data-ic="numbers"></i><span>{{t.stockMap}}<bdi id="stock-selection" hidden></bdi></span></button>
     <span>{{t.hintPlan}}</span>
+    <button id="located-quote" class="main" hidden aria-haspopup="dialog" aria-controls="quote-review"></button>
    </div>
    <button id="stock-return" class="bare" hidden>{{t.returnCheck}}</button>
    <div id="spots" aria-label="{{t.spots}}" hidden></div>
@@ -159,9 +160,10 @@
    <span id="calibrate-help" hidden>{{t.calibrate}}</span>
    <div id="cad-result" hidden></div>
    <div class="field-pair">
-    <label>{{t.area}} <span class="input-unit"><input id="area" type="text" inputmode="decimal" required value="120" aria-describedby="area-info"><span>m²</span></span></label>
+    <label>{{t.area}} <span class="input-unit"><input id="area" type="text" inputmode="decimal" required value="120" aria-describedby="area-basis area-info"><span>m²</span></span></label>
     <label>{{t.theme}}<select id="theme"></select></label>
    </div>
+   <div id="area-basis" dir="auto">{{t.areaRange}}</div>
    <div id="area-info" aria-live="polite"></div>
    <p id="area-change" class="warn" role="status" hidden></p>
    <button id="reset-scale" class="action" hidden>{{t.resetScale}}</button>
@@ -179,6 +181,7 @@
    <label id="fronts-box">{{t.fronts}}<select id="fronts"><option value="mix">{{t.mixedWalls}}</option><option value="display">{{t.shelfWalls}}</option><option value="hook">{{t.pegWalls}}</option></select></label>
    <div class="label-text" id="axis">{{t.orientation}}</div>
    <div class="segment" role="group" aria-labelledby="axis" id="directions">
+    <button data-dir="smart">{{t.smartAxis}}</button>
     <button data-dir="along"><i data-ic="along"></i>{{t.along}}</button><button data-dir="across"><i data-ic="across"></i>{{t.across}}</button>
    </div>
    <label class="range" for="gap">{{t.spacing}} <output for="gap" id="gap-n"></output></label>
@@ -228,7 +231,14 @@
  <div id="draft-list"></div>
 </dialog>
 <dialog id="samples-dlg" aria-labelledby="samples-h">
- <div class="modal-title"><h2 id="samples-h">{{t.chooseExample}}</h2><button data-close class="icon" aria-label="{{t.cancel}}"><i data-ic="close"></i></button></div>
+ <div class="modal-title"><h2 id="samples-h">{{t.areaExamples}}</h2><button data-close class="icon" aria-label="{{t.cancel}}"><i data-ic="close"></i></button></div>
+ <div id="fresh-room">
+  <p id="fresh-hint">{{t.areaPrompt}}</p>
+  <label>{{t.area}} <span class="input-unit"><input id="fresh-area" type="text" inputmode="decimal" autocomplete="off" aria-describedby="fresh-hint fresh-error"><span>m²</span></span></label>
+  <button type="button" id="fresh-build" class="main">{{t.generateArea}}</button>
+  <p id="fresh-error" class="warn" role="alert"></p>
+ </div>
+ <h3>{{t.chooseExample}}</h3>
  <div id="sample-list" class="option-list"></div>
  <button class="link" id="sample-download"><i data-ic="download"></i>{{t.downloadSample}}</button>
 </dialog>
@@ -391,6 +401,7 @@
    <div class="number-actions">
     <button class="bare" id="number-locate"><i data-ic="scan"></i>{{t.locate}}</button>
     <button class="bare" id="number-edit" aria-haspopup="dialog" aria-controls="shelf"><i data-ic="edit"></i>{{t.changeDisplay}}</button>
+    <button class="main" id="number-quote" hidden aria-haspopup="dialog" aria-controls="quote-review"></button>
    </div>
    <small id="number-layer-hint" hidden>{{t.layerLinkHint}}</small>
    <div id="number-layers" tabindex="0" role="region" aria-label="{{t.stockLevelsList}}" aria-describedby="number-layer-hint"></div>
@@ -428,6 +439,11 @@
   <details id="quote-picks" hidden>
    <summary>{{t.pickTitle}} <bdi id="pick-count"></bdi></summary>
    <p id="pick-help"></p>
+   <div class="pick-search">
+    <input id="pick-search" type="search" autocomplete="off" aria-label="{{t.pickSearch}}" placeholder="{{t.pickSearch}}">
+    <button id="pick-selected" type="button" class="bare" aria-pressed="false">{{t.pickSelected}}</button>
+   </div>
+   <small id="pick-empty" role="status" hidden>{{t.pickNone}}</small>
    <div id="pick-options"></div>
   </details>
   <div id="pick-preview" hidden></div>
@@ -437,6 +453,16 @@
    <ul id="quote-items"></ul>
   </details>
   <textarea id="quote-summary" aria-labelledby="quote-title" aria-describedby="quote-privacy" rows="7" readonly></textarea>
+ </div>
+ <div id="quote-cart" role="region" aria-labelledby="cart-title" hidden>
+  <div class="cart-head"><h3 id="cart-title">{{t.cartTitle}}</h3><bdi id="cart-count"></bdi></div>
+  <div class="cart-totals">
+   <div>{{t.cartFixtures}}<strong id="cart-fixtures"></strong></div>
+   <div>{{t.cartGoods}}<strong id="cart-total" role="status"></strong></div>
+  </div>
+  <div id="cart-body" tabindex="0">
+   <p id="cart-empty"></p>
+  </div>
  </div>
  <p id="quote-privacy">{{t.quotePrivacy}}</p>
  <div class="quote-actions">

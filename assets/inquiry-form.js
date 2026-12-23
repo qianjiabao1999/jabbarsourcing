@@ -850,7 +850,8 @@
 
     function values() {
       return rows.map(function (row) {
-        return { product:row.product.value, referenceUrl:row.referenceUrl.value, quantity:row.quantity.value };
+        return { product:row.product.value, referenceUrl:row.referenceUrl.value, quantity:row.quantity.value,
+          ...(row.originPick ? { originPick:row.originPick } : {}) };
       });
     }
     function payload() {
@@ -924,6 +925,7 @@
       var fieldset = el("details", "inquiry-product-row");
       fieldset.open = true;
       var row = {
+        originPick:value?.originPick,
         box:fieldset, legend:el("strong","inquiry-item-label"), remove:el("button","inquiry-item-remove", t[4]),
         feedback:el("small","inquiry-list-error"), summary:el("summary"),
         brief:el("bdi","inquiry-row-brief"), capacity:el("small","inquiry-capacity"),
@@ -1244,7 +1246,78 @@
       try { sessionStorage.removeItem(editKey); } catch (_) {}
     }
     cancelPreviousEdit();
-    var planCard, planWidgets, mergePanel, mergeReview;
+    var planCard, planWidgets, mergePanel, mergeReview, scopeBox;
+    var omittedProducts = new WeakMap();
+    function scopeToken(plan) {
+      return plan?.tokens.note.find(part => Array.isArray(part) && ["racksOnly","racksExtra"].includes(part[0]))?.[0];
+    }
+    function reviewScopeNeeded() {
+      return scopeToken(storePlan) === "racksOnly" && items.payload().length > 0;
+    }
+    // 附加行只在询价页处理。暂存跟随本标签页草稿；排除仅在本页提供撤销。
+    function syncScopeReview() {
+      var current = items.values(), parked = storePlan.parked || [], skipped = omittedProducts.get(storePlan) || [];
+      var conflict = reviewScopeNeeded();
+      scopeBox.hidden = !conflict && !parked.length && !skipped.length;
+      scopeBox.replaceChildren();
+      if (scopeBox.hidden) return;
+      function lineList(key, rows) {
+        var caption = planTerms[key].replace("{0}",localCount(rows.length,locale));
+        scopeBox.append(planNode("strong","",caption));
+        var list = planNode("ul","");
+        rows.forEach(function (row) {
+          var entry = planNode("li","");
+          entry.append(planNode("bdi","",row.product || row.referenceUrl || "—")," · ",planNode("bdi","",row.quantity || "—"));
+          list.append(entry);
+        });
+        scopeBox.append(list);
+      }
+      function action(key,run,disabled) {
+        var button = planNode("button",key === "rackKeep" ? "plan-edit" : "plan-toggle",planTerms[key]);
+        button.dataset.scopeAction = key;
+        button.disabled = submitting || !!mergePanel || !!disabled;
+        button.onclick = function () {
+          if (submitting || mergePanel || !button.isConnected) return;
+          run();
+          draftLastSignature = "";
+          validateTextFields();
+          saveDraft();
+          forgetEditedRetry();
+          refreshVerificationFallback();
+          (mergePanel || (scopeBox.hidden ? planWidgets.open : scopeBox)).focus();
+        };
+        scopeBox.append(button);
+      }
+      if (conflict) {
+        lineList("rackConflict",current);
+        action("rackKeep",function () {
+          var plan = localizedPlan({...storePlan,tokens:{...storePlan.tokens,
+            note:storePlan.tokens.note.map(t => t[0] === "racksOnly" ? ["racksExtra"] : t)}});
+          if (plan) reviewRevision(plan);
+        });
+        action("rackPark",function () {
+          storePlan.parked = parked.concat(current);
+          items.restore([],items.overall(),true);
+        },!draftStorageReadable || parked.length + current.length > 9);
+        action("rackSkip",function () {
+          omittedProducts.set(storePlan,skipped.concat(current));
+          items.restore([],items.overall(),true);
+        },skipped.length + current.length > 9);
+      }
+      function recovery(lines,saved) {
+        if (!lines.length) return;
+        lineList(saved ? "rackParked" : "rackSkipped",lines);
+        var full = current.length + lines.length > 9;
+        action("rackRestore",function () {
+          if (saved) delete storePlan.parked;
+          else omittedProducts.delete(storePlan);
+          items.restore(current.concat(lines),items.overall(),true);
+        },full);
+        if (full) scopeBox.append(planNode("small","",ITEM_LABELS[locale][6]));
+      }
+      recovery(parked,true);
+      recovery(skipped,false);
+    }
     function clearPlanReview() {
       mergePanel?.remove();
       mergePanel = mergeReview = null;
@@ -1309,7 +1382,7 @@
           var record = JSON.parse(sessionStorage.getItem(DRAFT_KEY));
           if (!record || record.storePlan?.edition !== storePlan.edition || Date.now()-record.savedAt >= DRAFT_MAX_AGE ||
             JSON.stringify(record.fields) !== JSON.stringify(draftFields())) throw Error();
-          var onlyRacks = storePlan.tokens.note.some(part => Array.isArray(part) && part[0] === "racksOnly");
+          var onlyRacks = !!scopeToken(storePlan);
           var selection = separatePicks(storePlan);
           sessionStorage.setItem(editKey, JSON.stringify({edition:storePlan.edition,onlyRacks:onlyRacks,
             picks:selection.picks,locked:selection.locked,limit:9-selection.other.length,
@@ -1320,6 +1393,11 @@
       actions.append(open,edit);
       view.append(display,copy);
       planCard.append(title,info,compare,actions,editHint,view,feedback);
+      scopeBox = planNode("section","plan-scope-review");
+      scopeBox.id = "inquiry-scope-review";
+      scopeBox.tabIndex = -1;
+      scopeBox.hidden = true;
+      info.after(scopeBox);
       function position() {
         if (desktop.matches && main) main.after(planCard);
         else draftPanel.before(planCard);
@@ -1353,7 +1431,7 @@
       var w = planWidgets;
       var canEdit = storePlan.edition && storePlan.canEdit && draftStorageReadable;
       w.edit.hidden = !canEdit;
-      w.edit.disabled = !canEdit || submitting || !!pendingItems || !!pendingEstimate || !!mergePanel;
+      w.edit.disabled = !canEdit || submitting || !!pendingItems || !!pendingEstimate || !!mergePanel || reviewScopeNeeded();
       w.editHint.textContent = canEdit ? "" : planTerms.cannotEdit;
     }
     function updatePlanCard() {
@@ -1384,8 +1462,9 @@
       var zone = tokens.find(t => Array.isArray(t) && t[0] === "cadSection");
       var summary = [storePlan.quantity];
       if (zone) summary.push(planTerms.cadSection.replace("{0}",zone[1]).replace("{1}",zone[2]));
-      if (storePlan.count) summary.push(tokens.some(t => t[0] === "racksOnly") ? planTerms.racksOnly : planTerms.stockScope);
+      if (storePlan.count) summary.push(planTerms[scopeToken(storePlan) || "stockScope"]);
       w.info.textContent = summary.join(" · ");
+      syncScopeReview();
       w.compare.textContent = planDelta.hidden ? "" : planDelta.textContent;
       w.display.textContent = storePlan.note;
       updatePlanEdit();
@@ -1414,7 +1493,7 @@
       if (plan.picks === undefined) return [];
       if (!Array.isArray(plan.picks) || plan.picks.length > 9) throw Error();
       if (!plan.picks.length) return [];
-      if (!plan.count || plan.tokens.note.some(t => Array.isArray(t) && t[0] === "racksOnly")) throw Error();
+      if (!plan.count || scopeToken(plan)) throw Error();
       var allowed = new Set(planDelta.dataset.productKeys.split(" "));
       return plan.picks.map(function (p) {
         if (!p || !allowed.delete(p.key) || !Object.hasOwn(planTerms,p.key) ||
@@ -1428,22 +1507,28 @@
       });
     }
     function pickLines(plan) {
-      return plan.picks.map(p => ({product:p.product,quantity:p.quantity,referenceUrl:""}));
+      // 关联随草稿行移动或删除，不依赖行序和可编辑的商品名称。payload() 仍只发三个业务字段。
+      return plan.picks.map(p => ({product:p.product,quantity:p.quantity,referenceUrl:"",originPick:p}));
     }
     // 只替换仍与上次交接逐字一致的商品。客户改过的数量、链接和手填行仍属于询价单。
     function separatePicks(plan) {
-      var other = items.values(), picks = [], locked = [];
+      var other = items.values(), picks = [];
       (plan.picks || []).forEach(function (p) {
-        var at = other.findIndex(row => row.product === p.product && row.quantity === p.quantity && !row.referenceUrl);
-        if (at >= 0) {
+        var at = other.findIndex(row => row.originPick?.key === p.key);
+        if (at < 0) at = other.findIndex(row => !row.originPick && row.product === p.product);
+        if (at < 0) return;
+        var line = other[at];
+        line.originPick = p;
+        if (line.product === p.product && line.quantity === p.quantity && !line.referenceUrl) {
           other.splice(at,1);
           picks.push({key:p.key,quantity:p.quantity,racks:p.racks});
-        } else if (other.some(row => row.product === p.product)) locked.push(p.key);
+        }
       });
+      var locked = Array.from(new Set(other.concat(plan.parked || []).map(row => row.originPick?.key).filter(Boolean)));
       return {other:other,picks:picks,locked:locked};
     }
     function localizedPlan(plan) {
-      if (!planTerms || !plan || !plan.tokens || !Number.isInteger(plan.count) || plan.count < 0 || plan.count > 3000) return null;
+      if (!planTerms || !plan || !plan.tokens || !Number.isInteger(plan.count) || plan.count < 0 || plan.count > 9999) return null;
       var result = { count: plan.count, tokens: plan.tokens, detached: plan.detached === true };
       if (typeof plan.edition === "string" && /^[0-9a-f]{16}$/.test(plan.edition)) {
         result.edition = plan.edition;
@@ -1479,11 +1564,25 @@
       if (!next) return null;
       var fields = record.fields;
       if (fields.product === previous.product) fields.product = next.product;
-      if (next.picks.length && fields.additionalProducts) {
+      if (Array.isArray(previous.parked) && previous.parked.length <= 9 &&
+          previous.parked.every(r => r && ["product","quantity","referenceUrl"].every(k => typeof r[k] === "string"))) {
+        next.parked = previous.parked;
+      }
+      if (fields.additionalProducts || next.parked) {
+        // 手工修改行可能来自旧版门店，柜号按原方案保存，不能用新店的柜位数量覆盖。
+        (fields.additionalProducts || []).concat(next.parked || []).forEach(function (row) {
+          if (!row?.originPick) return;
+          try {
+            var before = row.originPick;
+            var translatedPick = planPicks({picks:[before],count:9999,tokens:{note:[]}})[0];
+            if (row.product === before.product) row.product = translatedPick.product;
+            row.originPick = translatedPick;
+          } catch (_) { delete row.originPick; }
+        });
         next.picks.forEach(function (p,i) {
           var before = previous.picks[i].product;
-          var row = fields.additionalProducts.find(r => before && r?.product === before);
-          if (row) row.product = p.product;
+          var row = fields.additionalProducts?.find(r => before && !r?.originPick && r?.product === before);
+          if (row) { row.product = p.product; row.originPick = p; }
         });
       }
       function translatedQuantity(value) {
@@ -1774,11 +1873,17 @@
         return line && typeof line.product === "string" && line.product.trim() && line.product.length <= 300 &&
           typeof line.quantity === "string" && line.quantity.length <= 120 &&
           typeof line.referenceUrl === "string" && !referenceError(line.referenceUrl) &&
+          (line.memo === undefined || (typeof line.memo === "string" && line.memo.length <= textLimits.note && !/[\0\r]/.test(line.memo))) &&
           !/[\r\n\t]/.test(line.product + line.quantity + line.referenceUrl);
       })) return null;
+      if (lineMemos(lines).length > textLimits.note) return null;
       return lines.map(function (line) {
-        return { product:line.product, quantity:line.quantity, referenceUrl:line.referenceUrl };
+        return { product:line.product, quantity:line.quantity, referenceUrl:line.referenceUrl,
+          ...(line.memo ? {memo:line.memo} : {}) };
       });
+    }
+    function lineMemos(lines) {
+      return lines.filter(line => line.memo).map(line => line.product + ": " + line.memo).join("\n");
     }
 
     function closeImport() {
@@ -1854,6 +1959,31 @@
       var extra = items.values();
       var total = items.overall();
       if (append && extra.length + lines.length > 9) return;
+      // 先核算本次最终留言长度，再修改任何表单字段。绝不覆盖买家原有留言。
+      var memo = lineMemos(lines);
+      if (memo) {
+        var existing = append || keepPlan?.checked ? form.elements.note.value : planRemainder();
+        if (existing !== null) {
+          var merged = [existing,memo].filter(Boolean).join("\n");
+          var over = merged.length - textLimits.note;
+          if (over > 0) {
+            if (!pendingItems) offerImport(lines);
+            var warning = importPanel.querySelector("[data-memo-over]");
+            if (!warning) {
+              warning = planNode("div","order-item-error");
+              warning.dataset.memoOver = "";
+              warning.tabIndex = -1;
+              warning.setAttribute("role","alert");
+              importPanel.append(warning);
+            }
+            warning.textContent = planTerms.planExcess.replace("{0}",localCount(over,locale));
+            if (additionalDetails) additionalDetails.open = true;
+            saveDraft();
+            warning.focus();
+            return false;
+          }
+        }
+      }
       if (append) {
         if (!extra.length && !storePlan && !items.firstIsItem() && readValue("quantity") && !total) {
           total = readValue("quantity");
@@ -1869,6 +1999,10 @@
         var fold = form.querySelector(".inquiry-reference-details");
         if (fold) fold.open = Boolean(referenceField.value);
         if (lines.length === 1 && lines[0].quantity && additionalDetails) additionalDetails.open = true;
+      }
+      if (memo) {
+        form.elements.note.value = merged;
+        if (additionalDetails) additionalDetails.open = true;
       }
       clearEstimate();
       importNotice(importCopy[4].replace("{n}",localCount(lines.length,locale)));
@@ -1903,7 +2037,7 @@
       lines.forEach(function (line) {
         var li = document.createElement("li");
         li.dir = "auto";
-        li.textContent = [line.product,line.quantity,line.referenceUrl].filter(Boolean).join(" · ");
+        li.textContent = [line.product,line.quantity,line.referenceUrl,line.memo].filter(Boolean).join(" · ");
         list.appendChild(li);
       });
       importPanel.append(guide,list);
@@ -1923,7 +2057,7 @@
         importPanel.appendChild(button);
       }
       action("keep",QUANTITY_LABELS[locale][5],function () { closeImport(); saveDraft(); refreshVerificationFallback(); });
-      action("append",importCopy[2],function () { acceptLines(lines,true); });
+      action("append",importCopy[2],function () { return acceptLines(lines,true); });
       action("replace",importCopy[3],function () { return acceptLines(lines,false,keepPlan); });
       var limit = document.createElement("small");
       limit.textContent = ITEM_LABELS[locale][6];
@@ -2633,6 +2767,12 @@
     }
 
     function configureWhatsApp(link) {
+      if (reviewScopeNeeded()) {
+        link.href = "#inquiry-scope-review";
+        link.target = "_self";
+        link.textContent = planTerms.pickReview;
+        return;
+      }
       if (pendingItems) {
         link.href = "#inquiry-import";
         link.target = "_self";
@@ -2797,6 +2937,7 @@
           configureWhatsApp(whatsapp);
           whatsapp.addEventListener("click", function (event) {
             if (mergePanel) { event.preventDefault(); mergePanel.focus(); return; }
+            if (reviewScopeNeeded()) { event.preventDefault(); scopeBox.focus(); return; }
             if (pendingItems || items.blocked()) {
               event.preventDefault();
               if (pendingItems) importPanel.focus();
@@ -3322,6 +3463,7 @@
       if (submitting) return;
       if (remainingWait()) { refreshDirectButton(); return; }
       if (mergePanel) { mergePanel.focus(); return; }
+      if (reviewScopeNeeded()) { scopeBox.focus(); return; }
       if (items.blocked()) return;
       if (pendingItems) { importPanel.focus(); return; }
 
@@ -3639,6 +3781,8 @@
         if (form.elements.product.value === prior.product) form.elements.product.value = next.product;
         if (form.elements.quantity.value === prior.quantity) form.elements.quantity.value = next.quantity;
         next.detached = !!storePlan.detached;
+        if (storePlan.parked) next.parked = storePlan.parked;
+        if (omittedProducts.has(storePlan)) omittedProducts.set(next,omittedProducts.get(storePlan));
         storePlan = next;
         if (selection) items.restore(pickLines(next).concat(selection.other),items.overall(),true);
         form.elements.note.value = text;

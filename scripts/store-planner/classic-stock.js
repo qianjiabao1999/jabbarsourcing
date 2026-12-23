@@ -1,10 +1,15 @@
 import {stock,PRODUCTS,pickSKU,pitchFor,presentation,assortment,UNASSIGNED} from './models.js';
 import {dist,plus,mul,dot} from './plan.js';
+import {nearby} from './nearby.js';
 
 // 端架占地和商品必须共用相同的连续货架判断，旋转后的正交邻架不能拼接。
+const neighbors=new WeakMap();
 export function adjacent(model,r,s){
- return model.units.some(a=>a!==r&&a.type===r.type&&a.cat===r.cat&&dot(r.U,a.U)>.9999&&
-  dist(a.c,plus(r.c,mul(r.U,r.w*s)))<.002);
+ let index=neighbors.get(model.units);
+ if(!index){index=nearby(model.units);neighbors.set(model.units,index)}
+ const c=plus(r.c,mul(r.U,r.w*s));
+ return index.around({c,w:0,d:0},.002).some(a=>a!==r&&a.type===r.type&&a.cat===r.cat&&
+  dot(r.U,a.U)>.9999&&dist(a.c,c)<.002);
 }
 export function decks(r){
  return Array.from({length:r.levels},(_,i)=>{

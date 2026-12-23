@@ -1,4 +1,5 @@
 import {uiText} from './uiText.js';
+import {nearby} from './nearby.js';
 import {names} from './quote-terms.mjs';
 import {UNASSIGNED} from './models.js';
 export const drawingType=r=>r.drawing==='table'&&r.use?'cad_'+r.use:'cad_'+r.drawing;
@@ -79,8 +80,10 @@ function groups(items){
   while(i!==parents[i])i=parents[i];
   return i;
  }
- for(const [i,a] of items.entries())for(let j=0;j<i;j++){
-  const b=items[j];
+ const index=nearby(items),position=new Map(items.map((r,i)=>[r,i]));
+ for(const [i,a] of items.entries())for(const b of index.around(a,.16)){
+  const j=position.get(b);
+  if(j>=i)continue;
   if(Math.abs(dot(a.U,b.U))<.999)continue;
   const diff=minus(b.c,a.c);
   if(Math.abs(dot(diff,perpendicular(a.U)))>.045||
@@ -112,7 +115,7 @@ export function endList(m){
 // 图线取整和共用立柱允许最多 25 mm 差异。对超出容差的柜位逐个留标，
 // 不把原图错位当作空地，也不主动删柜。入口始终保留安全余量。
 export function reviewDrawing(m){
- const conflicts=[],bad=new Set(),pieces=[];
+ const conflicts=[],bad=new Set(),pieces=nearby(),order=new Map();
  let ends=0;
  function flag(r,kind,other){
   if(bad.has(r.id)&&(!other||bad.has(other.id)))return;
@@ -126,8 +129,9 @@ export function reviewDrawing(m){
    if(!fits(m.outline,r,-.025))flag(r,'outside');
    if(m.openings.some(o=>placementOverlap(r,o.pad,.001)))flag(r,'entry');
    if(m.blocks.some(b=>placementOverlap(r,b,-.025))||coversWindow(m,r,unit.size))flag(r,'block');
-   for(const p of pieces)if(r.id!==p.id&&placementOverlap(r,p,-.025))flag(r,'overlap',p);
-   pieces.push(r);
+   const prior=pieces.around(r).sort((a,b)=>order.get(a)-order.get(b));
+   for(const p of prior)if(r.id!==p.id&&placementOverlap(r,p,-.025))flag(r,'overlap',p);
+   order.set(r,order.size);pieces.add(r);
   }
  }
  return {conflicts,bad,ends,rows:runs(m.units)};

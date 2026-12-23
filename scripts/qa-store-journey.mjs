@@ -32,7 +32,8 @@ export async function selectionCases(browser,base){
   await p.waitForSelector('#quote-review[open]');await p.keyboard.press('Escape');
   await p.locator('#quote-review').waitFor({state:'hidden'});
   assert.equal(await p.evaluate(()=>document.activeElement.id),'quote-plan','主动取消后焦点回到原入口');
-  await p.click('#quote-plan');await p.click('#quote-picks > summary');
+  await p.click('#quote-plan');
+  if(!await p.isVisible('#pick-options'))await p.click('#quote-picks > summary');
   await p.check('[data-pick-product=flask]');
   assert.equal(await p.inputValue(qty),'','陈列量不能预填采购量');
   for(const value of ['','0','1.5','1000000']){
@@ -99,7 +100,8 @@ export async function selectionCases(browser,base){
   await q.waitForURL(base+'/store-planner/');
   await q.waitForFunction(()=>!document.querySelector('main').inert);
   assert(await q.isVisible('#return-design.editing'),'回改时不能退回普通新建设计');
-  await q.click('#quote-plan');await q.click('#quote-picks > summary');
+  await q.click('#quote-plan');
+  if(!await q.isVisible('#pick-options'))await q.click('#quote-picks > summary');
   assert.equal(await q.inputValue(qty),'12');
   assert(await q.isDisabled('[data-pick-product=bowl]'));
   await q.fill(qty,'44');await q.click('#quote-next');
@@ -110,6 +112,22 @@ export async function selectionCases(browser,base){
   assert.equal(await other.locator('[data-item-field=quantity]').inputValue(),'888');
   assert.equal(await q.inputValue('[name=quantity]'),'41');
   assert.equal(await memo.inputValue(),'QA only');
+  // 反复回改同一笔报价，手动改过的碗仍要锁定，不能又追加一行同款。
+  for(const amount of ['45','46']){
+   await q.click('#inquiry-plan-edit');
+   await q.waitForURL(base+'/store-planner/');
+   await q.waitForFunction(()=>!document.querySelector('main').inert);
+   await q.click('#quote-plan');
+   if(!await q.isVisible('#pick-options'))await q.click('#quote-picks > summary');
+   assert(await q.isDisabled('[data-pick-product=bowl]'));
+   assert((await q.innerText('#pick-preview')).includes('#28, #32'));
+   await q.fill(qty,amount);await q.click('#quote-next');
+   await q.waitForURL(base+'/inquiry/');await q.waitForSelector('#inquiry-plan-card');
+   assert.equal(await items.count(),2);
+   assert.equal(await first.locator('[data-item-field=quantity]').inputValue(),amount);
+   assert.equal(await other.locator('[data-item-field=quantity]').inputValue(),'888');
+   assert.equal(await memo.inputValue(),'QA only');
+  }
   assert.deepEqual(errors,[]);
  }finally{await context.close()}
 }
@@ -584,8 +602,38 @@ async function placementChecks(p){
  console.log('通道净距、手工增删、存档约束和额外 84 组轮换陈列通过。');
 }
 
+async function areaCases(p){
+ const tests=await p.evaluate(()=>{
+  const G=window.plannerCheck;
+  const valid=[['10,000','en'],['１０，０００','zh'],['١٠٬٠٠٠','ar'],['10.000','de'],
+   ['10.000','es'],['10.000','it'],['10.000','pt'],['10.000','tr'],['10 000','fr'],['10 000','ru']];
+  if(valid.some(([raw,lang])=>G.readArea(raw,8,lang)!==10000))throw Error('分组面积数值解析错误');
+  for(const raw of ['7.99','10000.01','10001','10.001','1e4','8.999','10 00']){
+   if(!Number.isNaN(G.readArea(raw,8,'zh')))throw Error('错误面积被接受：'+raw);
+  }
+  const sizes=[8,8.01,24,120,1501,10000];
+  return sizes.map(area=>{
+   const input={...G.estimatedRoom(area),areaOnly:true};
+   const m=G.recommend(input,{...G.CONFIG,area,series:'real',smart:true,spacing:area<9?1.8:1.2});
+   const grid=G.nearby(),kinds=new Set();
+   for(const r of m.units){
+    if(!G.fits(m.outline,r)||G.overlap(r,m.apron,.06))throw Error('越界或入口受阻');
+    if(grid.around(r).some(t=>G.placementOverlap(r,t,-.0002)))throw Error('柜体重叠');
+    grid.add(r);
+    if(r.fixture)kinds.add(r.fixture);
+   }
+   if(m.blocks.length||!m.info.count||m.removed.length||m.cashTight||
+      m.facing?.d<m.config.spacing-1e-5||m.radial?.d<m.config.spacing-1e-5)throw Error('自动排架净距或连通性异常：'+area);
+   return {area:m.area,count:m.info.count,kinds:kinds.size};
+  });
+ });
+ for(const row of tests)if(row.area>=120)assert.equal(row.kinds,7);
+ assert(tests.at(-1).count>3000&&tests.at(-1).count<=9999);
+ console.log('十语面积输入、8–10,000 ㎡ 无图混排、通道和柜位检查通过。');
+}
+
 export async function geometryCases(browser){
- const files=['scan','plan','models','fixtures','fixture-stock','arrange','drawn-layout'];
+ const files=['scan','plan','models','fixtures','fixture-stock','arrange','drawn-layout','recommend','limits','nearby'];
  const source=files.map(x=>"export * from './scripts/store-planner/"+x+".js';").join('\n');
  const built=await build({stdin:{contents:source,resolveDir:process.cwd()},platform:'browser',bundle:true,format:'iife',globalName:'plannerCheck',write:false});
  const p=await browser.newPage();
@@ -593,6 +641,7 @@ export async function geometryCases(browser){
   const markup=await readFile('store-planner/index.html','utf8');
   await p.setContent(markup.match(/<script id="messages" type="application\/json">[\s\S]*?<\/script>/)[0]);
   await p.addScriptTag({content:built.outputFiles[0].text});
+  await areaCases(p);
   await regressionPlans(p);
   await placementChecks(p);
   // 区分独立新增、接在原排末端、删除中段、转向和展台，不依赖来源标记计数。

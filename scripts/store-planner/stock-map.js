@@ -2,7 +2,7 @@ import {uiText as t,format} from './uiText.js';
 import {CATS,dist} from './plan.js';
 import {rackIndex,rackQuery} from './rack-label.js';
 import {fitView,flatBackground} from './draw.js';
-import {planGestures,rackDistance} from './plan-view.js';
+import {planGestures,rackDistance,zoomLimit} from './plan-view.js';
 import {paintNumbers} from './stock-drawing.js';
 import {icon} from './icons.js';
 import {onRack,stockPositions} from './stock-positions.js';
@@ -13,7 +13,7 @@ const el=(tag,text)=>{
 };
 
 // 仅浏览当前版本的柜号。查找、缩放、筛选均不改动原方案，也不缩减下载范围。
-export function stockMap(locate,edit){
+export function stockMap(locate,edit,quote){
  const modal=document.getElementById('stock-map'),canvas=$('map'),g=canvas.getContext('2d');
  const filter=$('filter'),search=$('find'),info=$('info'),layers=$('layers');
  const view={zoom:1,pan:[0,0]};
@@ -29,7 +29,7 @@ export function stockMap(locate,edit){
   const counter=$('shown');
   counter.hidden=map.labels.length===filtered.length;
   if(!counter.hidden)counter.textContent=format(t.stockShown,map.labels.length,filtered.length);
-  $('in').disabled=view.zoom>=10;
+  $('in').disabled=view.zoom>=zoomLimit(list.model);
   $('out').disabled=view.zoom<=1;
   $('whole').hidden=view.zoom<=1||!$('distribution').hidden;
  }
@@ -48,7 +48,7 @@ export function stockMap(locate,edit){
   if(min>0&&filter.value&&list.rows.some(r=>!visible.has(r.number)&&rackDistance(r.rack,point,map.s)===0))return;
   if(row)choose(row);
  }
- const {center,adjust}=planGestures(canvas,view,paint,pick);
+ const {center,adjust}=planGestures(canvas,view,paint,pick,undefined,undefined,()=>zoomLimit(list.model));
  function reset(){
   view.pan=[0,0];view.zoom=1;canvas.classList.remove('magnified');paint();
  }
@@ -70,8 +70,12 @@ export function stockMap(locate,edit){
   if(!row||!map||!$('distribution').hidden)return;
   // 按米制投影与标签密度决定倍率，不把小店的可读全图放大。
   const dense=list.rows.length>60&&map.s<38;
-  const ratio=view.zoom===1&&dense?Math.min(7,Math.max(1.6,48/Math.max(map.s,1))):1;
+  const ratio=view.zoom===1&&dense?Math.min(zoomLimit(list.model),Math.max(1.6,48/map.s)):1;
   if(view.zoom>1||ratio>1)adjust(center(),ratio,map.to(row.rack.c));
+ }
+ function matchFor(row){
+  return !pending&&row&&product?.racks.has(row.number)
+   ? {id:product.item.id,name:product.item.name,number:row.number,edition:list.edition} : null;
  }
  function render(row){
   layers.replaceChildren();layers.scrollTop=0;info.replaceChildren();
@@ -83,6 +87,9 @@ export function stockMap(locate,edit){
   $('prev').disabled=$('next').disabled=filtered.length===1&&filtered[0]===row;
   positions.select(row);
   $('locate').disabled=$('edit').disabled=!row;
+  const selected=matchFor(row);
+  $('quote').hidden=!selected;
+  if(selected)$('quote').replaceChildren(t.pickAsk+' · '+selected.name+' ',el('bdi','#'+selected.number));
   if(!row){canvas.setAttribute('aria-label',t.stockMap);return}
   const {rack,number,category,fixture,qty,hanging,warnings}=row;
   const heading=el('strong','');
@@ -237,7 +244,14 @@ export function stockMap(locate,edit){
   back={edition:list.edition,id:rack.id,key:filter.value,zoom:view.zoom,order:$('sort').value,
    details:!$('distribution').hidden,scroll:$('distribution').scrollTop};
   const label=['#'+number,fixture.name,product?.item.name,product&&format(t.stockMatches,filtered.length)].filter(Boolean).join(' · ');
-  modal.close();locate(rack,label);
+  const target=matchFor(active);
+  modal.close();locate(rack,label,target);
+ };
+ $('quote').onclick=()=>{
+  const target=matchFor(active);
+  if(!target)return;
+  $('locate').click();
+  quote(target);
  };
  $('edit').onclick=()=>{if(active)edit(active.rack)};
  modal.addEventListener('close',()=>{

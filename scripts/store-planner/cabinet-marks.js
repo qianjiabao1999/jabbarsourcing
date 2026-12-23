@@ -1,3 +1,4 @@
+import {MAX_RACKS} from './limits.js';
 // 平面图里的文字一般不在柜体中心。文字仅用于找邻域和规格，位置取相对的两条边。
 // 所有容差以米计，与纸张大小、页旋转、显示分辨率无关。
 function specification(word){
@@ -101,16 +102,17 @@ function displayLabels(words){
 }
 export function cabinetMarks({words,lines,boxes},k){
  const src=words.map(p=>[p,specification(p)]).filter(([,s])=>s);
- if(src.length>1250)return;
+ if(src.length>MAX_RACKS)return;
  const getLines=indexByCell(lines.filter(l=>l.l/k>=.08&&l.l/k<5),k);
  const getBoxes=indexByCell(boxes,k);
  const hits=[],missed=[];
- const acrylic=words.filter(p=>/亚克力|acrylic/i.test(p.t));
+ const acrylic=indexByCell(words.filter(p=>/亚克力|acrylic/i.test(p.t)),k);
+ const accepted=new Map();
  const labels=indexByCell(displayLabels(words),k);
  for(const [p,s] of src){
   const r=fit(p,s,getLines(p),getBoxes(p),k);
   if(!r){missed.push(p);continue}
-  if(r.kind==='island'&&acrylic.some(t=>Math.hypot(t.x-r.x,t.y-r.y)<k*.3))r.kind='acrylic';
+  if(r.kind==='island'&&acrylic(r).some(t=>Math.hypot(t.x-r.x,t.y-r.y)<k*.3))r.kind='acrylic';
   if(r.kind!=='end'){
    const near=labels(r).filter(t=>{
     const x=(t.x-r.x)/k,y=(t.y-r.y)/k;
@@ -118,7 +120,16 @@ export function cabinetMarks({words,lines,boxes},k){
    });
    if(near.length===1)r.use=near[0].use;
   }
-  if(!hits.some(a=>Math.hypot(a.x-r.x,a.y-r.y)<k*.065))hits.push(r);
+  const ix=Math.floor(r.x/(k*.065)),iy=Math.floor(r.y/(k*.065));
+  let duplicate=false;
+  for(let x=ix-1;x<=ix+1;x++)for(let y=iy-1;y<=iy+1;y++){
+   if(accepted.get(x+','+y)?.some(a=>Math.hypot(a.x-r.x,a.y-r.y)<k*.065))duplicate=true;
+  }
+  if(!duplicate){
+   const cell=ix+','+iy;
+   if(!accepted.has(cell))accepted.set(cell,[]);
+   accepted.get(cell).push(r);hits.push(r);
+  }
  }
  return {hits,missed};
 }

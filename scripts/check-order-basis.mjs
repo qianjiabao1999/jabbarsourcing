@@ -276,6 +276,26 @@ for(let locale=1;locale<=10;locale++){
       return parse(["Jabbar Sourcing  /  "+name],["36"],[t.stockComment],cols.map(i=>header[i]),make("X",first),make("Y",second));
     };
     const cols=header.map((_,i)=>i);
+    // 带隐藏行的原生工作簿必须明确选范围；备注只跟随所在行，工作表间不能混合数量。
+    const wb=XLSX.utils.book_new();
+    const makeSheet=(title,head,...lines)=>XLSX.utils.aoa_to_sheet([["Jabbar Sourcing  /  "+title],["36"],[t.stockComment],head,...lines]);
+    const blank=goods?t.stockFixtures:t.stockSummary;
+    const other=[t.modelCode,goods?t.modelType:t.stockGoods,goods?t.plannedQty:t.stockRackCount,t.stockOrder,t.stockNotes];
+    if(!goods)other.push(t.stockSample);
+    XLSX.utils.book_append_sheet(wb,makeSheet(blank,other,["Z","Blank",88,null,"",60]),"Empty");
+    const page=makeSheet(name,header,["A","Bottle",8,10,"Blue",76],["B","Bag",9,200,"Red",52]);
+    page["!rows"]=[];page["!rows"][5]={hidden:true};
+    XLSX.utils.book_append_sheet(wb,page,"Selected");
+    const session=self.JabbarOrderWorkerCore.createSession();
+    const sample=session.parse(XLSX.write(wb,{type:"array",cellStyles:true}),XLSX,"stock.xlsx");
+    assert.equal(sample.sheetName,"Selected");assert.equal(sample.stockHidden.length,1);
+    assert.equal(sample.stockTotal,210);assert(sample.result.pending.stockVisibility);
+    for(const [stockVisibility,total] of [["visible",10],["all",210]]){
+      const result=session.remap(sample.mapping,{...sample.overrides,stockVisibility,confirmedSheet:sample.sheetName}).result;
+      assert.equal(result.metrics.quantity,total);assert(!result.pending.stockVisibility);
+      assert.equal(result.items[0].memo,"Blue");
+      if(stockVisibility==="all")assert.equal(result.items[1].memo,"Red");
+    }
     for(const order of [cols,[...cols].reverse()]){
       const file=test(order);
       assert.equal(file.mapping.qty,order.indexOf(3),name);
@@ -287,6 +307,13 @@ for(let locale=1;locale<=10;locale++){
       assert.equal(test(order,0,3).metrics.quantity,3);
       assert.equal(test(order,null,12).metrics.quantity,12);
       assert(test(order,"abc",3).pending.quantityValue);
+      for (const invalid of [1.5,0.0001,1000000,"1.5",{t:"e",v:7,f:"5/0"},{t:"n",f:"3*4"}]) {
+        const issue=test(order,invalid,24);
+        assert(issue.pending.quantityValue,name+" 不能把异常采购格当作空白或有效数量");
+        assert.equal(issue.metrics.quantity,null);
+        assert.equal(issue.remap({},{excludeStockIssues:true}).metrics.quantity,24);
+      }
+      assert.equal(test(order,999999,{t:"n",f:"3*2",v:6}).metrics.quantity,1000005);
     }
     assert.equal(test(cols.filter(i=>i!==3)).metrics.quantity,null);
     assert.equal(test([...cols,3]).metrics.quantity,null);

@@ -17,7 +17,7 @@ export function planView(canvas,getMap,getModel,paint,inspect,clearIssue=()=>{})
  const tip=$('rack-hover');
  const initialTitle=canvas.getAttribute('aria-label');
  const view={pan:[0,0],zoom:1,mark:false,selection:null};
- const {adjust,center}=planGestures(canvas,view,paint,pick,hover,()=>tip.hidden=true);
+ const {adjust,center}=planGestures(canvas,view,paint,pick,hover,()=>tip.hidden=true,()=>zoomLimit(getModel()));
  function hover(p){
   const hit=near(p,5)[0];tip.hidden=!hit;
   if(hit){
@@ -36,11 +36,11 @@ export function planView(canvas,getMap,getModel,paint,inspect,clearIssue=()=>{})
  function locate(key='closest'){
   const gap=getModel()[key];if(!gap)return;
   reset();view.mark=key;view.selection=gap.rack;
-  adjust(center(),2.8,getMap().to(mix(gap.p,gap.point,.5)));
+  adjust(center(),Math.max(2.8,44/getMap().s),getMap().to(mix(gap.p,gap.point,.5)));
  }
  function focusRack(r){
   reset();view.selection=r.id;
-  adjust(center(),3,getMap().to(r.c));
+  adjust(center(),Math.max(3,54/getMap().s),getMap().to(r.c));
   canvas.setAttribute('aria-label',title(r));
  }
  const title=r=>r.type==='counter'?uiText.checkout:[
@@ -89,13 +89,17 @@ export function planView(canvas,getMap,getModel,paint,inspect,clearIssue=()=>{})
 }
 
 // 两张平面图共用触点、双指缩放和滚轮逻辑，不共用缩放与选中状态。
-export function planGestures(canvas,view,paint,pick,hover=()=>{},hide=()=>{}){
+export function zoomLimit(model){
+ const {w,d}=model.box;
+ return clamp(Math.max(w,d)*.48,10,60);
+}
+export function planGestures(canvas,view,paint,pick,hover=()=>{},hide=()=>{},limit=()=>10){
  const pointers=new Map();
  const center=()=>[canvas.clientWidth/2,canvas.clientHeight/2];
  let down=null,drag=false;
  const local=e=>{const b=canvas.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top]};
  function adjust(focus=center(),ratio=1,prior=focus){
-  const next=clamp(view.zoom*ratio,1,10),c=center();
+  const next=clamp(view.zoom*ratio,1,limit()),c=center();
   view.pan=minus(minus(focus,c),mul(minus(minus(prior,c),view.pan),next/view.zoom))
     .map((v,i)=>clamp(v,-c[i]*(next-1),c[i]*(next-1)));
   hide();view.zoom=next;canvas.classList.toggle('magnified',next>1);paint();

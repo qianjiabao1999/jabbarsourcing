@@ -1,3 +1,4 @@
+import {MAX_AREA,MAX_RACKS} from './limits.js';
 import {uiText} from './uiText.js';
 import {series,fronts,fixtures} from './fixtures.js';
 import {classify} from './feature.js';
@@ -66,6 +67,13 @@ function designData(source,model,local){
  if(model.config.showPegs===false)options.showPegs=false;
  // 旧工程继续用创建时的排架步长，防止恢复时节号或总数变化。
  if(source.refine)options.refine=true;
+ if(model.config.flow)options.flow=true;
+ if(model.config.smart)options.smart=true;
+ if(source.areaOnly)options.areaOnly=true;
+ if(local&&source.starterRoom){
+  options.starterRoom=true;
+  if(source.fixedAxis)options.fixedAxis=true;
+ }
  if(source.sales!=null)options.sales=source.sales;
  if(source.role!=null)options.role=source.role;
  // 只在本机草稿保留布尔选项。外部方案不能预选用户的询价范围。
@@ -97,14 +105,14 @@ function checkedDrawing(raw,ok){
  const integer=(n,limit)=>Number.isInteger(n)&&n>=0&&n<=limit;
  if(!raw||!Array.isArray(raw.parts)||!raw.parts.length||raw.parts.length>16||
   !integer(raw.active,raw.parts.length-1)||typeof raw.original!=='boolean'||
-  !integer(raw.dimensions,800)||raw.dimensions<2||!integer(raw.skipped,1250))invalid();
+  !integer(raw.dimensions,800)||raw.dimensions<2||!integer(raw.skipped,MAX_RACKS))invalid();
  let total=0;
  const parts=raw.parts.map(p=>{
   if(!ok(p?.rect,4)||p.rect.some(n=>!integer(n,2400))||p.rect[2]<1||p.rect[3]<1||
-   !Number.isFinite(p.area)||p.area<8||p.area>1500||
+   !Number.isFinite(p.area)||p.area<8||p.area>MAX_AREA||
    !Array.isArray(p.outline)||p.outline.length>64||!p.outline.every(v=>ok(v,2))||
    !Array.isArray(p.blocks)||p.blocks.length>192||!p.blocks.every(v=>ok(v,4))||
-   !Array.isArray(p.marks)||raw.original&&!p.marks.length||(total+=p.marks.length)>1250)invalid();
+   !Array.isArray(p.marks)||raw.original&&p===raw.parts[raw.active]&&!p.marks.length||(total+=p.marks.length)>MAX_RACKS)invalid();
   const d=p.door;
   if(!d||!Number.isFinite(d.t)||d.t<0||d.t>1)invalid();
   if(d.landing!==undefined){
@@ -126,7 +134,7 @@ function checkedDrawing(raw,ok){
   return {area,rect,outline,blocks,door,marks,...(areaRoles.includes(p.role)?{role:p.role}:{})};
  });
  const refs=raw.references;
- if(refs!==undefined&&(!Array.isArray(refs)||refs.length>4||!refs.every(x=>Number.isFinite(x)&&x>=8&&x<=9999&&Math.abs(x*100-Math.round(x*100))<1e-6)))invalid();
+ if(refs!==undefined&&(!Array.isArray(refs)||refs.length>4||!refs.every(x=>Number.isFinite(x)&&x>=8&&x<=MAX_AREA&&Math.abs(x*100-Math.round(x*100))<1e-6)))invalid();
  return {parts,active:raw.active,original:raw.original,dimensions:raw.dimensions,skipped:raw.skipped,references:refs};
 }
 export async function readProject(text,meshes){
@@ -176,6 +184,9 @@ function restoreDesign(data,library,local,section){
   !['modern','warm'].includes(o.style)||!Number.isFinite(o.spacing)||o.spacing<.9||o.spacing>1.8||
   typeof o.exhibits!=='boolean'||typeof o.walls!=='boolean'||typeof o.cash!=='boolean'||!custom||Array.isArray(custom)||typeof custom!=='object')throw Error(uiText.badOptions);
  const opts=Object.fromEntries(Object.keys(CONFIG).map(k=>[k,o[k]]));
+ // 复原已选定的朝向；只有下次主动修改面积或净距，才重新比较候选方案。
+ if(o.flow===true)opts.flow=true;
+ if(o.smart===true&&opts.flow)opts.smart=true;
  if(o.showPegs!==undefined&&typeof o.showPegs!=='boolean')throw Error(uiText.badOptions);
  if(o.showPegs===false)opts.showPegs=false;
  Object.assign(opts,library);
@@ -186,7 +197,7 @@ function restoreDesign(data,library,local,section){
  if(plan.cad!==undefined)source.cad=section||checkedDrawing(plan.cad,ok);
  source.initialArea=opts.area;source.initialTheme=opts.theme;
  if(o.initial!==undefined){
-  if(!ok(o.initial,2)||o.initial[0]<8||o.initial[0]>1500||
+  if(!Array.isArray(o.initial)||o.initial.length!==2||!Number.isFinite(o.initial[0])||o.initial[0]<8||o.initial[0]>MAX_AREA||
     !Number.isInteger(o.initial[1])||!THEMES[o.initial[1]])throw Error(uiText.badOptions);
   [source.initialArea,source.initialTheme]=o.initial;
  }
@@ -199,6 +210,10 @@ function restoreDesign(data,library,local,section){
   source.sales=o.sales;
  }
  if(o.refine===true)source.refine=true;
+ if(!source.cad&&!plan.blocks.length&&!windows.length&&o.areaOnly===true)source.areaOnly=true;
+ if(local&&!source.cad&&o.starterRoom===true){
+  source.starterRoom=true;source.fixedAxis=o.fixedAxis===true;
+ }
  // 只缩放重建的示意底图。几何运算始终沿用存档原坐标，否则临界墙长
  // 在二次缩放后可能从恰好六节变成 5.999999… 节，改变原有节号。
  const scale=920/Math.max(w,d);
@@ -209,10 +224,10 @@ function restoreDesign(data,library,local,section){
  // 机位是本地草稿偏好，外部工程不能向渲染器注入视角或其它属性。
  if(local&&Array.isArray(o.cover)&&o.cover.length===5&&o.cover.every(Number.isFinite)){
   const [x,z,yaw,pitch,zoom]=o.cover;
-  if(Math.max(Math.abs(x),Math.abs(z))<180&&Math.abs(yaw)<1e6&&pitch>=-1.09&&pitch<=.86&&zoom>=.81&&zoom<=1.76)
+  if(Math.max(Math.abs(x),Math.abs(z))<=250&&Math.abs(yaw)<1e6&&pitch>=-1.09&&pitch<=.86&&zoom>=.81&&zoom<=1.76)
    model.lockedCover={mode:'inside',eye:[x,z],yaw,pitch,zoom,pan:[0,0],altitude:1.59,progress:1};
  }
- if(!Array.isArray(assignments)||assignments.length>3000||assignments.some(a=>!Array.isArray(a)))throw Error(uiText.mismatchCount);
+ if(!Array.isArray(assignments)||assignments.length>MAX_RACKS||assignments.some(a=>!Array.isArray(a)))throw Error(uiText.mismatchCount);
  // 旧项目可能包含被新连通性检查排除的货架，不能因此丢弃其余已保存的设置。
  const active=assignments.filter(([id])=>!model.removed.includes(id));
  if(active.length!==model.info.count)throw Error(uiText.mismatchCount);

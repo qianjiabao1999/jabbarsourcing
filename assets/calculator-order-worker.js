@@ -6,7 +6,7 @@
 (function (scope) {
   "use strict";
 
-  var VERSION = "order-20261223a";
+  var VERSION = "order-20261224a";
   var MAX_ROWS = 10000;
   var MAX_COLUMNS = 100;
   var XLSX_URL = "/assets/vendor/xlsx.full.min.js?v=0.20.3";
@@ -631,6 +631,18 @@
       "Nummernplan",
       "Pianta numerata",
       "Numaralı plan"
+    ],
+    "stockNotes": [
+      "备注",
+      "Notes",
+      "Notas",
+      "ملاحظات",
+      "Notes",
+      "Notas",
+      "Заметки",
+      "Notizen",
+      "Note",
+      "Notlar"
     ]
   }; // stock-labels
 
@@ -658,9 +670,26 @@
       if (ids.length === 1) mapping.sku = ids[0];
       if (order.length === 1) mapping.qty = order[0];
       var valid = product.length === 1 && order.length === 1;
-      return { kind:valid ? (fixtures.length ? "fixtures" : "goods") : "ambiguous", row:i, mapping:valid ? mapping : {} };
+      var notes = indices("stockNotes");
+      return { kind:valid ? (fixtures.length ? "fixtures" : "goods") : "ambiguous", row:i,
+        notes:valid && notes.length === 1 ? notes[0] : null, mapping:valid ? mapping : {} };
     }
     return known ? {kind:"ambiguous",row:3,mapping:{}} : null;
+  }
+
+  // 本站备货表按整件、整节采购；通用订单仍按原单位解析，不执行表内公式。
+  function stockCell(cell, raw, address, badFormat) {
+    var kind = "", value = null;
+    if (cell?.t === "e") kind = "error";
+    else if (cell?.f && (cell.t === "z" || cell.v == null || isBlank(raw))) kind = "uncalculated";
+    else if (!isBlank(raw)) {
+      var parsed = numericDetails(raw, true);
+      value = pieceCount(raw, "piece", parsed.value, null);
+      if (badFormat || parsed.ambiguous || !Number.isSafeInteger(value) || value < 0 || value > 999999 ||
+          !Number.isSafeInteger(parsed.value) || parsed.value !== value) kind = "integer";
+    }
+    return {address:address,kind:kind,quantity:kind ? null : value,
+      raw:kind ? textValue(cell?.t === "e" ? cell.w || "#ERROR" : kind === "uncalculated" ? "" : raw).slice(0,64) : ""};
   }
 
   function findHeaderRow(rows) {
@@ -818,7 +847,12 @@
         if (formulaCell && typeof formulaCell.f === "string" && formulaCell.f.trim()) formulaColumns[formulaColumn] = formulaCell.f;
       }
       Object.keys(ignoredImageColumns).forEach(function (index) { cells[Number(index)] = null; });
+      var purchase = stock?.mapping.qty;
+      var order = purchase == null ? null : stockCell(worksheetCell(sheet, XLSX, sheetRowIndex, range.s.c + purchase),
+        cells[purchase],columnName(range.s.c + purchase) + (sheetRowIndex + 1),dates[purchase] || percentages[purchase]);
       return {
+        order: order,
+        hidden: !!(stock && sheet["!rows"]?.[sheetRowIndex]?.hidden),
         sourceRow: range.s.r + headerRow + rowOffset + 2,
         cells: cells,
         displays: displays,
@@ -829,7 +863,7 @@
         formulaColumns: formulaColumns
       };
     }).filter(function (entry) {
-      return entry.cells.some(function (cell) { return !isBlank(cell); });
+      return entry.order?.kind || entry.cells.some(function (cell) { return !isBlank(cell); });
     });
     return {
       stock: stock,
@@ -1226,7 +1260,7 @@
     var comparisons = [];
     var basisChecks = {};
     var items = [];
-    var summaryAnalysis = analyzeSummaryRows(table, mapping);
+    var summaryAnalysis = table.stock ? {reconciled:{},ambiguous:{}} : analyzeSummaryRows(table, mapping);
     var reconciledSummaryRows = summaryAnalysis.reconciled;
     var ambiguousSummaryRows = summaryAnalysis.ambiguous;
     var ambiguousSummaryRowCount = Object.keys(ambiguousSummaryRows).length;
@@ -1237,7 +1271,7 @@
       var sourceRow = !Array.isArray(rowEntry) && rowEntry && Number.isFinite(rowEntry.sourceRow)
         ? rowEntry.sourceRow
         : table.headerRow + rowOffset + 1;
-      if (!hasAnyMappedValue(row, mapping)) return;
+      if (!hasAnyMappedValue(row, mapping) && !rowEntry.order?.kind) return;
       var product = textValue(valueAt(row, mapping, "product"));
       // 货号是标识符；只对这列保留 Excel 的补零等格式，避免影响数值计算。
       var skuValue = valueAt(row, mapping, "sku");
@@ -1287,7 +1321,8 @@
         numericFields[key] = { value: null, percent: pricePercent, invalidFormat: true };
       });
       var rawQty = valueAt(row, mapping, "qty");
-      var quantity = pieceCount(rawQty, quantityUnit, numericFields.quantity.value, numericFields.piecesPerPack.value);
+      var quantity = rowEntry.order ? rowEntry.order.quantity :
+        pieceCount(rawQty, quantityUnit, numericFields.quantity.value, numericFields.piecesPerPack.value);
       var cartons = numericFields.cartons.value;
       var piecesPerCarton = numericFields.piecesPerCarton.value;
       var cartonPrice = numericFields.cartonPrice.value;
@@ -1303,7 +1338,8 @@
       var width = numericFields.width.value;
       var height = numericFields.height.value;
 
-      if (isMarkedSummaryRow(row, mapping) || reconciledSummaryRows[rowOffset] || (!product && !sku && isBlank(rawQty) && cartons == null)) {
+      if ((!table.stock && isMarkedSummaryRow(row, mapping)) || reconciledSummaryRows[rowOffset] ||
+          (!product && !sku && isBlank(rawQty) && cartons == null && !rowEntry.order?.kind)) {
         skippedSummaryRows += 1;
         return;
       }
@@ -1352,9 +1388,9 @@
         if (!isBlank(rawAmount) && directAmount == null && !numericFields.directAmount.multiple && !numericFields.directAmount.percent) unparsedAmountValues += 1;
         if (!isBlank(rawUnitPrice) && unitPrice == null && !numericFields.unitPrice.multiple && !numericFields.unitPrice.percent) unparsedAmountValues += 1;
       }
-      var invalidQuantity = mapping.qty != null && quantity == null && !isBlank(valueAt(row, mapping, "qty"));
+      var invalidQuantity = !!rowEntry.order?.kind || (mapping.qty != null && quantity == null && !isBlank(valueAt(row, mapping, "qty")));
       if (invalidQuantity) {
-        issues.quantity.push(columnName(mapping.qty) + sourceRow);
+        issues.quantity.push(rowEntry.order?.address || columnName(mapping.qty) + sourceRow);
         pending.quantityValue = true;
       }
 
@@ -1630,6 +1666,9 @@
       if (uniqueKey) unique[uniqueKey] = true;
       items.push({
         row: sourceRow,
+        ...(rowEntry.hidden ? {hidden:true} : {}),
+        ...(table.stock?.notes != null && !isBlank(row[table.stock.notes]) ?
+          {memo:textValue(row[table.stock.notes]).replace(/\r\n?/g,"\n").slice(0,1501)} : {}),
         uncertain: uncertain,
         product: product,
         sku: sku,
@@ -1759,12 +1798,29 @@
   function publicPayload(session, mapping, overrides) {
     var stock = session.table.stock;
     if (stock) mapping = Object.assign({}, stock.mapping);
-    var result = aggregate(session.table, mapping, overrides || {});
+    var table = session.table;
+    var stockHidden = stock ? table.rows.filter(function (row) {
+      return row.hidden && (row.order?.quantity > 0 || row.order?.kind);
+    }).map(function (row) { return row.order; }) : [];
+    if (stockHidden.length && overrides.stockVisibility !== "all") {
+      table = Object.assign({},table,{rows:table.rows.filter(function (row) { return !row.hidden; })});
+    }
+    var stockIssues = stock ? table.rows.filter(function (row) { return row.order?.kind; }).map(function (row) { return row.order; }) : [];
+    if (stockIssues.length && overrides.excludeStockIssues === true) {
+      table = Object.assign({},table,{rows:table.rows.filter(function (row) { return !row.order?.kind; })});
+    }
+    var result = aggregate(table, mapping, overrides || {});
+    if (stockHidden.length && !["visible","all"].includes(overrides.stockVisibility)) result.pending.stockVisibility = true;
+    if (stockIssues.length && overrides.excludeStockIssues !== true) result.pending.quantityValue = true;
     if (session.reviewSheet && overrides.confirmedSheet !== session.sheetName) result.pending.sheet = true;
     return {
       version: VERSION,
       fileName: session.fileName,
       stockKind: stock && stock.kind,
+      stockTotal: stock ? session.table.rows.reduce(function (sum,row) { return sum + (row.order?.quantity || 0); },0) : null,
+      stockIssues: stockIssues,
+      stockHidden: stockHidden,
+      stockSheets: session.stockSheets,
       sheetName: session.sheetName,
       sheetNames: session.visibleSheets.slice(),
       headerRow: session.table.headerRow,
@@ -1773,6 +1829,23 @@
       overrides: overrides || {},
       result: result
     };
+  }
+
+  // 仅对具备本站标题和唯一采购量列的工作表给出建议。页签可改名，永不合并不同单位。
+  function stockOverview(book,names,XLSX) {
+    var result = [];
+    names.forEach(function (name) {
+      var sheet = book.Sheets[name];
+      if (!sheet["!ref"] || !/^Jabbar Sourcing\s*\//i.test(textValue(worksheetCell(sheet,XLSX,0,0)?.v))) return;
+      var head = XLSX.utils.sheet_to_json(sheet,{header:1,range:"A1:CV30",raw:true,blankrows:true,defval:null});
+      var descriptor = stockSheet(head);
+      if (descriptor?.mapping.qty == null) return;
+      var rows = buildTable(sheet,XLSX).rows.filter(function (r) { return r.order?.kind || r.order?.quantity > 0; });
+      result.push({name:name,kind:descriptor.kind,filled:rows.length,
+        hidden:rows.filter(function (r) { return r.hidden; }).length,
+        invalid:rows.filter(function (r) { return r.order.kind; }).length});
+    });
+    return result;
   }
 
   function createSession() {
@@ -1804,8 +1877,11 @@
           // two cached SUM cells from an otherwise identical continuation row.
           // Cached values remain the source of all displayed calculations.
           cellFormula: true,
+          // 无缓存公式以带 f 的空单元格返回；不能同真正未填的采购格混为一谈。
+          sheetStubs: true,
           cellHTML: false,
-          cellStyles: false,
+          // 解析器只在读取行样式时保留 !rows.hidden；不把隐藏的采购行静默混入可见数量。
+          cellStyles: true,
           bookFiles: false,
           bookVBA: false,
           dense: true
@@ -1824,7 +1900,10 @@
             var key = worksheetCell(book.Sheets[populated[0]], XLSX, 0, i)?.v;
             return key && key === worksheetCell(guide, XLSX, i + 1, 0)?.v;
           }));
-        return selectSheet(sheetName, XLSX);
+        session.stockSheets = stockOverview(book,populated,XLSX);
+        var filled = session.stockSheets.filter(function (s) { return s.filled; });
+        var suggest = filled.length === 1 && session.stockSheets.length > 1 ? filled[0].name : "";
+        return selectSheet(sheetName || suggest, XLSX);
       },
       selectSheet: function (sheetName, XLSX) { return selectSheet(sheetName, XLSX); },
       remap: function (mapping, overrides) {

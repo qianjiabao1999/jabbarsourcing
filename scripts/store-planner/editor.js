@@ -12,16 +12,8 @@ function measurement(s,min,max){
  const v=String(s).trim().normalize('NFKC').replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)&15)).replace(/[,٫]/g,'.');
  return /^\d{1,4}(?:\.\d{1,2})?$/.test(v)&&+v>=min&&+v<=max?+v:NaN;
 }
-export function readArea(s,min=8){
- // 只认当前语言的千位符，保留一至两位小数的逗号/点；门宽不使用千位分组。
- const raw=String(s).trim().normalize('NFKC').replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)&15));
- const lang=document.documentElement.lang.split('-')[0];
- const separator=({zh:',',en:',',ar:'٬',fr:' ',ru:' '})[lang]||'.';
- if(raw[1]===separator&&/^1.\d{3}(?:[.,٫]\d{1,2})?$/.test(raw)&&raw[5]!==separator){
-  return measurement(raw[0]+raw.slice(2),min,1500);
- }
- return measurement(raw,min,1500);
-}
+import {readArea,MAX_AREA} from './limits.js';
+export {readArea};
 export function scaleText(before,after){
  const dimensions=m=>m.extent.map(n=>n.toFixed(2)).join(' × ')+' m';
  return [before.boundary!==after.boundary&&uiText.boundaryEdited,
@@ -81,7 +73,7 @@ export function editor(commit,preview){
   if(!part||redrawing||validate(draft.outline))return;
   const start=base?.drawn?base.area:part.area,key=outlineKey(draft.outline);
   const scaled=Math.round(part.area*Math.abs(signed(draft.outline)/signed(part.outline))*100)/100;
-  if(key!==outlineKey(part.outline)&&scaled!==a&&scaled>=8&&scaled<=1500){
+  if(key!==outlineKey(part.outline)&&scaled!==a&&scaled>=8&&scaled<=MAX_AREA){
    retain.hidden=false;retain.textContent=format(uiText.keepScale,scaled);
    retain.onclick=()=>{area.value=String(scaled);area.oninput()};
   }

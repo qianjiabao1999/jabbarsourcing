@@ -1,5 +1,7 @@
+import {MAX_RACKS} from './limits.js';
 import {uiText as t,format} from './uiText.js';
-import {products} from './quote-terms.mjs';
+import {products,productTerms} from './quote-terms.mjs';
+import {rackQuery} from './rack-label.js';
 
 const $=id=>document.getElementById('pick-'+id);
 function make(tag,text,cls){
@@ -10,8 +12,19 @@ function make(tag,text,cls){
 }
 const qty=value=>value.trim().normalize('NFKC').replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)&15));
 const racksText=list=>list.length?list.map(n=>'#'+n).join(', '):t.pickAll;
-function rackCaption(node,name,racks){
- const codes=make('bdi',racksText(racks));
+// 只收合屏幕上连续的编号，传给询价单和校验长度时保留逐柜原文。
+function rackRanges(numbers){
+ const parts=[];
+ for(let i=0;i<numbers.length;i++){
+  const first=numbers[i];
+  while(numbers[i+1]===numbers[i]+1)i++;
+  const last=numbers[i];
+  parts.push('#'+first+(first===last?'':(last===first+1?', #':'–#')+last));
+ }
+ return parts.join(', ');
+}
+function rackCaption(node,name,racks,waiting){
+ const codes=make('bdi',waiting?t.pickWaiting:racks.length?rackRanges(racks):t.pickAll);
  if(racks.length)codes.dir='ltr';
  node.replaceChildren(name+' · ',codes);
 }
@@ -20,53 +33,119 @@ const keyOf=id=>products[id]||id;
 // 只处理站内商品标识、正整数与柜号。不保存联系方式；只在用户确认时移交。
 export function quotePicks(language){
  const panel=document.getElementById('quote-picks'),choices=$('options'),preview=$('preview'),feedback=$('feedback');
+ const cart=id=>document.getElementById('cart-'+id);
+ const search=$('search'),filter=$('selected');
+ const normalized=s=>s.trim().normalize('NFKC').toLocaleLowerCase(language);
+ function applyFilter(){
+  const query=normalized(search.value),chosen=filter.getAttribute('aria-pressed')==='true';
+  for(const item of options)item.wrap.hidden=chosen&&!item.check.checked||!item.query.includes(query);
+  $('empty').hidden=options.some(x=>!x.wrap.hidden);
+ }
+ function reveal(){
+  search.value='';
+  filter.setAttribute('aria-pressed','false');
+  applyFilter();
+  panel.open=true;
+ }
+ search.oninput=applyFilter;
+ filter.onclick=()=>{
+  filter.setAttribute('aria-pressed',String(filter.getAttribute('aria-pressed')!=='true'));applyFilter();
+ };
  let selected=new Map(),options=[],limit=9,only=false,needsReview=false,edition;
  // 换语仅续接同一标签、同一版的公开商品编号、柜号与数字。领取后立即移除。
  const marker='jabbar.planner.picksOnce';
- let carried;
+ let carried,unmatched=[];
  try{
   const record=JSON.parse(sessionStorage.getItem(marker));
   sessionStorage.removeItem(marker);
   const age=Date.now()-record?.time;
   if(record?.next===language&&age>=0&&age<90000&&Array.isArray(record.picks))carried=record;
  }catch{}
- function pending(tag){
-  if(!edition&&carried?.edition===tag)return carried.picks;
-  if(edition!==tag)return [];
-  return [...selected.values()].map(v=>({key:v.key,racks:v.racks,quantity:qty(v.quantity)}));
+ function pending(){
+  // 版号可能在弹窗关闭时已变化。移交上次选择，由目标页按新柜位逐项复核。
+  return (!edition&&carried?carried.picks:[...selected.values(),...unmatched.filter(v=>!selected.has(v.key))]).filter(Boolean).map(v=>({
+   key:v.key,racks:v.racks,quantity:qty(String(v.quantity||'')),waiting:v.waiting===true
+  }));
  }
  function carry(next,tag){
-  const picks=pending(tag);
-  if(!picks.length&&!edition)return;
+  const picks=pending();
+  if(!picks.length&&!edition&&!carried)return true;
   // 只带合法数字或未填状态；不把任意文本写进会话。
   for(const p of picks)if(!/^[1-9]\d{0,5}$/.test(p.quantity))p.quantity='';
-  try{sessionStorage.setItem(marker,JSON.stringify({next,edition:tag,picks,time:Date.now(),needsReview}))}catch{}
+  const review=needsReview||carried?.needsReview||(edition||carried?.edition)!==tag;
+  try{sessionStorage.setItem(marker,JSON.stringify({next,edition:tag,picks,time:Date.now(),needsReview:review}));return true}
+  catch{return false}
  }
  function reset(){
-  carried=null;selected.clear();edition=null;needsReview=false;
+  carried=null;selected.clear();edition=null;needsReview=false;unmatched=[];
   choices.replaceChildren();options=[];panel.open=false;draw();
+ }
+ function previewRow(x){
+  const line=make('div',null,'cart-row'),name=make('button',null,'cart-product'),amount=make('bdi');
+  name.type='button';
+  name.onclick=()=>{
+   reveal();
+   if(x.value.waiting||racksText(x.value.racks).length>210)x.rackBox.open=true;
+   const bad=x.feedbackFor(true),target=bad||x.input;
+   target.focus({preventScroll:true});target.scrollIntoView({block:'center',behavior:'instant'});
+   if(target===x.input)x.input.select();
+  };
+  const edit=make('input');
+  edit.dataset.cartQuantity=x.check.dataset.pickProduct;
+  edit.type='text';edit.inputMode='numeric';edit.autocomplete='off';edit.dir='ltr';
+  edit.setAttribute('aria-label',t.cartEdit+' · '+x.name);
+  edit.oninput=()=>{x.input.value=edit.value;x.input.oninput()};
+  edit.onblur=()=>{if(x.check.checked){x.feedbackFor(true);edit.setAttribute('aria-invalid',x.input.getAttribute('aria-invalid'))}};
+  const remove=make('button','×','cart-remove');
+  remove.type='button';remove.title=t.cartRemove;
+  remove.setAttribute('aria-label',t.cartRemove+' · '+x.name);
+  remove.onclick=()=>{
+   const after=line.nextElementSibling||line.previousElementSibling;
+   x.check.click();
+   (after?.querySelector('.cart-product')||panel.querySelector('summary')).focus();
+  };
+  line.append(name,amount,edit,remove);
+  return {line,name,amount,edit};
  }
  function draw(){
   const active=only?[]:options.filter(x=>x.check.checked);
+  applyFilter();
   $('count').textContent=format(t.pickCount,active.length);
   panel.hidden=only||!options.length;
   preview.hidden=!active.length;
-  preview.replaceChildren();
+  cart('count').textContent=$('count').textContent;
+  const quantities=active.map(x=>qty(x.input.value));
+  const complete=quantities.every(n=>/^[1-9]\d{0,5}$/.test(n));
+  cart('total').textContent=complete?String(quantities.reduce((sum,n)=>sum+Number(n),0)):t.cartPending;
+  cart('empty').hidden=!!active.length;
+  cart('empty').textContent=only?t.racksOnly:options.length?format(t.pickHelp,limit):t.stockScope;
   for(const item of options){
    item.check.disabled=item.locked||!item.check.checked&&active.length>=limit;
    item.panel.hidden=!item.check.checked;
   }
-  if(active.length)preview.append(make('small',t.pickReady),make('strong',t.pickQuantity));
+  // 两侧共享同一个值；只在所选款式改变时重排，防止逐字输入时丢失光标。
+  const nodes=[];
   for(const x of active){
-   const line=make('div');
-   const name=make('span');
-   rackCaption(name,x.name,x.value.racks);
-   line.append(name,make('bdi',qty(x.input.value)||'—'));
-   preview.append(line);
+   const {line,name,amount,edit}=x.preview??=previewRow(x);
+   rackCaption(name,x.name,x.value.racks,x.value.waiting);
+   const conflict=x.value.waiting||racksText(x.value.racks).length>210||!/^[1-9]\d{0,5}$/.test(qty(x.input.value));
+   line.classList.toggle('conflict',!!conflict);
+   if(conflict)name.append(make('small',t.cartPending));
+   amount.textContent=qty(x.input.value)||'—';
+   if(edit.value!==x.input.value)edit.value=x.input.value;
+   edit.setAttribute('aria-invalid',x.input.getAttribute('aria-invalid'));
+   nodes.push(line);
   }
-  const notice=needsReview?t.pickReview:active.length>=limit?format(t.pickLimit,limit):'';
-  feedback.hidden=only||!options.length||!notice;
+  if(preview.childElementCount!==nodes.length+2||nodes.some((node,i)=>preview.children[i+2]!==node)){
+   preview.replaceChildren(make('small',t.pickReady),make('strong',t.pickQuantity),...nodes);
+  }
+  const notice=needsReview?reviewText():active.length>=limit?format(t.pickLimit,limit):'';
+  feedback.hidden=only||!notice;
   feedback.textContent=notice;
+ }
+ function reviewText(){
+  const lost=unmatched.filter(v=>!selected.has(v.key)).map(v=>t[v.key]+' · '+racksText(v.racks)+' · '+(qty(v.quantity)||'—'));
+  return lost.length?format(t.pickLost,lost.join(' / '))+'\n'+t.pickReview:t.pickReview;
  }
  function entry(product,locked){
   const {item,racks}=product,key=keyOf(item.id);
@@ -79,21 +158,73 @@ export function quotePicks(language){
   input.type='text';input.inputMode='numeric';input.autocomplete='off';input.dir='ltr';
   input.value=value.quantity;input.dataset.pickQty=item.id;
   input.setAttribute('aria-label',item.name+' · '+t.pickQuantity);
-  const error=make('small',null,'warn');
+  const alert=make('div',null,'pick-alert'),error=make('small',null,'warn'),undo=make('button',t.undo,'bare');
+  undo.type='button';undo.hidden=true;undo.dataset.pickUndo=item.id;
+  alert.append(error,undo);
   error.id='pick-error-'+item.id;error.hidden=true;error.setAttribute('role','status');
+  error.tabIndex=-1;
   input.setAttribute('aria-describedby',error.id);
   amount.append(input);
   const rackBox=make('details'),head=make('summary'),buttons=make('div',null,'pick-locations');
   const all=make('button',t.pickAll,'bare');
   all.type='button';
+  const filters=make('div',null,'pick-search'),find=make('input'),chosen=make('button',t.pickSelected,'bare');
+  const none=make('small',t.pickNone);
+  none.setAttribute('role','status');none.hidden=true;
+  find.type='search';find.inputMode='numeric';find.maxLength=7;find.autocomplete='off';
+  find.setAttribute('aria-label',item.name+' · '+t.rackNumber);find.placeholder=t.rackNumber;
+  chosen.type='button';chosen.setAttribute('aria-pressed','false');
+  filters.append(find,chosen);
+  function filterRacks(){
+   const query=rackQuery(find.value),selectedOnly=chosen.getAttribute('aria-pressed')==='true';
+   let count=0;
+   for(const b of buttons.children){
+    b.hidden=(selectedOnly&&!value.racks.includes(+b.dataset.rack))||!b.dataset.rack.startsWith(query);
+    if(!b.hidden)count++;
+   }
+   none.hidden=!!count;
+  }
+  chosen.onclick=()=>{
+   chosen.setAttribute('aria-pressed',String(chosen.getAttribute('aria-pressed')!=='true'));
+   filterRacks();
+  };
+  find.oninput=filterRacks;
+  find.onkeydown=e=>{
+   if(e.key==='Enter'&&!e.isComposing){
+    e.preventDefault();
+    [...buttons.children].find(b=>!b.hidden&&b.dataset.rack===rackQuery(find.value))?.focus();
+   }
+  };
+  let previous;
+  const meter=make('small',null,'pick-meter');
+  const change=(numbers,explicitAll=false)=>{
+   previous={racks:value.racks,waiting:value.waiting};
+   value.racks=numbers;
+   value.waiting=!numbers.length&&!explicitAll;
+   refreshRacks();feedbackFor(false);draw();
+  };
+  undo.onclick=()=>{
+   if(!previous)return;
+   Object.assign(value,previous);previous=null;
+   refreshRacks();feedbackFor(false);draw();
+   (error.hidden?head:error).focus();
+  };
   const refreshRacks=()=>{
    const numbers=value.racks;
-   rackCaption(head,t.pickMore,numbers);
-   all.setAttribute('aria-pressed',String(!numbers.length));
+   const remaining=210-racksText(numbers).length;
+   meter.textContent=numbers.length?format(remaining<0?t.pickOver:t.pickSpace,numbers.length,Math.abs(remaining)):'';
+   meter.hidden=!numbers.length;
+   head.replaceChildren(t.pickMore,numbers.length?'':' · '+(value.waiting?t.pickWaiting:t.pickAll),meter);
+   if(numbers.length){
+    const ranges=make('bdi',rackRanges(numbers));
+    ranges.dir='ltr';head.append(ranges);
+   }
+   all.setAttribute('aria-pressed',String(!numbers.length&&!value.waiting));
    for(const button of buttons.children)button.setAttribute('aria-pressed',String(numbers.includes(+button.dataset.rack)));
+   filterRacks();
   };
-  all.onclick=()=>{value.racks=[];feedbackFor(false);refreshRacks();draw()};
-  rackBox.append(head,all,buttons);
+  all.onclick=()=>{chosen.setAttribute('aria-pressed','false');find.value='';change([],true)};
+  rackBox.append(head,all,filters,buttons,none);
   rackBox.ontoggle=()=>{
    if(!rackBox.open||buttons.childElementCount)return;
    const frag=document.createDocumentFragment();
@@ -101,27 +232,31 @@ export function quotePicks(language){
     const b=make('button','#'+number,'bare');
     b.type='button';b.dataset.rack=String(number);b.dir='ltr';
     b.onclick=()=>{
-     value.racks=value.racks.includes(number)?value.racks.filter(n=>n!==number):[...value.racks,number].sort((a,b)=>a-b);
-     refreshRacks();feedbackFor(false);draw();
+     change(value.racks.includes(number)?value.racks.filter(n=>n!==number):[...value.racks,number].sort((a,b)=>a-b));
     };
     frag.append(b);
    }
    buttons.append(frag);refreshRacks();
   };
   refreshRacks();
-  box.append(amount,rackBox,error);
+  box.append(amount,alert,rackBox);
+  alert.hidden=true;
   wrap.append(label,box);
   choices.append(wrap);
   function feedbackFor(required){
    const n=qty(input.value),bad=!/^[1-9]\d{0,5}$/.test(n);
    const show=check.checked&&bad&&(required||!!n);
    const long=check.checked&&racksText(value.racks).length>210;
+   const empty=check.checked&&value.waiting;
    input.setAttribute('aria-invalid',String(show));
-   error.textContent=show?t.pickError:long?t.pickShorten:'';
+   error.textContent=show?t.pickError:long?t.pickShorten:empty?t.pickChoose:'';
    error.hidden=!error.textContent;
-   if(long)head.setAttribute('aria-describedby',error.id);
+   alert.hidden=error.hidden;
+   undo.hidden=(!long&&!empty)||!previous;
+   if(empty&&required)rackBox.open=true;
+   if(long||empty)head.setAttribute('aria-describedby',error.id);
    else head.removeAttribute('aria-describedby');
-   return !error.hidden?(show?input:head):null;
+   return !error.hidden?(show?input:error):null;
   }
   input.oninput=()=>{value.quantity=input.value;feedbackFor(false);draw()};
   input.onblur=()=>feedbackFor(true);
@@ -130,28 +265,56 @@ export function quotePicks(language){
    else{check.checked=false;selected.delete(key)}
    feedbackFor(false);draw();
   };
-  return {check,input,panel:box,value,name:item.name,feedbackFor,locked};
+  feedbackFor(false);
+  return {check,input,panel:box,value,name:item.name,feedbackFor,locked,wrap,racks,change,rackBox,
+   query:normalized(item.name+' '+item.id+' '+key)};
+ }
+ function focusRack({id,number}){
+  reveal();
+  const row=options.find(x=>x.check.dataset.pickProduct===id&&x.racks.has(number));
+  if(!row||row.check.disabled){
+   feedback.textContent=!row?t.pickReview:row.locked?t.pickLocked:format(t.pickLimit,limit);
+   feedback.hidden=false;
+   feedback.tabIndex=-1;feedback.focus();feedback.scrollIntoView({block:'center'});
+   return;
+  }
+  const {check,input,value}=row;
+  const fresh=!check.checked;
+  if(fresh)check.click();
+  if(!value.racks.includes(number)){
+   const add=value.racks.length>0;
+   if(fresh||value.waiting||confirm(format(add?t.pickAdd:t.pickSwap,'#'+number))){
+    row.change([...value.racks,number].sort((a,b)=>a-b));
+   }
+  }
+  input.focus({preventScroll:true});
+  input.scrollIntoView({block:'center',behavior:'instant'});
  }
  function start(rows,tag,seed){
   const initial=!edition;
   limit=Math.min(9,Math.max(0,Number.isInteger(seed?.limit)?seed.limit:9));
-  if(initial&&carried?.edition===tag){
-   seed={...seed,edition:tag,picks:carried.picks};
-   needsReview=!!carried.needsReview;
+  if(initial&&carried){
+   seed={...seed,edition:carried.edition,picks:carried.picks};
+   needsReview=!!carried.needsReview||tag!==carried.edition;
   }
   carried=null;
-  const records=initial&&Array.isArray(seed?.picks)?seed.picks:[...selected.values()];
+  const records=initial&&Array.isArray(seed?.picks)?seed.picks:[...selected.values(),...unmatched.filter(v=>!selected.has(v.key))];
+  unmatched=[];
   const available=new Map(rows.map(row=>[keyOf(row.item.id),row.racks]));
   if(records.length&&(initial?seed?.edition:edition)!==tag)needsReview=true;
   selected=new Map();
-  for(const v of records){
+  const locked=new Set(Array.isArray(seed?.locked)?seed.locked:[]);
+  for(const v of records.slice(0,9)){
    const allowed=available.get(v?.key);
+   if(!v||!productTerms.includes(v.key)||locked.has(v.key)||selected.has(v.key)||
+      !Array.isArray(v.racks)||v.racks.length>MAX_RACKS||typeof v.quantity!=='string'||
+      !v.racks.every((n,i)=>Number.isInteger(n)&&n>(v.racks[i-1]||0)&&n<=MAX_RACKS)){needsReview=true;continue}
    // 不把已失效的指定柜位悄悄扩大成全店。
-   if(selected.size>=limit||!allowed||!Array.isArray(v.racks)||typeof v.quantity!=='string'||
-      !v.racks.every(n=>allowed.has(n))){needsReview=true;continue}
-   selected.set(v.key,{key:v.key,quantity:v.quantity,racks:v.racks.slice()});
+   if(selected.size>=limit||!allowed||!v.racks.every(n=>allowed.has(n))){needsReview=true;unmatched.push(v);continue}
+   selected.set(v.key,{key:v.key,quantity:v.quantity,racks:v.racks.slice(),waiting:!v.racks.length&&v.waiting===true});
   }
   edition=tag;
+  search.value='';filter.setAttribute('aria-pressed','false');
   if(initial)panel.open=false;
   choices.replaceChildren();
   $('help').textContent=format(t.pickHelp,limit);
@@ -162,12 +325,14 @@ export function quotePicks(language){
   if(only)return true;
   const bad=options.map(item=>item.feedbackFor(true)).find(Boolean);
   if(bad){
-   panel.open=true;bad.focus();bad.scrollIntoView({block:'center'});
+   reveal();
+   bad.focus({preventScroll:true});
+   (bad.closest('.pick-alert')||bad).scrollIntoView({block:'center',behavior:'instant'});
    return false;
   }
   if(needsReview){
-   if(!confirm(t.pickReview))return false;
-   needsReview=false;draw();
+   if(!confirm(reviewText()))return false;
+   needsReview=false;unmatched=[];draw();
   }
   return true;
  }
@@ -177,8 +342,8 @@ export function quotePicks(language){
   }));
  }
  function text(){
-  const lines=value().map(v=>t[v.key]+' · '+racksText(v.racks)+' · '+t.pickQuantity+': '+(v.quantity||'—'));
+  const lines=value().map(v=>t[v.key]+' · '+(selected.get(v.key)?.waiting?t.pickWaiting:racksText(v.racks))+' · '+t.pickQuantity+': '+(v.quantity||'—'));
   return lines.length?'\n\n'+lines.join('\n'):'';
  }
- return {start,scope(v){only=v;draw()},valid,value,text,pending,carry,reset,lock(v){panel.inert=v}};
+ return {start,focusRack,scope(v){only=v;draw()},valid,value,text,pending,carry,reset,lock(v){panel.inert=preview.inert=v}};
 }

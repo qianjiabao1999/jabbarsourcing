@@ -9009,6 +9009,58 @@ html[lang="ar"] .section-code {
   font-weight: 850;
 }
 
+.stock-sheets:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,200px),1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+.order-analyzer__mapping .stock-sheets button {
+  display: grid;
+  align-content: start;
+  text-align: start;
+  gap: 4px;
+  padding: 12px;
+  background: #fff;
+  color: #134e4a;
+  border: 1px solid #aecfc9;
+  border-radius: 12px;
+  min-height: 52px;
+  font-size: 16px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.order-analyzer__mapping .stock-sheets button[aria-pressed="true"] { color: white; background: #075957; border-color: #075957; }
+.stock-sheets button span { font-size: 14px; font-weight: 500; }
+.order-analyzer__mapping .stock-check {
+  grid-column: 1 / -1;
+  min-width: 0;
+  font-size: 16px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.stock-check .stock-problems {
+  max-height: 12rem;
+  overflow: auto;
+  padding-inline-start: 1.4em;
+}
+.order-analyzer__mapping .stock-choice,
+.order-item-picker .stock-choice:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  font-size: 16px;
+  cursor: pointer;
+}
+.stock-choice input {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+  accent-color: var(--brand-teal);
+}
+
 .order-analyzer__fixed-setting {
   min-height: 58px;
   align-content: center;
@@ -9230,6 +9282,31 @@ html[lang="ar"] .section-code {
 .order-item-line:has(:disabled) { cursor:default; color:#596475; }
 .order-item-line input[type=checkbox] { accent-color:#086753; width:22px; min-height:22px; height:22px; margin:0; cursor:inherit; }
 .order-item-line span > * { display:block; }
+.order-item-line .stock-note { white-space: pre-wrap; max-height: 9em; overflow: auto; }
+.order-item-picker .stock-choice { margin: 8px 0; background: #fff; padding: 10px 12px; border-radius: 10px; }
+.order-item-picker .stock-choice input { min-height: 20px; padding: 0; }
+.order-item-picker .stock-choice[hidden] { display: none; }
+.stock-tally {
+  background: #fff;
+  padding: 12px;
+  border: 1px solid #b7d8da;
+  border-radius: 12px;
+  margin-block: 10px;
+}
+.stock-counts { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; margin-block: 10px; }
+.stock-counts > div { display: grid; gap: 4px; align-content: space-between; }
+.stock-counts small,.stock-tally > small { color: #465f70; font-size: 14px; }
+.stock-counts bdi { font-size: 18px; color: #075955; font-weight: 750; font-variant-numeric: tabular-nums; }
+.stock-counts > div:last-child { border-inline-start: 2px solid #9acfc6; padding-inline-start: 10px; }
+.order-item-picker .stock-selected-only:not([hidden]) { min-height: 48px; margin-block: 8px; font-size: 16px; }
+.stock-excluded:not(:empty) { color: #833308; display: grid; gap: 6px; max-height: 12rem; overflow: auto; }
+.order-item-picker .stock-excluded button { text-align: start; background: #fff3e6; color: #782e0b; min-height: 48px; padding: 10px; white-space: normal; overflow-wrap: anywhere; line-height: 1.4; border-color: #efc89b; }
+@media (max-width: 520px) {
+  .stock-counts { grid-template-columns: 1fr; }
+  .stock-counts > div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .stock-counts bdi { text-align: end; }
+  .stock-counts > div:last-child { border-inline: none; padding: 6px 0 0; border-top: 1px solid #c7dedb; }
+}
 .order-item-line span > bdi:first-of-type { font-weight:650; }
 .order-item-line > bdi { font-weight:700; color:#075955; }
 .order-item-line span > bdi[dir=ltr],.order-item-line small { font-size:14px; color:#405969; }
@@ -14859,6 +14936,9 @@ main > #team .section-heading h2 {
 .inquiry-copy .inquiry-plan-card { margin-block: 18px; padding: 18px; }
 .inquiry-panel .plan-caption { font-size: 18px; line-height: 1.32; }
 .plan-facts { color: #16554d; }
+.plan-scope-review:not([hidden]) { display: grid; gap: 8px; min-width: 0; padding: 12px; background: #fff5e7; color: #742b12; border-radius: 12px; overflow-wrap: anywhere; }
+.plan-scope-review ul { padding-inline-start: 1.25em; margin: 0; max-height: 12rem; overflow: auto; }
+.plan-scope-review:focus { outline: 3px solid var(--brand-teal); outline-offset: 3px; }
 .plan-buttons { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,108px),1fr)); gap: 8px; }
 .inquiry-panel :is(.plan-copy,.plan-toggle,.plan-edit,.plan-unlink) {
   min-width: 0;

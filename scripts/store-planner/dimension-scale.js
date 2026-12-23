@@ -2,11 +2,11 @@
 // 每个文字只投一次票，避免重复描线或连续短刻度主导校准。
 export function dimensionScale({words,lines}){
  const candidates=[],ticks=lines.filter(l=>!l.solid);
- const labels=words.filter(p=>/^\d{3,5}(?:\.\d+)?(?:mm)?$/i.test(p.t));
+ const labels=words.filter(p=>/^\d{3,6}(?:\.\d+)?(?:mm)?$/i.test(p.t));
  if(labels.length>800||ticks.length*labels.length>16000000)return;
  for(const p of labels){
   const m=parseFloat(p.t)/1000;
-  if(m<.36||m>95)continue;
+  if(m<.36||m>250)continue;
   const left=[],right=[];
   for(const l of ticks){
    if(l.l<p.h*.54||l.l>p.h*4.3||Math.abs(l.u*p.u+l.v*p.v)>.028)continue;

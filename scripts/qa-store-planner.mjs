@@ -88,6 +88,18 @@ async function exercise(locale,width,height){
   const messages=JSON.parse(await read('messages'));
   await quoteEntrances(p,fit);
   if(locale==='zh'&&width===390)await repeatedQuotes(p);
+  // 初始页按面积新建无柱空场，只有明确选择双柱示例时才会缩放原柱。
+  await $('area').fill('10000.01');assert.equal(await read('area-info'),messages.areaHelp);
+  assert(await $('quote-plan').isDisabled()&&await $('export').isDisabled());
+  await $('area').fill('8');await $('area').press('Enter');
+  assert.equal(await $('area').inputValue(),'8');
+  assert.equal(await read('area-info'),'');
+  assert(await $('quote-plan').isEnabled());
+  const auto=JSON.parse((await via('project')).toString());
+  assert(auto.options.areaOnly&&auto.options.smart&&auto.options.area===8);
+  assert.deepEqual(auto.plan.blocks,[]);assert(auto.assignments.length>0);
+  await p.waitForFunction(t=>document.querySelector('#draft-open').textContent===t,messages.draftReady);
+  await click('samples');await p.locator('#sample-list button').first().click();
   await $('area').fill('8');await $('area').press('Enter');
   assert.equal(await $('area').inputValue(),'120');
   assert.equal(await read('area-info'),messages.obstruction);

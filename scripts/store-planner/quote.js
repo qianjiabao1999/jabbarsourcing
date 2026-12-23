@@ -74,6 +74,7 @@ function summary(m,items,only=false,attach=false,edition){
  const parts=[...title,'\n',label('exportEdition'),': '+edition,'\n',label('theme'),': ',label(themes[m.config.theme]),'\n',label('style'),': ',label(m.config.style==='warm'?'wood':'modern'),
   '\n',label('spacing'),': '+m.config.spacing.toFixed(2)+' m'];
  // 询价只发送所选分区，不发送图形、原文件名、客户文字或其它分区。
+ if(m.assumedRoom)parts.push('\n',label('assumedRoom',m.box.w.toFixed(2),m.box.d.toFixed(2)));
  if(m.part){
   parts.push('\n',label('cadSection',m.part,m.parts));
   if(m.role)parts.push(' · ',label(m.role));
@@ -175,6 +176,28 @@ export function setupQuote(read,graphics,source,saveScope,version,revision,picke
  const manual=$('quote-manual'),next=$('quote-next');
  const attach=$('attach-fit'),partial=$('fit-limit');
  const goods=$('include-goods');
+ // 小屏软键盘压缩高度时，让摘要随选品区滚动，保留报价与隐私提示。
+ const short=matchMedia('(max-width:519px) and (max-height:600px)');
+ const scroller=dialog.querySelector('.list-scroll');
+ const wide=matchMedia('(min-width:940px) and (min-height:580px)');
+ function placeCart(){
+  const side=wide.matches&&!$('quote-options').hidden;
+  dialog.classList.toggle('quote-wide',side);
+  $('quote-cart').hidden=!side;
+  const preview=$('pick-preview'),feedback=$('pick-feedback');
+  if(side)$('cart-body').append(preview,feedback);
+  else $('quote-breakdown').before(preview,feedback);
+  if(dialog.open)expand();
+ }
+ wide.addEventListener('change',placeCart);
+ function placeScope(){
+  const scope=$('quote-scope');
+  if(short.matches)scroller.prepend(scope);
+  else scroller.before(scope);
+  if(dialog.open&&scroller.contains(document.activeElement))document.activeElement.scrollIntoView({block:'center',behavior:'instant'});
+ }
+ short.addEventListener('change',placeScope);
+ placeScope();
  $('read-quote').onclick=()=>{
   const text=$('reading-content');
   text.textContent=note.value+picker.text();
@@ -217,7 +240,7 @@ export function setupQuote(read,graphics,source,saveScope,version,revision,picke
   picker.lock(false);
   clearTimeout(timer);channel?.close();channel=null;next.disabled=false;manual.hidden=true;goods.disabled=$('only-racks').disabled=attach.disabled=false;
  }
- function open(event,restore=false,scroll=0){
+ function open(event,restore=false,scroll=0,target=null){
   event?.preventDefault();
   const model=read();if(!model)return;
   revision.checkTime();
@@ -229,6 +252,9 @@ export function setupQuote(read,graphics,source,saveScope,version,revision,picke
   stop();msg.textContent='';
   const only=$('only-racks'),warning=$('quote-stock');
   $('quote-options').hidden=!model.info.count;
+  $('cart-fixtures').textContent=String(model.info.count);
+  $('cart-body').scrollTop=0;
+  placeCart();
   $('review-scope').hidden=!model.info.count||!design.reviewScope;
   only.checked=!!model.info.count&&design.onlyRacks===true;
   goods.checked=!only.checked;
@@ -236,6 +262,7 @@ export function setupQuote(read,graphics,source,saveScope,version,revision,picke
   let rows=[];
   try{if(model.info.count)rows=revision.stock()}catch{msg.textContent=uiText.mismatchCount}
   picker.start(rows,version(),revision.selection());
+  if(!restore&&wide.matches)$('quote-picks').open=true;
   const refresh=()=>{
    picker.scope(only.checked);
    $('quote-privacy').textContent=revision.active()?uiText.revisePrivacy:rows.length&&!only.checked?uiText.pickPrivacy:uiText.quotePrivacy;
@@ -307,6 +334,13 @@ export function setupQuote(read,graphics,source,saveScope,version,revision,picke
   expand();
   if(restore)(warning.hidden?only:warning).focus({preventScroll:true});
   list.scrollTop=scroll;note.scrollTop=0;
+  if(target){
+   if(only.checked){
+    if(!confirm(uiText.pickScope))return;
+    goods.click();
+   }
+   picker.focusRack(target);
+  }
  }
  for(const button of [$('quote-preview-cta'),$('quote-plan'),$('quote-list'),$('quote-details'),document.querySelector('.planner-footer .main')])button.onclick=open;
  function reviewed(){
@@ -384,5 +418,5 @@ export function setupQuote(read,graphics,source,saveScope,version,revision,picke
   stop();data=null;note.value='';
  });
  window.addEventListener('pagehide',stop);
- return scroll=>open(null,true,scroll);
+ return (scroll,target)=>open(null,!target,scroll,target);
 }

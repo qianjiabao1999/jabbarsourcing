@@ -1,3 +1,5 @@
+import {MAX_AREA,MAX_RACKS} from './limits.js';
+import {nearby} from './nearby.js';
 import {uiText,format} from './uiText.js';
 import {routeMap} from './route.js';
 // 单位：平面校准使用图像像素，排架、平面预览和 3D 使用同一套米制坐标。
@@ -173,12 +175,12 @@ export function site(plan,options){
  const shape=validate(plan.outline);
  if(shape)throw Error(shape);
  const area=Number(options.area);
- if(!Number.isFinite(area)||area<8||area>1500)throw Error(uiText.areaRange);
+ if(!Number.isFinite(area)||area<8||area>MAX_AREA)throw Error(uiText.areaRange);
  if(!plan.door||!Number.isInteger(plan.door.edge)||(!plan.outline[plan.door.edge]&&!(plan.door.edge===-1&&plan.door.landing))||!Number.isFinite(plan.door.t))throw Error(uiText.entranceWall);
  const door=doorInfo(plan.outline,plan.door,area);
  if(!Number.isFinite(door.width))throw Error(uiText.doorRange);
  const m=dimensions(plan.outline,door,area);
- if(Math.min(m.box.w,m.box.d)<1.8||Math.max(m.box.w,m.box.d)>110)throw Error(uiText.narrowShop);
+ if(Math.min(m.box.w,m.box.d)<1.8||Math.max(m.box.w,m.box.d)>Math.max(110,Math.sqrt(area)*2.5))throw Error(uiText.narrowShop);
  if(door.width<.65)throw Error(uiText.shortWall);
  const blocks=plan.blocks.map(b=>metricBlock(b,m));
  if(blocks.some(r=>r.w<.015||r.d<.015||!fits(m.outline,r,-.003)))throw Error(uiText.outside);
@@ -239,19 +241,22 @@ export function facingGap(groups,blocks,P,focus=null){
  for(const rack of groups){
   if(rack.type==='counter'||isRound(rack))continue;
   const {U,c,w,d,type,fixture}=rack,V=perpendicular(U);
-  const add=(axis,size,depth)=>faces.push({rack,axis,c:plus(c,mul(axis,depth/2)),size});
+  const add=(axis,size,depth)=>faces.push({rack,axis,c:plus(c,mul(axis,depth/2)),size,i:faces.length});
   add(V,w,d);
   if(type!=='wall'){
    add(mul(V,-1),w,d);
    if(isTable(rack)||fixture&&fixture!=='real_center'){add(U,d,w);add(mul(U,-1),d,w)}
   }
  }
- const occupied=groups.concat(blocks);
+ const occupied=nearby(groups.concat(blocks)),index=nearby(faces,r=>r.size/2);
  for(let i=0;i<faces.length;i++){
   const {rack:a,axis,c,size}=faces[i],along=perpendicular(axis);
   if(focus&&a!==focus)continue;
-  for(let j=focus?0:i+1;j<faces.length;j++){
-   const b=faces[j];
+  // 已知最短距离后，更远的两块架面无需再比较。同距离仍沿用原柜号顺序。
+  const local=best?index.around(faces[i],best.d):faces;
+  if(best&&local!==faces)local.sort((a,b)=>a.i-b.i);
+  for(const b of local){
+   if(!focus&&b.i<=i)continue;
    if(a===b.rack||dot(axis,b.axis)>-.9999999)continue;
    const diff=minus(b.c,c),d=dot(diff,axis);
    if(d<.001||d>=(best?.d??Infinity)-1e-6)continue;
@@ -260,7 +265,7 @@ export function facingGap(groups,blocks,P,focus=null){
    for(const f of [.5,.2,.8]){
     const p=plus(c,mul(along,l+(r-l)*f)),point=plus(p,mul(axis,d));
     const ray={c:mix(p,point,.5),U:axis,w:d-.0005,d:.015};
-    if(occupied.some(s=>s!==a&&s!==b.rack&&overlap(ray,s))||!fits(P,ray))continue;
+    if(occupied.around(ray).some(s=>s!==a&&s!==b.rack&&overlap(ray,s))||!fits(P,ray))continue;
     best={p,point,d,rack:a.id,opposite:b.rack.id};break;
    }
   }
@@ -286,9 +291,12 @@ export function placementOverlap(a,b,space=0){
 }
 export function roundGap(groups,focus=null){
  let best=null;
+ const index=nearby(groups),order=new Map(groups.map((r,i)=>[r,i]));
  for(const a of groups){
   if(!isRound(a))continue;
-  for(const b of groups){
+  const local=best?index.around(a,best.d):groups;
+  if(best&&local!==groups)local.sort((a,b)=>order.get(a)-order.get(b));
+  for(const b of local){
    if(a===b||b.type==='counter'||focus&&a!==focus&&b!==focus)continue;
    if(best&&dist(a.c,b.c)>a.w/2+best.d+Math.hypot(b.w,b.d)/2)continue;
    const gap=rim(a,b);
@@ -322,6 +330,7 @@ export function checkoutGap(units,focus=null){
 export function layout(plan,opts={}){
  const o={...CONFIG,...opts};
  const m=site(plan,o),{outline:P,box,door,blocks}=m;
+ if(plan.areaOnly&&!plan.cad)m.assumedRoom=true;
  if(plan.cad){
   const current=plan.cad.parts[plan.cad.active];
   m.part=plan.cad.active+1;m.parts=plan.cad.parts.length;
@@ -393,15 +402,31 @@ export function layout(plan,opts={}){
  const frontEnd=front-(box.d>=6.8?2.38:1.55);
  const aisleZ=(backStart+frontEnd)*.5+.04;
  const orient=across?[1,0]:[0,1],pitch=D+gap+.035;
+ // 新方案按连续排长留出横穿通道。原图柜位和已保存的旧方案不重排。
+ const breaks=[];
+ function segment(lo,hi){
+  const n=Math.ceil((hi-lo)/12);
+  for(let j=1;j<n;j++)breaks.push(lo+j*(hi-lo)/n);
+ }
+ if(o.flow){
+  if(across){segment(left,-middle/2);segment(middle/2,right)}
+  else segment(backStart,frontEnd);
+ }
+ function crosses(r){
+  const axis=across?0:1,u=Math.abs(r.U[axis]),v=Math.abs(r.U[1-axis]);
+  return breaks.some(at=>Math.abs(at-r.c[axis])<(r.w*u+r.d*v+Math.max(1.4,gap))/2);
+ }
  // 每条连续的中岛按自建模型宽度分节，按节避开柱、转角和收银台。
- const solid=units.slice();
- function accepts(r,prior){
+ const solid=units.slice(),wallIndex=nearby(solid),rows=nearby();
+ function accepts(r){
+  if(breaks.length&&crosses(r))return false;
   if(!fits(P,r,Math.min(gap,.98))||!clear(r,.21)||collidesFront(r))return false;
   if(main&&overlap(keepMain,r))return false;
-  if(solid.some(s=>s.type!=='counter'&&overlap(r,s,gap)))return false;
-  return !prior.some(q=>q.lane!==r.lane&&overlap(r,q,gap));
+  if(wallIndex.around(r,gap).some(s=>s.type!=='counter'&&overlap(r,s,gap)))return false;
+  return !rows.around(r,gap).some(q=>q.lane!==r.lane&&overlap(r,q,gap));
  }
  const candidates=[];
+ function include(r){candidates.push(r);rows.add(r)}
  if(mixed){
   // 先给不同尺寸的陈列台分配独立位置，再用标准中柜补齐，两者都按真实占地与净距排布。
   const order=[['table',1,0],['round',-1,0],['end',1,1],['steps',-1,1]];
@@ -421,7 +446,7 @@ export function layout(plan,opts={}){
       const x=x0+j*.18,z=z0+(rear?1:-1)*(k-j)*.18;
       if(x+span/2>reach||z-depth*.5<backStart-.0001||z+depth*.5>frontEnd+.0001)continue;
       const r={...place,c:[side*x,z],U:lane};
-      if(accepts(r,candidates)){candidates.push(r);found=true;break scan}
+      if(accepts(r)){include(r);found=true;break scan}
      }
     }
     if(found)break;
@@ -431,7 +456,7 @@ export function layout(plan,opts={}){
      for(let j=1;j<=Math.min(840,Math.floor(dz/.03));j++){
       if(j%6===0)continue;
       const r={...place,c:[side*x0,z0+(rear?1:-1)*j*.03],U:lane};
-      if(accepts(r,candidates)){candidates.push(r);found=true;break}
+      if(accepts(r)){include(r);found=true;break}
      }
      if(found)break;
     }
@@ -446,9 +471,9 @@ export function layout(plan,opts={}){
   for(let at=from;at<=hi-W/2+.0001;at+=W+(real&&!mixed&&o.series!=='center'?gap:0)){
    const c=across?[at,band]:[band,at];
    // 超过一定长度时断开留出横向通道。
-   if(!across&&frontEnd-backStart>=5.05&&Math.abs(at-aisleZ)<(gap+W)/2)continue;
+   if(!across&&!breaks.length&&frontEnd-backStart>=5.05&&Math.abs(at-aisleZ)<(gap+W)/2)continue;
    const r={type:'island',U:orient,c,w:W,d:D,cat:0,lane};
-   if(accepts(r,[]))result.push(r);
+   if(accepts(r))result.push(r);
   }
   return result;
  }
@@ -472,7 +497,7 @@ export function layout(plan,opts={}){
   let best=[];
   const shifts=[0,W*.25,W*.50,W*.75];
   const tryShift=shift=>{
-   const rr=row(band,i,shift).filter(r=>accepts(r,candidates));
+   const rr=row(band,i,shift);
    if(rr.length>best.length)best=rr;
   };
   for(const shift of shifts)tryShift(shift);
@@ -486,7 +511,7 @@ export function layout(plan,opts={}){
   }
   for(const r of best){
    r.cat=cat(i+(across?(r.c[0]<0?0:2):(r.c[1]<aisleZ?0:3)));
-   candidates.push(r);
+   include(r);
   }
  });
  if(!candidates.length&&box.w<6.65&&!across){
@@ -521,6 +546,7 @@ export function summarize(m){
  if(!units.some(r=>r.type==='island'))notes.push(uiText.noIsland);
  if(!units.some(x=>x.type==='wall'||x.type==='island'))notes.push(uiText.noFixtures);
  const groups=units.filter(t=>t.type!=='counter');
+ if(groups.length>MAX_RACKS)throw Error(uiText.rackLimit);
  const info={
   wall:groups.filter(r=>r.type==='wall').length,island:groups.filter(r=>r.type==='island').length,cash:units.some(r=>r.type==='counter')?1:0,
   length:+groups.reduce((s,r)=>s+faceSpan(r),0).toFixed(1),

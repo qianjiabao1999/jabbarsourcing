@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 
-function vectorPDF({rotate=0,scale=25,dimensions=true,conflict=false,empty=false,stairs=false}={}){
+export function vectorPDF({rotate=0,scale=25,dimensions=true,conflict=false,empty=false,stairs=false,large=false,mixed=false,dense=false}={}){
  const ops=['0.3 w 0 0 0 RG'];
  function line(x,y,X,Y){ops.push(x+' '+y+' m '+X+' '+Y+' l S')}
  function print(t,x,y,vertical=false){
@@ -16,15 +16,16 @@ function vectorPDF({rotate=0,scale=25,dimensions=true,conflict=false,empty=false
   for(const x of [a,b])line(x,y-2.5,x,y+2.5);
   print(String(Math.round(1000*(b-a)/scale)),(a+b)/2,y+2.5);
  }
- for(const [i,[x,y,W,H]] of [[52,103,7,8],[402,122,9,7]].entries()){
+ const rooms=large?[[52,103,100,100]]:[[52,103,7,8],[402,122,9,7]];
+ for(const [i,[x,y,W,H]] of rooms.entries()){
   const X=x+W*scale,Y=y+H*scale;
   ops.push([x,y,W*scale,H*scale].join(' ')+' re S');
   dimension(x,X,y-14);dimension(x,X,Y+14);
-  if(empty){
+  if(empty||large||mixed){
    line(x-12,y,x-12,Y);
    for(const v of [y,Y])line(x-14.5,v,x-9.5,v);
    print(String(H*1000),x-14.5,(y+Y)/2,true);
-   continue;
+   if(empty||mixed&&i)continue;
   }
   const unit=(a,b,w,d,vertical=false)=>{
    const cx=x+a*scale,cy=y+b*scale;
@@ -32,6 +33,13 @@ function vectorPDF({rotate=0,scale=25,dimensions=true,conflict=false,empty=false
    ops.push([cx-u/2,cy-v/2,u,v].join(' ')+' re S');
    print(w+'x'+d,cx,cy,vertical);
   };
+  if(mixed){
+   unit(2.5,2,1000,700);unit(4.5,4,1000,700,true);continue;
+  }
+  if(dense){
+   for(let j=0;j<40;j++)for(let i=0;i<60;i++)unit(3+i+4*Math.floor(i/10),3+j*2.4,1000,700);
+   continue;
+  }
   for(const dx of [.5,1.5,W-1.5,W-.5]){
    unit(dx,.2,1000,400);unit(dx,H-.2,1000,400);
   }
@@ -57,7 +65,7 @@ function vectorPDF({rotate=0,scale=25,dimensions=true,conflict=false,empty=false
  const stream=ops.join('\n')+'\n';
  const entries=[
   '<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 820 480] /Rotate '+rotate+' /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+  '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+(large?'2700 2700':'820 480')+'] /Rotate '+rotate+' /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
   '<< /Length '+stream.length+' >>\nstream\n'+stream+'endstream',
   '<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>'
  ];
@@ -311,6 +319,25 @@ export async function recognitionCases(browser,base){
   await apply();
   const bare=await read();assert.equal(bare.options.area,56);assert(bare.assignments.length>0);
   assert.equal(bare.plan.cad.parts[0].marks.length,0);
+  // 同一张图中有柜区按原位，空区按其独立轮廓排架，存档回读不混用。
+  await upload({mixed:true});
+  assert.equal(await $('cad-mode').inputValue(),'original');
+  await $('cad-part').selectOption('1');
+  assert.equal(await $('cad-mode').inputValue(),'auto');
+  await $('cad-part').selectOption('0');await apply();
+  const pair=await read();
+  assert.deepEqual(pair.plan.cad.parts.map(r=>[r.area,r.marks.length]),[[56,2],[63,0]]);
+  assert.deepEqual(pair.assignments.map(a=>a[0]),['cad-0','cad-1']);
+  await load(pair);
+  await p.waitForFunction(label=>document.querySelector('#source-name').textContent===label,msg.savedPlan);
+  assert.deepEqual((await read()).assignments,pair.assignments);
+  // 100 m 的尺寸标注是六位毫米数；原柜命中数不能被老的 1,250 上限截断。
+  await upload({large:true,dense:true});
+  assert.equal(await $('target').inputValue(),'10000');
+  assert.equal(await $('cad-mode').inputValue(),'original');
+  await $('target').fill('10001');await click('apply');
+  assert(await $('edit').isVisible());assert((await $('edit-msg').textContent()).includes('10'));
+  await p.keyboard.press('Escape');
   await upload({stairs:true});await apply();
   const upper=await read();
   assert.equal(upper.plan.door.edge,-1);

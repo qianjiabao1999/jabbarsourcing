@@ -1,3 +1,4 @@
+import {MAX_AREA} from './limits.js';
 // 只有尺寸链和实物边线同时成立时才进入原图模式。计算全部在本机进行，
 // 不保存 PDF 文件名、原始文字、图片或操作流。
 import {dimensionScale} from './dimension-scale.js';
@@ -125,7 +126,7 @@ function zone(page,section,scale,factor){
  const P=section.P||perimeter(page,section,scale),{k}=scale;
  if(validate(P)||section.list.some(r=>!inside(P,[r.x,r.y])))return;
  const area=Math.round(Math.abs(signed(P))/k/k*10)/10;
- if(area<8||area>1500)return;
+ if(area<8||area>MAX_AREA)return;
  const racks=section.list.map(r=>rack(r,k));
  const landings=[],blocks=obstacles(page,P,k,racks,landings);
  const door=entrance(P,blocks,racks,k,page.lines,landings);
@@ -150,10 +151,10 @@ function zone(page,section,scale,factor){
 function references(words){
  const values=new Set();
  for(const {t} of words){
-  const found=t.match(/(?:^|[^\d.,*])(\d{1,4}(?:[.,]\d{1,2})?)(?:平方米|平米|平(?![面方])|m2|sqm)(?![\dA-Za-z])/i);
+  const found=t.match(/(?:^|[^\d.,*])(\d{1,5}(?:[.,]\d{1,2})?)(?:平方米|平米|平(?![面方])|m2|sqm)(?![\dA-Za-z])/i);
   if(!found)continue;
   const area=Number(found[1].replace(',','.'));
-  if(area>=8&&area<=9999)values.add(area);
+  if(area>=8&&area<=MAX_AREA)values.add(area);
  }
  return values.size&&values.size<=4?[...values]:undefined;
 }
@@ -163,8 +164,18 @@ export function recognize(page,factor){
  if(!scale)return;
  const labels=cabinetMarks(page,scale.k);
  if(!labels)return;
- const original=labels.hits.length>=4&&labels.hits.length>=labels.missed.length;
- const groups=original?separate(labels.hits,scale.k,page.width,page.height):measuredRooms(page,scale);
+ // 有双向尺寸和闭合墙线时，先尊重整间店的外轮廓。少量柜位不能充当外墙；
+ // 同一页可以同时有原柜区和空场区，分别按本区证据决定排法。
+ const rooms=measuredRooms(page,scale);
+ let groups=[];
+ if(rooms.length&&labels.hits.every(r=>rooms.some(room=>inside(room.P,[r.x,r.y])))){
+  groups=rooms.map(room=>{
+   const list=labels.hits.filter(r=>inside(room.P,[r.x,r.y]));
+   return {...room,list:list.some(r=>r.kind!=='end')?list:[]};
+  });
+ }else if(labels.hits.length>=4&&labels.hits.length>=labels.missed.length){
+  groups=separate(labels.hits,scale.k,page.width,page.height);
+ }
  const parts=groups.map(group=>zone(page,group,scale,factor)).filter(Boolean);
  // 两块独立图纸按阅读方向命名。仅在楼梯为唯一候选入口时推测楼层，允许在校图时改正。
  if(parts.length===2){
@@ -178,5 +189,5 @@ export function recognize(page,factor){
  }
  if(!parts.length)return;
  const skipped=labels.hits.length+labels.missed.length-parts.reduce((s,p)=>s+p.marks.length,0);
- return {parts,active:0,original,dimensions:scale.matched.length,skipped,references:references(page.words)};
+ return {parts,active:0,original:parts[0].marks.length>0,dimensions:scale.matched.length,skipped,references:references(page.words)};
 }

@@ -5,7 +5,7 @@ import {CATS,inside,edges,dist,norm,plus,minus,perpendicular,dot,mul,mix,clamp,t
 // 行走网格只在店内建立。避开货架、收银台、柱子与禁放区。
 // 不可到达的分区不作为快捷参观点，不能用直线穿过障碍物。
 export function routeMap(m,accessOnly=false){
- const b=m.box,step=Math.max(.142,Math.max(b.w,b.d)/225);
+ const b=m.box,step=Math.max(.142,Math.min(.24,Math.max(b.w,b.d)/225));
  const W=Math.ceil(b.w/step),H=Math.ceil(b.d/step),size=W*H;
  const world=k=>[b.x+(k%W+.5)*step,b.z+(Math.floor(k/W)+.5)*step];
  const grid=p=>[clamp(Math.floor((p[0]-b.x)/step),0,W-1),clamp(Math.floor((p[1]-b.z)/step),0,H-1)];
