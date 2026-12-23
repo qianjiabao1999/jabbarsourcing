@@ -56,6 +56,12 @@ export async function selectionCases(browser,base){
   assert(await p.isHidden('#pick-preview'));
   const plain=await launch();
   assert.equal(await plain.locator('.inquiry-product-row').count(),0);
+  assert.equal(await plain.evaluate(()=>{
+   const key='jabbar.planner.edit';
+   sessionStorage.setItem(key,'cancelled');
+   window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}));
+   return sessionStorage.getItem(key);
+  }),null,'历史缓存返回询价页要取消旧的回改标记');
   await plain.close();
   await p.click('#quote-plan');await p.check('#include-goods');
   const q=await launch();
@@ -74,9 +80,14 @@ export async function selectionCases(browser,base){
   assert((await q.textContent('#inquiry-plan-space')).includes('9'));
   await memo.fill('QA only');
   assert.equal(await memo.getAttribute('aria-invalid'),null);
+  // 慢资源可让首次 pageshow 晚于回改按钮点击，不能清掉刚写入的编辑标记。
+  await q.evaluate(()=>document.addEventListener('click',()=>{
+   window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:false}));
+  },{once:true}));
   await q.click('#inquiry-plan-edit');
   await q.waitForURL(base+'/store-planner/');
   await q.waitForFunction(()=>!document.querySelector('main').inert);
+  assert(await q.isVisible('#return-design.editing'),'回改时不能退回普通新建设计');
   await q.click('#quote-plan');await q.click('#quote-picks > summary');
   assert.equal(await q.inputValue(qty),'12');
   assert(await q.isDisabled('[data-pick-product=bowl]'));

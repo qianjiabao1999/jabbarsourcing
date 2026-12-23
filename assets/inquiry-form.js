@@ -1239,6 +1239,11 @@
     }
     // 方案只传已确认的短文本；草稿键、客户联系信息及图纸不进入网址。
     var editKey = "jabbar.planner.edit", revisedKey = "jabbar.planner.revised";
+    // 初次进入时先取消旧回改；慢资源可能让首次 pageshow 晚于“返回修改方案”的点击。
+    function cancelPreviousEdit() {
+      try { sessionStorage.removeItem(editKey); } catch (_) {}
+    }
+    cancelPreviousEdit();
     var planCard, planWidgets, mergePanel, mergeReview;
     function clearPlanReview() {
       mergePanel?.remove();
@@ -2554,8 +2559,8 @@
       if (!document.hidden) { refreshDirectButton(); refreshReceipt(); }
     });
     window.addEventListener("pageshow", function (event) {
-      // 从设计器用浏览器返回相当于取消回改，不得影响同标签页随后打开的其他设计。
-      try { sessionStorage.removeItem(editKey); } catch (_) {}
+      // 只有从浏览器的前进后退缓存恢复时，初始化逻辑才不会重新执行。
+      if (event.persisted) cancelPreviousEdit();
       var stale = staleHistoryEntry();
       if (stale && status.classList.contains("is-success")) setStatus("", "");
       refreshReceipt();
