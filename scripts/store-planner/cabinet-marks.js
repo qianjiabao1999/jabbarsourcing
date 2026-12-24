@@ -5,13 +5,20 @@ function specification(word){
  const t=word.t.toLowerCase();
  if(/^(圆架|roundrack|roundstand)$/.test(t))return {kind:'round',w:1.2,d:1.2};
  if(/^(端头挂钩|挂钩端头|hookend)$/.test(t))return {kind:'end',w:.66,d:.16,nominal:true};
- const m=t.match(/^(?:[\p{L}()]{0,18})?(\d{3,4})[*x](\d{3,4})(?:[*x](\d{3,4}))?(?:mm)?$/u);
+ const m=t.replace(/,/g,'.').match(/^([\p{L}()_-]{0,24})(\d{1,4}(?:\.\d{1,4})?)(mm|cm|m)?[*x](\d{1,4}(?:\.\d{1,4})?)(mm|cm|m)?(?:[*xHh](\d{1,4}(?:\.\d{1,4})?)(mm|cm|m)?)?$/u);
  if(!m)return;
- let w=+m[1]/1000,d=+m[2]/1000,h=m[3]?+m[3]/1000:0;
+ const system=m[7]||m[5]||m[3]||(+m[2]<5&&+m[4]<2&&m[2].includes('.')?'m':'mm');
+ const length=(v,u=system)=>+v/(u==='m'?1:u==='cm'?100:1000);
+ let w=length(m[2],m[3]),d=length(m[4],m[5]),h=m[6]?length(m[6],m[7]):0;
  if(w<d)[w,d]=[d,w];
  if(w>4.8||w<.4||d<.11||d>1.8||h>3.4||h&&h<.5)return;
- const kind=d<.25?'end':Math.abs(d-w)<.025&&d>=.8?'round':d>=.91||w>=1.85?'table':d<=.46?'wall':'island';
- return {kind,w,d,h};
+ const hint=({hook:'hook',挂摆边柜挂钩:'hook',挂钩边柜:'hook',display:'display',挂摆边柜:'display',
+  center:'center',中柜:'center',round:'round',圆架:'round',end:'end',封边架:'end',
+  table:'table',四层流水台:'table',四层流水台装配体:'table',steps:'steps',梯台架:'steps'})[m[1]];
+ const square=/^(square|squaretable|方架|方形|方台|方柜|方形柜)$/.test(m[1]);
+ const kind=d<.25?'end':!square&&Math.abs(d-w)<.025&&d>=.8?'round':
+  d<=.46?'wall':square||d>=.91||w>=1.85?'table':'island';
+ return {kind,w,d,h,...(typeof hint==='string'?{hint}:{})};
 }
 function indexByCell(items,k){
  const grid=new Map(),step=1.6*k;
@@ -56,6 +63,11 @@ function pair(p,s,near,k,turn){
  return choice;
 }
 function fit(p,s,lines,boxes,k){
+ const outline=boxes.find(b=>b.closed&&!b.arc&&b.corners===4&&Math.hypot(b.x-p.x,b.y-p.y)<k*.13&&
+  Math.abs(s.w-Math.max(b.w,b.h)/k)<.018&&Math.abs(s.d-Math.min(b.w,b.h)/k)<.018);
+ if(outline&&s.kind==='round'&&s.hint!=='round'&&!boxes.some(b=>b.arc&&Math.hypot(b.x-p.x,b.y-p.y)<k*.13)){
+  s={...s,kind:'table'};
+ }
  if(s.kind==='round'){
   // 同心圆有时由若干段圆弧绘制，中心小圆也可作锚点。
   const arcs=boxes.filter(b=>b.closed&&Math.abs(b.w-b.h)<k*.04&&b.w>.22*k&&b.w<=(s.w+.02)*k&&Math.hypot(b.x-p.x,b.y-p.y)<k*.13);
@@ -64,6 +76,12 @@ function fit(p,s,lines,boxes,k){
   return;
  }
  let e=pair(p,s,lines,k,false)||pair(p,s,lines,k,true);
+ // 填色且描边的柜在 PDF 中也被标为实心。必须同时命中规格、位置和外框，不能把无标注柱子当柜子。
+ if(!e&&outline?.outlined){
+  const vertical=outline.w<outline.h-.01*k;
+  const sign=(vertical?p.v:p.u)<0?-1:1;
+  e={x:outline.x,y:outline.y,u:vertical?0:sign,v:vertical?sign:0};
+ }
  if(!e&&s.kind==='end'){
   const side=pair(p,{...s,w:s.d,d:s.w},lines,k,true);
   if(side)e={...side,u:side.v,v:-side.u};

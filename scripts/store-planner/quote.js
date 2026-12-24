@@ -74,11 +74,15 @@ function summary(m,items,only=false,attach=false,edition){
  const parts=[...title,'\n',label('exportEdition'),': '+edition,'\n',label('theme'),': ',label(themes[m.config.theme]),'\n',label('style'),': ',label(m.config.style==='warm'?'wood':'modern'),
   '\n',label('spacing'),': '+m.config.spacing.toFixed(2)+' m'];
  // 询价只发送所选分区，不发送图形、原文件名、客户文字或其它分区。
- if(m.assumedRoom)parts.push('\n',label('assumedRoom',m.box.w.toFixed(2),m.box.d.toFixed(2)));
+ if(m.customRoom)parts.push('\n',label('roomHint',m.box.w.toFixed(2),m.box.d.toFixed(2),m.door.width.toFixed(2)),
+  ' · ',label(m.door.t>.501?'frontLeft':m.door.t<.499?'frontRight':'frontMiddle'));
+ else if(m.assumedRoom)parts.push('\n',label('assumedRoom',m.box.w.toFixed(2),m.box.d.toFixed(2)));
  if(m.part){
   parts.push('\n',label('cadSection',m.part,m.parts));
   if(m.role)parts.push(' · ',label(m.role));
   parts.push(' · ',label(drawingBasis(m)));
+  if(m.unconfirmed)parts.push('\n',label('candidateCount',m.unconfirmed));
+  if(m.excludedCount)parts.push('\n',label('excludedCount',m.excludedCount));
   if(m.outlineChanged)parts.push(' · ',label('boundaryEdited'));
   if(m.area!==m.paperArea)parts.push('\n',label('insideEstimate',m.paperArea));
   if(m.sales)parts.push('\n',label('salesReported',m.sales));
@@ -108,11 +112,11 @@ function summary(m,items,only=false,attach=false,edition){
   const {id,code,dims,qty,rack}=item;
   const spec=rack.drawing?(rack.estimated?[label('heightEstimate')]:[]):options(m,id);
   item.spec=render(spec);
-  detail.push('\n',label(names[id]),' · '+(rack.drawing?'':code+' ')+'('+dims.join(' × ')+' mm) × '+qty);
+  detail.push('\n',label(names[id]),' · '+(rack.drawing&&!rack.fixture?'':code+' ')+'('+dims.join(' × ')+' mm) × '+qty);
   if(spec.length)detail.push(' · ',...spec);
   if(rack.drawing){
    estimates ||= !!rack.estimated;
-   compact.push('\n',label(names[id]),' '+dims.join('×')+' mm'+(rack.estimated?'*':'')+' × '+qty);
+   compact.push('\n',label(names[id]),' '+(rack.fixture?code+' ':'')+dims.join('×')+' mm'+(rack.estimated?'*':'')+' × '+qty);
   }
  }
  if(estimates)compact.push('\n* ',label('heightEstimate'));

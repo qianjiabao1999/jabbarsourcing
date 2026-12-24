@@ -10,7 +10,7 @@ import {stockList,stockWorkbook} from './stock-list.js';
 import {numberedCanvas} from './stock-drawing.js';
 import {classicInventory} from './classic-stock.js';
 import {CATS,SAMPLES,CONFIG,THEMES,layout,areaLabel,referenceLabel} from './plan.js';
-import {estimatedRoom,recommend} from './recommend.js';
+import {estimatedRoom,recommend,phasedLayout} from './recommend.js';
 import {placementTool} from './placement.js';
 import {adjustRack,placements,restorePlacements} from './arrange.js';
 import {auditProducts,displayCheck,displayPreview} from './display-check.js';
@@ -30,6 +30,8 @@ import {labelZones} from './film.js';
 import {modelFile,saveBlob} from './library.js';
 import {exportSet} from './export-kit.js';
 import {rackNumber} from './rack-label.js';
+import {navigation} from './navigation.js';
+import {showLayouts} from './layout-compare.js';
 import {writeProject,readProject,sectionSnapshot} from './project.js';
 import {recovery} from './recovery.js';
 import {modelStudio,frontView} from './lab.js';
@@ -101,6 +103,10 @@ function notify(msg){
  noticeTimer=setTimeout(()=>n.hidden=true,4700);
 }
 function overlay(){
+ if(view?.active&&state.mode==='inside'&&selectedSpot>=0&&!$('screening').open){
+  const spot=state.model?.tour.spots[selectedSpot];
+  if(!spot||Math.hypot(view.eye[0]-spot.p[0],view.eye[1]-spot.p[1])>.6)markSpot(-1);
+ }
  if(!view?.active||state.mode!=='orbit'||!state.zones)return;
  const g=labels.getContext('2d'),w=stage.clientWidth,h=stage.clientHeight;
  fitView(g,w,h);labelZones(g,view,state.model,w,h);
@@ -148,6 +154,7 @@ function fitWorkArea(){
  const top=el=>Math.round(el.getBoundingClientRect().top+scrollY);
  workspace.style.setProperty('--panel-top',top(workspace)+'px');
  workspace.style.setProperty('--drawing-top',top(stage)+'px');
+ workspace.style.setProperty('--jump-h',$('jump-bar').offsetHeight+'px');
 }
 function moveRackTools(){
  const host=desktop.matches?$('rack-tools'):document.querySelector('.placement-row');
@@ -159,17 +166,34 @@ const panels=new ResizeObserver(()=>{
  cancelAnimationFrame(measureFrame);
  measureFrame=requestAnimationFrame(fitWorkArea);
 });
-for(const el of document.querySelectorAll('header,.intro,.local-info,.notices,#preview .toolbar,#feedback'))panels.observe(el);
+for(const el of document.querySelectorAll('header,.intro,.local-info,.notices,#preview .toolbar,#feedback,#jump-bar'))panels.observe(el);
 desktop.addEventListener('change',moveRackTools);
 window.addEventListener('resize',fitWorkArea);
 moveRackTools();
 for(const k of ['theme','edit-theme'])THEMES.forEach((t,i)=>$(k).add(new Option(t.name,i)));
 CATS.forEach((c,i)=>$('shelf-cat').add(new Option(c.name,i)));
 for(const p of FIXTURES.filter(v=>v.wall))$('same-id').add(new Option(p.name,p.id));
-function mode(key,keep=false){
+const cameras=new Map();
+let selectedSpot=-1;
+const showNavigation=navigation(()=>({
+ model:state.model,flatOnly:failed||!view,
+ position:state.mode==='inside'?view?.pose():null,spot:state.mode==='inside'?selectedSpot:-1
+}),(key,target)=>{
+ mode(key);
+ if(key==='plan')chart.focusRack(target);
+ else if(key==='inside')selectSpot(target);
+ else view.focusRack(target);
+ previewTop();(key==='plan'?flat:$('view')).focus({preventScroll:true});
+});
+function mode(key,keep=false,reset=false){
  const plan=key==='plan',inside=key==='inside',orbit=key==='orbit';
  if(!plan&&(failed||!view||inside&&!state.model.tour.spots.length))return;
- state.mode=key;
+ if(view?.active&&!view.lost&&view.model===state.model&&key!==state.mode&&state.mode!=='plan'){
+  cameras.set(state.mode,{pose:view.pose(),spot:selectedSpot});
+ }
+ if(reset)cameras.delete(key);
+ if(key!=='orbit'||reset)view?.select(null);
+ state.mode=key;$('preview').dataset.mode=key;
  views.forEach(b=>{
   pressing(b,b.dataset.view===key);
   b.disabled=(b.dataset.view==='inside'&&!state.model.tour.spots.length)||(b.dataset.view!=='plan'&&failed);
@@ -178,7 +202,7 @@ function mode(key,keep=false){
  labels.hidden=!orbit||!state.zones;
  const controls=$('tools3d'),parent=plan?$('plan-bar'):stage;
  if(controls.parentElement!==parent)parent.append(controls);
- $('plan-bar').hidden=!plan;controls.hidden=inside;$('walk').hidden=!inside;$('spots').hidden=!inside;
+ $('plan-bar').hidden=!plan;controls.hidden=inside;showNavigation(inside);
  $('reset-camera').disabled=false;
  $('rack-hover').hidden=true;
 
@@ -190,18 +214,33 @@ function mode(key,keep=false){
  $('hint').hidden=plan;$('hint').textContent=inside?uiText.hintWalk:uiText.hintOrbit;
  if(view){
   view.active=!plan;
-  if(view.active&&!keep){view.setMode(key);if(inside){
+  if(inside&&keep)markSpot(selectedSpot);
+  if(view.active&&!keep&&cameras.has(key)){
+   const saved=cameras.get(key);
+   view.place(saved.pose,false);
+   if(inside)markSpot(saved.spot);
+  }else if(view.active&&!keep){view.setMode(key);if(inside){
    const {tour}=state.model;
-   if(tour.cover)view.place(structuredClone(tour.cover),false);
+   if(tour.cover){view.place(structuredClone(tour.cover),false);markSpot(-1)}
    else selectSpot(tour.featured||0);
   }}
  }
- resize();
+ fitWorkArea();resize();
 }
 
+function markSpot(i){
+ selectedSpot=i;
+ const rail=$('spots'),items=[...rail.querySelectorAll('[data-spot]')];
+ items.forEach((t,j)=>pressing(t,j===i));
+ if(items[i])requestAnimationFrame(()=>{
+  if(rail.hidden||!items[i].isConnected||selectedSpot!==i)return;
+  const b=items[i].getBoundingClientRect(),r=rail.getBoundingClientRect();
+  if(b.left<r.left||b.right>r.right)rail.scrollLeft+=(b.left+b.right-r.left-r.right)/2;
+ });
+}
 function selectSpot(i){
  const spot=state.model.tour.spots[i];if(!spot)return;
- [...$('spots').querySelectorAll('[data-spot]')].forEach((t,j)=>pressing(t,j===i));
+ markSpot(i);
  view.spot(spot);
 }
 function addSpots(){
@@ -276,7 +315,7 @@ for(const button of document.querySelectorAll('[data-stock-map]'))button.onclick
 $('add-rack').onclick=()=>{if(currentPlan())place(state.model)};
 // 小屏底部编辑面板借用同一组输入控件。关闭面板也保留待确认的面积。
 const quickPanel=$('quick-panel'),quickFields=$('quick-fields');
-const quickInputs=[area.closest('.field-pair'),$('area-basis'),$('area-info'),$('area-change'),$('reset-scale'),$('apply-area'),$('restore-area'),$('series').closest('label'),$('fronts-box')];
+const quickInputs=[area.closest('.field-pair'),$('area-basis'),$('area-info'),$('area-change'),$('reset-scale'),$('restore-initial'),$('apply-area'),$('restore-area'),$('series').closest('label'),$('fronts-box'),$('strategy-field'),$('compare-goals')];
 $('quick-edit').onclick=()=>{
  quickFields.append(...quickInputs);
  quickPanel.showModal();quickFields.scrollTop=0;
@@ -539,7 +578,8 @@ function sync(preserveArea=false){
  $('source-name').textContent=source.areaOnly?o.area+' m²':source.name;
  $('source-name').title=$('source-name').textContent;
  $('source-type').textContent=sourceType();
- const basis=source.areaOnly?format(uiText.assumedRoom,m.box.w.toFixed(2),m.box.d.toFixed(2)):
+ const basis=source.areaOnly?source.room?format(uiText.roomHint,m.box.w.toFixed(2),m.box.d.toFixed(2),m.door.width.toFixed(2))+' · '+uiText[roomSide(m.door)]:
+  format(uiText.assumedRoom,m.box.w.toFixed(2),m.box.d.toFixed(2)):
   source.starterRoom?uiText.areaPrompt:m.drawn?uiText.drawingPriority:uiText.areaRange;
  $('area-basis').textContent=(o.smart&&!m.drawn?uiText[o.direction]+' · ':'')+basis;
  thumbnail($('thumb'),source,o.area);
@@ -554,6 +594,10 @@ function sync(preserveArea=false){
  $('series').value=o.series;$('fronts').value=o.fronts;
  const drawn=!!m.drawn;
  $('reset-text').textContent=source.cad?uiText.restoreZone:uiText.reset;
+ $('restore-initial').hidden=!source.areaOnly||!source.initialArea||source.initialArea===o.area;
+ $('restore-initial').textContent=format(uiText.restoreInitial,source.initialArea??o.area);
+ $('compare-goals').hidden=$('strategy-field').hidden=drawn||o.series!=='real'||!source.areaOnly&&!o.flow;
+ $('strategy').value=o.strategy||'balanced';
  $('cad-result').hidden=!source.cad;
  $('cad-result').textContent=source.cad?[areaLabel(source.cad,source.cad.active,m.role),
   uiText[drawingBasis(m)],
@@ -587,6 +631,8 @@ function sync(preserveArea=false){
  $('scale-tip').textContent=format(uiText.standardSizes,a.w,b.w);
  $('parts-tip').textContent=format(uiText.sizeKey,[a.w,a.d,a.h].join(' × '),[b.w,b.d,b.h].join(' × '));
  const notes=[...m.notes],inventory=m.inventory;
+ if(m.unconfirmed)notes.unshift(format(uiText.candidateCount,m.unconfirmed));
+ if(m.excludedCount)notes.unshift(format(uiText.excludedAreas,source.cad.excluded.join(' / ')));
  const pending=m.units.filter(r=>r.type!=='counter'&&r.cat===UNASSIGNED).length;
  if(pending)notes.push(uiText.unassigned+' × '+pending+' · '+uiText.pendingDisplay);
  if(drawn)$('scale-tip').textContent=uiText.cadQuote;
@@ -712,7 +758,7 @@ function sync(preserveArea=false){
 function apply(source,config,model=null,keep=false,record=true,restoredTag=null){
  // 局部编辑只更新已应用的布局，不能把输入中的新面积回写为旧值并解锁报价。
  const preserveArea=source===state.source&&config.area===state.config?.area&&readArea(area.value)!==config.area;
- const next=classify(model||layout(source,config));next.tour=routeMap(next);
+ const next=classify(model||layout(source,config));next.tour=preparedTours.get(next)??routeMap(next);
  // 按同一张图的原始坐标保留机位。入口或面积改变时坐标系和朝向要同时转换。
  const previous=state.model,same=source.image===state.source?.image&&previous?.part===next.part;
  const base=same?previous:source.cad?state.source?.sections?.get(source.cad.active)?.model:null;
@@ -728,9 +774,18 @@ function apply(source,config,model=null,keep=false,record=true,restoredTag=null)
  config=next.config;
  if(next.glazing&&!source.saved)throw Error(uiText.glassOverlap);
  next.inventory=next.config.series==='classic'?classicInventory(next):fixtureInventory(next);
+ if(next.drawn&&next.units.some(r=>r.fixture)){
+  const actual=fixtureInventory(next);
+  for(const [id,row] of actual.rows)next.inventory.rows.set(id,row);
+  for(const [id,n] of actual.counts)next.inventory.counts.set(id,(next.inventory.counts.get(id)||0)+n);
+  next.inventory.misses+=actual.misses;
+  next.inventory.shortages.push(...actual.shortages);
+ }
  next.inventory.audit=auditProducts(next);
  const before=keep&&view?view.pose():null;
  if(view)view.setModel(next);
+ if(!keep){cameras.clear();selectedSpot=-1}
+ else if(cameras.has('inside')&&!next.tour.canStand?.(cameras.get('inside').pose.eye))cameras.delete('inside');
  if(state.model&&record){
   // 撤销无需保存渲染缓存和漫游网格；不同图纸和自建资产只保留最近的上一套。
   if(source.image!==state.source.image||config.assets!==state.config.assets)historyPlans.length=0;
@@ -782,14 +837,45 @@ function sample(i,starterRoom=false){
  }
 }
 function showGap(){$('gap-n').value=(+$('gap').value/100).toFixed(2)+' m'}
+function roomSide(door){return door.t<.499?'frontRight':door.t>.501?'frontLeft':'frontMiddle'}
 function estimateSource(source,a){
- const room=estimatedRoom(a);
- const door={...room.door,width:Math.min(1.9,Math.max(1.25,Math.sqrt(a)*.18))};
+ const room=estimatedRoom(a,source.room);
+ const door={...room.door,width:room.door.fixed??Math.min(1.9,Math.max(1.25,Math.sqrt(a)*.18))};
  return {...sampleSource({...room,door,precise:true,name:uiText.areaPlan}),
   isSample:false,areaOnly:true,initialArea:source.initialArea,initialTheme:source.initialTheme,confident:true,found:true,
-  onlyRacks:source.onlyRacks,attachFit:source.attachFit,reviewScope:source.reviewScope};
+  room:source.room,onlyRacks:source.onlyRacks,attachFit:source.attachFit,reviewScope:source.reviewScope};
 }
-function update(change){
+const preparedTours=new WeakMap();
+async function prepare(source,config,accept=()=>true){
+ if(config.area<900){
+  const m=recommend(source,config);
+  return accept(m)?m:null;
+ }
+ const main=document.querySelector('main'),dlg=$('layout-progress');
+ if(dlg.open||main.inert)return null;
+ const split=config.smart&&!source.cad?.original;
+ const advance=async n=>{
+  $('phase-label').textContent=n===4?uiText.building:n===3?uiText.checkingPaths:
+   uiText.arrangingShelves+(split?' · '+(n===1?uiText.along:uiText.across):'…');
+  $('layout-meter').value=n;
+  await new Promise(done=>requestAnimationFrame(()=>setTimeout(done,0)));
+  if(!dlg.open)throw dlg;
+ };
+ dlg.showModal();main.setAttribute('aria-busy','true');main.inert=true;
+ try{
+  const m=await phasedLayout(source,config,advance);
+  if(!accept(m))return null;
+  await advance(3);
+  preparedTours.set(m,routeMap(classify(m)));
+  await advance(4);
+  return m;
+ }catch(e){if(e===dlg)return null;throw e}
+ finally{
+  main.inert=false;main.removeAttribute('aria-busy');
+  if(dlg.open)dlg.close();
+ }
+}
+async function update(change){
  // 切换品类、系列或样式不会替用户按下“应用面积”，也不会丢掉尚未输入完的数字。
  const explicit=!Object.keys(change).length;
  const a=explicit?readArea(area.value):state.config.area;
@@ -800,19 +886,23 @@ function update(change){
   const estimate=explicit&&(source.starterRoom||source.areaOnly);
   if(!(estimate&&source.starterRoom)&&next.area===state.config.area&&Object.keys(change).every(k=>next[k]===state.config[k])){warning();return}
   if(estimate){
+   next.strategy??='balanced';
    if(source.starterRoom){next.flow=true;next.smart=!source.fixedAxis}
    source=estimateSource(source,a);
   }
   if('smart' in change&&source.starterRoom)source={...source,fixedAxis:!change.smart};
   const preserve=next.area===state.config.area&&Object.keys(change).every(k=>k==='style'||k==='exhibits'||k==='showPegs');
-  const m=preserve?layout(source,next):recommend(source,next);
-  if(!carryChanges(state.model,m)){
+  const m=preserve?layout(source,next):await prepare(source,next,v=>carryChanges(state.model,v));
+  if(!m||preserve&&!carryChanges(state.model,m)){
    sync(readArea(area.value)!==state.config.area);
    if(explicit)area.focus();
    return;
   }
   apply(source,next,m,preserve);
- }catch(e){sync(!explicit&&readArea(area.value)!==state.config.area);warning(e.message)}
+ }catch(e){
+  sync(!explicit&&readArea(area.value)!==state.config.area);
+  if(explicit)warning(e.message);else notify(e.message);
+ }
 }
 function compatibleGeometry(before,after){
  return !!before.drawn===!!after.drawn&&['area',...(before.drawn?[]:['spacing']),'direction','series','walls','cash'].every(k=>before.config[k]===after.config[k])&&
@@ -877,6 +967,24 @@ $('show-pegs').onchange=()=>update({showPegs:$('show-pegs').checked});
 $('theme').onchange=()=>update({theme:+$('theme').value});
 $('series').onchange=()=>update({series:$('series').value});
 $('fronts').onchange=()=>update({fronts:$('fronts').value});
+$('strategy').onchange=()=>update({strategy:$('strategy').value});
+$('compare-goals').onclick=async()=>{
+ if(!currentPlan()||reading||drafts.busy||state.model.drawn)return;
+ const {source,config,model}=state;
+ const button=$('compare-goals'),designs=[];
+ button.disabled=true;
+ try{
+  for(const strategy of ['balanced','capacity','experience']){
+   const candidate=config.strategy===strategy?model:await prepare(source,{...config,strategy});
+   if(!candidate||state.model!==model)return;
+   designs.push(candidate);
+  }
+  showLayouts(designs,config.strategy,choice=>{
+   if(state.model===model)update({strategy:choice.config.strategy});
+  },true);
+ }catch(e){notify(e.message)}
+ finally{button.disabled=false}
+};
 $('style').onchange=()=>update({style:$('style').value});
 $('gap').oninput=showGap;$('gap').onchange=()=>update({spacing:+$('gap').value/100});
 document.querySelectorAll('[data-dir]').forEach(b=>b.onclick=()=>update(b.dataset.dir==='smart'?
@@ -891,11 +999,15 @@ $('undo-placement').onclick=$('undo-design').onclick=()=>{
   changed=previous.changed;notify(uiText.undone);
  }catch(e){historyPlans.push(previous);notify(e.message)}
 };
-$('start-over').onclick=async()=>{
+$('start-over').onclick=()=>resetDesign(false);
+$('restore-initial').onclick=()=>resetDesign(true);
+async function resetDesign(original){
  if(drafts.busy||reading)return;
  const {source,config,model}=state;
  const {cad}=source,part=cad?.parts[cad.active];
- const next={...CONFIG,series:config.series,area:part?.area??source.initialArea??config.area,theme:source.initialTheme??config.theme,custom:config.custom,assets:config.assets,exhibits:!!displays.toys};
+ if(!currentPlan())return;
+ const next={...CONFIG,series:config.series,area:part?.area??(source.areaOnly&&!original?config.area:source.initialArea??config.area),theme:source.initialTheme??config.theme,custom:config.custom,assets:config.assets,exhibits:!!displays.toys};
+ if(source.areaOnly)next.strategy='balanced';
  try{
   let target=source.areaOnly?estimateSource(source,next.area):source;
   if(part){
@@ -903,24 +1015,27 @@ $('start-over').onclick=async()=>{
    // 只清除本区的几何和陈列调整，其他分区以及用户选择的报价范围不变。
     target={...partSource(source,cad.active),sections:source.sections,pendingZones:source.pendingZones,onlyRacks:source.onlyRacks,
     initialArea:part.area,initialTheme:next.theme,role:source.role};
+   delete target.cad.include;delete target.cad.selected;
    target.cad.original=part.marks.length>0;
    if(source.sales<=part.area)target.sales=source.sales;
    if(source.sheet)target.image=source.image;
   }
   if(!target.cad?.original&&(source.areaOnly||config.flow)){next.flow=true;next.smart=true}
-  const reset=recommend(target,next);
-  if(!confirm(part?uiText.restoreZoneCheck:format(uiText.resetLayout,model.info.count,reset.info.count)))return;
+  const reset=await prepare(target,next);
+  if(!reset)return;
+  const summary=format(uiText.areaChange,model.area,reset.area)+'\n'+format(uiText.resetLayout,model.info.count,reset.info.count);
+  if(!confirm((part?uiText.restoreZoneCheck+'\n':'')+summary))return;
   if(!await drafts.beforeReset())return notify(uiText.draftError);
   if(state.model!==model||reading||drafts.busy)return;
   apply(target,next,reset);
  }catch(e){notify(e.message);return}
  notify(uiText.defaults);
-};
+}
 
 function designOptions(source,changes,previous){
  const cfg={...state.config,...previous?.config,custom:state.config.custom,assets:state.config.assets,...changes};
- if(source.cad?.original){delete cfg.smart;delete cfg.flow}
- else if(!previous||previous.drawn){cfg.smart=true;cfg.flow=true}
+ if(source.cad?.original){delete cfg.smart;delete cfg.flow;delete cfg.strategy}
+ else if(!previous||previous.drawn){cfg.smart=true;cfg.flow=true;cfg.strategy='balanced'}
  if((previous||state.model).drawn&&!source.cad?.original&&Object.keys(realMeshes).length===7)cfg.series='real';
  return cfg;
 }
@@ -929,7 +1044,7 @@ function compareLayout(source,changes,previous){
  const edits=previous&&placements(previous);
  return edits&&compatibleGeometry(previous,next)?restorePlacements(next,edits):next;
 }
-const edit=editor((source,changes)=>{
+const edit=editor(async(source,changes)=>{
  // 一旦用户亲自校准边界/入口，后续面积修改须沿用这张图。
  if(source.areaOnly){source.areaOnly=false;source.saved=true}
  source.starterRoom=false;
@@ -944,14 +1059,13 @@ const edit=editor((source,changes)=>{
  const cfg=designOptions(source,changes,previous);
  if(!source.initialArea){source.initialArea=cfg.area;source.initialTheme=cfg.theme}
  const prev=state.mode;
- const next=recommend(source,cfg);
-  if(!previous&&next.drawn&&(next.area!==next.paperArea||next.outlineChanged)){
+ const next=await prepare(source,cfg,candidate=>!previous||carryChanges(previous,candidate));
+ if(!next)return false;
+ if(!previous&&next.drawn&&(next.area!==next.paperArea||next.outlineChanged)){
    const original=layout({...source,...source.cad.parts[source.cad.active],windows:[],sales:undefined},{...cfg,area:next.paperArea});
   if(!confirm(scaleText(original,next)))return false;
  }
- if(previous){
-  if(!carryChanges(previous,next))return false;
- }else if(!sibling&&changed&&(!state.source.isSample||placements(state.model)||state.model.units.some(r=>r.manual||r.fixedFixture))&&!replaceOK())return false;
+ if(!previous&&!sibling&&changed&&(!state.source.isSample||placements(state.model)||state.model.units.some(r=>r.manual||r.fixedFixture))&&!replaceOK())return false;
  try{state.mode=failed?'plan':'orbit';apply(source,cfg,next)}catch(e){state.mode=prev;throw e}
  if(freshDrawing)fileAlert();
  requestAnimationFrame(previewTop);
@@ -995,6 +1109,21 @@ $('models').onclick=modelStudio(()=>state.config,(custom,assets)=>{
 },notify);
 
 const freshArea=$('fresh-area'),freshBuild=$('fresh-build'),examples=$('samples-dlg');
+const widthInput=$('room-width'),doorInput=$('room-door'),sideInput=$('room-side'),goalInput=$('fresh-strategy');
+goalInput.replaceChildren(...[...$('strategy').options].map(o=>o.cloneNode(true)));
+function roomFields(a){
+ const width=widthInput.value.trim()?readArea(widthInput.value,1.8):undefined;
+ const door=doorInput.value.trim()?readArea(doorInput.value,.65):undefined;
+ const side=+sideInput.value;
+ const room={width,door,side};
+ const {outline}=estimatedRoom(a,room),w=outline[1][0],d=outline[2][1];
+ const bad=width!==undefined&&(!width||Math.min(w,d)<1.8||Math.max(w,d)>Math.max(110,Math.sqrt(a)*2.5)+1e-6);
+ const invalidDoor=door!==undefined&&(!door||door>w||door>110);
+ widthInput.setAttribute('aria-invalid',String(!!a&&bad));
+ doorInput.setAttribute('aria-invalid',String(!!a&&invalidDoor));
+ $('room-size').textContent=a&&!bad?w.toFixed(2)+' × '+d.toFixed(2)+' m':'';
+ return {room:width||door||side?room:undefined,error:bad?uiText.narrowShop:invalidDoor?uiText.doorRange:'',field:bad?widthInput:doorInput};
+}
 function freshError(message=''){
  $('fresh-error').textContent=message;
  freshArea.setAttribute('aria-invalid',String(!!message));
@@ -1002,24 +1131,36 @@ function freshError(message=''){
 $('samples').onclick=()=>{
  if(!currentPlan())return;
  freshArea.value=String(state.config.area);freshError();
+ const room=state.source.room;
+ widthInput.value=room?.width??'';doorInput.value=room?.door??'';
+ sideInput.value=String(room?.side||0);goalInput.value=state.config.strategy||'balanced';
+ $('room-details').open=!!room;
+ roomFields(state.config.area);
  examples.showModal();examples.scrollTop=0;
 };
-freshArea.oninput=()=>freshError(freshArea.value&&!readArea(freshArea.value)?areaError:'');
+for(const input of [freshArea,widthInput,doorInput,sideInput])input.oninput=()=>{
+ const a=readArea(freshArea.value),fields=roomFields(a);
+ freshError(!a?freshArea.value?areaError:'':fields.error);
+ freshArea.setAttribute('aria-invalid',String(!!freshArea.value&&!a));
+};
 freshArea.onkeydown=e=>{if(!e.isComposing&&e.key==='Enter'){e.preventDefault();freshBuild.click()}};
 freshBuild.onclick=async()=>{
  const a=readArea(freshArea.value);
  if(!a){freshError(areaError);freshArea.focus();return}
+ const {room,error,field}=roomFields(a);
+ if(error){freshError(error);freshArea.setAttribute('aria-invalid','false');$('room-details').open=true;field.focus();return}
  const {config,model}=state;
  if(drafts.busy||reading||!replaceOK())return;
  freshBuild.disabled=true;
  try{
-  const source=estimateSource({initialArea:a,initialTheme:config.theme},a);
-  const opts={...CONFIG,area:a,theme:config.theme,style:config.style,
+  const source=estimateSource({initialArea:a,initialTheme:config.theme,room},a);
+  const opts={...CONFIG,area:a,theme:config.theme,style:config.style,strategy:goalInput.value,
    series:Object.keys(realMeshes).length===7?'real':'classic',exhibits:config.exhibits,
    custom:config.custom,assets:config.assets,smart:true,flow:true};
+  const next=await prepare(source,opts);
+  if(!next)return;
   if(!await drafts.beforeReset())throw Error(uiText.draftError);
   if(!examples.open||model!==state.model||readArea(freshArea.value)!==a)return;
-  const next=recommend(source,opts);
   const previous=state.mode;
   try{state.mode=failed?'plan':'orbit';apply(source,opts,next)}
   catch(e){state.mode=previous;throw e}
@@ -1043,7 +1184,7 @@ $('details-button').onclick=()=>{
  $('details').showModal();$('details').querySelector('.list-scroll').scrollTop=0;
 };
 views.forEach(b=>b.onclick=()=>{
- mode(b.dataset.view);
+ if(state.mode!==b.dataset.view)mode(b.dataset.view);
  if(innerHeight<=540&&!document.body.classList.contains('wide'))previewTop();
 });
 $('overlay-btn').onclick=()=>{
@@ -1053,7 +1194,7 @@ $('overlay-btn').onclick=()=>{
 const zoom=f=>state.mode==='plan'?chart.zoom(f):view.zoomBy(f);
 $('zoom-in').onclick=()=>zoom(1.35);
 $('zoom-out').onclick=()=>zoom(1/1.35);
-$('reset-camera').onclick=()=>state.mode==='plan'?chart.reset():mode(state.mode);
+$('reset-camera').onclick=()=>state.mode==='plan'?chart.reset():mode(state.mode,false,true);
 function expand(){
  const on=document.body.classList.toggle('wide'),btn=$('expand');
  pressing(btn,on);btn.title=on?uiText.collapse:uiText.expand;
@@ -1304,7 +1445,7 @@ async function boot(){
   stamp=performance.now();
  }
  for(const p of FIXTURES){
-  realMeshes[p.id]=await importItem(textToBytes(realData[p.id]),p.id);
+  realMeshes[p.id]=await importItem(textToBytes(realData[p.id]),p.id,true,true);
   await advance();
  }
  try{
@@ -1354,7 +1495,7 @@ async function boot(){
    }
    quoteLabels(state.model.info.count);
    checkEditTime();
-   if($('notice').textContent===uiText.draftRestored)notify('');
+   $('draft-event').hidden=true;
   }
  }
  try{

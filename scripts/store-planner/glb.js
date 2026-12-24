@@ -86,7 +86,23 @@ export const textToBytes=text=>{
  if(typeof text!=='string'||text.length>4*MB)throw Error(uiText.largeModels);
  return Uint8Array.fromBase64?Uint8Array.fromBase64(text).buffer:Uint8Array.from(atob(text),c=>c.charCodeAt(0)).buffer;
 };
-export async function importItem(data,id,allowLOD=true){
+// 内置挂钩柜：每个 6 mm 杆件有 642 个面。按源件局部外框生成远景杆、底座和弯头，
+// 复用原来的 48 个变换，不改变柜体、层板、贴图、近景和 GLB 导出的几何数据。
+function distantPeg(raw){
+ raw.computeBoundingBox();
+ const {min,max}=raw.boundingBox,w=max.x-min.x,h=max.y-min.y,d=max.z-min.z;
+ if(Math.abs(w-.02)>.0001||Math.abs(h-.021)>.0001||Math.abs(d-.30978)>.0002)return;
+ const pieces=[
+  new T.BoxGeometry(w,h,.001).translate(0,0,min.z+.0005),
+  new T.BoxGeometry(w,h,.001).translate(0,0,min.z+.0215),
+  new T.BoxGeometry(.006,.006,d-.024).translate(0,0,min.z+d/2+.009),
+  new T.BoxGeometry(.006,.011,.006).translate(0,.0025,max.z-.003)
+ ];
+ const parts=pieces.map(p=>p.toNonIndexed()),out=mergeGeometries(parts,false);
+ for(const part of pieces.concat(parts))part.dispose();
+ return out;
+}
+export async function importItem(data,id,allowLOD=true,builtIn=false){
  const triangles=inspect(data,id);
  const loader=new GLTFLoader();
  let scene;
@@ -101,7 +117,7 @@ export async function importItem(data,id,allowLOD=true){
  if(base(id)?.special&&(dims.w!==900||dims.d!==820||dims.h!==1500))throw Error(uiText.counterEnvelope);
  if(Object.entries(dims).some(([k,v])=>v<rules[k][0]||v>rules[k][1]))throw Error(format(uiText.dimsExceeded,[dims.w,dims.d,dims.h].join(' × ')));
  const local=new T.Matrix4().makeScale(1/xyz.x,1/xyz.y,1/xyz.z).multiply(new T.Matrix4().makeTranslation(-ctr.x,-ctr.y,-ctr.z));
- const buckets=new Map(),shelves=[];
+ const buckets=new Map(),shelves=[],low=new Map();
  scene.traverse(o=>{
   if(!o.isMesh)return;
   if(o.isInstancedMesh||o.isSkinnedMesh||Array.isArray(o.material))throw Error(uiText.modifiers);
@@ -114,7 +130,12 @@ export async function importItem(data,id,allowLOD=true){
   if(!geometry.attributes.normal)geometry.computeVertexNormals();
   const pos=geometry.getAttribute('position');
   if(!geometry.attributes.uv)geometry.setAttribute('uv',new T.Float32BufferAttribute(new Float32Array(pos.count*2),2));
-  geometry.applyMatrix4(local.clone().multiply(o.matrixWorld));
+  const matrix=local.clone().multiply(o.matrixWorld);
+  if(builtIn&&id==='real_hook'&&pos.count===642*3){
+   const peg=distantPeg(geometry);
+   if(peg)low.set(geometry,peg.applyMatrix4(matrix));
+  }
+  geometry.applyMatrix4(matrix);
   if(o.matrixWorld.determinant()<0){
    for(const a of Object.values(geometry.attributes)){
     for(let i=0;i<a.count;i+=3)for(let k=0;k<a.itemSize;k++){
@@ -127,16 +148,20 @@ export async function importItem(data,id,allowLOD=true){
  });
 
  if(!buckets.size||buckets.size>65)throw Error(uiText.materials);
- const parts=[];
+ const parts=[],small=[];
  for(const [mat,list] of buckets){
   const geometry=mergeGeometries(list,false);
   if(!geometry)throw Error(uiText.normals);
   const material=new T.MeshPhongMaterial({color:mat.color,map:mat.map||null,side:T.DoubleSide,shininess:25,specular:0x202020,transparent:mat.transparent,opacity:mat.opacity});
-  parts.push({geometry,material});list.forEach(g=>g.dispose());
+  parts.push({geometry,material});
+  if(low.size===48)small.push({geometry:list.some(g=>low.has(g))?mergeGeometries(list.map(g=>low.get(g)||g),false):geometry,material});
+  list.forEach(g=>g.dispose());
  }
+ low.forEach(g=>g.dispose());
  scene.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}});
  const levels=shelves.sort((a,b)=>a-b).map(v=>v/xyz.y);
  const result={data,triangles,dims,levels,parts};
+ if(small.length)result.small={parts:small,triangles:small.reduce((n,p)=>n+p.geometry.attributes.position.count/3,0)};
  if(allowLOD&&compactPack[id]){
   // 只有原封不动的内置几何体才使用专门减面的副本；不替换客户后续导入的模型。
   if(bytesToText(data)===nativePack[id]){

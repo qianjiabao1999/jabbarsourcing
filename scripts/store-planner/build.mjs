@@ -12,7 +12,7 @@ const output=join(root,'assets/store-planner');
 const read=p=>readFile(join(src,p),'utf8');
 const pkg=JSON.parse(await read('../../package.json'));
 const origin='https://www.jabbarsourcing.com';
-const version='studio-20261224a';
+const version='studio-20261224b';
 const codes=['zh','en','es','ar','fr','pt','ru','de','it','tr'];
 const languages=['中文','English','Español','العربية','Français','Português','Русский','Deutsch','Italiano','Türkçe'];
 const home=l=>l==='zh'?'/':'/'+l+'/';
@@ -99,6 +99,11 @@ for(const [i,l] of codes.entries()){
   assert(Object.hasOwn(tags,key),key);
   return tags[key];
  });
+ const ids=new Set();
+ for(const [,id] of html.matchAll(/\sid="([^"]+)"/g)){
+  assert(!ids.has(id),l+' 设计室元素编号重复：'+id);
+  ids.add(id);
+ }
  const inquiry=await readFile(join(root,home(l),'inquiry/index.html'),'utf8');
  assert(inquiry.includes('data-plan-ready="'+escape(t.quoteReady)+'" data-plan-retry="'+escape(t.quoteRetry)+'"'),l+' 询价页提示与设计室不同步');
  // 共享少量本地词条供询价草稿切换语言；不向设计页或服务器回传草稿。

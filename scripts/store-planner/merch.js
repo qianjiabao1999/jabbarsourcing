@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {uiText} from './uiText.js';
+import {detailView} from './detail-view.js';
 import {realMeshes} from './fixtures.js';
 import {positions,showsHanging,hookRows,hooksPerRow} from './fixture-stock.js';
 import {classicSlots,decks,bay,adjacent as nextBay} from './classic-stock.js';
@@ -229,6 +230,8 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
  };
  const walls=[],batches=new Map(),sides=[];
  const box=model.box,n=model.info.count;
+ const level=!archive&&!solo&&n>=450?detailView(compact):null;
+ let proxy=null,buildProgress=1;
  // 原图按标称长度铺满，柜数不再能代表商品量。按全量试摆的面数预判，
  // 只给内置商品切换已有的轻量版或低面数外形，用户上传的 GLB 与导出不替换。
  let faces=0,liteFaces=0;
@@ -255,9 +258,10 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
    if(mat!=='ao'&&mat!=='soft'&&mat!=='outdoor')archive({name:piece||mat,groupId,productId,phase,geometry:geo[g],material:mats[mat],matrix,c});
    return;
   }
-  const key=[parent.id,g,mat,phase].join('~');
+  const key=[parent.id,g,mat,phase,!!proxy].join('~');
   if(!batches.has(key))batches.set(key,{parent,g,mat,phase,transforms:[],colors:[]});
   const b=batches.get(key);
+  if(proxy)(b.items??=[]).push(proxy);
   const off=b.colors.length;
   matrix.toArray(b.transforms,off/3*16);color.set(c).toArray(b.colors,off);
  }
@@ -457,7 +461,12 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
     if(material.map)mats[key].map=material.map.clone();
    }
    piece='Blender-'+id+'-'+(i+1);
+   // 挂钩柜远景只替换 48 根细钩所在的网格，靠近时还原同一柜体的原件。
+   if(level&&id==='real_hook'&&item===raw.small&&raw.parts[i].geometry!==geometry){
+    proxy={parts:[raw.parts[i]],triangles:raw.parts[i].geometry.attributes.position.count/3};
+   }
    part(key,x,y+h/2,z,w,h,d,'#ffffff',key,0,angle);
+   proxy=null;
   });
   piece='';
  }
@@ -491,6 +500,7 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
    for(let row=0;row<hookRows;row++)for(let j=0;j<hooksPerRow;j++){
     const x=-.41188+.11*j,y=.68114+.22*row,z=.112;
     const tint=COLORS[k][(Math.floor(j/2)+row)%COLORS[k].length];
+    if(level){cube(x,y-.089,z,.087,.153,.023,tint);continue}
     if(archive)productId='hanging-'+(++itemNo);
     piece='Hanging accessory';
     part('handle',x,y,z,.041,.041,.03,'#c4b9a2','ceramic');
@@ -548,6 +558,11 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
   const w=p.w/1000,h=p.h/1000,d=p.d/1000;
   if(archive)productId=p.id+'-'+(++itemNo);
   counts.set(p.id,(counts.get(p.id)||0)+1);
+  if(level&&imported[p.id]?.small){
+   proxy=imported[p.id];
+   part(/^(mug|bowl|flask|cream|tin|jar|wash|pump)$/.test(p.id)?'tube':'box',x,y+h/2,z,w,h,d,c,'matte',0,angle);
+   proxy=null;return;
+  }
   if(imported[p.id]&&!((software||minimal)&&imported[p.id].small)){
    external(p.id,x,y,z,w,h,d,angle);productId='';return;
   }
@@ -743,7 +758,7 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
    const c=plus(r.c,mul(r.U,.34));
    if(!model.blocks.some(t=>dist(c,t.c)<1.05))sign(c,r.cat,[1,0]);
   }
-  const cash=model.units.find(r=>r.type==='counter');if(cash)sign(cash.c,uiText.checkout,[1,0]);
+  for(const r of model.units)if(r.type==='counter')sign(r.c,uiText.checkout,r.U);
  }
  const pickables=[];
  emitting=true;
@@ -787,12 +802,14 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
   mesh.receiveShadow=b.mat==='matte'||b.mat==='ceramic';
   mesh.userData.step=b.phase;
   b.parent.add(mesh);
+  if(b.items)level.register(mesh,b.items);
  }
  batches.clear();
  return {
   root,pickables,counts,sampled,misses,ceiling,externalFaces,
   shortages:model.units.filter(r=>emptyLevels.has(r.id)).map(rack=>({rack,levels:[...emptyLevels.get(rack.id)]})),
   build(t=1){
+    buildProgress=t;
     const factors=[Math.min(1,t*3),Math.min(1,Math.max(0,t*3-1)),Math.max(0,t*3-2)];
     root.traverse(o=>{
      if(!o.isInstancedMesh)return;
@@ -803,6 +820,7 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
   },
   cut(camera,interior){
    ceiling.visible=interior;
+   level?.refresh(camera,interior,buildProgress);
    const aim=new T.Vector3();camera.getWorldDirection(aim);
    for(const {group,V} of walls)group.visible=interior||dot(V,[aim.x,aim.z])<.0002;
   },

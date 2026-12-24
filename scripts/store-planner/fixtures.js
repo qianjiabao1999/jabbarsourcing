@@ -12,6 +12,14 @@ export const FIXTURES=[
 export const fixtures=Object.fromEntries(FIXTURES.map(p=>[p.id,p]));
 export const realMeshes={};
 export const byKey=k=>fixtures['real_'+k];
+// 原图仅按完整的毫米外廓和用途配型，缺高度或同尺寸无依据时保留图纸模型。
+export function matchingModels(mark){
+ if(!mark.h||mark.use||mark.kind==='acrylic'||mark.kind==='end')return [];
+ return FIXTURES.filter(f=>
+  Math.abs(f.w-mark.w*1000)<.5&&Math.abs(f.d-mark.d*1000)<.5&&Math.abs(f.h-mark.h*1000)<.5&&
+  (f.wall?'wall':f.key==='center'?'island':f.key==='round'?'round':'table')===mark.kind&&
+  (!mark.hint||mark.hint===f.key));
+}
 export const series=['real','center','end','table','steps','round','classic'];
 export const fronts=['mix','display','hook'];
 export const faceSpan=r=>{

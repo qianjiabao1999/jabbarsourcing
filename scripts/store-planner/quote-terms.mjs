@@ -9,10 +9,10 @@ export const productTerms=[
  ...Object.values(products),'mug','flask','basket','towel','cleaner','pump','perfume','cream','lipstick','snack','can','cereal',
  'gift','bear','duck','pocketCup','organizer','travel','miniTin','roadster','notebook','pencilBox','penCase'];
 export const terms=[...new Set([...themes,...departments,...Object.values(names),...productTerms,
- 'depthShort','heightShort','checkSpace','assumedRoom',
+ 'depthShort','heightShort','checkSpace','assumedRoom','roomHint','frontMiddle','frontLeft','frontRight',
  'cadSection','cadCounts','cadQuote','cadConflict','cadLoose','cadMissed','cadAuto','cadOriginal','cadDetailed',
  'leftZone','rightZone','lowerFloor','upperFloor','insideEstimate','salesReported','revisedPlan','boundaryEdited',
- 'suggestedStock','omittedChanges',
+ 'suggestedStock','omittedChanges','candidateCount','excludedCount',
  'heightEstimate','endAccessory','fromPlan','defaultSize',
  'noteLimit','refreshNote','exportEdition','stockScope','quoteCopy','quoteCopied','copyManually',
  'planHide','planExcess','pickAll','pickReady','pickReview','pickQuantity',

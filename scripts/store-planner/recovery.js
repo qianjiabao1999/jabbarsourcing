@@ -55,6 +55,9 @@ export function recovery(get,accept,notify,fail){
  let committed=false,fork=false,revision=null,generation=0,activeImage=null;
  let pendingArea=false,nextArea,lastText='';
  const display=text=>{
+  if(text!==uiText.draftReady&&text!==uiText.draftSaving){
+   $('draft-event').hidden=true;label.removeAttribute('title');
+  }
   lastText=text;
   const caption=pendingArea&&text===uiText.draftReady?
    format(Number.isFinite(nextArea)?uiText.savedPendingArea:uiText.savedArea,get().config.area,nextArea):text;
@@ -63,6 +66,11 @@ export function recovery(get,accept,notify,fail){
  function pending(value,area){
   pendingArea=value;nextArea=area;
   if(lastText)display(lastText);
+ }
+ function savedNotice(text){
+  const event=$('draft-event');
+  event.textContent=text;event.hidden=false;
+  label.title=text;
  }
  const status=()=>display(!db?uiText.draftError:!toggle.checked?uiText.draftPaused:active?uiText.draftReady:uiText.drafts);
  const hide=()=>{panel.hidden=true;previous=null};
@@ -75,6 +83,7 @@ export function recovery(get,accept,notify,fail){
  function save(){
   if(!ready||!db||!toggle.checked||!get().model)return;
   const serial=++seq,epoch=generation;
+  $('draft-event').hidden=true;label.removeAttribute('title');
   committed=false;
   display(uiText.draftSaving);
   hide();
@@ -111,7 +120,7 @@ export function recovery(get,accept,notify,fail){
     if(!same())return false;
     sessionStorage.setItem(marker,row.id);
     sessionStorage.removeItem(copyMarker);
-    if(!written||separate)notify(uiText.draftCopy);
+    if(!written||separate)savedNotice(uiText.draftCopy);
     committed=true;status();return true;
    }).catch(()=>{if(serial===seq){assets=null;error()}return false});
   }catch{error();last=null}
@@ -149,7 +158,7 @@ export function recovery(get,accept,notify,fail){
     if(fork)sessionStorage.setItem(copyMarker,id);
     else sessionStorage.removeItem(copyMarker);
    }else reset();
-   status();notify(uiText.draftRestored);
+   status();savedNotice(uiText.draftRestored);
   }catch{
    manager.close();error();fail(uiText.draftError);
   }finally{busy=false}

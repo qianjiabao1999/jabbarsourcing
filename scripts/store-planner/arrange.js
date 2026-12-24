@@ -71,7 +71,7 @@ export function adjustRack(model,r,remove=false){
   if(warning)throw Error(warning);
   if(i>=0)units[i]=position({...r,manual:!!units[i].manual||units[i].cat!==r.cat});
   else{
-   if(!added.test(r.id)||units.length>=MAX_RACKS+Number(units.some(r=>r.type==='counter')))throw Error(uiText.badPlan);
+   if(!added.test(r.id)||units.length>=MAX_RACKS+units.filter(r=>r.type==='counter').length)throw Error(uiText.badPlan);
    units.push(position(r));
   }
  }
@@ -104,8 +104,9 @@ export function restorePlacements(m,edits){
   const basis=row[5],template=basis&&m.units.find(r=>r.id===basis);
   if(row.length===6&&(!added.test(id)||!template?.drawing))throw Error(uiText.badPlan);
   const source=template||original;
-  if(source?.drawing&&key!==source.type)throw Error(uiText.mismatchModel);
+  if(source?.drawing&&key!==(source.fixture||source.type)&&!(source.type==='wall'&&source.fixture&&fixtures[key]?.wall))throw Error(uiText.mismatchModel);
   const r=source?.drawing?{...source,basis,cat,manual:true}:createRack(m,key,cat);
+  if(source?.drawing&&source.fixture&&source.type==='wall'){r.fixture=key;r.levels=fixtures[key].decks.length}
   if(original&&(original.type!==r.type||r.type==='island'&&original.fixture!==r.fixture))throw Error(uiText.mismatchModel);
   // 旧版手调行仍锁定品类；新文件显式记录“只锁位置”的货架。
   if(unlocked.delete(id)){
@@ -115,7 +116,7 @@ export function restorePlacements(m,edits){
  }
  if(unlocked.size)throw Error(uiText.badPlan);
  const units=Array.from(table.values());
- if(units.length>MAX_RACKS+Number(units.some(r=>r.type==='counter')))throw Error(uiText.badPlan);
+ if(units.length>MAX_RACKS+units.filter(r=>r.type==='counter').length)throw Error(uiText.badPlan);
  const site={...m,units};
  for(const r of units)if(r.placed){
   const warning=obstruction(site,r);

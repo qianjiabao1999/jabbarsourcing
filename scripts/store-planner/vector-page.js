@@ -36,13 +36,14 @@ function paths(ops,view,OPS){
   if(op===OPS.endPath||!data?.length)return;
   budget-=data.length;
   if(budget<0)return;
+  const outlined=[OPS.fillStroke,OPS.eoFillStroke,OPS.closeFillStroke,OPS.closeEOFillStroke].includes(op);
   const solid=op!==OPS.stroke&&op!==OPS.closeStroke,color=solid?fill:stroke;
   let start,prev,chain=[],arc=false;
   function finish(){
    if(chain.length>=3&&chain.length<64&&chain.every(valid)){
     let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
     for(const [x,y] of chain){minX=Math.min(minX,x);minY=Math.min(minY,y);maxX=Math.max(maxX,x);maxY=Math.max(maxY,y)}
-    if(minX<maxX&&minY<maxY)boxes.push({x:(minX+maxX)/2,y:(minY+maxY)/2,w:maxX-minX,h:maxY-minY,color,solid,arc,closed:prev&&Math.hypot(prev[0]-start[0],prev[1]-start[1])<.15});
+    if(minX<maxX&&minY<maxY)boxes.push({x:(minX+maxX)/2,y:(minY+maxY)/2,w:maxX-minX,h:maxY-minY,color,solid,outlined,arc,corners:chain.length-1,closed:prev&&Math.hypot(prev[0]-start[0],prev[1]-start[1])<.15});
    }
    chain=[];arc=false;
   }
@@ -116,10 +117,10 @@ export function displayDrawing(cad,rotation,width,height){
   const local=v=>{const [a,b]=sheet(v);return [a-l,b-t]};
   const door={...p.door};
   if(door.landing)door.landing=[...local(door.landing),...local(door.landing.slice(2))];
-  const marks=p.marks.map(r=>{
+  const rotateMark=r=>{
    const [x,y]=local([r.x,r.y]),[u,v]=turn([r.u,r.v]);
    return {...r,x,y,u,v};
-  });
-  return {...p,rect,door,marks,outline:p.outline.map(local),blocks:p.blocks.map(b=>pair(local(b),local(b.slice(2))))};
+  };
+  return {...p,rect,door,marks:p.marks.map(rotateMark),...(p.candidates?{candidates:p.candidates.map(rotateMark)}:{}),outline:p.outline.map(local),blocks:p.blocks.map(b=>pair(local(b),local(b.slice(2))))};
  })};
 }

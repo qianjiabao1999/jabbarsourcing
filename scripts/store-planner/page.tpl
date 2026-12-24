@@ -57,6 +57,7 @@
   <input type="file" id="file" hidden accept="image/jpeg,image/png,image/webp,application/pdf,.pdf,.png,.jpg,.jpeg,.webp">
  </div>
  <div class="local-info"><span><svg aria-hidden="true" data-ic="lock"></svg> {{t.uploadHint}}</span>
+  <span id="draft-event" role="status" hidden></span>
   <button id="draft-open" aria-haspopup="dialog" class="link">{{t.drafts}}</button>
  </div>
  <div class="notices">
@@ -84,9 +85,9 @@
   <section class="drawing" id="preview" tabindex="-1" aria-label="{{t.preview}}">
    <div class="toolbar">
     <div id="views" class="segment" role="group" aria-label="{{t.viewSwitch}}">
-     <button data-view="orbit" title="{{t.threeDimensional}}" aria-label="{{t.threeDimensional}}" aria-pressed="true"><i data-ic="cube"></i><span>{{t.threeDimensional}}</span></button>
-     <button data-view="inside" title="{{t.walk}}" aria-label="{{t.walk}}" aria-pressed="false"><i data-ic="eye"></i><span>{{t.walk}}</span></button>
-     <button data-view="plan" title="{{t.plan}}" aria-label="{{t.plan}}" aria-pressed="false"><i data-ic="map"></i><span>{{t.plan}}</span></button>
+     <button data-view="orbit" title="{{t.threeDimensional}}" aria-label="{{t.threeDimensional}}" aria-pressed="true"><i data-ic="cube"></i><span>{{t.threeDimensional}}</span><span class="short" aria-hidden="true">3D</span></button>
+     <button data-view="inside" title="{{t.walk}}" aria-label="{{t.walk}}" aria-pressed="false"><i data-ic="eye"></i><span>{{t.walk}}</span><span class="short" aria-hidden="true">{{t.mapTour}}</span></button>
+     <button data-view="plan" title="{{t.plan}}" aria-label="{{t.plan}}" aria-pressed="false"><i data-ic="map"></i><span>{{t.plan}}</span><span class="short" aria-hidden="true">{{t.mapFlat}}</span></button>
     </div>
     <div id="rack-tools"></div>
     <div class="tools">
@@ -123,6 +124,12 @@
     <div class="empty" id="empty" hidden></div>
     <button id="mobile-back" class="icon" hidden aria-label="{{t.collapse}}"><i data-ic="close"></i></button>
    </div>
+   <div id="jump-bar">
+    <button id="jump-open" aria-haspopup="dialog" aria-controls="navigator"><i data-ic="map"></i><span>{{t.mapJump}}</span></button>
+    <div id="spots" role="group" aria-label="{{t.spots}}" hidden></div>
+    <button id="spots-next" class="icon" aria-controls="spots" aria-label="{{t.mapSwipe}}" title="{{t.mapSwipe}}" hidden><i data-ic="right"></i></button>
+    <button id="walk-toggle" class="icon" aria-controls="walk" aria-expanded="true" aria-label="{{t.mapKeys}}" title="{{t.mapKeys}}" hidden><i data-ic="grid"></i></button>
+   </div>
    <button id="quote-preview-cta" class="main" aria-haspopup="dialog" aria-controls="quote-review">{{t.quotePlan}}</button>
    <div id="plan-bar" hidden>
     <button class="bare" data-stock-map aria-haspopup="dialog" aria-controls="stock-map"><i data-ic="numbers"></i><span>{{t.stockMap}}<bdi id="stock-selection" hidden></bdi></span></button>
@@ -130,7 +137,6 @@
     <button id="located-quote" class="main" hidden aria-haspopup="dialog" aria-controls="quote-review"></button>
    </div>
    <button id="stock-return" class="bare" hidden>{{t.returnCheck}}</button>
-   <div id="spots" aria-label="{{t.spots}}" hidden></div>
    <small id="cover-reset" role="status" hidden>{{t.coverLost}}</small>
    <div class="guide" id="guide">
     <button id="movie" class="movie"><i data-ic="play"></i>{{t.playTour}}<span>{{t.duration}}</span></button>
@@ -167,6 +173,7 @@
    <div id="area-info" aria-live="polite"></div>
    <p id="area-change" class="warn" role="status" hidden></p>
    <button id="reset-scale" class="action" hidden>{{t.resetScale}}</button>
+   <button id="restore-initial" class="bare" hidden></button>
    <button id="apply-area" class="main" hidden>{{t.applyArea}}</button>
    <button id="restore-area" class="quiet" hidden>{{t.restoreArea}}</button>
    <label>{{t.series}}<select id="series">
@@ -179,6 +186,8 @@
     <option value="classic">{{t.classic}}</option>
    </select></label>
    <label id="fronts-box">{{t.fronts}}<select id="fronts"><option value="mix">{{t.mixedWalls}}</option><option value="display">{{t.shelfWalls}}</option><option value="hook">{{t.pegWalls}}</option></select></label>
+   <label id="strategy-field" hidden>{{t.layoutGoal}}<select id="strategy"><option value="balanced">{{t.balanced}}</option><option value="capacity">{{t.capacity}}</option><option value="experience">{{t.experience}}</option></select></label>
+   <button id="compare-goals" class="action" aria-haspopup="dialog" aria-controls="layout-options" hidden>{{t.compareTargets}}</button>
    <div class="label-text" id="axis">{{t.orientation}}</div>
    <div class="segment" role="group" aria-labelledby="axis" id="directions">
     <button data-dir="smart">{{t.smartAxis}}</button>
@@ -218,6 +227,33 @@
  <a href="{{HOME}}inquiry/" target="_blank" rel="noopener noreferrer" class="link main">{{t.quote}}</a>
 </footer>
 
+<dialog id="navigator" aria-labelledby="navigator-title">
+ <div class="modal-title"><h2 id="navigator-title">{{t.mapJump}}</h2><button data-close class="icon" aria-label="{{t.close}}"><i data-ic="close"></i></button></div>
+ <div class="jump-grid">
+  <div class="jump-search">
+   <label for="jump-number">{{t.rackNumber}} <bdi id="jump-range"></bdi></label>
+   <input id="jump-number" type="text" inputmode="numeric" autocomplete="off" dir="ltr" aria-describedby="jump-name" maxlength="10" enterkeyhint="go">
+   <span id="jump-name" role="status"></span>
+   <div>
+    <button class="main" id="jump-plan"><i data-ic="map"></i>{{t.plan}}</button>
+    <button class="bare" id="jump-orbit"><i data-ic="cube"></i>{{t.threeDimensional}}</button>
+   </div>
+  </div>
+  <div class="jump-map">
+   <canvas id="jump-canvas" aria-label="{{t.layout}}"></canvas>
+   <span id="jump-here" hidden>{{t.mapHere}}</span>
+  </div>
+  <div class="jump-picker">
+   <strong>{{t.spots}}</strong>
+   <div id="jump-zones"></div>
+  </div>
+ </div>
+</dialog>
+<dialog id="layout-progress" aria-labelledby="phase-label">
+ <strong id="phase-label" role="status"></strong>
+ <progress id="layout-meter" max="4" aria-labelledby="phase-label"></progress>
+ <button data-close class="bare">{{t.cancel}}</button>
+</dialog>
 <dialog id="quick-panel" aria-labelledby="quick-title">
  <div class="modal-title"><h2 id="quick-title">{{t.settings}}</h2><button data-close class="icon" aria-label="{{t.close}}"><i data-ic="close"></i></button></div>
  <div id="quick-fields"></div>
@@ -236,6 +272,16 @@
   <p id="fresh-hint">{{t.areaPrompt}}</p>
   <label>{{t.area}} <span class="input-unit"><input id="fresh-area" type="text" inputmode="decimal" autocomplete="off" aria-describedby="fresh-hint fresh-error"><span>m²</span></span></label>
   <button type="button" id="fresh-build" class="main">{{t.generateArea}}</button>
+  <details id="room-details">
+   <summary>{{t.roomOptional}}</summary>
+   <div class="room-inputs">
+    <label>{{t.shopWidth}}<span class="input-unit"><input id="room-width" type="text" inputmode="decimal" placeholder="{{t.smartAxis}}" autocomplete="off"><span>m</span></span></label>
+    <label>{{t.doorWidth}}<span class="input-unit"><input id="room-door" type="text" inputmode="decimal" placeholder="{{t.smartAxis}}" autocomplete="off"><span>m</span></span></label>
+    <label>{{t.entrance}}<select id="room-side"><option value="0">{{t.frontMiddle}}</option><option value="-1">{{t.frontLeft}}</option><option value="1">{{t.frontRight}}</option></select></label>
+    <label>{{t.layoutGoal}}<select id="fresh-strategy"></select></label>
+   </div>
+   <output id="room-size" dir="ltr" for="room-width fresh-area"></output>
+  </details>
   <p id="fresh-error" class="warn" role="alert"></p>
  </div>
  <h3>{{t.chooseExample}}</h3>
@@ -272,12 +318,40 @@
   </div>
   <div class="edit-side">
    <div id="origin-label"></div>
+   <div id="excluded-panel" hidden>
+    <p id="excluded-areas" class="warn" role="status" hidden></p>
+    <button id="crop-zone" class="action">{{t.cropZone}}</button>
+   </div>
    <div id="cad-tools" hidden>
     <label>{{t.cadPart}}<select id="cad-part" dir="auto"></select></label>
     <label>{{t.cadMode}}<select id="cad-mode"><option value="original">{{t.cadOriginal}}</option><option value="auto">{{t.cadAuto}}</option></select></label>
     <button id="compare-layouts" class="action" aria-haspopup="dialog" aria-controls="layout-options">{{t.compareDesigns}}</button>
     <small id="layout-delta" role="status" hidden></small>
     <p id="cad-info" role="status"></p>
+    <div id="column-review" hidden>
+     <p id="column-risk" class="warn" role="status" hidden></p>
+     <button id="column-locate" class="action">{{t.cadLocate}}</button>
+     <button id="column-remove" class="action" hidden>{{t.removeOverlap}}</button>
+    </div>
+    <label id="fit-models" hidden>{{t.fitModels}}
+     <select id="match-models">
+      <option value="auto">{{t.fitExact}}</option>
+      <option value="display">{{t.fitExact}} · {{t.displayWall}}</option>
+      <option value="hook">{{t.fitExact}} · {{t.hookWall}}</option>
+      <option value="none">{{t.measuredModel}}</option>
+     </select>
+     <small id="match-notice"></small>
+    </label>
+    <div id="cad-candidates" hidden>
+     <p class="warn" id="candidate-count" role="status"></p>
+     <label><input id="accept-candidates" type="checkbox">{{t.confirmRows}}</label>
+     <details id="rows-check">
+      <summary>{{t.reviewRows}}</summary>
+      <select id="candidate-row" aria-label="{{t.reviewRows}}"></select>
+      <button class="action" id="row-locate">{{t.locate}}</button>
+      <label><input type="checkbox" id="accept-row">{{t.acceptRow}}</label>
+     </details>
+    </div>
    </div>
    <p id="scan-status"></p>
    <button id="toggle-tilt" hidden class="action">{{t.rawAngle}}</button>

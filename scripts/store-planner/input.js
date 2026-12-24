@@ -57,7 +57,9 @@ export function partSource({cad,sheet,name,pages,reviewScope},active){
  const [image,g]=canvas(w,h);
  if(sheet)g.drawImage(sheet,x,y,w,h,0,0,w,h);
  const {outline,blocks,door}=part;
- return {image,sheet,name,pages,reviewScope,cad:{...cad,active},outline,blocks,door,
+ const local={...cad,active};
+ if(active!==cad.active){delete local.include;delete local.selected;if(local.fit)local.fit='auto'}
+ return {image,sheet,name,pages,reviewScope,cad:local,outline,blocks,door,
   confident:true,found:false,initialBlocks:blocks.length,isSample:false,refine:true};
 }
 let pdfjs;
@@ -88,7 +90,7 @@ async function readPDF(file){
   }catch{
    // 扫描件、无尺寸或无法可靠校准的页面仍可使用原来的手动描图。
   }
-  return {image,pages:doc.numPages,cad};
+  return {image,pages:doc.numPages,cad:cad?.parts.length?cad:undefined,excluded:cad?.excluded};
  }catch(e){
   throw Error(e?.name==='PasswordException'?uiText.pdfLocked:uiText.pdfFailed);
  }finally{await task.destroy().catch(()=>{})}

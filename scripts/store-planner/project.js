@@ -69,7 +69,9 @@ function designData(source,model,local){
  if(source.refine)options.refine=true;
  if(model.config.flow)options.flow=true;
  if(model.config.smart)options.smart=true;
+ if(model.config.strategy)options.strategy=model.config.strategy;
  if(source.areaOnly)options.areaOnly=true;
+ if(source.areaOnly&&source.room)options.room=source.room;
  if(local&&source.starterRoom){
   options.starterRoom=true;
   if(source.fixedAxis)options.fixedAxis=true;
@@ -93,7 +95,7 @@ export function writeProject(source,model,local=false){
  if(source.cad)data.plan.cad=source.cad;
  if(source.sections?.size){
   data.sections=Array.from(source.sections,([index,entry])=>({
-   index,original:entry.source.cad.original,...designData(entry.source,entry.model,local)
+   index,original:entry.source.cad.original,fit:entry.source.cad.fit,...(entry.source.cad.include?{include:true}:{}),...(entry.source.cad.selected?{selected:entry.source.cad.selected}:{}),...designData(entry.source,entry.model,local)
   }));
  }
  const meshes=local?undefined:Object.fromEntries(Object.entries(model.config.assets||{}).map(([k,v])=>[k,bytesToText(v.data)]));
@@ -112,7 +114,9 @@ function checkedDrawing(raw,ok){
    !Number.isFinite(p.area)||p.area<8||p.area>MAX_AREA||
    !Array.isArray(p.outline)||p.outline.length>64||!p.outline.every(v=>ok(v,2))||
    !Array.isArray(p.blocks)||p.blocks.length>192||!p.blocks.every(v=>ok(v,4))||
-   !Array.isArray(p.marks)||raw.original&&p===raw.parts[raw.active]&&!p.marks.length||(total+=p.marks.length)>MAX_RACKS)invalid();
+   !Array.isArray(p.marks)||p.candidates!=null&&!Array.isArray(p.candidates)||
+   raw.original&&p===raw.parts[raw.active]&&!p.marks.length&&!(raw.include===true&&p.candidates?.length)||
+   (total+=p.marks.length+(p.candidates?.length||0))>MAX_RACKS)invalid();
   const d=p.door;
   if(!d||!Number.isFinite(d.t)||d.t<0||d.t>1)invalid();
   if(d.landing!==undefined){
@@ -121,21 +125,44 @@ function checkedDrawing(raw,ok){
   const {outline,blocks,rect,area}=p;
   const door=d.landing?{edge:-1,t:.5,ratio:1,landing:d.landing}:{edge:d.edge,t:d.t,fixed:d.fixed};
   const m=site({outline,blocks,door},{area});
-  const marks=p.marks.map(r=>{
+  const checkMark=r=>{
    if(!r||!['wall','end','island','acrylic','round','table'].includes(r.kind))invalid();
    const {x,y,u,v,kind,w,d,h=0}=r;
    if(!ok([x,y,u,v,w,d,h],7)||x<0||x>rect[2]||y<0||y>rect[3]||
      Math.abs(Math.hypot(u,v)-1)>.00001||w<.4||w>4.8||d<.11||d>1.8||d>w||
      h!==0&&(h<.5||h>3.4)||kind==='round'&&Math.abs(w-d)>.025||
      !inside(m.outline,m.toLocal([x,y])))invalid();
-   return {x,y,u,v,kind,w,d,h,...(['stationery','color'].includes(r.use)?{use:r.use}:{}),
+   return {x,y,u,v,kind,w,d,h,...(typeof r.hint==='string'&&Object.hasOwn(fixtures,'real_'+r.hint)?{hint:r.hint}:{}),...(['stationery','color'].includes(r.use)?{use:r.use}:{}),
     ...(kind==='end'&&r.nominal===true?{nominal:true}:{})};
+  };
+  const marks=p.marks.map(checkMark),candidates=p.candidates?.map((r,i)=>{
+   const item=checkMark(r);
+   if(r.run!==undefined){
+    if(!Number.isInteger(r.run)||r.run<0||r.run>i)invalid();
+    item.run=r.run;
+   }
+   return item;
   });
-  return {area,rect,outline,blocks,door,marks,...(areaRoles.includes(p.role)?{role:p.role}:{})};
+  if(candidates?.some(r=>!['wall','island'].includes(r.kind)))invalid();
+  return {area,rect,outline,blocks,door,marks,...(candidates?.length?{candidates}:{}),...(areaRoles.includes(p.role)?{role:p.role}:{})};
  });
  const refs=raw.references;
  if(refs!==undefined&&(!Array.isArray(refs)||refs.length>4||!refs.every(x=>Number.isFinite(x)&&x>=8&&x<=MAX_AREA&&Math.abs(x*100-Math.round(x*100))<1e-6)))invalid();
- return {parts,active:raw.active,original:raw.original,dimensions:raw.dimensions,skipped:raw.skipped,references:refs};
+ const excluded=raw.excluded;
+ if(excluded!==undefined&&(!Array.isArray(excluded)||excluded.length+parts.length>16||
+    !excluded.every(v=>Number.isFinite(v)&&v>MAX_AREA&&v<=1e9)))invalid();
+ if(raw.include===true&&!parts[raw.active].candidates?.length)invalid();
+ return {...chosenRows(raw,parts[raw.active]),parts,active:raw.active,original:raw.original,dimensions:raw.dimensions,skipped:raw.skipped,references:refs,
+  ...(excluded?.length?{excluded}:{}),...(raw.include===true?{include:true}:{}),
+  ...(['auto','none','display','hook'].includes(raw.fit)?{fit:raw.fit}:{})};
+}
+function chosenRows(raw,part){
+ const {selected}=raw;
+ if(selected===undefined)return {};
+ if(raw.include!==true||!part.candidates||!Array.isArray(selected)||!selected.length||
+  selected.length>=part.candidates.length||selected.some((n,i)=>!Number.isInteger(n)||n<0||
+   n>=part.candidates.length||i&&n<=selected[i-1]))throw Error(uiText.badPlan);
+ return {selected};
 }
 export async function readProject(text,meshes){
  let data;
@@ -150,8 +177,12 @@ export async function readProject(text,meshes){
   for(const saved of data.sections){
    const {index,original}=saved||{};
    if(!Number.isInteger(index)||!cad.parts[index]||index===cad.active||source.sections.has(index)||
-      typeof original!=='boolean'||original&&!cad.parts[index].marks.length||saved.plan?.cad||saved.sections)throw Error(uiText.badPlan);
+      typeof original!=='boolean'||saved.include===true&&!cad.parts[index].candidates?.length||
+      original&&!cad.parts[index].marks.length&&saved.include!==true||saved.plan?.cad||saved.sections)throw Error(uiText.badPlan);
    const section={...cad,active:index,original};
+   delete section.selected;Object.assign(section,chosenRows(saved,cad.parts[index]));
+   if(saved.include===true)section.include=true;else delete section.include;
+   if(['auto','none','display','hook'].includes(saved.fit))section.fit=saved.fit;else delete section.fit;
    const item=restoreDesign(saved,library,!!meshes,section);
    source.sections.set(index,sectionSnapshot(item.source,item.model));
   }
@@ -187,6 +218,10 @@ function restoreDesign(data,library,local,section){
  // 复原已选定的朝向；只有下次主动修改面积或净距，才重新比较候选方案。
  if(o.flow===true)opts.flow=true;
  if(o.smart===true&&opts.flow)opts.smart=true;
+ if(o.strategy!==undefined){
+  if(!['balanced','capacity','experience'].includes(o.strategy))throw Error(uiText.badOptions);
+  opts.strategy=o.strategy;
+ }
  if(o.showPegs!==undefined&&typeof o.showPegs!=='boolean')throw Error(uiText.badOptions);
  if(o.showPegs===false)opts.showPegs=false;
  Object.assign(opts,library);
@@ -211,6 +246,12 @@ function restoreDesign(data,library,local,section){
  }
  if(o.refine===true)source.refine=true;
  if(!source.cad&&!plan.blocks.length&&!windows.length&&o.areaOnly===true)source.areaOnly=true;
+ if(source.areaOnly&&o.room){
+  const {width,door,side}=o.room;
+  if(![0,-1,1].includes(side)||width!==undefined&&(!Number.isFinite(width)||width<1.8||width>250)||
+    door!==undefined&&(!Number.isFinite(door)||door<.65||door>110))throw Error(uiText.badOptions);
+  source.room={width,door,side};
+ }
  if(local&&!source.cad&&o.starterRoom===true){
   source.starterRoom=true;source.fixedAxis=o.fixedAxis===true;
  }

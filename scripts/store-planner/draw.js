@@ -37,10 +37,22 @@ export function inkPlan(g,draft,view,editing){
  g.drawImage(image,x,z,image.width*factor,image.height*factor);
  const closed=P.length>=3;
  poly(g,P.map(to),closed?'#14ac9220':null,teal,editing?2.3:1.5,closed);
- if(draft.cad?.original&&closed){
+ if(draft.cad&&closed){
   const part=draft.cad.parts[draft.cad.active];
   const scale=Math.sqrt(Math.abs(signed(P))/(view.area||part.area));
-  for(const {kind,x,y,w,d,u,v} of part.marks){
+  if(part.candidates&&(editing||draft.cad.include&&draft.cad.original)){
+   g.save();
+   const indices=draft.cad.selected&&new Set(draft.cad.selected);
+   for(const [i,{x,y,w,d,u,v}] of part.candidates.entries()){
+    const active=draft.cad.original&&draft.cad.include&&(!indices||indices.has(i));
+    if(!editing&&!active)continue;
+    g.setLineDash(active?[]:[4,2]);
+    const col=active?'#3059b2':'#ad5c0a';
+    poly(g,footprint({c:[x,y],U:[u,v],w:w*scale,d:d*scale}).map(to),col+'39',col,1.6);
+   }
+   g.restore();
+  }
+  if(draft.cad.original)for(const {kind,x,y,w,d,u,v} of part.marks){
    const color=kind==='wall'?teal:kind==='end'?coral:'#3059b2';
    if(kind==='round'){
     g.beginPath();g.arc(...to([x,y]),w*scale*view.factor/2,0,2*Math.PI);
@@ -55,6 +67,15 @@ export function inkPlan(g,draft,view,editing){
  }
  for(const b of blocks){
   poly(g,footprint(rectOf(b)).map(to),'#c74636a8','#9d3928',1.4);
+  if(editing&&view.review?.overlaps.includes(b)){
+   const points=footprint(rectOf(b)).map(to);
+   const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
+   const l=Math.min(...xs),t=Math.min(...ys),w=Math.max(...xs)-l,h=Math.max(...ys)-t;
+   g.save();g.beginPath();g.rect(l,t,w,h);g.clip();g.beginPath();g.strokeStyle='#fff5cb';g.lineWidth=2;
+   for(let x=-h;x<w;x+=7){g.moveTo(l+x,t);g.lineTo(l+x+h,t+h)}
+   g.stroke();g.restore();
+   if(view.review.active===b)poly(g,points,null,'#8b270f',4);
+  }
   if(editing&&b===view.guide)poly(g,footprint(rectOf(b)).map(to),null,'#a25000',4);
   if(editing&&view.blocked?.marks.includes(b)){
    const [xx,zz]=to(rectOf(b).c),points=footprint(rectOf(b)).map(to);
@@ -175,6 +196,10 @@ export function drawPlan(g,m,w,h,options={}){
   g.fillStyle=technical?'#23444f':tint;
   g.strokeStyle=technical?'#b6dadd':'#ffffffe6';g.lineWidth=thin;
   g.beginPath();
+  if(options.overview&&Math.min(L,D)<4){
+   g.fillStyle=m.review?.bad.has(r.id)?'#b52311':tint;
+   g.fillRect(-L*.5,-D*.5,L,D);g.restore();continue;
+  }
   if(round)g.arc(0,0,L/2,0,Math.PI*2);
   else g.rect(-L*.5,-D*.5,L,D);
   g.fill();g.stroke();

@@ -5,10 +5,31 @@ import {FONT} from './merch.js';
 export const DURATION=34;
 const smooth=t=>t*t*(3-2*t);
 const bound=x=>clamp(x,0,1);
+const zoneOrder=new WeakMap();
+function labelOrder(m){
+ if(zoneOrder.has(m))return zoneOrder.get(m);
+ const islands=m.units.filter(r=>r.type==='island');
+ if(m.info.count>=450){
+  // 用每个分区最靠近本区中心的实际货架做锚点，遮挡时再尝试其他柜位。
+  const mean=new Map();
+  for(const r of islands){
+   if(!mean.has(r.cat))mean.set(r.cat,[0,0,0]);
+   const p=mean.get(r.cat);p[0]+=r.c[0];p[1]+=r.c[1];p[2]++;
+  }
+  const d=r=>{
+   const [x,z,n]=mean.get(r.cat);
+   return (r.c[0]-x/n)**2+(r.c[1]-z/n)**2;
+  };
+  islands.sort((a,b)=>d(a)-d(b));
+ }else islands.sort((a,b)=>b.c[1]-a.c[1]);
+ const ordered=islands.concat(m.units.filter(r=>r.type!=='island'));
+ zoneOrder.set(m,ordered);
+ return ordered;
+}
 export function labelZones(g,view,m,w,h,alpha=1){
  const visited=[],tagSize=Math.max(11,Math.round(Math.min(w/54,h/30,31)));
  const padding=tagSize*.56;
- const arr=m.units.filter(r=>r.type==='island').sort((a,b)=>b.c[1]-a.c[1]).concat(m.units.filter(r=>r.type!=='island'));
+ const arr=labelOrder(m);
  const seen=new Set();g.save();g.globalAlpha=alpha;
  for(const r of arr){
   if(seen.has(r.cat)||r.type==='wall'&&!view.shop.pickables.find(p=>p.userData.row===r)?.userData?.group?.visible)continue;
@@ -20,8 +41,8 @@ export function labelZones(g,view,m,w,h,alpha=1){
   if(x<L*.5||x>w-L/2||y>h*.94)continue;
   let yy=y-tagSize*1.87;
   if(yy<2*tagSize||yy<.156*h&&x>.69*w)continue;
-  if(visited.some(([a,b])=>Math.abs(a-x)<L+4&&Math.abs(b-yy)<H+4))continue;
-  visited.push([x,yy]);seen.add(r.cat);
+  if(visited.some(([a,b,width])=>Math.abs(a-x)<(width+L)*.5+4&&Math.abs(b-yy)<H+4))continue;
+  visited.push([x,yy,L]);seen.add(r.cat);
   poly(g,[[x,y],[x,yy]],null,'#fff',tagSize*.09,false);
   tag(g,x,y,tagSize*.16,'#fff',shade,tagSize*.084);
   g.save();g.shadowColor='#061e2644';g.shadowBlur=tagSize*.55;g.shadowOffsetY=tagSize*.23;

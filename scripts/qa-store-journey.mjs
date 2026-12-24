@@ -629,6 +629,37 @@ async function areaCases(p){
  });
  for(const row of tests)if(row.area>=120)assert.equal(row.kinds,7);
  assert(tests.at(-1).count>3000&&tests.at(-1).count<=9999);
+ const modern=await p.evaluate(async()=>{
+  const G=window.plannerCheck;
+  const check=async(area,strategy,room={})=>{
+   const input={...G.estimatedRoom(area,room),areaOnly:true};
+   const options={...G.CONFIG,area,series:'real',strategy,smart:true};
+   const phases=[],m=await G.phasedLayout(input,options,n=>phases.push(n));
+   if(phases.join(',')!=='1,2')throw Error('未分阶段计算双向方案');
+   const index=G.nearby(),types=new Map();
+   for(const r of m.units){
+    if(!G.fits(m.outline,r)||G.overlap(r,m.apron,.06))throw Error('遮挡入口或越界：'+strategy);
+    if(index.around(r).some(t=>G.placementOverlap(r,t,-.0002)))throw Error('货架与展台重叠：'+strategy);
+    index.add(r);
+    if(r.fixture)types.set(r.fixture,(types.get(r.fixture)||0)+1);
+   }
+   if(m.removed.length||m.cashTight||m.facing?.d<1.2-1e-5||m.radial?.d<1.2-1e-5)throw Error('通道过窄：'+strategy);
+   const features=['table','steps','round','end'].map(k=>types.get('real_'+k)||0);
+   return {n:m.info.count,cash:m.info.cash,kinds:types.size,features,
+    width:m.box.w,depth:m.box.d,door:m.door.width,offset:input.door.t};
+  };
+  return [await check(100,'balanced'),await check(10000,'balanced'),await check(10000,'capacity'),
+   await check(10000,'experience'),await check(360,'balanced',{width:15,door:2,side:-1})];
+ });
+ const [small,large,capacity,experience,measured]=modern;
+ assert(small.n>=29&&small.kinds===7,'小店必须尝试转向补位');
+ for(const m of [large,capacity,experience]){
+  assert(m.kinds===7&&m.cash>1&&m.features.every(n=>n>1),'大店分散设置展示、边柜和收银区');
+ }
+ assert(capacity.n>large.n&&large.n>experience.n);
+ assert(experience.features.reduce((s,n)=>s+n)>capacity.features.reduce((s,n)=>s+n));
+ assert(Math.abs(measured.width-15)<1e-5&&Math.abs(measured.depth-24)<1e-5);
+ assert(measured.door===2&&measured.offset>.5);
  console.log('十语面积输入、8–10,000 ㎡ 无图混排、通道和柜位检查通过。');
 }
 

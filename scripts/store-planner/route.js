@@ -152,7 +152,10 @@ export function routeMap(m,accessOnly=false){
  }
  for(const [key,list] of [...groups].sort(([a],[b])=>a-b)){
   let candidate=null;
-  for(const r of list){
+  // 路网和逐柜可达性仍全量计算；为漫游挑选代表机位不必把几千个同款柜逐个试拍。
+  const sample=list.length>90?list.filter((r,i)=>i%Math.ceil(list.length/60)===0||
+    r.fixture&&r.type==='island'&&r.fixture!=='real_center'&&i%Math.ceil(list.length/600)===0):list;
+  for(const r of sample){
    const V=perpendicular(r.U),U=r.U;
    const vectors=r.type==='island'?[V,mul(V,-1),U,mul(U,-1)]:r.type==='counter'?[V,mul(V,-1),mul(U,-1)]:[V];
    for(const dir of vectors)for(const scale of [0,-1,1]){
@@ -164,6 +167,7 @@ export function routeMap(m,accessOnly=false){
     if(!seen[gy*W+gx]&&dist(dest,world(gy*W+gx))>.5)continue;
     let at=-1,best=1e6;
     for(let y=-3;y<=3;y++)for(let x=-3;x<=3;x++){
+     if(gx+x<0||gx+x>=W)continue;
      const j=(gy+y)*W+gx+x;
      if(!seen[j])continue;const d2=dist(dest,world(j));if(d2<best){at=j;best=d2}
     }

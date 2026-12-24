@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 
-export function vectorPDF({rotate=0,scale=25,dimensions=true,conflict=false,empty=false,stairs=false,large=false,mixed=false,dense=false}={}){
+export function vectorPDF({rotate=0,scale=25,dimensions=true,conflict=false,empty=false,stairs=false,large=false,mixed=false,dense=false,detail=''}={}){
  const ops=['0.3 w 0 0 0 RG'];
  function line(x,y,X,Y){ops.push(x+' '+y+' m '+X+' '+Y+' l S')}
  function print(t,x,y,vertical=false){
@@ -16,16 +16,17 @@ export function vectorPDF({rotate=0,scale=25,dimensions=true,conflict=false,empt
   for(const x of [a,b])line(x,y-2.5,x,y+2.5);
   print(String(Math.round(1000*(b-a)/scale)),(a+b)/2,y+2.5);
  }
- const rooms=large?[[52,103,100,100]]:[[52,103,7,8],[402,122,9,7]];
+ const rooms=detail==='limit'?[[80,150,50,90],[900,150,100.01,100]]:
+  detail?[[52,103,14,12]]:large?[[52,103,100,100]]:[[52,103,7,8],[402,122,9,7]];
  for(const [i,[x,y,W,H]] of rooms.entries()){
   const X=x+W*scale,Y=y+H*scale;
   ops.push([x,y,W*scale,H*scale].join(' ')+' re S');
   dimension(x,X,y-14);dimension(x,X,Y+14);
-  if(empty||large||mixed){
+  if(empty||large||mixed||detail){
    line(x-12,y,x-12,Y);
    for(const v of [y,Y])line(x-14.5,v,x-9.5,v);
    print(String(H*1000),x-14.5,(y+Y)/2,true);
-   if(empty||mixed&&i)continue;
+   if(empty||mixed&&i||detail==='limit')continue;
   }
   const unit=(a,b,w,d,vertical=false)=>{
    const cx=x+a*scale,cy=y+b*scale;
@@ -33,6 +34,24 @@ export function vectorPDF({rotate=0,scale=25,dimensions=true,conflict=false,empt
    ops.push([cx-u/2,cy-v/2,u,v].join(' ')+' re S');
    print(w+'x'+d,cx,cy,vertical);
   };
+  if(detail){
+   const box=(a,b,w,d,label,paint='S')=>{
+    ops.push([x+(a-w/2)*scale,y+(b-d/2)*scale,w*scale,d*scale].join(' ')+' re '+paint);
+    if(label)print(label,x+a*scale,y+b*scale);
+   };
+   if(detail==='rows'){
+    for(const b of [3,6,9])for(let a=3;a<=10;a++)box(a,b,1,.7,a===3&&b===3?'1000x700':'');
+   }else if(detail==='posts'){
+    box(2,3,1.02,.68,'1020x680');box(5,7,1.03,.36,'1030x360');
+    box(2.5,3.36,.6,.6,'','f');box(10,8,.6,.6,'','f');
+   }else if(detail==='types'){
+    box(2,2,1.03,.36,'Display1030x360x2660');box(5,2,1.03,.36,'Hook1030x360x2660');
+    box(8,2,1.02,.68,'Center1020x680H1420','B');box(11,2,1.204,1.204,'Round1204x1204x1017');
+    box(3,8,2.4,1.2,'End2400x1200x1275');box(7,8,2.406,1.206,'Table2406x1206x1295');
+    box(11,8,2.4,1.2,'Steps2400x1200x1250');
+   }
+   continue;
+  }
   if(mixed){
    unit(2.5,2,1000,700);unit(4.5,4,1000,700,true);continue;
   }
@@ -177,6 +196,9 @@ export async function recognitionCases(browser,base){
   await p.reload();await ready();
   assert.equal(await $('area').inputValue(),'153');
   await click('start-over');
+  await p.waitForFunction(()=>document.querySelector('#theme').value==='0');
+  assert.equal(await $('area').inputValue(),'153');
+  await click('restore-initial');
   await p.waitForFunction(()=>document.querySelector('#area').value==='120');
   assert.equal(await $('theme').inputValue(),'0');
   await click('quote-plan');
@@ -358,6 +380,35 @@ export async function recognitionCases(browser,base){
   await click('quote-plan');
   assert((await $('quote-summary').inputValue()).includes(msg.revisedPlan));
   await p.keyboard.press('Escape');
+  await upload({detail:'limit',large:true,scale:10});
+  assert.equal(await $('target').inputValue(),'4500');
+  assert.match(await $('sheet-area').textContent(),/14501/);
+  assert.match(await $('excluded-areas').textContent(),/10001/);
+  assert.equal(await $('cad-part').locator('option:disabled').count(),1);
+  await p.keyboard.press('Escape');
+  await upload({detail:'posts'});
+  assert(await $('column-risk').isVisible());
+  await click('column-locate');await click('column-remove');
+  assert(await $('column-risk').isHidden());
+  await click('undo');assert(await $('column-risk').isVisible());
+  await apply();assert.equal((await read()).plan.blocks.length,2);
+  assert(await $('cad-locate').isVisible());
+  await upload({detail:'rows',rotate:90});
+  assert.match(await $('candidate-count').textContent(),/23/);
+  await p.locator('#rows-check summary').click();
+  assert.equal(await $('candidate-row').locator('option').count(),3);
+  await $('accept-row').check();
+  assert(await $('accept-candidates').evaluate(el=>el.indeterminate));
+  await apply();
+  const partly=await read();
+  assert([7,8].includes(partly.plan.cad.selected.length));
+  assert.equal(partly.assignments.length,1+partly.plan.cad.selected.length);
+  await click('calibrate');await $('accept-candidates').check();await apply();
+  assert.equal((await read()).assignments.length,24);
+  await upload({detail:'types'});await apply();
+  const catalog=await read();
+  assert.equal(catalog.assignments.length,7);
+  assert.deepEqual(catalog.assignments.map(r=>r[2]).sort(),['real_center','real_display','real_end','real_hook','real_round','real_steps','real_table']);
   await upload({dimensions:false});
   assert(await $('cad-tools').isHidden());
   assert.equal(await $('target').inputValue(),'');

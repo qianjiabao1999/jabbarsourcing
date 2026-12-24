@@ -41,6 +41,13 @@ function render(v,m,w,h,mode,labels=false){
   }
   else if(mode==='orbit')v.setMode('orbit');
   v.renderer.setSize(w,h,false);v.paint();
+  if(v.lost||v.renderer.getContext().isContextLost())throw Error(uiText.imageFailed);
+  if(!mode&&v.mode==='orbit'){
+   // 在合成背景前验明模型可见；不能将透明帧或离屏场景误当作正常图片。
+   const probe=frame(128,96);
+   probe.drawImage(v.canvas,0,0,128,96);
+   if(!probe.getImageData(0,0,128,96).data.some((v,i)=>i%4===3&&v>190))throw Error(uiText.emptyView);
+  }
   g.drawImage(v.canvas,0,0,w,h);
   if(labels&&v.mode==='orbit')labelZones(g,v,m,w,h);
   return g.canvas;

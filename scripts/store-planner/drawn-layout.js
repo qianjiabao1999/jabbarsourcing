@@ -2,7 +2,8 @@ import {uiText} from './uiText.js';
 import {nearby} from './nearby.js';
 import {names} from './quote-terms.mjs';
 import {UNASSIGNED} from './models.js';
-export const drawingType=r=>r.drawing==='table'&&r.use?'cad_'+r.use:'cad_'+r.drawing;
+import {matchingModels} from './fixtures.js';
+export const drawingType=r=>r.fixture||(r.drawing==='table'&&r.use?'cad_'+r.use:'cad_'+r.drawing);
 export const drawnName=r=>uiText[names[drawingType(r)]];
 
 // 只换商品仍保留原图柜位。移动、删除、补柜或缩放后，不能再把当前布局标作原图。
@@ -54,9 +55,15 @@ function attach(units,end){
  return true;
 }
 
+export function confirmedMarks(cad){
+ const {marks,candidates}=cad.parts[cad.active];
+ if(!cad.include||!candidates)return marks;
+ return marks.concat(cad.selected?cad.selected.map(i=>candidates[i]):candidates);
+}
 export function drawnLayout(cad,m,cat){
- const part=cad.parts[cad.active],units=[],ends=[];
- for(const [i,mark] of part.marks.entries()){
+ const units=[],ends=[];
+ const marks=confirmedMarks(cad);
+ for(const [i,mark] of marks.entries()){
   const {x,y,u,v,kind,w,d,h}=mark,wall=kind==='wall',axis=[u,v];
   const U=norm([dot(axis,m.U),dot(axis,m.V)]);
   const r={c:m.toLocal([x,y]),w,d,U,drawing:kind};
@@ -70,6 +77,15 @@ export function drawnLayout(cad,m,cat){
  }
  let loose=0;
  for(const r of ends)if(!attach(units,r))loose++;
+ if(cad.fit&&cad.fit!=='none')for(const r of units){
+  if(r.ends?.length)continue;
+  const mark=marks[Number(r.id.slice(4))],fits=matchingModels(mark);
+  const match=fits.length===1?fits[0]:fits.find(f=>f.key===cad.fit);
+  if(match){
+   r.fixture=match.id;r.levels=match.decks.length;
+   r.w=match.w/1000;r.d=match.d/1000;r.size=match.h/1000;
+  }
+ }
  return {units,drawn:true,part:cad.active+1,parts:cad.parts.length,loose,skipped:cad.skipped};
 }
 

@@ -58,7 +58,7 @@ export class ModelView{
   }
   this.shop?.dispose();this.model=m;this.shop=next;
   this.obstacles=nearby(m.units.concat(m.blocks).map(r=>({...r,w:r.w+.29,d:r.d+.29})));
-  this.marker.visible=false;
+  this.marker.visible=false;this.aimRack=null;
   const [x,z]=m.box.c,b=Math.max(6,m.box.w,m.box.d)*.94;
   this.sun.target.position.set(x,0,z);
   this.sun.position.set(x+b*.6,1.8*b,z+b*.8);
@@ -91,6 +91,11 @@ export class ModelView{
  project([x,z],y,w,h){
   const p=new T.Vector3(x,y,z).project(this.camera);
   return [(p.x+1)*w/2,(1-p.y)*h/2];
+ }
+ focusRack(r){
+  this.setMode('orbit');this.aimRack=r;
+  this.zoomBy(Math.max(this.model.box.w,this.model.box.d)/8+1.25);
+  this.select(r);
  }
  select(r){
   this.marker.visible=!!r;
@@ -130,7 +135,23 @@ export class ModelView{
     lo=Math.min(lo,t.x);hi=Math.max(hi,t.x);l=Math.min(l,t.y);h=Math.max(h,t.y);
    }
    const mag=Math.max((hi-lo)/aspect,h-l)*.53/this.zoom;
-   const x0=(hi+lo)/2+this.pan[0]*mag*2*aspect,y0=(h+l)/2+this.pan[1]*mag*2;
+   const cx=(hi+lo)/2,cy=(h+l)/2;
+   if(this.aimRack){
+    const {c:[rx,rz],size}=this.aimRack;
+    const p=new T.Vector3(rx,size/2,rz).applyMatrix4(c.matrixWorldInverse);
+    this.pan=[(p.x-cx)/(2*mag*aspect),(p.y-cy)/(2*mag)];
+    this.aimRack=null;
+   }
+   // 按当前投影下的真实轮廓限制平移；窄长店或凹形店不能仅依赖外接框。
+   const floor=this.model.outline.map(([x,z])=>{
+    const p=new T.Vector3(x,0,z).applyMatrix4(c.matrixWorldInverse);
+    return [(p.x-cx)/(mag*2*aspect),(p.y-cy)/(mag*2)];
+   });
+   if(!inside(floor,this.pan)){
+    const {d,point}=nearest(floor,this.pan);
+    if(d>.17)this.pan=plus(point,mul(minus(this.pan,point),.17/d));
+   }
+   const x0=cx+this.pan[0]*mag*2*aspect,y0=cy+this.pan[1]*mag*2;
    Object.assign(c,{left:x0-mag*aspect,right:x0+mag*aspect,top:y0+mag,bottom:y0-mag});
   }
   c.updateProjectionMatrix();c.updateMatrixWorld();
@@ -151,7 +172,7 @@ export class ModelView{
   if(!inner)this.pan=this.pan.map(x=>clamp(x*this.zoom/old,-this.panLimit(),this.panLimit()));
   this.schedule();
  }
- panLimit(){return Math.max(2,(this.zoom-1)*.5)}
+ panLimit(){return .17+this.zoom*.5}
  rotate(dx,dy){
   const a=this.mode==='inside';
   this.yaw-=dx;
