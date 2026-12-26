@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { chromium, webkit } from "playwright";
-import { activateStableTarget } from "./qa-stable-target.mjs";
+import { activateStableTarget, waitForStableTarget } from "./qa-stable-target.mjs";
 
 const XLSX = createRequire(import.meta.url)("../assets/vendor/xlsx.full.min.js");
 const origin = new URL(process.env.BASE_URL || "http://127.0.0.1:4173").origin;
@@ -315,6 +315,20 @@ async function checkItemBridge(p,lang) {
   await checks.first().check();
   const countText = await action.innerText();
   assert.match(countText,/2|٢/);
+  if (p.viewportSize().width < 600) {
+    // 翻到最后一页再勾选时，应能直接点到两项操作。先检查原始落点，禁止靠自动滚动或强制点击过关。
+    await waitForStableTarget(preview,lang+"：翻页后的预览位置");
+    const blocked = await p.evaluate(() => {
+      const top = document.querySelector(".site-nav").getBoundingClientRect().bottom;
+      return ["[data-order-items]", "[data-order-import]"].filter(sel => {
+        const el = document.querySelector(sel);
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width/2, r.top + r.height/2);
+        return r.top < top || r.bottom > innerHeight || !hit || !el.contains(hit);
+      });
+    });
+    assert.deepEqual(blocked,[],lang+"：翻页选品后，关闭预览与导入必须避开吸顶导航并可点击");
+  }
   await preview.click();
   await preview.click();
   assert.equal(await checks.count(),1);

@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "order-20261224a";
+  var VERSION = "order-20261226a";
   var MAX_FILE_BYTES = 50 * 1024 * 1024;
   // Main-thread parsing is an emergency compatibility path. Keep its memory
   // ceiling well below the Worker limit so older mobile browsers stay usable.
@@ -3064,7 +3064,16 @@
         list.appendChild(label);
       });
       sync();
-      heading.style.scrollMarginTop = ((document.querySelector(".site-nav")?.getBoundingClientRect().bottom || 0) + 12) + "px";
+      // 翻页后同屏留出关闭预览和导入两个操作；短横屏或长提示放不下时优先显示标题与选品区。
+      var top = (document.querySelector(".site-nav")?.getBoundingClientRect().bottom || 0) + 12;
+      var toggle = self.importOpen.getBoundingClientRect();
+      var title = heading.getBoundingClientRect();
+      var gap = title.top - toggle.top;
+      if (toggle.height && gap > 0 && toggle.left < title.right && toggle.right > title.left &&
+          apply.getBoundingClientRect().bottom - toggle.top <= window.innerHeight - top - 12) {
+        top += gap;
+      }
+      heading.style.scrollMarginTop = top + "px";
       heading.focus({preventScroll:true});
       heading.scrollIntoView({block:"start",behavior:"instant"});
     }
