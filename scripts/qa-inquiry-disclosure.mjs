@@ -39,7 +39,7 @@ async function checkRequiredLanguage(field, corrected, scope) {
 }
 
 // 只测前端错误路径；任何真实询盘请求都阻断并计为失败。
-for (const [engineName, engine] of [["Chromium", chromium], ["WebKit", webkit]]) {
+async function verifyIn(engineName, engine) {
   const browser = await engine.launch({ headless: true });
   try {
     for (const width of [360, 1280]) {
@@ -330,4 +330,9 @@ for (const [engineName, engine] of [["Chromium", chromium], ["WebKit", webkit]])
     await browser.close();
   }
 }
+
+// 浏览器独立运行；各自保留视口及十语的验证顺序，等双方关闭后再汇报失败。
+const results = await Promise.allSettled([verifyIn("Chromium", chromium), verifyIn("WebKit", webkit)]);
+const failures = results.filter(result => result.status === "rejected").map(result => result.reason);
+if (failures.length) throw new AggregateError(failures, "询价交互验证未通过");
 console.log("十语询价导航、输入、草稿、表单错误、链接边界和备用交互已通过：Chromium/WebKit × 360/1280px，全程无写请求。");
