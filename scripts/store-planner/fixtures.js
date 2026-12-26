@@ -18,7 +18,7 @@ export function matchingModels(mark){
  return FIXTURES.filter(f=>
   Math.abs(f.w-mark.w*1000)<.5&&Math.abs(f.d-mark.d*1000)<.5&&Math.abs(f.h-mark.h*1000)<.5&&
   (f.wall?'wall':f.key==='center'?'island':f.key==='round'?'round':'table')===mark.kind&&
-  (!mark.hint||mark.hint===f.key));
+  (!mark.mixed||f.key==='hook')&&(!mark.hint||mark.hint===f.key));
 }
 export const series=['real','center','end','table','steps','round','classic'];
 export const fronts=['mix','display','hook'];

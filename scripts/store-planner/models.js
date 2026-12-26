@@ -19,15 +19,12 @@ export const PRODUCTS=[
  ['perfume',uiText.perfume,115,79,164,'#f5b3b8','#bc915e'],
  ['cream',uiText.cream,120,120,105,'#efb293','#f7e4bd'],
  ['lipstick',uiText.lipstick,126,90,218,'#d4868f','#a34d5c'],
- ['snack',uiText.snack,158,107,225,'#e39848','#e6cf67'],
- ['can',uiText.can,95,95,188,'#cf6143','#ebd09a'],
- ['cereal',uiText.cereal,147,101,243,'#f3c558','#cf6845'],
- ['gift',uiText.gift,187,186,225,'#a385c0','#fde5a0'],
- ['bear',uiText.bear,226,151,266,'#d6ae89','#ffe3b6'],
- ['duck',uiText.duck,188,202,187,'#f5cf6c','#ef9367'],
  ['notebook',uiText.notebook,132,74,184,'#3769a3','#ecb766'],
  ['pencilBox',uiText.pencilBox,144,64,190,'#efb94e','#477a83'],
- ['penCase',uiText.penCase,192,82,96,'#8eb6b2','#f6d3a0']
+ ['penCase',uiText.penCase,192,82,96,'#8eb6b2','#f6d3a0'],
+ ['gift',uiText.gift,187,186,225,'#a385c0','#fde5a0'],
+ ['bear',uiText.bear,226,151,266,'#d6ae89','#ffe3b6'],
+ ['duck',uiText.duck,188,202,187,'#f5cf6c','#ef9367']
 ].map(([id,name,w,d,h,color,accent],i)=>({id,name,w,d,h,color,accent,cat:Math.floor(i/3)}));
 // 矮层专用，同类小件有独立的尺寸和模型，不缩放用户导入的商品。
 PRODUCTS.push(...[
@@ -35,9 +32,8 @@ PRODUCTS.push(...[
  ['organizer',uiText.organizer,166,125,90,'#8ac6c2','#eaedd6'],
  ['travel',uiText.travel,86,65,138,'#8ca2d9','#e4f3fb'],
  ['compact',uiText.compactCase,106,92,56,'#c77980','#ecc280'],
- ['miniTin',uiText.miniTin,80,80,114,'#e89b45','#8fcb97'],
  ['roadster',uiText.roadster,145,96,78,'#db7351','#f5ce79']
-].map(([id,name,w,d,h,color,accent],cat)=>({id,name,w,d,h,color,accent,cat,smallItem:true})));
+].map(([id,name,w,d,h,color,accent],cat)=>({id,name,w,d,h,color,accent,cat:id==='roadster'?5:cat,smallItem:true})));
 export const SPECIALS=[
  {id:'beauty',name:uiText.makeupStand,cat:3},
  {id:'toys',name:uiText.toyStand,cat:5}
@@ -75,14 +71,31 @@ export const presentation=[
  {gap:26,depth:1,run:2}, // 家居
  {gap:13,depth:2,run:4}, // 日化
  {gap:29,depth:1,run:2}, // 美妆
- {gap:10,depth:2,run:4}, // 食品
- {gap:38,depth:1,run:2}, // 玩具
- {gap:16,depth:2,run:3}  // 文具
+ {gap:16,depth:2,run:3}, // 文具
+ {gap:38,depth:1,run:2}  // 玩具
 ];
-export const UNASSIGNED=7;
+export const UNASSIGNED=6;
 // 按节轮换主推款，复用相同的三种排样。与预览精度、镜头、设备无关。
 export const assortment=r=>[...r.id].reduce((n,c)=>(n+c.charCodeAt(0))%3,0);
-export const pitchFor=r=>(r.size-.286)/r.levels;
+// 仅用于图纸明确标了挂摆、但外廓不适合原装实物网格的柜位。
+// 下层摆放，上方留出挂杆及包装净空。层板与挂钩都在原图外廓内，尺寸单位为米。
+export function mixedMount(r){
+ const faces=r.type==='wall'?1:2;
+ if(r.size<.9||r.w<.4||r.d/faces<.14)return;
+ const levels=r.size>=1.23?2:1;
+ // 按净高先留出层板商品的空间，再排挂杆。1.40–1.42 m 中柜可双排挂，
+ // 不能把多余高度全部给下层，导致上方留白而只挂一排。
+ const deckBase=.168,packageHeight=.17,topGap=.17,hookStep=.22;
+ const available=r.size-deckBase-packageHeight-topGap;
+ const rows=Math.max(1,Math.min(6,1+Math.floor((available-.335*levels+1e-8)/hookStep)));
+ const pitch=Math.min(.36,(available-(rows-1)*hookStep)/levels);
+ const first=deckBase+levels*pitch+packageHeight;
+ const columns=Math.max(1,Math.min(12,Math.floor((r.w-.09)/.11)));
+ const reach=Math.min(.31,r.d/faces-.068);
+ const back=faces===1?-r.d/2+.036:.018;
+ return {levels,pitch,first,hookStep,rows,columns,faces,back,reach,count:rows*columns*faces};
+}
+export const pitchFor=r=>r.mount?.pitch??(r.size-.286)/r.levels;
 export function pickSKU(library,k,t,len,d,height){
  const from=k*3;
  for(let j=0;j<3;j++){

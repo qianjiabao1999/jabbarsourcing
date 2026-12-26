@@ -105,9 +105,9 @@ steps	梯台架	Stepped display	Expositor escalonado	منصة متدرجة	Prés
 round	圆架	Round display	Expositor redondo	رف دائري	Présentoir rond	Expositor redondo	Круглая стойка	Rundregal	Espositore tondo	Yuvarlak stand
 classic	标准货架和专柜	Standard fixtures	Mobiliario estándar	رفوف قياسية	Mobilier standard	Estantes padrão	Типовые стеллажи	Standardregale	Arredi standard	Standart raflar
 fronts	边柜配置	Wall configuration	Módulos de pared	تجهيز الجدار	Éléments muraux	Módulos de parede	У стены	Wandausstattung	Moduli a parete	Duvar düzeni
-mixedWalls	层板与挂钩搭配	Shelves and hooks	Baldas y ganchos	رفوف وخطافات	Tablettes et crochets	Prateleiras e ganchos	Полки и крючки	Böden und Haken	Ripiani e ganci	Raf ve kancalar
-shelfWalls	全部挂摆边柜	Shelves only	Solo baldas	رفوف فقط	Tablettes seules	Só prateleiras	Только полки	Nur Böden	Solo ripiani	Sadece raf
-pegWalls	全部挂钩边柜	Hooks only	Solo ganchos	وحدات خطافات فقط	Modules à crochets	Só módulos com ganchos	Только с крючками	Nur Hakenregale	Solo moduli con ganci	Sadece kancalı ünite
+mixedWalls	层板柜与挂摆柜混排	Mix shelf and combination units	Combinar estantes y muebles mixtos	تشكيلة من وحدات الرفوف والوحدات المزدوجة	Mélange de rayonnages simples et mixtes	Combinar estantes e módulos mistos	Сочетание полочных и комбинированных секций	Regale und Kombiregale mischen	Ripiani e moduli misti	Raflı ve karma üniteler
+shelfWalls	全部层板边柜	Shelf units only	Solo estantes	أرفف فقط	Étagères seules	Só prateleiras	Только полки	Nur Fachböden	Solo ripiani	Yalnız raflar
+pegWalls	全部挂摆边柜	Hooks and shelves on every unit	Ganchos y estantes en cada mueble	خطافات وأرفف في كل وحدة	Crochets et étagères sur chaque meuble	Ganchos e prateleiras em todos os módulos	Все секции с крючками и полками	Alle mit Haken und Böden	Ganci e ripiani su ogni modulo	Her ünitede kanca ve raf
 orientation	中岛方向	Island direction	Orientación de las islas	اتجاه الوحدات الوسطية	Sens des îlots	Sentido das ilhas	Направление рядов	Ausrichtung der Inseln	Orientamento delle isole	Ada yönü
 along	纵向	Lengthwise	A lo largo	طولي	Longueur	Longitudinal	Вдоль	Längs	In lungo	Boyuna
 across	横向	Crosswise	A lo ancho	عرضي	Largeur	Transversal	Поперёк	Quer	In largo	Enine
@@ -304,8 +304,8 @@ fullView	门店布局	Store layout	Distribución	توزيع المتجر	Agencem
 checkEntry	请重新核对营业区和入口	Check the sales area and entrance	Revisa la zona de venta y la entrada	تحقّق من مساحة البيع والمدخل	Vérifiez surface et entrée	Verifique a área de venda e entrada	Проверьте зал и вход	Fläche und Eingang prüfen	Verifica area di vendita e ingresso	Satış alanı ve girişi kontrol edin
 checkoutEntry	收银台与入口衔接	From checkout to entrance	De la caja a la entrada	من المحاسبة إلى المدخل	De la caisse à l’entrée	Da caixa à entrada	От кассы ко входу	Von der Kasse zum Eingang	Dalla cassa all’ingresso	Kasadan girişe
 closeUp	近景陈列	Close-up	Primer plano	لقطة قريبة	Gros plan	Pormenor	Крупный план	Nahaufnahme	Primo piano	Yakın plan
-displayWall	挂摆边柜	Wall shelf	Estante mural	وحدة رفوف جدارية	Étagère murale	Estante de parede	Пристенный стеллаж	Wandregal	Scaffale a parete	Duvar rafı
-hookWall	挂摆边柜挂钩	Hook wall unit	Mural con ganchos	وحدة جدارية بخطافات	Mural à crochets	Estante com ganchos	Стеллаж с крючками	Hakenwandregal	Parete con ganci	Kancalı duvar rafı
+displayWall	层板边柜	Wall shelf	Estante mural	وحدة رفوف جدارية	Étagère murale	Estante de parede	Пристенный стеллаж	Wandregal	Scaffale a parete	Duvar rafı
+hookWall	挂摆边柜	Wall unit with hooks and shelves	Mural con ganchos y estantes	وحدة حائط بخطافات وأرفف	Meuble mural à crochets et étagères	Módulo de parede com ganchos e prateleiras	Пристенная секция с крючками и полками	Wandregal mit Haken und Böden	Scaffale a parete con ganci e ripiani	Kancalı ve raflı duvar ünitesi
 glbFormat	请选择 Blender 导出的二进制 glTF 2.0（.glb）单件静态模型。	Choose a single static binary glTF 2.0 (.glb) from Blender.	Elige un modelo estático glTF 2.0 binario (.glb) de Blender.	اختر نموذجًا ثابتًا واحدًا من Blender بتنسيق glTF 2.0 الثنائي (.glb).	Utilisez un modèle Blender statique glTF 2.0 binaire (.glb).	Escolha um modelo estático glTF 2.0 binário (.glb) do Blender.	Выберите одну статичную модель glTF 2.0 (.glb) из Blender.	Ein statisches Blender-Modell als binäres glTF 2.0 (.glb) wählen.	Scegli un modello statico glTF 2.0 binario (.glb) di Blender.	Blender’dan tek bir statik ikili glTF 2.0 (.glb) seçin.
 glbSize	单个 GLB 需小于 3 MB，请先精简模型。	Simplify the GLB to 3 MB or less.	Reduce el GLB a 3 MB o menos.	بسّط ملف GLB إلى 3 MB أو أقل.	Réduisez le GLB à 3 Mo maximum.	Reduza o GLB para 3 MB ou menos.	Упростите GLB до 3 МБ.	GLB auf höchstens 3 MB verkleinern.	Riduci il GLB a massimo 3 MB.	GLB boyutunu 3 MB veya altına düşürün.
 needStatic	仅支持自包含静态 GLB。请关闭动画和骨骼，并精简单件模型。	Use a single self-contained static GLB without animation or rigging.	Usa un GLB estático autónomo sin animación ni esqueleto.	استخدم GLB ثابتًا ومكتفيًا بذاته دون حركة أو هيكل عظمي.	Utilisez un GLB statique autonome, sans animation ni squelette.	Use um GLB estático autónomo sem animação ou esqueleto.	Нужен автономный статичный GLB без анимации и скелета.	Nur eigenständige statische GLB ohne Animation und Skelett.	Usa un GLB statico autonomo, senza animazioni o scheletro.	Animasyonsuz ve iskeletsiz tek bir bağımsız statik GLB kullanın.
@@ -374,9 +374,6 @@ shampoo	洗发露	Shampoo	Champú	شامبو	Shampooing	Champô	Шампунь	S
 perfume	香水瓶	Perfume	Perfume	عطر	Parfum	Perfume	Духи	Parfüm	Profumo	Parfüm
 cream	面霜罐	Face cream	Crema facial	كريم الوجه	Crème visage	Creme facial	Крем для лица	Gesichtscreme	Crema viso	Yüz kremi
 lipstick	唇膏礼盒	Lipstick set	Set de labiales	مجموعة أحمر شفاه	Coffret lèvres	Kit de batons	Набор помад	Lippenstift-Set	Set di rossetti	Ruj seti
-snack	膨化食品袋	Snack bag	Bolsa de aperitivos	كيس وجبات خفيفة	Sachet de snacks	Saco de snacks	Пакет снеков	Snacktüte	Busta di snack	Atıştırmalık
-can	易拉罐	Drink can	Lata	علبة مشروب	Canette	Lata	Банка напитка	Getränkedose	Lattina	İçecek kutusu
-cereal	谷物盒	Cereal box	Caja de cereales	علبة حبوب	Boîte de céréales	Caixa de cereais	Коробка хлопьев	Müslipackung	Scatola di cereali	Gevrek kutusu
 gift	礼品盒	Gift box	Caja de regalo	علبة هدية	Coffret cadeau	Caixa de presente	Подарок	Geschenkbox	Confezione regalo	Hediye kutusu
 bear	毛绒熊	Teddy bear	Oso de peluche	دب محشو	Ourson	Urso de peluche	Мишка	Teddybär	Orsetto	Oyuncak ayı
 duck	玩具小鸭	Toy duck	Pato de juguete	بطة لعبة	Canard jouet	Pato de brincar	Уточка	Spielente	Papera	Oyuncak ördek
@@ -416,7 +413,6 @@ kitchen	杯壶餐具	Kitchen	Cocina	مطبخ	Cuisine	Cozinha	Кухня	Küche	C
 homeware	家居收纳	Storage	Orden	تنظيم	Rangement	Arrumação	Хранение	Ordnung	Riordino	Düzen
 care	洗护清洁	Cleaning	Limpieza	تنظيف	Entretien	Limpeza	Уборка	Pflege	Pulizia	Temizlik
 beauty	美妆个护	Beauty	Belleza	تجميل	Beauté	Beleza	Красота	Kosmetik	Bellezza	Kozmetik
-pantry	零食饮料	Snacks	Snacks	وجبات خفيفة	Épicerie	Snacks	Снеки	Snacks	Snack	Atıştırmalık
 toys	玩具礼品	Toys & gifts	Juguetes	ألعاب وهدايا	Jeux	Brinquedos	Игрушки	Spielwaren	Giochi	Oyuncak
 variety	综合百货	General	General	متنوع	Général	Geral	Разное	Gemischt	Misto	Karma
 homeCategory	家居生活	Home	Hogar	منزل	Maison	Casa	Дом	Haushalt	Casa	Ev
@@ -487,7 +483,6 @@ pocketCup	随行小杯	Mini cup	Taza pequeña	كوب صغير	Petite tasse	Copo 
 organizer	桌面收纳盒	Desk organizer	Organizador de escritorio	منظم مكتب	Organiseur de bureau	Organizador de mesa	Органайзер	Tischorganizer	Organizer da tavolo	Masa düzenleyici
 travel	旅行装洗护瓶	Travel bottle	Frasco de viaje	عبوة سفر	Flacon de voyage	Frasco de viagem	Дорожный флакон	Reiseflasche	Flacone da viaggio	Seyahat şişesi
 compactCase	粉饼盒	Powder compact	Polvera	علبة بودرة	Poudrier	Estojo de pó	Пудреница	Puderdose	Portacipria	Pudra kutusu
-miniTin	迷你饮料罐	Mini drink can	Minilata de bebida	علبة مشروب صغيرة	Mini-canette	Minilata de bebida	Мини-банка напитка	Getränkeminidose	Mini lattina	Mini içecek kutusu
 roadster	玩具小汽车	Toy car	Coche de juguete	سيارة لعبة	Petite voiture	Carrinho de brinquedo	Игрушечная машинка	Spielzeugauto	Macchinina	Oyuncak araba
 simplifiedView	大店预览省略部分商品，明细按完整陈列计算。	Large-store previews show fewer items. Totals include the full display.	La vista de tiendas grandes se simplifica. El total incluye todos los productos.	تُختصر معاينة المتاجر الكبيرة، وتشمل الأعداد العرض الكامل.	Aperçu simplifié pour les grands magasins. Le total inclut tous les articles.	A prévia de lojas grandes é simplificada. O total inclui toda a exposição.	В больших магазинах показана лишь часть товаров. Итоги учитывают всю выкладку.	Vorschau für große Läden vereinfacht. Die Summe enthält die volle Bestückung.	Anteprima ridotta per i grandi negozi. Il totale include l’intera esposizione.	Büyük mağaza önizlemesi sadeleştirilir. Toplam tüm teşhiri kapsar.
 locate	查看位置	Locate	Localizar	عرض الموقع	Localiser	Localizar	Показать	Anzeigen	Mostra	Göster
@@ -863,3 +858,5 @@ cropReview	切换到整页框选，未应用的校图将丢失。选区按图片
 compareTargets	对比三种排架	Compare three layouts	Comparar tres diseños	مقارنة ثلاثة مخططات	Comparer trois plans	Comparar três layouts	Сравнить три планировки	Drei Varianten vergleichen	Confronta tre disposizioni	Üç düzeni karşılaştır
 goalHint	同一面积和目标间距下试排。展示位指封边架、圆架、梯台架和流水台。预览不更改当前方案。	Same area and target aisle. Displays include end, round, stepped and tiered fixtures. Previewing does not change your plan.	Misma área y pasillo objetivo. Los expositores incluyen islas de cabecera, redondas, escalonadas y mesas. La vista previa no modifica tu plan.	نفس المساحة وعرض الممر المطلوب. يشمل العرض وحدات الأطراف والدائرية والمتدرجة والطاولات. المعاينة لا تغيّر مخططك.	Même surface et même objectif de passage. Présentoirs : têtes de gondole, ronds, gradins et tables. L’aperçu ne modifie pas votre plan.	Mesma área e largura de corredor. Os expositores incluem pontas, redondos, degraus e mesas. A prévia não altera o projeto.	Площадь и целевая ширина прохода одинаковы. Витрины: торцевые, круглые, ступенчатые и столы. Просмотр не меняет проект.	Gleiche Fläche und Sollgangbreite. Displays: Kopf-, Rund-, Stufenregale und Tische. Die Vorschau ändert den Entwurf nicht.	Stessa superficie e stessa corsia obiettivo. Espositori: testate, circolari, a gradini e tavoli. L’anteprima non modifica il progetto.	Alan ve hedef koridor aynı. Teşhir sayısı uç, yuvarlak, basamaklı rafları ve masaları kapsar. Önizleme planı değiştirmez.
 featureCount	特色展示位	Feature displays	Expositores	منصات العرض	Présentoirs	Expositores	Витрины	Displays	Espositori	Teşhir üniteleri
+mixedIsland	挂摆中柜	Island with hooks and shelves	Góndola con ganchos y estantes	وحدة وسطية بخطافات وأرفف	Gondole à crochets et étagères	Gôndola com ganchos e prateleiras	Остров с крючками и полками	Mittelregal mit Haken und Böden	Gondola con ganci e ripiani	Kancalı ve raflı orta ünite
+mixedEstimate	估算：每面 {0} 层，整柜 {1} 个挂钩位	Est. {0} shelves per side, {1} hooks total	Est.: {0} niveles por cara y {1} ganchos en total	تقدير: {0} أرفف لكل جانب، {1} خطافًا إجمالاً	Est. : {0} niveaux par face, {1} crochets en tout	Est.: {0} níveis por lado, {1} ganchos no total	Оценка: полок на сторону — {0}, всего крючков — {1}	Geschätzt: {0} Böden je Seite, {1} Haken gesamt	Stima: {0} ripiani per lato, {1} ganci in totale	Tahmini: her yanda {0} raf, toplam {1} kanca

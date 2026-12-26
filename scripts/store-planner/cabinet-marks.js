@@ -1,6 +1,13 @@
 import {MAX_RACKS} from './limits.js';
 // 平面图里的文字一般不在柜体中心。文字仅用于找邻域和规格，位置取相对的两条边。
 // 所有容差以米计，与纸张大小、页旋转、显示分辨率无关。
+// “挂摆”是同一节里的混合陈列，不是两种柜型二选一。端头挂钩不属于主柜。
+function mixedLabel(text){
+ const t=text.toLowerCase().replace(/[()（）_-]/g,'');
+ if(/^(?:新型|新版|通用)?挂摆(?:通用)?(?:边柜|边架|靠墙柜|墙柜|单面柜|边柜挂钩)$/.test(t))return 'wall';
+ if(/^(?:新型|新版|通用)?挂摆(?:通用)?(?:中柜|中岛|中岛柜|双面柜)$/.test(t))return 'island';
+ if(/^(?:挂摆|挂摆柜|挂摆货架|挂摆架|挂钩层板|hooksandshelves|hookshelves)$/.test(t))return 'both';
+}
 function specification(word){
  const t=word.t.toLowerCase();
  if(/^(圆架|roundrack|roundstand)$/.test(t))return {kind:'round',w:1.2,d:1.2};
@@ -12,13 +19,15 @@ function specification(word){
  let w=length(m[2],m[3]),d=length(m[4],m[5]),h=m[6]?length(m[6],m[7]):0;
  if(w<d)[w,d]=[d,w];
  if(w>4.8||w<.4||d<.11||d>1.8||h>3.4||h&&h<.5)return;
- const hint=({hook:'hook',挂摆边柜挂钩:'hook',挂钩边柜:'hook',display:'display',挂摆边柜:'display',
+ const hint=({hook:'hook',挂摆边柜挂钩:'hook',挂钩边柜:'hook',display:'display',层板边柜:'display',
   center:'center',中柜:'center',round:'round',圆架:'round',end:'end',封边架:'end',
   table:'table',四层流水台:'table',四层流水台装配体:'table',steps:'steps',梯台架:'steps'})[m[1]];
  const square=/^(square|squaretable|方架|方形|方台|方柜|方形柜)$/.test(m[1]);
  const kind=d<.25?'end':!square&&Math.abs(d-w)<.025&&d>=.8?'round':
   d<=.46?'wall':square||d>=.91||w>=1.85?'table':'island';
- return {kind,w,d,h,...(typeof hint==='string'?{hint}:{})};
+ const label=mixedLabel(m[1]);
+ const mixed=label&&(label===kind||label==='both'&&['wall','island'].includes(kind));
+ return {kind,w,d,h,...(typeof hint==='string'?{hint}:{}),...(mixed?{mixed:true}:{})};
 }
 function indexByCell(items,k){
  const grid=new Map(),step=1.6*k;
@@ -104,17 +113,20 @@ function displayLabels(words){
  const out=[];
  for(const [i,p] of words.entries()){
   let t=p.t;
-  if(t==='文'||t==='彩'){
-   for(let j=i+1;j<Math.min(i+3,words.length);j++){
+  if(/^(?:文|彩|挂|挂摆|新|新型|新版)$/.test(t)){
+   for(let j=i+1;j<Math.min(i+9,words.length);j++){
     const a=words[j-1],b=words[j],dx=b.x-a.x,dy=b.y-a.y;
     if(Math.abs(b.h/p.h-1)>.22||Math.abs(b.u-p.u)+Math.abs(b.v-p.v)>.1||
        Math.hypot(dx,dy)>p.h*2.55||Math.min(Math.abs(dx),Math.abs(dy))>p.h*.35)break;
+    if(!/^[\p{Script=Han}]+$/u.test(b.t))break;
     t+=b.t;
+    if(/^(?:文具|彩水台)$/.test(t)||['wall','island'].includes(mixedLabel(t)))break;
    }
   }
   const use=/^(?:文具(?:台|架|区|柜)?|stationery(?:table|display|stand)?|papelería|papeterie|schreibwaren|канцтовары|قرطاسية|papelaria|cartoleria|kırtasiye)$/iu.test(t)?'stationery':
    /^彩水台$/.test(t)?'color':null;
-  if(use)out.push({...p,use});
+  const mixed=mixedLabel(t);
+  if(use||mixed)out.push({...p,use,mixed});
  }
  return out;
 }
@@ -136,7 +148,10 @@ export function cabinetMarks({words,lines,boxes},k){
     const x=(t.x-r.x)/k,y=(t.y-r.y)/k;
     return Math.abs(x*r.u+y*r.v)<r.w*.5+.04&&Math.abs(x*r.v-y*r.u)<r.d*.5+.08;
    });
-   if(near.length===1)r.use=near[0].use;
+   const usage=near.filter(t=>t.use);
+   if(usage.length===1)r.use=usage[0].use;
+   if((r.kind==='wall'||r.kind==='island')&&r.hint!=='display'&&
+      near.some(t=>t.mixed==='both'||t.mixed===r.kind))r.mixed=true;
   }
   const ix=Math.floor(r.x/(k*.065)),iy=Math.floor(r.y/(k*.065));
   let duplicate=false;

@@ -13,16 +13,15 @@ export const CATS=[
   {name:uiText.homeware,title:'HOME',color:'#c57947',code:'02'},
   {name:uiText.care,title:'CARE',color:'#477aa1',code:'03'},
   {name:uiText.beauty,title:'BEAUTY',color:'#b96478',code:'04'},
-  {name:uiText.pantry,title:'PANTRY',color:'#c28a2a',code:'05'},
+  {name:uiText.stationery,title:'STATIONERY',color:'#3568a1',code:'05'},
   {name:uiText.toys,title:'PLAY',color:'#8074a8',code:'06'},
-  {name:uiText.stationery,title:'STATIONERY',color:'#3568a1',code:'07'},
   {name:uiText.unassigned,title:'—',color:'#66767d',code:'—'}
 ];
 export const THEMES=[
   {name:uiText.variety,categories:[0,2,1,3,4,5]},
   {name:uiText.homeCategory,categories:[0,1,2,1,0,1]},
   {name:uiText.careCategory,categories:[3,2,3,3,2,3]},
-  {name:uiText.pantry,categories:[4,4,4,4,4,4]},
+  {name:uiText.stationery,categories:[4,4,4,4,4,4]},
   {name:uiText.toys,categories:[5,5,5,5,5,5]}
 ];
 export const SAMPLES=[

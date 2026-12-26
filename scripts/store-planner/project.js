@@ -3,11 +3,33 @@ import {uiText} from './uiText.js';
 import {series,fronts,fixtures} from './fixtures.js';
 import {classify} from './feature.js';
 import {layout,site,CONFIG,THEMES,CATS,bounds,inside,footprint,rectOf,areaRoles} from './plan.js';
-import {checkSpec,REVISION,MODELS,base} from './models.js';
+import {checkSpec,REVISION,MODELS,base,UNASSIGNED} from './models.js';
 import {textToBytes,bytesToText,importItem,assetBytes,maxAssets} from './glb.js';
 import {placements,restorePlacements} from './arrange.js';
 import {sampleSource} from './input.js';
-const FORMAT='jabbar.store';
+const FORMAT='jabbar.store',PROJECT_VERSION='1.1.0';
+const retired=new Set(['snack','can','cereal','miniTin']);
+
+// 旧工程的 04 品类与新版文具不是同一批商品。保留柜号和位置，原柜置为
+// 待确认，不将旧商品或自建网格换名套到新款上。分区与手调记录也使用原编号。
+function upgradeCategories(data){
+ if(!data||typeof data!=='object')return;
+ const o=data.options;
+ if(o?.theme===3)o.theme=0;
+ if(Array.isArray(o?.initial)&&o.initial[1]===3)o.initial[1]=0;
+ const category=k=>k===4||k===7?UNASSIGNED:k===6?4:k;
+ const pending=new Set();
+ if(Array.isArray(data.assignments))for(const row of data.assignments){
+  if(!Array.isArray(row))continue;
+  if(row[1]===4)pending.add(row[0]);
+  row[1]=category(row[1]);
+ }
+ const edits=data.placements;
+ if(Array.isArray(edits?.rows))for(const row of edits.rows){
+  if(Array.isArray(row))row[2]=category(row[2]);
+ }
+ if(Array.isArray(edits?.follow))edits.follow=edits.follow.filter(id=>!pending.has(id));
+}
 export function writeLibrary(custom,assets){
  const meshes=Object.fromEntries(Object.entries(assets||{}).map(([k,v])=>[k,bytesToText(v.data)]));
  return JSON.stringify({format:'jabbar.library',version:REVISION,custom,meshes},null,2);
@@ -16,9 +38,10 @@ async function restoreLibrary(data){
  const {custom}=data,opts={};
  if(!custom||Array.isArray(custom)||typeof custom!=='object')throw Error(uiText.invalidParameters);
  opts.custom={};
- for(const [id,p] of Object.entries(custom))opts.custom[id]=checkSpec(id,p);
+ for(const [id,p] of Object.entries(custom))if(!retired.has(id))opts.custom[id]=checkSpec(id,p);
  opts.assets={};
  for(const [id,raw] of Object.entries(data.meshes||{})){
+  if(retired.has(id))continue;
   if(!MODELS.some(p=>p.id===id)||!opts.custom[id])throw Error(uiText.invalidModel);
   const v=textToBytes(raw);
   if(v.byteLength+assetBytes(opts.assets)>maxAssets)throw Error(uiText.tooLarge);
@@ -99,7 +122,7 @@ export function writeProject(source,model,local=false){
   }));
  }
  const meshes=local?undefined:Object.fromEntries(Object.entries(model.config.assets||{}).map(([k,v])=>[k,bytesToText(v.data)]));
- return JSON.stringify({format:FORMAT,version:REVISION,...data,meshes,custom:model.config.custom||{}},null,2);
+ return JSON.stringify({format:FORMAT,version:PROJECT_VERSION,...data,meshes,custom:model.config.custom||{}},null,2);
 }
 // 外部项目只接受可复算的数值与已知柜型。永不从项目加载图纸、网址或报价文案。
 function checkedDrawing(raw,ok){
@@ -133,6 +156,7 @@ function checkedDrawing(raw,ok){
      h!==0&&(h<.5||h>3.4)||kind==='round'&&Math.abs(w-d)>.025||
      !inside(m.outline,m.toLocal([x,y])))invalid();
    return {x,y,u,v,kind,w,d,h,...(typeof r.hint==='string'&&Object.hasOwn(fixtures,'real_'+r.hint)?{hint:r.hint}:{}),...(['stationery','color'].includes(r.use)?{use:r.use}:{}),
+    ...(r.mixed===true&&(kind==='wall'||kind==='island')?{mixed:true}:{}),
     ...(kind==='end'&&r.nominal===true?{nominal:true}:{})};
   };
   const marks=p.marks.map(checkMark),candidates=p.candidates?.map((r,i)=>{
@@ -167,7 +191,9 @@ function chosenRows(raw,part){
 export async function readProject(text,meshes){
  let data;
  try{data=JSON.parse(text)}catch{throw Error(uiText.badProject)}
- if(data?.format!==FORMAT||data?.version!==REVISION)throw Error(uiText.projectVersion);
+ if(data?.format!==FORMAT||!['1.0.0',PROJECT_VERSION].includes(data.version))throw Error(uiText.projectVersion);
+ const legacy=data.version==='1.0.0';
+ if(legacy)upgradeCategories(data);
  const library=await restoreLibrary(meshes?{...data,meshes}:data);
  const project=restoreDesign(data,library,!!meshes);
  if(data.sections!==undefined){
@@ -183,6 +209,7 @@ export async function readProject(text,meshes){
    delete section.selected;Object.assign(section,chosenRows(saved,cad.parts[index]));
    if(saved.include===true)section.include=true;else delete section.include;
    if(['auto','none','display','hook'].includes(saved.fit))section.fit=saved.fit;else delete section.fit;
+   if(legacy)upgradeCategories(saved);
    const item=restoreDesign(saved,library,!!meshes,section);
    source.sections.set(index,sectionSnapshot(item.source,item.model));
   }

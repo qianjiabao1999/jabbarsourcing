@@ -9,7 +9,6 @@ export function profiles(n=18){
   cup:lathe([[0,0],[.35,0],[.42,.028],[.46,.12],[.495,.966],[.5,.985],[.478,1],[.448,.98],[.411,.16],[.35,.10],[0,.10]]),
   dish:lathe([[0,0],[.233,0],[.24,.07],[.29,.105],[.369,.264],[.446,.52],[.5,.964],[.484,1],[.464,.98],[.422,.57],[.346,.30],[.265,.17],[0,.17]]),
   bottle:lathe([[0,0],[.391,0],[.473,.027],[.5,.071],[.5,.72],[.491,.78],[.439,.844],[.343,.90],[.207,.939],[.207,1],[0,1]]),
-  tin:lathe([[0,0],[.402,0],[.414,.015],[.416,.032],[.479,.070],[.5,.122],[.5,.881],[.479,.933],[.414,.969],[.414,1],[0,1]]),
   jar:lathe([[0,0],[.361,0],[.436,.032],[.491,.113],[.5,.228],[.5,.79],[.476,.88],[.441,.94],[.441,1],[0,1]]),
   ring:new T.TorusGeometry(.45,.05,6,Math.max(10,n)),
   cap:new T.CylinderGeometry(.5,.5,1,Math.max(10,n)),
@@ -163,35 +162,6 @@ export function shapeItem(put,p,c,accent,detail=2){
  case 'lipstick':
   cub('Box',.5,1,1,.978,c);cub('Gold-band',.29,1,.043,1,accent);
   if(detail)face(.59,.79,.521,.491);
-  break;
- case 'snack':
-  rnd('Pouch',.505,.965,.863,.995,c);
-  for(const y of [.054,.946])cub('Crimp',y,1,.108,.423,accent);
-  if(detail)face(.50,.811,.695,.499);
-  if(fine)for(const y of [.045,.955])cub('Seal',y,.964,.012,.431,paper);
-  break;
- case 'miniTin':
- case 'can':
-  form('Can','tin',.5,.987,1,.987,c);
-  cyl('Lid',.981,.856,.038,.856,metal);
-  if(detail)cyl('Wrap',.577,1,.243,1,paper);
-  if(fine)face(.577,.607,.241,.501);
-  if(fine){
-   q('Tab','ring',0,.986,.063,.208,.281,.194,ink,'ceramic',Math.PI*.5);
-   cyl('Lower-stripe',.266,1,.078,1,accent);
-  }
-  break;
- case 'cereal':
-  cub('Carton',.50,1,1,.995,c);
-  if(detail)face(.499,.994,.985,.499);
-  cub('Fold',.933,.99,.089,.994,accent);
-  if(fine){
-   cub('Top seam',.998,.95,.004,.065,accent);
-   for(const x of [-.498,.498]){
-    cub('Side print',.61,.004,.34,.68,paper,x);
-    for(const y of [.5,.55,.65,.7])cub('Side rule',y,.005,.012,.51,ink,x);
-   }
-  }
   break;
  case 'gift':
   cub('Box',.3785,.934,.757,.934,c);

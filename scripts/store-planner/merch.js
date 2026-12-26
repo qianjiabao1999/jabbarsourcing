@@ -6,7 +6,7 @@ import {positions,showsHanging,hookRows,hooksPerRow} from './fixture-stock.js';
 import {classicSlots,decks,bay,adjacent as nextBay} from './classic-stock.js';
 import {displays} from './feature.js';
 import {profiles,shapeItem} from './products.js';
-import {stock,PRODUCTS,pitchFor,rackDef,presentation,assortment,UNASSIGNED} from './models.js';
+import {stock,PRODUCTS,pitchFor,rackDef,presentation,assortment} from './models.js';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {CATS,minus,dist,mix,plus,mul,edges,norm,perpendicular,dot,signed,inside,footprint,overlap} from './plan.js';
 
@@ -26,15 +26,14 @@ const COLORS=[
  ['#eec495','#de9159','#9bb8af','#f2d9ad','#fff1d8','#9b7559'],
  ['#5a99af','#b7d8e1','#ecfeff','#50acaa','#ebe9ec','#c9d9f2'],
  ['#ec9a9a','#e9b5bd','#fff0df','#cf8477','#fbcebe','#bc918a'],
- ['#efa53e','#d65144','#f8d877','#6a9e80','#f1944b','#e6d9ac'],
- ['#a18abb','#efae76','#ed8891','#6ac3bc','#f5d07f','#dec4a1'],
- ['#36588a','#7299c5','#e9ab4d','#74afa6','#b5665d','#e5dbc4']
+ ['#36588a','#7299c5','#e9ab4d','#74afa6','#b5665d','#e5dbc4'],
+ ['#a18abb','#efae76','#ed8891','#6ac3bc','#f5d07f','#dec4a1']
 ];
 const beige='#e9d3b1';
 // 包装使用同一款商品的名称、矢量图案和系列色，不虚构品牌、克重或价格。
 function packageArt(p,sku,color){
- const paper='#fff6e3',ink='#273e43',food=sku.cat===4,care=sku.cat===2;
- const band=sku.id==='can'||sku.id==='miniTin'||sku.id==='wash'||sku.id==='cleaner';
+ const paper='#fff6e3',ink='#273e43',care=sku.cat===2;
+ const band=sku.id==='wash'||sku.id==='cleaner';
  const circle=(x,y,w,h,tone,angle=0)=>{
   p.fillStyle=tone;p.beginPath();p.ellipse(x,y,w,h,angle,0,2*Math.PI);p.fill();
  };
@@ -46,28 +45,8 @@ function packageArt(p,sku,color){
  if(band){
   rect(0,0,256,48,color);rect(0,362,256,48,color);
   label(sku.name,207,68,ink);
-  for(const side of [-1,1])circle(128+side*20,111,31,17,food?'#d99540':'#58857d',side*.54);
+  for(const side of [-1,1])circle(128+side*20,111,31,17,'#58857d',side*.54);
   rect(71,299,114,6,color);
- }else if(food){
-  rect(0,0,256,410,color);
-  circle(118,365,210,270,paper);
-  rect(0,0,256,17,ink);
-  label(CATS[sku.cat].name,60,30,ink);
-  label(sku.name,154,44,ink);
-  if(sku.id==='snack'){
-   for(const [x,y,angle] of [[75,241,-.5],[165,254,.6],[99,302,.9]]){
-    circle(x,y,53,37,'#af592b',angle);circle(x,y-5,49,36,'#efb254',angle);
-    circle(x-5,y-11,32,17,'#ffde89',angle);
-   }
-   circle(174,312,37,16,'#45735e',-.83);
-  }else{
-   circle(128,275,86,76,'#dbe9de');circle(128,270,73,63,'#fff');
-   for(let i=0;i<19;i++){
-    const r=Math.sqrt(i)*13;
-    circle(128+r*Math.cos(i*2.4),270+r*.86*Math.sin(i*2.4),14,10,['#a96335','#daa74c','#e08362'][i%3],i);
-   }
-  }
-  rect(39,374,178,6,ink);
  }else{
   rect(10,10,236,390,color);rect(15,15,226,380,'#fffbf5');
   label(CATS[sku.cat].name,76,30,ink);
@@ -141,9 +120,9 @@ function labelTexture(key,color,kind){
     'M-32 -6 L-26 27 L26 27 L32 -6 Z M-36 -14 L36 -14 L36 -6 L-36 -6 Z M-10 4 L10 4 M-16 -14 L-8 -32 L8 -32 L16 -14',
     'M-14 -10 Q-30 -7 -30 8 L-30 32 L11 32 L11 8 Q11 -7 -5 -10 L-5 -21 L-14 -21 Z M-10 -21 L-10 -32 L13 -32 M16 0 Q30 -15 31 -23 Q42 -5 40 2 Q36 16 26 10 Z M-29 2 L10 2 M-29 20 L10 20',
     'M-25 -25 L-12 -34 L-12 -5 L-25 -5 Z M-29 -5 L-8 -5 L-8 31 L-29 31 Z M-29 4 L-8 4 M4 5 L30 5 L30 31 L4 31 Z M9 5 L9 -9 L25 -9 L25 5 M7 -10 L7 -17 L27 -17 L27 -10 Z',
-    'M-27 -15 L-21 30 L16 30 L22 -15 Z M-32 -21 L27 -21 L27 -15 L-32 -15 Z M-3 -21 L3 -33 L25 -33 M-11 1 L4 1 L4 15 L-11 15 Z',
+    'M-24 -31 H24 V31 H-24 Z M-14 -31 V31 M-6 -12 H15 M-6 2 H15',
     'M0 -34 L10 -10 L36 -9 L16 7 L22 31 L0 17 L-22 31 L-16 7 L-36 -9 L-10 -10 Z'
-   ][key]??(key===UNASSIGNED?'M-19 0 L19 0':'M-24 -31 H24 V31 H-24 Z M-14 -31 V31 M-6 -12 H15 M-6 2 H15');
+   ][key]??'M-19 0 L19 0';
    p.stroke(new Path2D(ico));p.restore();
    p.font='bold 24px '+FONT;p.fillText('H O M E    M A R K E T',w/2,734);
   }else{
@@ -211,7 +190,7 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
  const modern=model.config.style!=='warm';
  const WHITE=modern?'#fafaf8':'#fff8ed',INK=modern?'#41474b':'#184748',TEAL=modern?'#354260':'#09615d';
  const LIGHT=modern?'#e2e0dd':'#efcc9b',OAK=modern?'#dddcd7':'#c49160',BRASS=modern?'#c7c6bd':'#e6ad6b';
- const accents=modern?['#628f93','#a08266','#7087a2','#d6949b','#be7959','#efb957','#5079a6','#66767d']:CATS.map(c=>c.color);
+ const accents=modern?['#628f93','#a08266','#7087a2','#d6949b','#5079a6','#efb957','#66767d']:CATS.map(c=>c.color);
  const root=new T.Group();scene.add(root);
  const geo={
   ...profiles(solo?48:model.info.count>110?8:12),
@@ -495,10 +474,12 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
   if(showsHanging(r,model.config))hangingItems(k);
   phase=1;
  }
- function hangingItems(k){
-   // 圆环套在水平挂杆上，底排包装下缘高于第二层板。48 个实际钩位，不在杆上布置普通层板。
-   for(let row=0;row<hookRows;row++)for(let j=0;j<hooksPerRow;j++){
-    const x=-.41188+.11*j,y=.68114+.22*row,z=.112;
+ function hangingItems(k,mount){
+   // 原装实物用原来的 48 个挂点。图纸柜与新建挂杆共用同一套挂点。
+   const columns=mount?.columns??hooksPerRow;
+   for(let row=0;row<(mount?.rows??hookRows);row++)for(let j=0;j<columns;j++){
+    const x=mount?(j-(columns-1)/2)*.11:-.41188+.11*j;
+    const y=(mount?.first??.68114)+(mount?.hookStep??.22)*row,z=mount?mount.back+mount.reach-.04:.112;
     const tint=COLORS[k][(Math.floor(j/2)+row)%COLORS[k].length];
     if(level){cube(x,y-.089,z,.087,.153,.023,tint);continue}
     if(archive)productId='hanging-'+(++itemNo);
@@ -526,13 +507,9 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
       round(x+side*.022,y-.108,z+.014,.022,.066,.016,tint);
       round(x+side*.022,y-.072,z+.014,.022,.039,.018,trim);
      }
-    }else if(k===6){
+    }else if(k===4){
      cube(x,y-.096,z,.085,.123,.018,tint);
      if(detail)for(let n=-2;n<=2;n++)cube(x+n*.014,y-.093,z+.011,.009,.081,.005,COLORS[k][n+2]);
-    }else if(k===4){
-     round(x,y-.094,z,.09,.107,.035,tint);
-     cube(x,y-.149,z,.093,.009,.025,trim);
-     if(detail)round(x,y-.09,z+.02,.06,.045,.009,'#fff9dc');
     }else{
      round(x,y-.074,z,.076,.063,.04,variant?tint:trim);
      round(x,y-.123,z,.057,.045,.034,variant?trim:tint);
@@ -543,6 +520,24 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
     }
     productId='';piece='';
    }
+ }
+ function mixedHardware(r){
+  const {mount:m}=r,stocked=!bare&&(!solo||solo.stocked)&&showsHanging(r,model.config);
+  for(let side=0;side<m.faces;side++){
+   pivot=side?pivotMatrix.makeRotationY(Math.PI):null;
+   for(let row=0;row<m.rows;row++){
+    const y=m.first+m.hookStep*row;
+    piece='Hook-rail';cube(0,y,m.back+.006,r.w-.082,.025,.012,'#8d9a9d');
+    for(let i=0;i<m.columns;i++){
+     const x=(i-(m.columns-1)/2)*.11;
+     piece='Peg';cube(x,y,m.back+m.reach/2,.007,.007,m.reach,'#657579');
+     if(detail){piece='Peg-end';cube(x,y+.009,m.back+m.reach-.003,.008,.023,.007,'#91a1a5')}
+    }
+   }
+   piece='';
+   if(stocked){phase=2;hangingItems(r.cat,m);phase=1}
+   pivot=null;
+  }
  }
  const library=PRODUCTS.map(p=>stock(model.config.custom,p.id));
  const pivotMatrix=new T.Matrix4();
@@ -560,7 +555,7 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
   counts.set(p.id,(counts.get(p.id)||0)+1);
   if(level&&imported[p.id]?.small){
    proxy=imported[p.id];
-   part(/^(mug|bowl|flask|cream|tin|jar|wash|pump)$/.test(p.id)?'tube':'box',x,y+h/2,z,w,h,d,c,'matte',0,angle);
+   part(/^(mug|bowl|flask|cream|jar|wash|pump)$/.test(p.id)?'tube':'box',x,y+h/2,z,w,h,d,c,'matte',0,angle);
    proxy=null;return;
   }
   if(imported[p.id]&&!((software||minimal)&&imported[p.id].small)){
@@ -783,6 +778,7 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
     if(!solo)ao(0,0,r.w+.68,r.d+.66);
     external(r.exhibit||r.type,0,0,0,r.w,r.size,r.d);
    }else cabinet(r,i);
+   if(r.mount)mixedHardware(r);
    if(r.ends)hangers(r);
    stockClassic(r,solo?.index??i);
   }

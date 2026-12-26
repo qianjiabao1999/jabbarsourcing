@@ -110,7 +110,7 @@ export function classicInventory(model){
  for(const rack of model.units){
   if(rack.type==='counter'||rack.fixture)continue;
   const {endL,endR}=bay(model,rack);
-  const key=[rack.type,rack.drawing,rack.w,rack.d,rack.size,rack.levels,rack.exhibit,rack.cat,assortment(rack),endL,endR].join('/');
+  const key=[rack.type,rack.drawing,rack.w,rack.d,rack.size,rack.levels,rack.mount?.pitch,rack.exhibit,rack.cat,assortment(rack),endL,endR].join('/');
   if(!cache.has(key))cache.set(key,classicSlots(model,rack,catalog));
   const slots=cache.get(key);rows.set(rack.id,slots);
   ends+=slots.ends;

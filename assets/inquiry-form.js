@@ -1463,6 +1463,7 @@
       var summary = [storePlan.quantity];
       if (zone) summary.push(planTerms.cadSection.replace("{0}",zone[1]).replace("{1}",zone[2]));
       if (storePlan.count) summary.push(planTerms[scopeToken(storePlan) || "stockScope"]);
+      if (storePlan.catalogReview) summary.push(planTerms.pickReview);
       w.info.textContent = summary.join(" · ");
       syncScopeReview();
       w.compare.textContent = planDelta.hidden ? "" : planDelta.textContent;
@@ -1559,15 +1560,48 @@
       return text.slice(0, at) + target + text.slice(at + source.length);
     }
 
+    // 仅迁移本机的旧版方案，不接受已下架商品的新交接，也不按关键字清洗客户手填内容。
+    var retiredPlanItems = new Set(["snack","can","cereal","miniTin"]);
+    function migratePlanDraft(plan) {
+      var note = plan?.tokens?.note;
+      if (!Array.isArray(note) || note.length > 240 ||
+          (plan.picks !== undefined && (!Array.isArray(plan.picks) || plan.picks.length > 9))) return plan;
+      var review = plan.catalogReview === true;
+      var tokens = note.map(function (part) {
+        if (Array.isArray(part) && part.length === 1 && (part[0] === "pantry" || retiredPlanItems.has(part[0]))) {
+          review = true;
+          return ["unassigned"];
+        }
+        return part;
+      });
+      var picks = (plan.picks || []).filter(function (pick) {
+        if (!retiredPlanItems.has(pick?.key)) return true;
+        review = true;
+        return false;
+      });
+      return review ? {...plan, catalogReview:true, tokens:{...plan.tokens,note:tokens}, picks:picks} : plan;
+    }
+    function keepDraftRow(row) {
+      var pick = row?.originPick;
+      if (!retiredPlanItems.has(pick?.key)) return true;
+      // 客户改过的商品、数量、链接或备注保留为独立手填行，不再与旧版商品关联。
+      delete row.originPick;
+      return !pick.product || !pick.quantity || row.product !== pick.product ||
+        row.quantity !== pick.quantity || !!row.referenceUrl || !!row.memo;
+    }
+
     function translatePlan(record) {
-      var previous = record.storePlan, next = localizedPlan(previous);
+      var previous = migratePlanDraft(record.storePlan), next = localizedPlan(previous);
       if (!next) return null;
       var fields = record.fields;
+      if (previous.catalogReview === true) next.catalogReview = true;
       if (fields.product === previous.product) fields.product = next.product;
       if (Array.isArray(previous.parked) && previous.parked.length <= 9 &&
           previous.parked.every(r => r && ["product","quantity","referenceUrl"].every(k => typeof r[k] === "string"))) {
-        next.parked = previous.parked;
+        next.parked = previous.parked.filter(keepDraftRow);
+        if (!next.parked.length) delete next.parked;
       }
+      if (fields.additionalProducts) fields.additionalProducts = fields.additionalProducts.filter(keepDraftRow);
       if (fields.additionalProducts || next.parked) {
         // 手工修改行可能来自旧版门店，柜号按原方案保存，不能用新店的柜位数量覆盖。
         (fields.additionalProducts || []).concat(next.parked || []).forEach(function (row) {

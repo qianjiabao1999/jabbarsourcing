@@ -4,7 +4,8 @@ import {overlap,footprint} from './plan.js';
 
 // 挂钩位是柜体规格，示意挂品是单独的渲染层，均不计入可采购商品数量。
 export const hookRows=6,hooksPerRow=8,hookCount=hookRows*hooksPerRow;
-export const showsHanging=(rack,config)=>rack.fixture==='real_hook'&&config.showPegs!==false&&rack.cat!==UNASSIGNED;
+export const pegCount=rack=>rack.fixture==='real_hook'?hookCount:rack.mount?.count??0;
+export const showsHanging=(rack,config)=>pegCount(rack)>0&&config.showPegs!==false&&rack.cat!==UNASSIGNED;
 // 以毫米记录各层可用范围及逐层立管坐标。坐标由校正后的实物网格截面复核，+Z 指向顾客。
 const cross=(xs,zs)=>xs.flatMap(x=>zs.map(z=>[x,z]));
 const guides={

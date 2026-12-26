@@ -189,7 +189,11 @@ export async function stockCases(p,{via,download,messages,fit,full}){
  if(full){
   const file=await download(p,'[data-out=workbook]');
   const {racks,goods}=checkBook(file,messages);
-  assert.equal(sum(racks,9),336);assert.equal(sum(goods,6),1453);
+  // 同一组 36 个柜，逐项扣除原三款食品，加入三款文具，其他商品总量不变。
+  assert.equal(sum(racks,9),336);assert.equal(sum(goods,6),1453-(90+168+88)+(108+100+64));
+  const byItem=new Map(goods.slice(4).map(r=>[r[0],r[6]]));
+  assert.deepEqual(['notebook','pencilBox','penCase'].map(id=>byItem.get(id)),[108,100,64]);
+  for(const id of ['snack','can','cereal','miniTin'])assert(!byItem.has(id));
   assert(await p.isVisible('#stock-map'));
  }
  await find.fill('１２');

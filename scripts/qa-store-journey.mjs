@@ -128,6 +128,26 @@ export async function selectionCases(browser,base){
    assert.equal(await other.locator('[data-item-field=quantity]').inputValue(),'888');
    assert.equal(await memo.inputValue(),'QA only');
   }
+  // 旧报价内已下架的自动选品不再作为新商品发送。手动改过的行与客户留言必须保留。
+  const prior=await q.evaluate(()=>JSON.parse(sessionStorage.getItem('jabbarInquiryDraftV1')));
+  const {fields,storePlan}=prior;
+  storePlan.note+='\n旧分类';
+  storePlan.tokens.note.push('\n',['pantry']);
+  fields.note=storePlan.note+'\nQA only';
+  for(const key of ['snack','can','cereal','miniTin']){
+   const pick={key,racks:[],quantity:'18',product:'旧款 · '+key};
+   storePlan.picks.push(pick);
+   fields.additionalProducts.push({originPick:pick,product:pick.product,quantity:key==='can'?'39':'18',referenceUrl:''});
+  }
+  const old=await context.newPage();
+  await old.goto(base+'/inquiry/');
+  await old.evaluate(record=>sessionStorage.setItem('jabbarInquiryDraftV1',JSON.stringify(record)),prior);
+  await old.reload();await old.waitForSelector('#inquiry-plan-card');
+  assert.equal(await old.locator('.inquiry-product-row').count(),3);
+  assert.deepEqual(await old.locator('[data-item-field=quantity]').evaluateAll(fields=>fields.map(e=>e.value).sort()),['39','46','888']);
+  assert.equal(await old.inputValue('#inquiry-plan-memo'),'QA only');
+  assert((await old.inputValue('[name=note]')).endsWith('待确认\nQA only'));
+  assert((await old.textContent('#inquiry-plan-card')).includes('请重新核对'));
   assert.deepEqual(errors,[]);
  }finally{await context.close()}
 }
@@ -663,8 +683,37 @@ async function areaCases(p){
  console.log('十语面积输入、8–10,000 ㎡ 无图混排、通道和柜位检查通过。');
 }
 
+async function mixedCabinets(p){
+ const checks=await p.evaluate(()=>{
+  const G=window.plannerCheck;
+  return [[1,0],[0,1],[-1,0],[0,-1]].map(([u,v])=>{
+   const words=[],boxes=[];
+   function add(x,spec,width,depth,label=[]){
+    boxes.push({x,y:100,w:u?width:depth,h:u?depth:width,closed:true,outlined:true,corners:4});
+    words.push({t:spec,x,y:100,u,v,h:6});
+    label.forEach((t,j)=>words.push({t,x:x+u*j*6-6*v,y:100+v*j*6+6*u,u,v,h:6}));
+   }
+   add(100,'1000*375',100,37.5,['挂摆边柜']);
+   add(300,'新型挂摆通用中柜1200*660*1420',120,66);
+   add(500,'1000*660*1400',100,66,['中柜']);
+   add(700,'1000*660*1400',100,66,['挂','摆','中','柜']);
+   add(900,'挂摆边柜1030*360*2660',103,36);
+   add(1100,'1000*375',100,37.5,['端头挂钩']);
+   const {hits}=G.cabinetMarks({words,lines:[],boxes},100);
+   return hits.map(r=>{
+    const m=r.mixed&&G.mixedMount({type:r.kind,size:r.h||2.18,w:r.w,d:r.d});
+    return [r.kind,!!r.mixed,m?.faces||0,m?.levels||0,m?.count||0,G.matchingModels(r).map(f=>f.key)];
+   });
+  });
+ });
+ for(const actual of checks)assert.deepEqual(actual,[
+  ['wall',true,1,2,40,[]],['island',true,2,2,40,[]],['island',false,0,0,0,[]],
+  ['island',true,2,2,32,[]],['wall',true,1,2,48,['hook']],['wall',false,0,0,0,[]]
+ ]);
+}
+
 export async function geometryCases(browser){
- const files=['scan','plan','models','fixtures','fixture-stock','arrange','drawn-layout','recommend','limits','nearby'];
+ const files=['scan','plan','models','fixtures','fixture-stock','arrange','drawn-layout','recommend','limits','nearby','cabinet-marks'];
  const source=files.map(x=>"export * from './scripts/store-planner/"+x+".js';").join('\n');
  const built=await build({stdin:{contents:source,resolveDir:process.cwd()},platform:'browser',bundle:true,format:'iife',globalName:'plannerCheck',write:false});
  const p=await browser.newPage();
@@ -673,6 +722,7 @@ export async function geometryCases(browser){
   await p.setContent(markup.match(/<script id="messages" type="application\/json">[\s\S]*?<\/script>/)[0]);
   await p.addScriptTag({content:built.outputFiles[0].text});
   await areaCases(p);
+  await mixedCabinets(p);
   await regressionPlans(p);
   await placementChecks(p);
   // 区分独立新增、接在原排末端、删除中段、转向和展台，不依赖来源标记计数。
@@ -712,12 +762,16 @@ export async function geometryCases(browser){
    const closed=G.layout({...G.SAMPLES[0],blocks:[[.1,3.8,11.9,4.2]]},{series:'real'});
    const errors=[];
    let combinations=0;
-   for(const f of G.FIXTURES){
-    if(G.positions(f.id,G.UNASSIGNED,G.PRODUCTS,2).output.length)errors.push([f.key,'待确认不应自动铺货']);
+   const retired=['snack','can','cereal','miniTin'];
+   if(G.UNASSIGNED!==6||G.PRODUCTS.length!==23||G.PRODUCTS.some(p=>retired.includes(p.id)))errors.push('商品库含已下架品类或数量不符');
+   if(G.PRODUCTS.filter(p=>p.cat===4).map(p=>p.id).join()!=='notebook,pencilBox,penCase')errors.push('05 区应为文具');
+   for(const f of G.FIXTURES)for(let d=0;d<3;d++){
+    if(G.positions(f.id,G.UNASSIGNED,G.PRODUCTS,d).output.length)errors.push([f.key,'待确认不应自动铺货']);
+    combinations++;
    }
    for(const f of G.FIXTURES)for(let k=0;k<G.UNASSIGNED;k++)for(let d=0;d<3;d++){
     const {output,misses}=G.positions(f.id,k,G.PRODUCTS,d);
-    if(!output.length||misses)errors.push([f.key,k,d,misses]);
+    if(!output.length||misses||output.some(o=>o.item.cat!==k))errors.push([f.key,k,d,misses]);
     combinations++;
     for(const [i,o] of output.entries()){
      const l=G.deckSpec(f.id,o.level),cell=o.cell;

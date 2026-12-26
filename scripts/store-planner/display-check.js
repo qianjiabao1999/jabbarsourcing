@@ -38,7 +38,7 @@ export function fitText(m,r,only=false){
  }
  const rows=[];
  if(misses)rows.push(format(uiText.noStock,misses)+(ends?' · '+format(uiText.endOnly,ends):''));
- if(r.fixture==='real_hook')rows.push(m.config.showPegs===false?uiText.pegsOff:uiText.pegHint);
+ if(r.fixture==='real_hook'||r.mount)rows.push(m.config.showPegs===false?uiText.pegsOff:uiText.pegHint);
  for(const [text,levels] of groups)rows.push(uiText.levels+' '+levels.join(', ')+' — '+text);
  return {text:rows.join('\n'),misses};
 }

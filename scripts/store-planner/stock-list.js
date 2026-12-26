@@ -4,7 +4,7 @@ import {fixtureLine,bill} from './quote.js';
 import {endList} from './drawn-layout.js';
 import {slots} from './display-check.js';
 import {UNASSIGNED} from './models.js';
-import {showsHanging,hookCount} from './fixture-stock.js';
+import {showsHanging,pegCount} from './fixture-stock.js';
 import {uiText as t,format} from './uiText.js';
 import {workbook} from './stock-xlsx.js';
 
@@ -16,7 +16,7 @@ export function stockList(set){
  const rows=racksOf(m).map((rack,i)=>{
   const label=rackLabel(rack,i+1),layers=new Map(),sample=slots(m,rack);
   const pending=rack.cat===UNASSIGNED,conflict=!!m.review?.bad.has(rack.id);
-  const extra=showsHanging(rack,m.config)?hookCount:0;
+  const extra=showsHanging(rack,m.config)?pegCount(rack):0;
   for(const {item,level} of sample.output){
    let line=products.get(item.id);
    if(!line){
@@ -60,7 +60,7 @@ export function stockWorkbook(list,image){
  const sizes=[t.widthMm,t.depthMm,t.heightMm];
  const review=[t.stockSample+': '+total,t.stockHooks+': '+hanging,t.stockLimit].join('   ·   ');
  const fixtures=bill(m).map(({name,code,qty,dims,rack})=>
-  [code,name,dims.join(' × '),qty,rack.estimated?t.heightEstimate:'',null,null]);
+  [code,name,dims.join(' × '),qty,[rack.estimated&&t.heightEstimate,rack.mount&&format(t.mixedEstimate,rack.levels,rack.mount.count)].filter(Boolean).join(' · '),null,null]);
  if(m.info.cash)fixtures.push(['—',t.checkout,'—',m.info.cash,'',null,null]);
  for(const item of endList(m))fixtures.push(['—',t.endAccessory,item.size,item.qty,t[item.basis],null,null]);
  const shelves=[],levels=[];

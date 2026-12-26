@@ -52,9 +52,15 @@ export async function plannerUpgrades(p,{via,messages,fit,has3d}){
    assert.equal(await p.inputValue('#area'),'31.9');
    await p.click('#calibrate');await p.click('#apply');
    const restored=JSON.parse((await via('project')).toString());
+   // 旧版 4 为已下架品类。迁移后柜号、柜型及手动坐标必须保持，不能误订新版 4 的文具。
+   assert.equal(restored.version,'1.1.0');
+   original.manual=original.assignments.filter(([id,cat])=>cat===4||original.manual.includes(id)).map(([id])=>id);
+   for(const row of original.assignments)if(row[1]===4)row[1]=6;
+   if(extra)original.placements.rows[0][2]=6;
    for(const key of ['plan','assignments','manual','placements','options'])assert.deepEqual(restored[key],original[key],key);
   }
   const storefront=boundary(false);
+  storefront.version='1.1.0';
   storefront.plan.windows=[{edge:3,t:.53,ratio:.22}];
   await upload(storefront);
   await p.click('#calibrate');await p.selectOption('#entry-pick','-2');

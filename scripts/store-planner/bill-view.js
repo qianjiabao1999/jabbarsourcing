@@ -14,7 +14,8 @@ function schematic(canvas,{id,dims:[w,d,h],rack}){
   const x=sign*W*(rack.type==='wall'?.47:.28);
   line(x,0,x,-H);
  }
- const shelves=f?.decks||Array.from({length:Math.max(2,rack.levels||3)},(_,i)=>h*(.08+.82*i/(Math.max(2,rack.levels||3)-1)));
+ const mount=rack.mount;
+ const shelves=mount?Array.from({length:rack.levels},(_,i)=>(.168+mount.pitch*i)*1000):f?.decks||Array.from({length:Math.max(2,rack.levels||3)},(_,i)=>h*(.08+.82*i/(Math.max(2,rack.levels||3)-1)));
  for(const [i,z] of shelves.entries()){
   const shape=f?deckSpec(id,i):rack.drawing==='round'?{radius:w/2-i*w*.04}:{w,d},a=(shape.radius||shape.w/2)*k,b=(shape.radius||shape.d/2)*k;
   g.beginPath();
@@ -24,6 +25,10 @@ function schematic(canvas,{id,dims:[w,d,h],rack}){
    g.closePath();
   }
   g.fillStyle='#fff';g.fill();g.stroke();line(-a,-z*k+2,a,-z*k+2);
+ }
+ if(mount)for(let i=0;i<mount.rows;i++)for(let j=0;j<mount.columns;j++){
+  const x=(j-(mount.columns-1)/2)*110*k,y=-(mount.first+i*mount.hookStep)*1000*k;
+  line(x,y,x-2,y+4);
  }
  if(f?.key==='hook')for(let i=0;i<6;i++)for(let j=0;j<8;j++){
   const x=(j-3.5)*W*.11,y=-H*(.26+i*.082);line(x,y,x-2,y+4);
@@ -39,7 +44,7 @@ function canvas(){
  return el;
 }
 function outline(item){
- const {id,dims,rack}=item,key=dims.join('/')+'/'+rack.levels+'/'+!!rack.estimated;
+ const {id,dims,rack}=item,key=id+'/'+dims.join('/')+'/'+rack.levels+'/'+!!rack.estimated;
  const saved=sketches.get(id);
  if(saved?.key===key)return saved.el;
  const el=canvas();schematic(el,item);

@@ -1,13 +1,15 @@
 // 询价页只需要这些报价词条，无须加载设计室或模型。
-export const themes=['variety','homeCategory','careCategory','pantry','toys'];
-export const departments=['kitchen','homeware','care','beauty','pantry','toys','stationery','unassigned'];
+export const themes=['variety','homeCategory','careCategory','stationery','toys'];
+export const departments=['kitchen','homeware','care','beauty','stationery','toys','unassigned'];
 export const names={cad_round:'round',cad_table:'cadTable',cad_wall:'wallSingle',cad_island:'doubleIsland',cad_acrylic:'cadAcrylic',real_display:'displayWall',real_hook:'hookWall',real_center:'center',real_end:'end',real_table:'table',real_steps:'steps',real_round:'round',wall:'wallSingle',island:'doubleIsland',beauty:'makeupStand',toys:'toyStand'};
 export const products={bowl:'bowls',lidded:'storage',wash:'shampoo',compact:'compactCase'};
+names.cad_mixed_wall='hookWall';
+names.cad_mixed_island='mixedIsland';
 names.cad_stationery='stationeryTable';
 names.cad_color='colorTable';
 export const productTerms=[
- ...Object.values(products),'mug','flask','basket','towel','cleaner','pump','perfume','cream','lipstick','snack','can','cereal',
- 'gift','bear','duck','pocketCup','organizer','travel','miniTin','roadster','notebook','pencilBox','penCase'];
+ ...Object.values(products),'mug','flask','basket','towel','cleaner','pump','perfume','cream','lipstick',
+ 'gift','bear','duck','pocketCup','organizer','travel','roadster','notebook','pencilBox','penCase'];
 export const terms=[...new Set([...themes,...departments,...Object.values(names),...productTerms,
  'depthShort','heightShort','checkSpace','assumedRoom','roomHint','frontMiddle','frontLeft','frontRight',
  'cadSection','cadCounts','cadQuote','cadConflict','cadLoose','cadMissed','cadAuto','cadOriginal','cadDetailed',
@@ -22,4 +24,4 @@ export const terms=[...new Set([...themes,...departments,...Object.values(names)
  'keepPlanText','planImport','reviewEditedPlan',
  'shopDesign','manualPlan','rackTotal','manualQty','manualNote','theme','spacing','tightAisle','minFacing',
  'wallUnits','fixtureUnits','checkout','departments','style','modern','wood','plannedQty','endOnly','cashTight','noFitCount','unlinkPlan',
- 'color','accent','levelCount','deckCount','hookInfo','racksOnly','noStock','askedQty','qtyDelta','checkPlanQty','checkUnits','noQty','roundGap','roundTight'])];
+ 'color','accent','levelCount','deckCount','hookInfo','mixedEstimate','racksOnly','noStock','askedQty','qtyDelta','checkPlanQty','checkUnits','noQty','roundGap','roundTight'])];

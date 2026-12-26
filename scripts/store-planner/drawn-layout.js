@@ -1,9 +1,9 @@
 import {uiText} from './uiText.js';
 import {nearby} from './nearby.js';
 import {names} from './quote-terms.mjs';
-import {UNASSIGNED} from './models.js';
+import {UNASSIGNED,mixedMount} from './models.js';
 import {matchingModels} from './fixtures.js';
-export const drawingType=r=>r.fixture||(r.drawing==='table'&&r.use?'cad_'+r.use:'cad_'+r.drawing);
+export const drawingType=r=>r.fixture||(r.mount?'cad_mixed_'+r.drawing:r.drawing==='table'&&r.use?'cad_'+r.use:'cad_'+r.drawing);
 export const drawnName=r=>uiText[names[drawingType(r)]];
 
 // 只换商品仍保留原图柜位。移动、删除、补柜或缩放后，不能再把当前布局标作原图。
@@ -71,7 +71,7 @@ export function drawnLayout(cad,m,cat){
   if(wall)alignWall(m,r);
   const size=h||(wall?2.18:kind==='table'?1.25:kind==='round'?1.2:1.42);
   const levels=Math.max(2,Math.min(wall?5:4,Math.floor(size/.27)));
-  const group=mark.use==='stationery'?6:mark.use==='color'?UNASSIGNED:cat(Math.floor(units.length/4));
+  const group=mark.use==='stationery'?4:mark.use==='color'?UNASSIGNED:cat(Math.floor(units.length/4));
   units.push({...r,id:'cad-'+i,type:wall?'wall':'island',cat:group,use:mark.use,estimated:!h,
    size,levels,angle:Math.atan2(r.U[1],r.U[0])});
  }
@@ -85,6 +85,11 @@ export function drawnLayout(cad,m,cat){
    r.fixture=match.id;r.levels=match.decks.length;
    r.w=match.w/1000;r.d=match.d/1000;r.size=match.h/1000;
   }
+ }
+ for(const r of units){
+  if(r.fixture||!marks[Number(r.id.slice(4))].mixed)continue;
+  const mount=mixedMount(r);
+  if(mount){r.mount=mount;r.levels=mount.levels}
  }
  return {units,drawn:true,part:cad.active+1,parts:cad.parts.length,loose,skipped:cad.skipped};
 }

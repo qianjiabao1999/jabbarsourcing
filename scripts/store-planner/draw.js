@@ -205,7 +205,7 @@ export function drawPlan(g,m,w,h,options={}){
   g.fill();g.stroke();
   if(isRound(r)){
    g.beginPath();g.arc(0,0,L*.37,0,2*Math.PI);g.strokeStyle='#fff';g.lineWidth=thin;g.stroke();
-  }else if(r.fixture==='real_hook'){
+  }else if(r.fixture==='real_hook'||r.mount){
    for(let j=-2;j<=2;j++)poly(g,[[L*j/6,-D*.22],[L*j/6,D*.26]],null,'#fff',thin,false);
   }else if(r.type==='island')poly(g,[[-L*.5,0],[L*.5,0]],null,technical?'#bfdddf':'#ffffffaa',thin,false);
   if(!round&&technical&&s>25)for(let j=-1;j<2;j++)poly(g,[[j*L/4,-D*.5],[j*L/4,D*.5]],null,'#84a8b67d',thin*.6,false);

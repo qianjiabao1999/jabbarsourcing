@@ -112,7 +112,7 @@ export async function adjustJourney(p,{via,fit,has3d,messages}){
    await p.selectOption('#shelf-cat','4');
    await p.click('#front-open');await fit();
    assert(await p.isVisible('#closeup #model-preview'));
-   assert((await p.textContent('#front-caption')).includes(messages.pantry));
+   assert((await p.textContent('#front-caption')).includes(messages.stationery));
    await p.click('#front-plus');await p.click('#bench-reset');await close(p,'closeup');
    await close(p,'shelf');await p.press('#flat','Enter');
    assert.equal(await p.inputValue('#shelf-cat'),initial);

@@ -8,7 +8,7 @@ import {drawingType,endList,drawingBasis} from './drawn-layout.js';
 import {rackKind,rackCode} from './rack-label.js';
 
 // 方案型号使用模型库的稳定标识；不冒充采购商的 SKU。按实际渲染尺寸合并同款。
-const types=[...FIXTURES.map(f=>f.id),'wall','island','beauty','toys','cad_wall','cad_island','cad_acrylic','cad_table','cad_stationery','cad_color','cad_round'];
+const types=[...FIXTURES.map(f=>f.id),'wall','island','beauty','toys','cad_wall','cad_mixed_wall','cad_island','cad_mixed_island','cad_acrylic','cad_table','cad_stationery','cad_color','cad_round'];
 export function fixtureLine(r){
  const id=rackKind(r),dims=[r.w,r.d,r.size].map(x=>Math.round(x*1000));
  return {id,name:r.drawing?uiText[names[id]]:base(id).name,code:rackCode(id),dims};
@@ -111,6 +111,10 @@ function summary(m,items,only=false,attach=false,edition){
  for(const item of items){
   const {id,code,dims,qty,rack}=item;
   const spec=rack.drawing?(rack.estimated?[label('heightEstimate')]:[]):options(m,id);
+  if(rack.mount){
+   if(spec.length)spec.push(' · ');
+   spec.push(label('mixedEstimate',rack.levels,rack.mount.count));
+  }else if(rack.drawing&&rack.fixture==='real_hook')spec.push(label('hookInfo'));
   item.spec=render(spec);
   detail.push('\n',label(names[id]),' · '+(rack.drawing&&!rack.fixture?'':code+' ')+'('+dims.join(' × ')+' mm) × '+qty);
   if(spec.length)detail.push(' · ',...spec);
