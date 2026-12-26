@@ -6,14 +6,15 @@
 
 ## 2. 已完成（提交与验证）
 
-- 第 36 轮基线 `8bf01b2`，本轮代码 `a5f696c`。设计室 `studio-20261226c`，询价资源 `inquiry-20261226b`。十语重建、静态检查、询价后端 87 项单测通过。
+- 第 36 轮基线 `8bf01b2`，本轮代码 `a5f696c`，询价测试并发调整 `ae4ad83`。设计室 `studio-20261226c`，询价资源 `inquiry-20261226b`。十语重建、静态检查、询价后端 87 项单测通过。
 - 图纸识别新增收银区线框、双扇门、店高和四层台各层范围。原图原位编辑与新增碰撞分开判定。支持通道成对定位、宽度预算、减列方案预览和撤销。挂摆柜可按包装尺寸和孔位核验双面挂品。调整了近景、漫游转屏与邻柜放大。
 - 分级验证：合成几何样例、十语两种浏览器各两种视口共 40 组门店主流程、实图四向和双端逐柜核对、双面挂摆补测、Excel 与 GLB 对照、询价前刷新和回改合计通过。草稿、询价、采购来源、移动报价路径、横屏及文字放大检查通过。未上传原图、未发送真实询价。
 - 50 页元信息、结构化数据和语言链接与基线匹配；56 页共 560 组公开路由及 707 条内链通过。移动 Lighthouse 本地同条件单轮：首页 99、设计室 78、体积工具 100、询价 99，四页无障碍均 100。非正式站现场性能承诺。
+- 询价折叠与表单套件现按浏览器并行，浏览器内视口和语言仍顺序执行。本地两种引擎 × 360/1280 × 十语共 40 组通过；模拟任一引擎失败及双失败均阻止通过。
 
 ## 3. 进行中
 
-本轮在 main，交接与代码一起送检。推送后跟进本次提交的发布流程，并复核正式资源版本、页面、桌面与触屏视口。
+首次云端询价折叠套件及重跑均在 40 组通过后超过步骤时限，未部署。本轮在 main，测试修正与交接一起重新送检。推送后跟进本次提交的发布流程，并复核正式资源版本、页面、桌面与触屏视口。
 
 ## 4. 未开始
 
@@ -27,11 +28,11 @@
 
 ## 6. 踩过的坑
 
-图纸线框与标称尺寸可能不同；检查原有偏差不能放宽新碰撞。修正一排不代表全店最小值改变。挂孔上缘、背卡厚度和相邻钩位都要核对。转屏要等容器实际改变再恢复漫游焦点。报价词条和十语长度预算要同步构建。
+云端任务需等浏览器退出；打印最后一项通过不能当作发布成功。不改工作流时限、不减断言。图纸线框与标称尺寸可能不同；检查原有偏差不能放宽新碰撞。修正一排不代表全店最小值改变。挂孔上缘、背卡厚度和相邻钩位都要核对。转屏要等容器实际改变再恢复漫游焦点。报价词条和十语长度预算要同步构建。
 
 ## 7. 验证方法
 
-使用 Node 24 执行 `npm run build:planner`、`npm run build:css`、`npm test`、`npm run test:worker` 和 `git diff --check`。设置本地 BASE_URL，分别跑默认和 PLANNER_ENGINE=webkit 的 `npm run qa:store-planner`，再执行 qa:public-routes、qa:mobile-quote-path、qa:inquiry、qa:inquiry-draft、qa:calculator-order、qa:order-source-integrity、qa:phone-landscape 和 qa:text-zoom。
+使用 Node 24 执行 `npm run build:planner`、`npm run build:css`、`npm test`、`npm run test:worker` 和 `git diff --check`。设置本地 BASE_URL，分别跑默认和 PLANNER_ENGINE=webkit 的 `npm run qa:store-planner`，再执行 qa:public-routes、qa:mobile-quote-path、qa:inquiry、qa:inquiry-disclosure、qa:inquiry-receipt、qa:inquiry-draft、qa:calculator-order、qa:order-source-integrity、qa:phone-landscape 和 qa:text-zoom。
 
 复测原图 → 入店及高度确认 → 编号定位与还原 → 通道调整、撤销 → 挂品校验与导出 → 选品刷新、换语、询价回改。真实文件只在本地浏览器使用，线上只读，不触发实际提交。
 
