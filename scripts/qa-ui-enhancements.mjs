@@ -36,16 +36,16 @@ const HEADER_PAGES = [
 ];
 const IMAGE_AUDIT_LOCALES = new Set(["zh", "en", "es", "ru", "ar"]);
 const HOME_SECTION_CODES = {
-  zh: ["团队", "服务", "图库", "流程", "客户评价", "常见问题", "社交账号"],
-  en: ["Team", "Services", "Gallery", "Process", "Reviews", "FAQ", "Social"],
-  es: ["Equipo", "Servicios", "Galería", "Proceso", "Reseñas", "Preguntas frecuentes", "Redes sociales"],
-  ar: ["الفريق", "الخدمات", "المعرض", "خطوات العمل", "آراء العملاء", "الأسئلة الشائعة", "التواصل الاجتماعي"],
-  fr: ["Équipe", "Services", "Galerie", "Processus", "Avis clients", "FAQ", "Réseaux sociaux"],
-  pt: ["Equipe", "Serviços", "Galeria", "Processo", "Avaliações", "Perguntas frequentes", "Redes sociais"],
-  ru: ["Команда", "Услуги", "Галерея", "Процесс", "Отзывы", "Частые вопросы", "Соцсети"],
-  de: ["Team", "Leistungen", "Galerie", "Ablauf", "Bewertungen", "FAQ", "Soziale Medien"],
-  it: ["Team", "Servizi", "Galleria", "Processo", "Recensioni", "Domande frequenti", "Social"],
-  tr: ["Ekip", "Hizmetler", "Galeri", "Süreç", "Yorumlar", "SSS", "Sosyal medya"]
+  zh: ["团队", "服务", "图库", "门店", "流程", "客户评价", "常见问题", "社交账号"],
+  en: ["Team", "Services", "Gallery", "Stores", "Process", "Reviews", "FAQ", "Social"],
+  es: ["Equipo", "Servicios", "Galería", "Tiendas", "Proceso", "Reseñas", "Preguntas frecuentes", "Redes sociales"],
+  ar: ["الفريق", "الخدمات", "المعرض", "المتاجر", "خطوات العمل", "آراء العملاء", "الأسئلة الشائعة", "التواصل الاجتماعي"],
+  fr: ["Équipe", "Services", "Galerie", "Magasins", "Processus", "Avis clients", "FAQ", "Réseaux sociaux"],
+  pt: ["Equipe", "Serviços", "Galeria", "Lojas", "Processo", "Avaliações", "Perguntas frequentes", "Redes sociais"],
+  ru: ["Команда", "Услуги", "Галерея", "Магазины", "Процесс", "Отзывы", "Частые вопросы", "Соцсети"],
+  de: ["Team", "Leistungen", "Galerie", "Filialen", "Ablauf", "Bewertungen", "FAQ", "Soziale Medien"],
+  it: ["Team", "Servizi", "Galleria", "Negozi", "Processo", "Recensioni", "Domande frequenti", "Social"],
+  tr: ["Ekip", "Hizmetler", "Galeri", "Mağazalar", "Süreç", "Yorumlar", "SSS", "Sosyal medya"]
 };
 const METRIC_EXPECTED = {
   zh: { first: "2008年", last: "500,000,000 人民币元" },
@@ -2269,7 +2269,7 @@ async function accessibilityFallbackChecks(browserType) {
   // Remote stylesheets may still be in flight at DOMContentLoaded when page
   // JavaScript is disabled. Wait for them before checking CSS-only fallbacks.
   await noJsPage.waitForLoadState("load");
-  const hidden = await noJsPage.evaluate(() => [".sourcing-gallery", ".company-intro", ".work-process", ".testimonials", ".faq-section", ".social-platform-groups"]
+  const hidden = await noJsPage.evaluate(() => [".sourcing-gallery", ".company-intro", ".store-locator", ".work-process", ".testimonials", ".faq-section", ".social-platform-groups"]
     .filter((selector) => {
       const element = document.querySelector(selector);
       if (!element) return true;
@@ -2277,7 +2277,7 @@ async function accessibilityFallbackChecks(browserType) {
       return style.display === "none" || style.visibility === "hidden" || Number.parseFloat(style.opacity) < 0.99;
     }));
   assert.deepEqual(hidden, [], `no-JS content hidden: ${hidden.join(", ")}`);
-  assert.equal(await noJsPage.locator(".section-code").count(), 7, "no-JS section codes missing");
+  assert.equal(await noJsPage.locator(".section-code").count(), 8, "no-JS section codes missing");
   assert.equal(await noJsPage.locator(".stamp").count(), 3, "no-JS stamps missing");
   const noJsStampOpacities = await noJsPage.locator(".stamp").evaluateAll((items) => items.map((item) => Number.parseFloat(getComputedStyle(item).opacity)));
   assert(noJsStampOpacities.every((opacity) => opacity >= 0.99), `no-JS stamps hidden: ${noJsStampOpacities.join(", ")}`);

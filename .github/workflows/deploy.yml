@@ -43,6 +43,12 @@ jobs:
           git diff --exit-code
           test -z "$(git ls-files --others --exclude-standard -- '*/store-planner/*' 'store-planner/*')"
 
+      - name: Verify localized store maps and generated assets
+        run: |
+          npm run build:map
+          git diff --exit-code
+          test -z "$(git ls-files --others --exclude-standard -- 'assets/store-map/*')"
+
       - name: Verify generated CSS is current
         run: |
           npm run build:css
@@ -140,6 +146,11 @@ jobs:
         if: matrix.group == 'home'
         timeout-minutes: 18
         run: npm run qa:post-launch-home
+
+      - name: qa:store-map
+        if: matrix.group == 'home'
+        timeout-minutes: 8
+        run: npm run qa:store-map
 
       - name: qa:gallery-loading
         if: matrix.group == 'home'
@@ -512,6 +523,16 @@ jobs:
             test -s "_site/assets/store-planner/$file"
           done
           test "$(find _site/assets/store-planner -type f | wc -l)" -eq 10
+          # 仅构建好的地图组件、开源运行库、国旗、许可及十语双尺寸概览。
+          for file in locator.js map.min.css style.js maplibre-gl-5.15.0.js rtl-0.3.0.js ao.svg ng.svg ge.svg LICENSES.txt; do
+            test -s "_site/assets/store-map/$file"
+          done
+          for locale in zh "${locales[@]}"; do
+            for scope in world world-s cn cn-s; do
+              test -s "_site/assets/store-map/overviews/$scope-$locale.webp"
+            done
+          done
+          test "$(find _site/assets/store-map -type f | wc -l)" -eq 49
           test -f _site/inquiry/index.html
           test "$(tr -d '\r\n' < _site/api/consent-region)" = '{"policy":"strict","gpc":false}'
           test -f _site/.well-known/apple-app-site-association
@@ -554,7 +575,7 @@ jobs:
           test ! -e _site/assets/social-source
           test -z "$(find _site/assets/gallery -maxdepth 1 -type f -name '*.jpg' -print)"
           test ! -e _site/styles.css
-          unexpected_css="$(find _site -type f -name '*.css' ! -path '_site/styles.min.css' ! -path '_site/assets/store-planner/studio.min.css' -print)"
+          unexpected_css="$(find _site -type f -name '*.css' ! -path '_site/styles.min.css' ! -path '_site/assets/store-planner/studio.min.css' ! -path '_site/assets/store-map/map.min.css' -print)"
           test -z "$unexpected_css"
           unexpected_json="$(find _site -type f -name '*.json' ! -path '_site/shipments.json' ! -path '_site/assets/social-avatars-manifest.json' -print)"
           test -z "$unexpected_json"

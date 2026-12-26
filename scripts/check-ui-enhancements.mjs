@@ -37,16 +37,16 @@ const SOCIAL_ACCOUNT_COMPACT_LABELS = {
   tr: "Sosyal"
 };
 const SECTION_CODES = {
-  zh: ["Jabbar · 团队", "Jabbar · 服务", "Jabbar · 图库", "Jabbar · 流程", "Jabbar · 客户评价", "Jabbar · 常见问题", "Jabbar · 社交账号"],
-  en: ["Jabbar · Team", "Jabbar · Services", "Jabbar · Gallery", "Jabbar · Process", "Jabbar · Reviews", "Jabbar · FAQ", "Jabbar · Social"],
-  es: ["Jabbar · Equipo", "Jabbar · Servicios", "Jabbar · Galería", "Jabbar · Proceso", "Jabbar · Reseñas", "Jabbar · Preguntas frecuentes", "Jabbar · Redes sociales"],
-  ar: ["Jabbar · الفريق", "Jabbar · الخدمات", "Jabbar · المعرض", "Jabbar · خطوات العمل", "Jabbar · آراء العملاء", "Jabbar · الأسئلة الشائعة", "Jabbar · التواصل الاجتماعي"],
-  fr: ["Jabbar · Équipe", "Jabbar · Services", "Jabbar · Galerie", "Jabbar · Processus", "Jabbar · Avis clients", "Jabbar · FAQ", "Jabbar · Réseaux sociaux"],
-  pt: ["Jabbar · Equipe", "Jabbar · Serviços", "Jabbar · Galeria", "Jabbar · Processo", "Jabbar · Avaliações", "Jabbar · Perguntas frequentes", "Jabbar · Redes sociais"],
-  ru: ["Jabbar · Команда", "Jabbar · Услуги", "Jabbar · Галерея", "Jabbar · Процесс", "Jabbar · Отзывы", "Jabbar · Частые вопросы", "Jabbar · Соцсети"],
-  de: ["Jabbar · Team", "Jabbar · Leistungen", "Jabbar · Galerie", "Jabbar · Ablauf", "Jabbar · Bewertungen", "Jabbar · FAQ", "Jabbar · Soziale Medien"],
-  it: ["Jabbar · Team", "Jabbar · Servizi", "Jabbar · Galleria", "Jabbar · Processo", "Jabbar · Recensioni", "Jabbar · Domande frequenti", "Jabbar · Social"],
-  tr: ["Jabbar · Ekip", "Jabbar · Hizmetler", "Jabbar · Galeri", "Jabbar · Süreç", "Jabbar · Yorumlar", "Jabbar · SSS", "Jabbar · Sosyal medya"]
+  zh: ["Jabbar · 团队", "Jabbar · 服务", "Jabbar · 图库", "Jabbar · 门店", "Jabbar · 流程", "Jabbar · 客户评价", "Jabbar · 常见问题", "Jabbar · 社交账号"],
+  en: ["Jabbar · Team", "Jabbar · Services", "Jabbar · Gallery", "Jabbar · Stores", "Jabbar · Process", "Jabbar · Reviews", "Jabbar · FAQ", "Jabbar · Social"],
+  es: ["Jabbar · Equipo", "Jabbar · Servicios", "Jabbar · Galería", "Jabbar · Tiendas", "Jabbar · Proceso", "Jabbar · Reseñas", "Jabbar · Preguntas frecuentes", "Jabbar · Redes sociales"],
+  ar: ["Jabbar · الفريق", "Jabbar · الخدمات", "Jabbar · المعرض", "Jabbar · المتاجر", "Jabbar · خطوات العمل", "Jabbar · آراء العملاء", "Jabbar · الأسئلة الشائعة", "Jabbar · التواصل الاجتماعي"],
+  fr: ["Jabbar · Équipe", "Jabbar · Services", "Jabbar · Galerie", "Jabbar · Magasins", "Jabbar · Processus", "Jabbar · Avis clients", "Jabbar · FAQ", "Jabbar · Réseaux sociaux"],
+  pt: ["Jabbar · Equipe", "Jabbar · Serviços", "Jabbar · Galeria", "Jabbar · Lojas", "Jabbar · Processo", "Jabbar · Avaliações", "Jabbar · Perguntas frequentes", "Jabbar · Redes sociais"],
+  ru: ["Jabbar · Команда", "Jabbar · Услуги", "Jabbar · Галерея", "Jabbar · Магазины", "Jabbar · Процесс", "Jabbar · Отзывы", "Jabbar · Частые вопросы", "Jabbar · Соцсети"],
+  de: ["Jabbar · Team", "Jabbar · Leistungen", "Jabbar · Galerie", "Jabbar · Filialen", "Jabbar · Ablauf", "Jabbar · Bewertungen", "Jabbar · FAQ", "Jabbar · Soziale Medien"],
+  it: ["Jabbar · Team", "Jabbar · Servizi", "Jabbar · Galleria", "Jabbar · Negozi", "Jabbar · Processo", "Jabbar · Recensioni", "Jabbar · Domande frequenti", "Jabbar · Social"],
+  tr: ["Jabbar · Ekip", "Jabbar · Hizmetler", "Jabbar · Galeri", "Jabbar · Mağazalar", "Jabbar · Süreç", "Jabbar · Yorumlar", "Jabbar · SSS", "Jabbar · Sosyal medya"]
 };
 const CALCULATOR_SECTION_CODES = {
   zh: "Jabbar · 体积工具",

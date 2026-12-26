@@ -1,0 +1,263 @@
+import assert from "node:assert/strict";
+import { chromium, webkit } from "playwright";
+
+const base = new URL(process.env.BASE_URL || "http://127.0.0.1:4173").origin;
+const locales = ["zh", "en", "es", "ar", "fr", "pt", "ru", "de", "it", "tr"];
+const views = ["world", "cn"];
+const settle = (page) =>
+  page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+
+async function geometry(page, scope, label) {
+  await settle(page);
+  const result = await page.locator("#store-network").evaluate((root) => {
+    const view = root.querySelector(".locator-viewport").getBoundingClientRect();
+    const visible = (el) => el.getBoundingClientRect().width > 0;
+    const tags = [...root.querySelectorAll(".locator-tag")].filter(visible);
+    const controls = [...root.querySelectorAll(".locator-reset,.locator-source,.locator-zoom")];
+    const issues = [];
+    const overlap = (a, b) =>
+      Math.min(a.right, b.right) > Math.max(a.left, b.left) + 1 &&
+      Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top) + 1;
+    for (const [index, tag] of tags.entries()) {
+      const r = tag.getBoundingClientRect();
+      const name = tag.parentElement.dataset.store;
+      if (r.x < view.x - 1 || r.y < view.y - 1 || r.right > view.right + 1 || r.bottom > view.bottom + 1)
+        issues.push(name + " clipped");
+      for (const other of [...controls, ...tags.slice(index + 1)]) {
+        if (overlap(r, other.getBoundingClientRect()))
+          issues.push([name, other.parentElement.dataset.store || other.className]);
+      }
+    }
+    for (const node of root.querySelectorAll("button,.locator-route,.locator-groups,.locator-source")) {
+      if (visible(node) && node.scrollWidth > node.clientWidth + 2) issues.push(node.className + " overflow");
+    }
+    if (document.documentElement.scrollWidth > innerWidth + 1) issues.push("page overflow");
+    return { tags: tags.length, issues };
+  });
+  assert.equal(result.tags, scope ? 7 : 3, label);
+  assert.deepEqual(result.issues, [], label);
+}
+
+async function run(browser, engine, phone, lang) {
+  const id = engine + " " + lang + (phone ? " 手机" : " 电脑");
+  const width = phone ? 390 : 1440;
+  const page = await browser.newPage({
+    viewport: { width, height: phone ? 844 : 920 },
+    isMobile: phone,
+    hasTouch: phone,
+    reducedMotion: "reduce",
+    serviceWorkers: "block",
+  });
+  const errors = [],
+    downloads = [],
+    external = [];
+  page.setDefaultTimeout(8500);
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("response", (r) => {
+    if (r.status() >= 400 && r.url().startsWith(base + "/assets/store-map/")) errors.push(r.status());
+  });
+  await page.route("**/*", (route) => {
+    const r = route.request(),
+      url = new URL(r.url());
+    if (["blob:", "data:"].includes(url.protocol)) return route.continue();
+    if (r.method() !== "GET" || url.origin !== base) {
+      if (url.hostname.includes("openfreemap.org")) external.push(url.hostname);
+      return route.abort();
+    }
+    if (url.pathname === "/api/consent-region")
+      return route.fulfill({ json: { policy: "quiet-denied", gpc: true } });
+    if (url.pathname.startsWith("/assets/store-map/")) {
+      downloads.push(url.pathname);
+      // 在 CI 主动模拟运行库不可达，目录和本地概览必须始终可用。
+      if (url.pathname.includes("maplibre-gl-")) return route.abort();
+    }
+    return route.continue();
+  });
+  try {
+    const response = await page.goto(base + (lang === "zh" ? "/" : "/" + lang + "/"), {
+      waitUntil: "domcontentloaded",
+    });
+    assert.equal(response.status(), 200, id);
+    const root = page.locator("#store-network");
+    await root.locator(".locator-card").waitFor();
+    const { language, t, lists } = await root
+      .locator(".locator-data")
+      .evaluate((el) => JSON.parse(el.textContent));
+    assert.equal(language, lang, id);
+    assert.equal(await root.evaluate((el) => getComputedStyle(el).direction), lang === "ar" ? "rtl" : "ltr", id);
+    const overviewReady = async () => {
+      await page.waitForFunction(() => {
+        const img = document.querySelector(".locator-overview img");
+        return img?.complete && img.naturalWidth > 0 && img.naturalHeight > 0;
+      });
+      await root.locator(".locator-overview img").evaluate((img) => img.decode());
+    };
+    const checkTab = async (scope) => {
+      const tab = root.locator("[data-view=" + views[scope] + "]");
+      await tab.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+      if (phone) await tab.tap();
+      else await tab.click();
+      assert.equal(await tab.getAttribute("aria-pressed"), "true", id);
+      assert.equal(await root.locator(".locator-head").count(), scope ? 6 : 3, id);
+      assert.equal(await root.locator(".locator-leaf").count(), scope ? 7 : 3, id);
+      await root
+        .locator(".locator-viewport")
+        .evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+      await overviewReady();
+      assert.equal(await root.locator(".loc-flag").count(), scope ? 0 : 6, id);
+      if (!scope) {
+        for (const code of ["ao", "ng", "ge"]) {
+          for (const area of [".locator-head", ".locator-tag"]) {
+            const flag = root.locator(area + ' .loc-flag[src*="/' + code + '.svg"]');
+            assert.equal(await flag.count(), 1, id);
+            await flag.evaluate((img) => img.decode());
+          }
+        }
+      }
+      await geometry(page, scope, id + " " + views[scope]);
+    };
+    await settle(page);
+    const top = await root.evaluate((el) => el.getBoundingClientRect().top - innerHeight);
+    if (top > 480) assert(!downloads.some((s) => s.includes("/overviews/")), id + " 首屏不抢载门店概览");
+    await root
+      .locator(".locator-viewport")
+      .evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    await overviewReady();
+    assert.deepEqual(
+      downloads.filter((s) => s.includes("/overviews/")),
+      ["/assets/store-map/overviews/world" + (phone ? "-s" : "") + "-" + lang + ".webp"],
+      id,
+    );
+    await checkTab(1);
+    await checkTab(0);
+    assert(!downloads.some((s) => /maplibre|rtl-|style\.js/.test(s)), id + " 仅查看概览不应请求交互运行库");
+    const reset = root.locator(".locator-reset");
+    for (const [scope, rows] of lists.entries()) {
+      if (scope) await checkTab(scope);
+      for (const w of phone ? [320, 360, 390, 430] : [768, 1024, 1280, 1440]) {
+        await page.setViewportSize({ width: w, height: phone ? 844 : 920 });
+        await geometry(page, scope, id + " " + views[scope] + " " + w);
+      }
+      await page.setViewportSize({ width, height: phone ? 844 : 920 });
+      for (const [i, row] of rows.entries()) {
+        const marker = root.locator('.locator-pin[data-store="' + row.id + '"] .locator-tag');
+        const group = root.locator('[data-group="' + row.group + '"]');
+        const leaf = root.locator('.locator-leaf[data-store="' + row.id + '"]');
+        const verify = async () => {
+          assert.equal(await marker.getAttribute("aria-pressed"), "true", id + row.id);
+          assert.equal(await group.getAttribute("aria-expanded"), "true", id + row.id);
+          assert.equal(await leaf.getAttribute("aria-pressed"), "true", id + row.id);
+          assert.equal(
+            await root.locator(".locator-route span").textContent(),
+            row.path.join(lang === "ar" ? "‹" : "›"),
+            id + row.id,
+          );
+          assert.equal(
+            await root.locator(".locator-leaf:visible").count(),
+            row.group === "cn-hb" ? 2 : 1,
+            id + row.id,
+          );
+        };
+        if (i === 0) {
+          await marker.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+          if (phone) await marker.tap();
+          else await marker.click();
+          await root.locator(".locator-loading button").waitFor();
+          assert.equal(await root.locator(".locator-loading button").textContent(), t.retry, id);
+        } else await marker.evaluate((el) => el.click());
+        await verify();
+        await reset.evaluate((el) => el.click());
+        assert.equal(await root.locator(".locator-leaf:visible").count(), 0, id);
+        await group.evaluate((el) => el.click());
+        assert(await leaf.isVisible(), id + row.id);
+        await leaf.evaluate((el) => el.click());
+        await verify();
+        await reset.evaluate((el) => el.click());
+      }
+    }
+    assert(
+      downloads.some((s) => s.includes("maplibre-gl-")),
+      id,
+    );
+    assert.deepEqual(external, [], id);
+    assert.deepEqual(errors, [], id);
+  } finally {
+    await page.close();
+  }
+}
+
+// 验证同一标签页内的重试：首次样式、首次阿拉伯语插件分别失败。
+// 在 WebGL 初始化之前停下，不依赖公开瓦片服务或 CI 的 GPU。
+async function retryModules(browser) {
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    reducedMotion: "reduce",
+    serviceWorkers: "block",
+  });
+  const urls = [];
+  let styles = 0,
+    plugin = 0;
+  try {
+    await page.route("**/*", (r) => {
+      const url = new URL(r.request().url());
+      if (url.protocol === "blob:") return r.continue();
+      if (url.origin !== base || r.request().method() !== "GET") return r.abort();
+      if (url.pathname === "/api/consent-region")
+        return r.fulfill({ json: { policy: "quiet-denied", gpc: true } });
+      if (url.pathname === "/assets/store-map/style.js") {
+        urls.push(url.href);
+        if (++styles === 1) return r.abort();
+      }
+      if (url.pathname.endsWith("/rtl-0.3.0.js") && ++plugin === 1) return r.abort();
+      return r.continue();
+    });
+    await page.addInitScript(() => {
+      window.maplibregl = {
+        setRTLTextPlugin: async (url) => {
+          if (!url.startsWith("blob:")) throw Error("未先读完本地插件");
+          window.rtlBytes = (await (await fetch(url)).blob()).size;
+        },
+        Map: class {
+          constructor() {
+            window.attempted = true;
+            throw Error("WebGL unavailable");
+          }
+        },
+      };
+    });
+    await page.goto(base + "/ar/#store-network", { waitUntil: "domcontentloaded" });
+    const root = page.locator("#store-network");
+    await root.locator(".locator-pin[data-store=kano] .locator-tag").evaluate((el) => el.click());
+    const retry = root.locator(".locator-loading button");
+    for (const stage of [1, 2]) {
+      await retry.waitFor({ timeout: 9000 });
+      assert.equal(styles, stage);
+      assert.equal(plugin, stage - 1);
+      await retry.evaluate((el) => el.click());
+    }
+    await page.waitForFunction(() => window.attempted, null, { timeout: 9000 });
+    assert.notEqual(urls[0], urls[1]);
+    assert.equal(plugin, 2);
+    assert(await page.evaluate(() => window.rtlBytes > 100000));
+    assert.equal(await root.locator(".locator-leaf[aria-pressed=true]").getAttribute("data-store"), "kano");
+    assert.equal(await root.locator(".locator-tag:visible").count(), 3);
+  } finally {
+    await page.close();
+  }
+}
+
+for (const type of [chromium, webkit]) {
+  const browser = await type.launch();
+  try {
+    await retryModules(browser);
+    for (const lang of locales) {
+      for (const phone of [true, false]) await run(browser, type.name(), phone, lang);
+      console.log("门店地图通过：%s %s 手机和电脑", type.name(), lang);
+    }
+  } finally {
+    await browser.close();
+  }
+}

@@ -50,6 +50,8 @@
     <link rel="manifest" href="../site.webmanifest?v=jabbar-6" />
 
     <link rel="stylesheet" href="../styles.min.css?v=apple-220" />
+    <link rel="stylesheet" href="/assets/store-map/map.min.css?v=locations-20261226a" />
+    <script src="/assets/store-map/locator.js?v=locations-20261226a" defer></script>
     <script src="/assets/analytics-consent.js?v=consent-20261215a" defer></script>
     <script src="/assets/quote-return.js?v=return-20261220a" defer></script>
     <script type="application/ld+json" data-schema="organization">
@@ -427,6 +429,49 @@
 
 
 
+
+          <!-- store-map:start -->
+          <section class="store-locator container-wide" id="store-network" aria-labelledby="locator-title" data-scope="world">
+           <div class="section-heading"><p class="section-code" dir="ltr">Jabbar · Negozi</p><h2 id="locator-title">I nostri negozi nel mondo</h2><span class="section-rule" aria-hidden="true"></span></div>
+           <div class="locator-directory">
+             <div><strong>Estero</strong><ul>
+              <li>Angola · Provincia di Luanda · Luanda</li>
+              <li>Nigeria · Stato di Kano · Kano</li>
+              <li>Georgia · Tbilisi · Negozio della capitale</li>
+             </ul></div>
+             <div><strong>Cina</strong><ul>
+              <li>Cina · Anhui · Xuancheng · Guangde</li>
+              <li>Cina · Zhejiang · Jinhua · Yiwu</li>
+              <li>Cina · Hubei · Xiaogan · Hanchuan</li>
+              <li>Cina · Hubei · Huanggang · Qichun</li>
+              <li>Cina · Jiangsu · Yancheng</li>
+              <li>Cina · Jiangxi · Ji’an</li>
+              <li>Cina · Shanghai · Songjiang</li>
+             </ul></div>
+           </div>
+           <script type="application/json" class="locator-data">{"language":"it","version":"locations-20261226a","t":{"code":"Negozi","title":"I nostri negozi nel mondo","switch":"Scegli la mappa","world":"Estero","domestic":"Cina","china":"Cina","overall":"Mondo","groupCountry":"Per Paese","groupRegion":"Per provincia","countries":"{n} Paesi","regions":"{n} regioni","stores":"{n} negozi","pair":"2 negozi","single":"1 negozio","reset":"Mostra tutti","zoomIn":"Ingrandisci","zoomOut":"Riduci","map":"Mappa interattiva dei negozi","cityOnly":"Solo città, non indirizzi","loading":"Caricamento dettagli…","retry":"Riprova","offline":"Dettagli non disponibili. Usa l’elenco dei negozi.","moveHint":"Sposta la mappa con due dita","detail":"Vedi la mappa della città","service":"Lo zoom e lo spostamento caricano mappe da OpenFreeMap","ao":"Angola","ng":"Nigeria","ge":"Georgia","luandaProvince":"Provincia di Luanda","kanoState":"Stato di Kano","capital":"Negozio della capitale","luanda":"Luanda","kano":"Kano","tbilisi":"Tbilisi","cn-ah":"Anhui","cn-zj":"Zhejiang","cn-hb":"Hubei","cn-js":"Jiangsu","cn-jx":"Jiangxi","cn-sh":"Shanghai","xuancheng":"Xuancheng","jinhua":"Jinhua","xiaogan":"Xiaogan","huanggang":"Huanggang","guangde":"Guangde","yiwu":"Yiwu","hanchuan":"Hanchuan","qichun":"Qichun","yancheng":"Yancheng","jian":"Ji’an","songjiang":"Songjiang"},"lists":[[{"id":"luanda","group":"ao","at":[13.23432,-8.83682],"dir":[1,1],"name":"Luanda","path":["Angola","Provincia di Luanda","Luanda"],"sub":"Provincia di Luanda","branch":""},{"id":"kano","group":"ng","at":[8.51672,12.00012],"dir":[-1,0],"name":"Kano","path":["Nigeria","Stato di Kano","Kano"],"sub":"Stato di Kano","branch":""},{"id":"tbilisi","group":"ge","at":[44.82628,41.68303],"dir":[1,-1],"name":"Tbilisi","path":["Georgia","Tbilisi","Negozio della capitale"],"sub":"","branch":"Negozio della capitale"}],[{"id":"guangde","group":"cn-ah","at":[119.4154,30.8791],"dir":[-1,-1],"name":"Guangde","path":["Cina","Anhui","Xuancheng","Guangde"],"sub":"Xuancheng","branch":""},{"id":"yiwu","group":"cn-zj","at":[120.07028,29.30306],"dir":[1,1],"name":"Yiwu","path":["Cina","Zhejiang","Jinhua","Yiwu"],"sub":"Jinhua","branch":""},{"id":"hanchuan","group":"cn-hb","at":[113.76667,30.65],"dir":[-1,-1],"name":"Hanchuan","path":["Cina","Hubei","Xiaogan","Hanchuan"],"sub":"Xiaogan","branch":""},{"id":"qichun","group":"cn-hb","at":[115.43346,30.2297],"dir":[1,1],"name":"Qichun","path":["Cina","Hubei","Huanggang","Qichun"],"sub":"Huanggang","branch":""},{"id":"yancheng","group":"cn-js","at":[120.1573,33.3575],"dir":[-1,0],"name":"Yancheng","path":["Cina","Jiangsu","Yancheng"],"sub":"","branch":""},{"id":"jian","group":"cn-jx","at":[114.97927,27.11716],"dir":[-1,0],"name":"Ji’an","path":["Cina","Jiangxi","Ji’an"],"sub":"","branch":""},{"id":"songjiang","group":"cn-sh","at":[121.22326,31.03443],"dir":[1,-1],"name":"Songjiang","path":["Cina","Shanghai","Songjiang"],"sub":"","branch":""}]]}</script>
+           <div class="locator-card" hidden>
+            <div class="locator-switch" role="group" aria-label="Scegli la mappa">
+             <button type="button" data-view="world" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.6"/><ellipse cx="12" cy="12" rx="4.5" ry="9.6"/><path d="M2.4 12h19.2"/></svg>Estero <span></span></button>
+             <button type="button" data-view="cn" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2.5 5 6.5-2.5L15 5l6.5-2.5v16L15 21l-6-2.5L2.5 21zm6.5-2.5v16M15 5v16"/></svg>Cina <span></span></button>
+            </div>
+            <div class="locator-viewport" role="group" aria-label="Mappa interattiva dei negozi" aria-description="Lo zoom e lo spostamento caricano mappe da OpenFreeMap">
+             <div class="locator-overview" aria-hidden="true"></div>
+             <div class="locator-map" dir="ltr" aria-hidden="true"></div>
+             <div class="locator-pins"></div>
+             <button type="button" class="locator-reset" aria-label="Mostra tutti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/><circle cx="12" cy="12" r="3.25"/></svg>Mostra tutti</button>
+             <div class="locator-zoom"><button type="button" aria-label="Ingrandisci">+</button><button type="button" aria-label="Riduci">−</button></div>
+             <div class="locator-source" dir="ltr"><a href="https://openfreemap.org/" title="Lo zoom e lo spostamento caricano mappe da OpenFreeMap" rel="noopener" target="_blank">OpenFreeMap</a> · <a href="https://www.openmaptiles.org/" rel="noopener" target="_blank">© OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" rel="noopener" target="_blank">© OpenStreetMap</a></div>
+            </div>
+            <div class="locator-route" aria-live="polite"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12s-8-7-8-12a8 8 0 1 1 16 0z"/><circle cx="12" cy="10" r="2.7"/></svg><span></span><small>Solo città, non indirizzi</small></div>
+            <div class="locator-tree">
+             <div class="locator-loading" role="status" hidden></div>
+             <div class="locator-groups"></div>
+             <div class="locator-rows"></div>
+            </div>
+           </div>
+          </section>
+          <!-- store-map:end -->
 
           <section class="work-process container-wide" id="how-it-works" aria-labelledby="how-it-works-title">
             <div class="section-heading">

@@ -1,0 +1,52 @@
+key	zh	en	es	ar	fr	pt	ru	de	it	tr
+code	门店	Stores	Tiendas	المتاجر	Magasins	Lojas	Магазины	Filialen	Negozi	Mağazalar
+title	全球门店	Our stores worldwide	Nuestras tiendas en el mundo	متاجرنا حول العالم	Nos magasins dans le monde	Nossas lojas pelo mundo	Наши магазины в мире	Unsere Filialen weltweit	I nostri negozi nel mondo	Dünyadaki mağazalarımız
+switch	选择地图	Choose a map	Elegir mapa	اختر الخريطة	Choisir une carte	Escolher mapa	Выбрать карту	Karte wählen	Scegli la mappa	Harita seçin
+world	海外门店	Overseas	Exterior	خارج الصين	International	Exterior	За рубежом	Ausland	Estero	Yurt dışı
+domestic	国内门店	China	China	الصين	Chine	China	Китай	China	Cina	Çin
+china	中国	China	China	الصين	Chine	China	Китай	China	Cina	Çin
+overall	全球	Worldwide	Mundo	العالم	Monde	Mundo	Весь мир	Weltweit	Mondo	Dünya
+groupCountry	按国家	By country	Por país	حسب الدولة	Par pays	Por país	По странам	Nach Land	Per Paese	Ülkeye göre
+groupRegion	中国 · 按省市	By province	Por provincia	حسب المقاطعة	Par province	Por província	По провинциям	Nach Provinz	Per provincia	Eyalete göre
+countries	{n} 个国家	{n} countries	{n} países	{n} دول	{n} pays	{n} países	Стран: {n}	{n} Länder	{n} Paesi	{n} ülke
+regions	{n} 个省级地区	{n} regions	{n} regiones	{n} مناطق	{n} régions	{n} regiões	Регионов: {n}	{n} Regionen	{n} regioni	{n} bölge
+stores	{n} 家门店	{n} stores	{n} tiendas	{n} متاجر	{n} magasins	{n} lojas	Магазинов: {n}	{n} Filialen	{n} negozi	{n} mağaza
+pair	2 家门店	2 stores	2 tiendas	متجران	2 magasins	2 lojas	2 магазина	2 Filialen	2 negozi	2 mağaza
+single	1 家门店	1 store	1 tienda	متجر واحد	1 magasin	1 loja	1 магазин	1 Filiale	1 negozio	1 mağaza
+reset	查看全部	Show all	Ver todo	عرض الكل	Tout voir	Ver tudo	Все точки	Alle zeigen	Mostra tutti	Tümünü gör
+zoomIn	放大地图	Zoom in	Acercar	تكبير الخريطة	Zoom avant	Ampliar	Приблизить	Vergrößern	Ingrandisci	Yakınlaştır
+zoomOut	缩小地图	Zoom out	Alejar	تصغير الخريطة	Zoom arrière	Reduzir	Отдалить	Verkleinern	Riduci	Uzaklaştır
+map	门店互动地图	Interactive store map	Mapa interactivo de tiendas	خريطة المتاجر التفاعلية	Carte interactive des magasins	Mapa interativo das lojas	Интерактивная карта магазинов	Interaktive Filialkarte	Mappa interattiva dei negozi	Etkileşimli mağaza haritası
+cityOnly	仅标注所在城市	City locations only	Ubicación aproximada por ciudad	المواقع على مستوى المدينة فقط	Villes uniquement	Localização por cidade	Показаны только города	Nur Stadtangaben	Solo città, non indirizzi	Yalnızca şehir konumları
+loading	正在加载详细地图…	Loading map details…	Cargando detalles…	جارٍ تحميل التفاصيل…	Chargement des détails…	Carregando detalhes…	Загрузка карты…	Kartendetails werden geladen…	Caricamento dettagli…	Harita ayrıntıları yükleniyor…
+retry	重新加载	Retry	Reintentar	إعادة المحاولة	Réessayer	Tentar de novo	Повторить	Erneut laden	Riprova	Tekrar dene
+offline	详细地图暂不可用，仍可按目录查看门店。	Map details are unavailable. Use the store list below.	Mapa detallado no disponible. Consulta la lista de tiendas.	تعذّر تحميل التفاصيل. يمكنك تصفح قائمة المتاجر.	Carte détaillée indisponible. Consultez la liste des magasins.	Mapa detalhado indisponível. Consulte a lista de lojas.	Карта недоступна. Выберите магазин из списка.	Kartendetails nicht verfügbar. Nutzen Sie die Filialliste.	Dettagli non disponibili. Usa l’elenco dei negozi.	Ayrıntılı harita açılamadı. Mağaza listesini kullanabilirsiniz.
+moveHint	双指移动地图	Use two fingers to move the map	Mueve el mapa con dos dedos	حرّك الخريطة بإصبعين	Déplacez la carte avec deux doigts	Use dois dedos para mover o mapa	Перемещайте карту двумя пальцами	Karte mit zwei Fingern bewegen	Sposta la mappa con due dita	Haritayı iki parmakla kaydırın
+detail	查看城市地图	View city map	Ver mapa de la ciudad	عرض خريطة المدينة	Voir le plan de la ville	Ver mapa da cidade	Показать город на карте	Stadtplan anzeigen	Vedi la mappa della città	Şehir haritasını aç
+service	放大或移动地图时从 OpenFreeMap 加载图层	Zooming or moving loads map tiles from OpenFreeMap	Al ampliar o mover se cargan mapas de OpenFreeMap	عند التكبير أو التحريك تُحمّل الخرائط من OpenFreeMap	Le zoom ou le déplacement charge les cartes OpenFreeMap	Ampliar ou mover carrega mapas do OpenFreeMap	При масштабировании и перемещении загружается карта OpenFreeMap	Beim Zoomen und Verschieben werden Karten von OpenFreeMap geladen	Lo zoom e lo spostamento caricano mappe da OpenFreeMap	Yakınlaştırma ve kaydırmada harita OpenFreeMap’ten yüklenir
+ao	安哥拉	Angola	Angola	أنغولا	Angola	Angola	Ангола	Angola	Angola	Angola
+ng	尼日利亚	Nigeria	Nigeria	نيجيريا	Nigeria	Nigéria	Нигерия	Nigeria	Nigeria	Nijerya
+ge	格鲁吉亚	Georgia	Georgia	جورجيا	Géorgie	Geórgia	Грузия	Georgien	Georgia	Gürcistan
+luandaProvince	罗安达省	Luanda Province	Provincia de Luanda	مقاطعة لواندا	Province de Luanda	Província de Luanda	Провинция Луанда	Provinz Luanda	Provincia di Luanda	Luanda Eyaleti
+kanoState	卡诺州	Kano State	Estado de Kano	ولاية كانو	État de Kano	Estado de Kano	Штат Кано	Bundesstaat Kano	Stato di Kano	Kano Eyaleti
+capital	首都店	Capital store	Tienda de la capital	فرع العاصمة	Magasin de la capitale	Loja da capital	Магазин в столице	Hauptstadtfiliale	Negozio della capitale	Başkent mağazası
+luanda	罗安达	Luanda	Luanda	لواندا	Luanda	Luanda	Луанда	Luanda	Luanda	Luanda
+kano	卡诺	Kano	Kano	كانو	Kano	Kano	Кано	Kano	Kano	Kano
+tbilisi	第比利斯	Tbilisi	Tiflis	تبليسي	Tbilissi	Tbilisi	Тбилиси	Tiflis	Tbilisi	Tiflis
+cn-ah	安徽省	Anhui	Anhui	آنهوي	Anhui	Anhui	Аньхой	Anhui	Anhui	Anhui
+cn-zj	浙江省	Zhejiang	Zhejiang	تشجيانغ	Zhejiang	Zhejiang	Чжэцзян	Zhejiang	Zhejiang	Zhejiang
+cn-hb	湖北省	Hubei	Hubei	هوبي	Hubei	Hubei	Хубэй	Hubei	Hubei	Hubei
+cn-js	江苏省	Jiangsu	Jiangsu	جيانغسو	Jiangsu	Jiangsu	Цзянсу	Jiangsu	Jiangsu	Jiangsu
+cn-jx	江西省	Jiangxi	Jiangxi	جيانغشي	Jiangxi	Jiangxi	Цзянси	Jiangxi	Jiangxi	Jiangxi
+cn-sh	上海市	Shanghai	Shanghái	شنغهاي	Shanghai	Xangai	Шанхай	Shanghai	Shanghai	Şanghay
+xuancheng	宣城市	Xuancheng	Xuancheng	شوانتشنغ	Xuancheng	Xuancheng	Сюаньчэн	Xuancheng	Xuancheng	Xuancheng
+jinhua	金华市	Jinhua	Jinhua	جينهوا	Jinhua	Jinhua	Цзиньхуа	Jinhua	Jinhua	Jinhua
+xiaogan	孝感市	Xiaogan	Xiaogan	شياوغان	Xiaogan	Xiaogan	Сяогань	Xiaogan	Xiaogan	Xiaogan
+huanggang	黄冈市	Huanggang	Huanggang	هوانغقانغ	Huanggang	Huanggang	Хуанган	Huanggang	Huanggang	Huanggang
+guangde	广德市	Guangde	Guangde	غوانغده	Guangde	Guangde	Гуандэ	Guangde	Guangde	Guangde
+yiwu	义乌市	Yiwu	Yiwu	ييوو	Yiwu	Yiwu	Иу	Yiwu	Yiwu	Yiwu
+hanchuan	汉川市	Hanchuan	Hanchuan	هانتشوان	Hanchuan	Hanchuan	Ханьчуань	Hanchuan	Hanchuan	Hanchuan
+qichun	蕲春县	Qichun	Qichun	تشيتشون	Qichun	Qichun	Цичунь	Qichun	Qichun	Qichun
+yancheng	盐城市	Yancheng	Yancheng	يانتشنغ	Yancheng	Yancheng	Яньчэн	Yancheng	Yancheng	Yancheng
+jian	吉安市	Ji’an	Ji’an	جيآن	Ji’an	Ji’an	Цзиань	Ji’an	Ji’an	Ji’an
+songjiang	松江区	Songjiang	Songjiang	سونغجيانغ	Songjiang	Songjiang	Сунцзян	Songjiang	Songjiang	Songjiang

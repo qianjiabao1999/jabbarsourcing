@@ -8,6 +8,8 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const BUDGETS = {
+  "assets/store-map/locator.js": 7 * 1024,
+  "assets/store-map/map.min.css": 4 * 1024,
   "assets/site-enhancements.js": 15 * 1024,
   "assets/phone-home-navigation.js": 2 * 1024,
   "assets/phone-chapter-controls.js": 2 * 1024,
