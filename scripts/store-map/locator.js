@@ -199,12 +199,19 @@
     drawState();
     fitControls();
   }
+  const tabletop = matchMedia("(vertical-viewport-segments:2)");
   function reveal(action) {
     const top = box.getBoundingClientRect().top;
     const edge = document.querySelector(".site-nav")?.getBoundingClientRect().bottom;
     const safe = Math.min(innerHeight * 0.35, Math.max(12, edge || 0)) + 8;
-    if (innerWidth < 981 && top < safe - 12 && action.matches(":not(:focus-visible)"))
+    if (action.matches(":focus-visible")) return;
+    if (tabletop.matches) {
+      const high = window.viewport?.segments?.[0]?.bottom || innerHeight / 2;
+      const target = Math.max(safe, high - box.offsetHeight - 8);
+      if (Math.abs(top - target) > 2) window.scrollBy({ top: top - target, behavior: "instant" });
+    } else if (top < safe - 12 && getComputedStyle(box.parentElement).display !== "grid") {
       window.scrollBy({ top: top - safe, behavior: reduced.matches ? "instant" : "smooth" });
+    }
   }
   function choose(j) {
     selected = j;
@@ -603,7 +610,11 @@
 
   screens.forEach((b, i) => {
     b.lastElementChild.textContent = lists[i].length;
-    b.onclick = () => (i === scope ? reset() : startScope(i));
+    b.onclick = () => {
+      if (i === scope) reset();
+      else startScope(i);
+      if (tabletop.matches) reveal(b);
+    };
   });
   resetControl.onclick = reset;
   all(".locator-zoom button").forEach((el, i) => (el.onclick = () => zoom(i ? -1 : 1)));
@@ -682,7 +693,15 @@
     root.addEventListener("pointerdown", wake, { once: true });
   }
   if ("ResizeObserver" in window) {
-    const resize = new ResizeObserver(fitControls);
+    // 来源栏换行时会改变地图高度。等本轮测量完成再排版，避免在回调中反复更改被观察区域。
+    let fitFrame = 0;
+    const resize = new ResizeObserver(() => {
+      if (fitFrame) return;
+      fitFrame = requestAnimationFrame(() => {
+        fitFrame = 0;
+        fitControls();
+      });
+    });
     for (const el of [box, source, zoomControl, resetControl]) resize.observe(el);
   } else window.addEventListener("resize", fitControls);
   small.addEventListener?.("change", fitControls);

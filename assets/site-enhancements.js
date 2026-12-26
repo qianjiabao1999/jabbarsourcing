@@ -610,7 +610,7 @@
 
   function prepareCounter(strong) {
     var original = strong.textContent.trim();
-    // 成立年份是历史日期，不是累计数量；保留同一读屏包装，但不做从零递增。
+    // 成立年份只作读屏包装，不递增。
     var metricCard = strong.closest(".company-metric-card");
     var staticValue = Boolean(metricCard && metricCard.matches(":first-child"));
     var numberElement = strong.querySelector(".company-metric-number") || strong.querySelector("bdi");
@@ -1195,10 +1195,10 @@
 
       toggle.addEventListener("click", function () {
         var expanded = toggle.getAttribute("aria-expanded") !== "true";
-        // WebKit 鼠标点击按钮不会自动聚焦；跨平台切换后也明确保留操作焦点。
+        // WebKit 点击后也保留焦点。
         toggle.focus({ preventScroll: true });
         setExpanded(expanded, document.activeElement === toggle);
-        // 收起后列表高度变化，保持当前操作按钮在视口中。
+        // 收起时保持按钮可见。
         if (!expanded) toggle.scrollIntoView({ block: "nearest", behavior: "auto" });
       });
       setExpanded(false, false);
@@ -1300,6 +1300,10 @@
   initGalleryMarquee();
   initHomepageMotion();
   initNavigationDisclosures();
+  var fold = matchMedia("(vertical-viewport-segments:2)");
+  function loadFold() { import("/assets/fold-focus.js?v=fold-20261226a").catch(function () {}); }
+  if (fold.matches) loadFold();
+  else if (fold.addEventListener) fold.addEventListener("change", loadFold, { once: true });
   initLanguageContext();
   initFaqTags();
   initSocialAccountDisclosure();

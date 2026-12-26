@@ -154,9 +154,10 @@ new ResizeObserver(resize).observe(flat);
 // 宽屏用同一组按钮放进画布工具栏，窄屏回到原操作行。按实际占用量
 // 计算可用高度，兼顾草稿提示、较长的翻译和浏览器缩放，不随滚动缩小。
 const desktop=matchMedia('(min-width:861px) and (min-height:541px)');
+const spread=matchMedia('(pointer: coarse) and (min-width: 640px) and (max-width: 1024px) and (min-height: 540px) and (min-aspect-ratio: 3/4) and (max-aspect-ratio: 4/3), (horizontal-viewport-segments: 2)');
 const workspace=document.querySelector('.workspace');
 function fitWorkArea(){
- if(!desktop.matches||document.body.classList.contains('wide')||!stage.offsetWidth)return;
+ if((!desktop.matches&&!spread.matches)||document.body.classList.contains('wide')||!stage.offsetWidth)return;
  const top=el=>Math.round(el.getBoundingClientRect().top+scrollY);
  workspace.style.setProperty('--panel-top',top(workspace)+'px');
  workspace.style.setProperty('--drawing-top',top(stage)+'px');
@@ -174,6 +175,7 @@ const panels=new ResizeObserver(()=>{
 });
 for(const el of document.querySelectorAll('header,.intro,.local-info,.notices,#preview .toolbar,#feedback,#jump-bar'))panels.observe(el);
 desktop.addEventListener('change',moveRackTools);
+spread.addEventListener('change',fitWorkArea);
 window.addEventListener('resize',fitWorkArea);
 // WebKit 转屏会按旧滚动锚点重排。只在漫游画面可见时归位，避免抢走表单焦点或滚动。
 const shortWide=matchMedia('(orientation:landscape) and (max-height:540px)');

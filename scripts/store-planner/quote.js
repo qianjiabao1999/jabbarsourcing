@@ -212,7 +212,7 @@ export function setupQuote(read,graphics,source,saveScope,version,revision,picke
  // 小屏软键盘压缩高度时，让摘要随选品区滚动，保留报价与隐私提示。
  const short=matchMedia('(max-width:519px) and (max-height:600px)');
  const scroller=dialog.querySelector('.list-scroll');
- const wide=matchMedia('(min-width:940px) and (min-height:580px)');
+ const wide=matchMedia('(min-width:940px) and (min-height:580px), (pointer: coarse) and (min-width: 640px) and (max-width: 1024px) and (min-height: 540px) and (min-aspect-ratio: 3/4) and (max-aspect-ratio: 4/3) and (min-height:580px), (horizontal-viewport-segments: 2) and (min-height:580px), (vertical-viewport-segments: 2) and (min-width:580px) and (min-height:580px)');
  function placeCart(){
   const side=wide.matches&&!$('quote-options').hidden;
   dialog.classList.toggle('quote-wide',side);

@@ -11,6 +11,7 @@ const BUDGETS = {
   "assets/store-map/locator.js": 7 * 1024,
   "assets/store-map/map.min.css": 4 * 1024,
   "assets/site-enhancements.js": 15 * 1024,
+  "assets/fold-focus.js": 1024,
   "assets/phone-home-navigation.js": 2 * 1024,
   "assets/phone-chapter-controls.js": 2 * 1024,
   "assets/calculator-numbers.js": 2 * 1024,

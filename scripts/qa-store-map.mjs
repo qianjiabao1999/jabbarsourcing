@@ -249,13 +249,21 @@ async function retryModules(browser) {
   }
 }
 
+const group = process.env.MAP_VIEW || "all";
+assert(["phone", "desktop", "all"].includes(group));
+const devices = group === "all" ? [true, false] : [group === "phone"];
 for (const type of [chromium, webkit]) {
   const browser = await type.launch();
   try {
     await retryModules(browser);
     for (const lang of locales) {
-      for (const phone of [true, false]) await run(browser, type.name(), phone, lang);
-      console.log("门店地图通过：%s %s 手机和电脑", type.name(), lang);
+      for (const phone of devices) await run(browser, type.name(), phone, lang);
+      console.log(
+        "门店地图通过：%s %s %s",
+        type.name(),
+        lang,
+        { phone: "手机", desktop: "电脑", all: "手机和电脑" }[group],
+      );
     }
   } finally {
     await browser.close();

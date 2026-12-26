@@ -19,6 +19,7 @@
     "test:email-fallback": "node scripts/check-email-fallback.mjs",
     "qa:ui": "node scripts/qa-ui-enhancements.mjs",
     "qa:store-map": "node scripts/qa-store-map.mjs",
+    "qa:foldable": "node scripts/qa-foldable.mjs",
     "qa:store-planner": "node scripts/qa-store-planner.mjs",
     "qa:inquiry": "node scripts/qa-inquiry-form.mjs",
     "qa:inquiry-receipt": "node scripts/qa-inquiry-receipt.mjs",

@@ -182,14 +182,23 @@ async function exercise(locale,width,height){
  }finally{await p.close()}
 }
 try{
- await selectionCases(browser,base);
- await geometryCases(browser);
- await recognitionCases(browser,base);
- await multiTabDrafts(browser,base);
+ const group=process.env.PLANNER_VIEW||'all';
+ assert(['phone','desktop','all'].includes(group));
+ const sizes=[];
+ if(group!=='desktop'){
+  await selectionCases(browser,base);
+  await geometryCases(browser);
+  sizes.push([390,844]);
+ }
+ if(group!=='phone'){
+  await recognitionCases(browser,base);
+  await multiTabDrafts(browser,base);
+  sizes.push([1440,900]);
+ }
  let count=0;
- for(const size of [[390,844],[1440,900]]){
+ for(const size of sizes){
   for(const code of locales)if(await exercise(code,...size))count++;
  }
  assert.deepEqual(problems,[]);
- console.log('完成 20 组，其中 3D 可用 %d 组。',count);
+ console.log('完成 %d 组，其中 3D 可用 %d 组。',sizes.length*locales.length,count);
 }finally{await browser.close()}

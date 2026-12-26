@@ -855,3 +855,46 @@
     display: block;
   }
 }
+
+/* 对折展开：城市目录和地图在同一视线内，分隔带不放标记或控件。 */
+@media (pointer: coarse) and (min-width: 640px) and (max-width: 1024px) and (min-height: 540px) and (min-aspect-ratio: 3/4) and (max-aspect-ratio: 4/3), (horizontal-viewport-segments: 2) {
+  .store-locator .locator-card {
+    display:grid;
+    grid-template-columns:var(--spread-columns);
+    grid-template-rows: auto 1fr auto;
+    column-gap:var(--spread-gap);
+    padding:10px;
+  }
+  .store-locator .locator-viewport {
+    height:auto; min-height:clamp(342px, 50dvh, 470px);
+    min-width:0; border-radius:16px;
+  }
+  .locator-card .locator-switch { margin:0; align-self: start; }
+  .locator-card .locator-switch button { flex-wrap:wrap; gap:4px; font-size:15px; }
+  .locator-switch button svg { display:none; }
+  .locator-card .locator-tree { padding:0 2px; align-self:start; }
+  .locator-card .locator-groups { padding:10px 0; }
+  .locator-card .locator-route {
+    display:grid; grid-template-columns:19px 1fr; gap:2px 6px; margin:0;
+    padding:10px 2px 2px; font-size:15px; border:0;
+  }
+  .locator-card .locator-route small { grid-column:2; margin:0; font-size:13px; }
+  .locator-card .locator-pin .locator-tag { padding:4px 6px; font-size:14px; }
+  .locator-card .locator-tag small { font-size:12px; }
+  .locator-card .locator-source { font-size:10px; }
+}
+
+@media (vertical-viewport-segments: 2) {
+  /* 令图面高度不超过上屏，切换和目录在下方；不拦截页面纵向手势。 */
+  .store-locator .locator-card {
+    display:flex; flex-direction:column; align-items:stretch;
+    padding:10px; gap:0;
+  }
+  .store-locator[data-scope] .locator-card .locator-viewport {
+    order:-1; height:clamp(230px, var(--upper-edge) - var(--phone-home-anchor, 86px) - 20px, 485px);
+    min-height:0; margin-bottom:calc(var(--lower-edge) - var(--upper-edge) + 20px);
+  }
+  .locator-card .locator-switch { margin:0; align-self:stretch; }
+  .locator-card .locator-tree { padding:0 4px; align-self:stretch; }
+  .locator-card .locator-route { display:flex; flex-wrap:wrap; padding:10px 4px 2px; }
+}

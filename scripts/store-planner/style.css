@@ -1824,3 +1824,322 @@ body.wide .placement-row{display:flex}
 @media(max-height:600px){
  #cart-sticky{font-size:13px;line-height:1.25;padding:4px}
 }
+
+/* 展开时左页调店铺、右页看效果。视图和编辑内容继续使用同一棵 DOM。 */
+@media (pointer: coarse) and (min-width: 640px) and (max-width: 1024px) and (min-height: 540px) and (min-aspect-ratio: 3/4) and (max-aspect-ratio: 4/3), (horizontal-viewport-segments: 2) {
+ :root{--spread-gap:14px;--spread-offset:0px;--spread-first:calc((100% - var(--spread-gap)) / 2 + var(--spread-offset));--spread-columns:minmax(0,var(--spread-first)) minmax(0,1fr)}
+ .container-wide{width:min(1140px,100% - 20px)}
+ .head{min-height:58px;padding-block:6px}
+ .head .privacy,.intro small{display:none}
+ .intro{display:flex;align-items:center;gap:12px;padding-block:10px}
+ .intro>div:first-child{max-width:38%}
+ .intro h1{font-size:23px;line-height:1.22}
+ body:not(.wide) .intro-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0}
+ .intro-actions button{padding:4px 6px;white-space:normal;line-height:1.16;min-height:46px}
+ .intro-actions button svg{display:none}
+ .local-info{margin-bottom:10px}
+ .workspace{display:grid;grid-template-columns:minmax(246px,37%) minmax(0,1fr);gap:var(--spread-gap);align-items:start}
+ body:not(.wide) .workspace aside{
+   grid-area:1/1;display:flex;flex-direction:column;padding:12px;gap:10px;min-width:0;
+   max-height:clamp(360px,calc(100dvh - var(--panel-top,245px) - 12px),840px);
+   overflow:auto;scroll-padding-block:16px;overflow-wrap:anywhere;
+ }
+ #quote-review.quote-wide .modal-title [data-close]{grid-area:1/3}
+ .workspace aside>*{flex-shrink:0;max-width:100%}
+ .workspace aside #gap{align-self:stretch}
+ .workspace aside .scale{align-self:stretch !important}
+ .workspace aside .field-pair{gap:6px}
+ .workspace aside .side-head{gap:6px;flex-wrap:wrap}
+ .workspace aside :is(.switches,.material){justify-content:space-between;gap:8px}
+ .workspace aside #calibrate{grid-template-columns:70px minmax(0,1fr);gap:8px}
+ body:not(.wide) #preview{grid-area:1/2}
+ #preview .toolbar{display:flex;flex-wrap:wrap;padding:5px;gap:4px}
+ #preview #views{min-width:0;flex:1}
+ #preview #views button span:not(.short),#preview #views svg{display:none}
+ #preview #views button .short{display:block;white-space:normal}
+ #preview #views button{min-width:44px;min-height:44px;line-height:1.15;padding-inline:4px;font-size:14px;overflow-wrap:anywhere}
+ #preview .tools{gap:0}
+ #preview #rack-tools:not(:empty){order:1;min-width:0;flex-basis:100%;display:flex;flex-wrap:wrap}
+ #preview #rack-tools .bare{flex:1;min-width:0;white-space:normal}
+ #preview .guide{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:10px}
+ #hint{grid-area:2/1/3/3}
+ #feedback{flex-wrap:nowrap}
+ #preview #feedback .find-clearance{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(122px,100%),1fr))}
+ #preview #feedback .action{min-width:0;width:100%;height:auto;min-height:44px;white-space:normal;overflow-wrap:anywhere;margin:0;padding-inline:4px}
+ #preview #feedback>*{min-width:0;max-width:100%;white-space:normal}
+ body:not(.wide) #preview #stage{
+   flex:none;min-height:0;height:clamp(246px,calc(100dvh - var(--drawing-top,330px) - var(--jump-h,56px) - 16px),min(60vw,560px))
+ }
+ #preview .meter{padding-block:10px}
+ #preview .meter strong{font-size:20px}
+ #preview .meter span{font-size:13px}
+ #preview[data-mode=inside] #jump-open{max-width:31%;padding-inline:5px;overflow-wrap:anywhere}
+ #preview[data-mode=inside] #jump-open svg{display:none}
+ #jump-bar{gap:3px;padding:4px}
+ #jump-bar #spots button{white-space:normal;text-wrap:balance;padding-inline:4px}
+ #preview .placement-row{gap:6px;flex-wrap:wrap}
+ #preview .placement-row button{min-width:0;white-space:normal;padding:6px;line-height:1.2}
+}
+
+@media (horizontal-viewport-segments: 2) {
+  :root {
+    --seam-left: env(viewport-segment-right 0 0, 50vw);
+    --seam-right: env(viewport-segment-left 1 0, 50vw);
+    --spread-gap: calc(var(--seam-right) - var(--seam-left) + 24px);
+    --seam-offset: calc((var(--seam-left) + var(--seam-right) - 100vw) / 2);
+    --spread-offset: var(--seam-offset);
+    --leaf-width: min(var(--seam-left), calc(100vw - var(--seam-right)));
+  }
+  :root[dir="rtl"] { --spread-offset: calc(-1 * var(--seam-offset)); }
+}
+@media (horizontal-viewport-segments: 2) {
+ /* 页眉、操作与图层共用真实边界，两个半屏不要求等宽。 */
+ .head,.intro,.local-info,.workspace,.inventory,.plan-notice:not([hidden]) {
+   display:grid;grid-template-columns:var(--spread-columns);column-gap:var(--spread-gap);
+   min-width:0;overflow-wrap:anywhere
+ }
+ .head .brand,.intro h1{min-width:0}
+ .head .brand b{font-size:18px}
+ .head .header-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:5px;min-width:0}
+ .head .header-actions :is(.locale,button){min-width:0;max-width:100%;width:100%;padding-inline:4px;white-space:normal;line-height:1.18;font-size:15px}
+ .head .header-actions svg{display:none}
+ body:not(.wide) .intro{display:grid;grid-template-columns:var(--spread-columns);gap:10px var(--spread-gap);padding-block:8px}
+ .intro>div:first-child{grid-column:1;min-width:0;max-width:none}
+ .intro small{font-size:14px;display:block;line-height:1.4}
+ body:not(.wide) .intro .intro-actions{grid-area:1/2;min-width:0;gap:5px;display:grid;margin:0;grid-template-columns:repeat(2,minmax(0,1fr))}
+ body:not(.wide) .intro .intro-actions button{padding:4px;min-width:0;white-space:normal;overflow-wrap:anywhere;font-size:15px;min-height:48px}
+ body:not(.wide) .intro .intro-actions #upload{grid-area:1/1}
+ body:not(.wide) .intro .intro-actions #quote-plan{grid-area:1/2}
+ .local-info{row-gap:4px}
+ .local-info #draft-open{grid-column:2;justify-self:end}
+ .notices .plan-notice>*{min-width:0;white-space:normal}
+ .notices .plan-notice>:first-child{grid-area:1/1/3/2}
+ .notices .plan-notice button{grid-column:2}
+ .inventory{row-gap:8px;align-items:start}
+ .inventory-title{width:100%;max-width:100%;grid-area:1/1}
+ .inventory #categories{grid-area:2/1;min-width:0;flex-wrap:wrap}
+ .inventory .inventory-actions{grid-area:1/2/4/3;min-width:0;display:flex;flex-wrap:wrap}
+ .inventory .inventory-actions button{min-width:0;white-space:normal;max-width:100%}
+ .footnote{width:var(--spread-first);margin-inline:0 auto;overflow-wrap:anywhere}
+ body.wide #preview{
+   display:grid;grid-template-columns:var(--spread-columns);column-gap:var(--spread-gap);
+   grid-auto-rows:max-content;align-content:start;overflow:auto;
+ }
+ body.wide #preview>*{grid-column:1;min-width:0}
+ body.wide #preview #stage{
+   position:sticky;top:0;align-self:start;grid-area:1/2/12/3;min-height:0;
+   height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom))
+ }
+ /* 对话框位置限定在右侧独立屏内，保持原生关闭、焦点和内部滚动。 */
+ body dialog[open]{
+   margin-inline:auto;left:var(--seam-right);right:0;
+   max-width:calc(100vw - var(--seam-right) - 16px) !important;min-width:0;
+   padding-inline:12px;overflow-wrap:anywhere;
+ }
+ .jump-grid,#lab .model-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+ .jump-map{grid-area:auto}
+ #jump-canvas{height:clamp(154px,28dvh,270px)}
+}
+@media (horizontal-viewport-segments: 2) {
+ .planner-footer{display:grid;grid-template-columns:var(--spread-columns);gap:10px var(--spread-gap)}
+ .planner-footer .locale{width:100%;grid-area:1/2}
+ .planner-footer a{justify-content:center;text-align:center}
+ .planner-footer a.main{grid-area:2/2}
+ #edit[open]{
+   inset-inline:0;width:calc(100% - 16px);max-width:1140px !important;
+   height:min(900px,100dvh - 20px);padding-inline:10px;
+ }
+ #edit .edit-grid,#edit .edit-commit,#edit .modal-title{
+   display:grid;grid-template-columns:var(--spread-columns);column-gap:var(--spread-gap)
+ }
+ #edit .modal-title button{justify-self:end}
+ #edit .edit-commit #apply{grid-area:1/2;margin:0;width:100%}
+ #edit .edit-grid{flex:1;overflow:hidden;grid-template-rows:minmax(0,1fr);align-items:stretch;padding-inline:0;margin-inline:0}
+ #edit .edit-grid .blueprint,#edit .edit-grid .edit-side{
+   display:flex;flex-direction:column;grid-row:1 !important;overflow:auto;min-height:0;
+   min-width:0;scroll-padding-block:8px;align-items:stretch;padding:4px;gap:8px;
+ }
+ #edit .edit-grid .blueprint{grid-column:1}
+ #edit .edit-grid .edit-side{grid-column:2;border:0}
+ #edit .edit-side>*{flex:none;align-self:stretch;min-width:0}
+ #edit .edit-tools{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+ #edit .edit-tools #modes{width:100%;min-width:0;flex-basis:100%}
+ #edit .edit-tools #modes button{min-width:0;flex:1;padding:3px;overflow-wrap:anywhere;white-space:normal}
+ #edit .edit-tools .blue-controls{flex:1;min-width:0;justify-content:start}
+ #edit .edit-tools .icon{width:44px;margin:0}
+ #edit .edit-grid .blueprint .planbox{order:0;height:clamp(206px,37dvh,440px);flex:1 0 206px;max-height:55dvh}
+ #edit .edit-grid .blueprint .edit-actions{flex-wrap:wrap;gap:4px}
+ #edit .edit-side :is(#cad-tools,#zone-thumbs):not([hidden]){grid-template-columns:minmax(0,1fr)}
+ #edit .edit-side :is(input,select,button){min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+ #quote-review .quote-actions button{padding-inline:5px}
+ #quote-review .quote-actions svg{display:none}
+ #quote-review #quote-options{gap:6px}
+ #quote-review #quote-options label{font-size:16px;padding:6px;hyphens:auto;min-width:0}
+}
+
+@media (pointer: coarse) and (min-width: 640px) and (max-width: 1024px) and (min-height: 540px) and (min-aspect-ratio: 3/4) and (max-aspect-ratio: 4/3), (horizontal-viewport-segments: 2) {
+ #quote-review.quote-wide[open]{
+   inset-inline:0;width:calc(100% - 16px);max-width:1140px !important;
+   height:min(880px,100dvh - 24px);padding:10px;
+   grid-template-columns:var(--spread-columns);column-gap:var(--spread-gap)
+ }
+ #quote-review.quote-wide .modal-title{
+   display:grid;grid-template-columns:var(--spread-first) minmax(0,1fr) auto;column-gap:0;
+ }
+ #quote-review.quote-wide .modal-title h2{min-width:0;line-height:1.2;font-size:20px}
+ #quote-review.quote-wide #read-quote{margin-inline-start:var(--spread-gap);justify-self:start;white-space:normal}
+ #quote-review.quote-wide #quote-cart{padding:10px;overflow:auto}
+ #quote-review.quote-wide #quote-scope{max-height:36dvh;overflow:auto}
+ #quote-review.quote-wide .quote-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #quote-review.quote-wide #quote-options{grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr))}
+ #quote-review.quote-wide #quote-privacy{max-height:16dvh}
+ #quote-review.quote-wide :is(.cart-head,.cart-totals){flex-wrap:wrap;gap:6px}
+ #quote-review.quote-wide :is(#pick-preview .cart-product,.pick-search){flex-wrap:wrap}
+ #quote-review.quote-wide #quote-picks{padding-inline:6px}
+}
+
+/* 桌面悬停折叠：上屏保留实时画布，下屏滚动操作。 */
+@media (vertical-viewport-segments: 2) {
+ :root {
+   --top-leaf:env(viewport-segment-bottom 0 0,50dvh);
+   --next-leaf:env(viewport-segment-top 0 1,50dvh);
+   --lower-room:calc(100dvh - var(--next-leaf));
+   scroll-padding-top:calc(var(--next-leaf) + 8px);
+ }
+ body{padding-top:var(--next-leaf)}
+ body .workspace{display:flex;flex-direction:column;align-items:stretch;gap:12px}
+ body:not(.wide) .workspace aside{max-height:none;overflow:visible}
+ body .workspace #preview #stage{
+   position:fixed;inset:0 0 auto;z-index:6;min-height:0;
+   height:var(--top-leaf) !important;width:100%;border-bottom:1px solid var(--line);
+   box-shadow:0 calc(var(--next-leaf) - var(--top-leaf)) 0 var(--line);
+ }
+ body.wide #preview{
+   inset:var(--next-leaf) 0 0;overflow:auto;
+   height:var(--lower-room);max-height:var(--lower-room);
+ }
+ body.wide #preview>*{flex-shrink:0}
+ .intro{padding-block:8px}
+ .head{min-height:54px}
+ .plan-notice:not([hidden]),.workspace aside,#preview .toolbar{scroll-margin-top:6px}
+ /* 短操作弹窗占用下屏，复合核对界面在铰链两侧分组。 */
+ body dialog[open]{
+   top:var(--next-leaf);bottom:0;max-height:calc(var(--lower-room) - 12px) !important;
+   padding-block:10px;
+ }
+ #edit[open],#quote-review.quote-wide[open]{
+   inset:0;width:calc(100% - 16px);height:calc(100dvh - 12px);
+   max-height:calc(100dvh - 12px) !important;padding:8px 12px;
+ }
+ #edit[open]{display:grid;grid-template-rows:48px minmax(0,1fr) auto}
+ #edit .edit-grid{
+   display:grid;grid-template-columns:minmax(0,1fr);padding:0;margin:0;overflow:hidden;
+   grid-template-rows:calc(var(--top-leaf) - 70px) minmax(0,1fr);
+   row-gap:calc(var(--next-leaf) - var(--top-leaf) + 16px);
+ }
+ #edit .edit-grid .blueprint,#edit .edit-grid .edit-side{
+   grid-column:1;overflow:auto;min-height:0;align-content:start;
+ }
+ #edit .edit-grid .blueprint{grid-row:1 !important}
+ #edit .edit-grid .edit-side{grid-row:2;display:flex;flex-direction:column;padding:6px 4px;align-items:stretch}
+ #edit .edit-grid .edit-side>*{align-self:stretch;flex:none}
+ #edit .edit-grid .blueprint .planbox{order:0;min-height:148px;flex:none;height:clamp(146px,var(--top-leaf) - 140px,510px)}
+ #edit .edit-tools{flex-wrap:wrap}
+}
+
+@media (vertical-viewport-segments: 2) and (min-width:580px) and (min-height:580px) {
+ #quote-review.quote-wide[open]{
+   grid-template-columns: minmax(0,1fr) minmax(0,1.16fr);
+   grid-template-rows:calc((var(--top-leaf) - 22px) * .24) calc((var(--top-leaf) - 22px) * .76)
+     calc(var(--next-leaf) - var(--top-leaf) + 16px) minmax(0,1fr) auto auto auto;
+   column-gap:16px;
+ }
+ #quote-review.quote-wide .modal-title{
+   display:flex;grid-area:1/1;gap:6px;overflow:auto;margin:0;
+ }
+ #quote-review.quote-wide .modal-title h2{font-size:18px}
+ #quote-review.quote-wide #read-quote{margin:0}
+ #quote-review.quote-wide #quote-scope{grid-area:2/1;overflow:auto;max-height:none}
+ #quote-review.quote-wide .list-scroll{grid-area:1/2/3/3;min-height:0}
+ #quote-review.quote-wide #quote-cart{grid-area:4/1/8/2;overflow:auto;padding:8px}
+ #quote-review.quote-wide #quote-privacy{grid-area:4/2;align-self:center;max-height:100%;overflow:auto}
+ #quote-review.quote-wide .quote-actions{grid-area:5/2;grid-template-columns:minmax(0,1fr);margin:4px 0 0}
+ #quote-review.quote-wide .quote-actions button{width:100%}
+}
+
+/* 编号平面图按实际屏区分配空间，切换姿态不重建当前柜位或选款。 */
+@media (pointer: coarse) and (min-width: 640px) and (max-width: 1024px) and (min-height: 540px) and (min-aspect-ratio: 3/4) and (max-aspect-ratio: 4/3), (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2) {
+ #stock-map[open]{
+   inset:0;width:calc(100% - 16px);max-width:1140px !important;height:calc(100dvh - 12px);
+   max-height:calc(100dvh - 12px) !important;padding:0;
+ }
+ #stock-map .modal-title{padding:6px 12px;gap:8px}
+ #stock-map .number-body{display:grid;overflow:hidden}
+ #stock-map :is(.number-plan,.number-panel){padding:8px 10px;overflow:auto;scroll-padding:6px}
+ #stock-map .number-plan{border:0}
+ #stock-map .number-pad{height:auto;min-height:148px;flex:1;margin-block:6px}
+ #stock-map #number-distribution{position:absolute;max-height:100%}
+ #stock-map #number-layers{min-height:80px;max-height:none}
+ #stock-map .number-picker label{min-width:0;padding-inline-start:6px;overflow-wrap:anywhere}
+ #stock-map .number-picker label span{max-width:55%}
+ #stock-map .number-downloads{display:grid;padding:8px 10px;gap:6px;align-items:stretch}
+ #stock-map .number-downloads button{min-width:0;white-space:normal;overflow-wrap:anywhere;padding:6px;gap:5px}
+ #stock-map #number-status{grid-column:1/-1;font-size:13px;line-height:1.28}
+}
+@media (pointer: coarse) and (min-width: 640px) and (max-width: 1024px) and (min-height: 540px) and (min-aspect-ratio: 3/4) and (max-aspect-ratio: 4/3), (horizontal-viewport-segments: 2) {
+ #stock-map .modal-title,#stock-map .number-body,#stock-map .number-downloads{
+   display:grid;grid-template-columns:var(--spread-columns);column-gap:var(--spread-gap)
+ }
+ #stock-map .modal-title [data-close]{justify-self:end}
+ #stock-map #number-status{max-width:var(--spread-first)}
+}
+@media (vertical-viewport-segments: 2) {
+ #stock-map[open]{display:grid;grid-template-rows:62px minmax(0,1fr) auto}
+ #stock-map .modal-title{overflow:auto}
+ #stock-map .number-body{
+   grid-template-columns:minmax(0,1fr);grid-template-rows:calc(var(--top-leaf) - 75px) minmax(0,1fr);
+   row-gap:calc(var(--next-leaf) - var(--top-leaf) + 12px)
+ }
+ #stock-map .number-downloads{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+@media (pointer: coarse) and (min-width: 640px) and (max-width: 1024px) and (min-height: 540px) and (min-aspect-ratio: 3/4) and (max-aspect-ratio: 4/3), (horizontal-viewport-segments: 2) {
+ #position[open]{
+   inset-inline:0;display:grid;width:calc(100% - 16px);max-width:1140px !important;
+   height:min(830px,100dvh - 20px);padding:10px;overflow:hidden;
+   grid-template-columns:var(--spread-columns);column-gap:var(--spread-gap);
+   grid-template-rows:auto minmax(0,1fr) auto auto;
+ }
+ #position .modal-title{grid-column:1/-1;display:grid;grid-template-columns:var(--spread-columns);column-gap:var(--spread-gap)}
+ #position .modal-title [data-close]{justify-self:end}
+ #position .position-main{display:contents}
+ #position .position-view{grid-area:2/1/5/2;position:relative;height:auto;min-height:0}
+ #position .position-tools{grid-area:2/2;align-self:stretch;overflow:auto;padding:4px}
+ #position .position-check{grid-area:3/2;overflow:auto;max-height:26dvh}
+ #position .position-actions{grid-area:4/2;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ #position .position-actions button{padding:6px;overflow-wrap:anywhere;height:100%}
+ #position .nudge{flex-wrap:wrap}
+ #position .position-form{display:block}
+ #position .position-form label{margin:6px 0}
+}
+@media (horizontal-viewport-segments: 2) {
+ #shelf .shelf-body{display:block;container-type:inline-size}
+ #shelf .rack-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,138px),1fr));gap:6px;margin:8px 0}
+ #shelf .rack-actions button{hyphens:auto;overflow-wrap:anywhere}
+ @container (max-width:325px) {#shelf .rack-actions svg{display:none}}
+}
+@media (vertical-viewport-segments: 2) {
+ #position[open]{
+   display:grid;inset:0;width:calc(100% - 16px);height:calc(100dvh - 12px);
+   max-height:calc(100dvh - 12px) !important;padding:6px 12px;overflow:hidden;
+   grid-template-columns:minmax(0,1fr);grid-template-rows:50px calc(var(--top-leaf) - 68px)
+     calc(var(--next-leaf) - var(--top-leaf) + 12px) minmax(0,1fr) auto auto;
+ }
+ #position .modal-title{grid-area:1/1;margin:0;overflow:auto}
+ #position .position-main{display:contents}
+ #position .position-view{grid-area:2/1;height:auto;min-height:0;position:relative}
+ #position .position-tools{grid-area:4/1;align-self:stretch;overflow:auto;padding:4px}
+ #position .position-check{grid-area:5/1;max-height:calc(var(--lower-room) * .35);overflow:auto}
+ #position .position-actions{grid-area:6/1}
+ #position .position-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+}

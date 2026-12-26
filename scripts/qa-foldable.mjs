@@ -1,0 +1,333 @@
+// 仅本地：模拟窄外屏、无缝内屏、非等宽铰链与上下悬停，不提交表单。
+// 直接使用浏览器的视口分段能力，避免仅改变窗口宽度而漏检物理中缝。
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import { createRequire } from "node:module";
+const XLSX = createRequire(import.meta.url)("../assets/vendor/xlsx.full.min.js");
+const workbook = XLSX.utils.book_new();
+XLSX.utils.book_append_sheet(
+  workbook,
+  XLSX.utils.aoa_to_sheet([
+    ["商品名称", "数量", "总重量（kg）", "总体积（m³）"],
+    ["Box A", 65, 1200, 65],
+  ]),
+  "Order",
+);
+const order = {
+  name: "qa-fold.xlsx",
+  mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  buffer: Buffer.from(XLSX.write(workbook, { type: "base64", bookType: "xlsx" }), "base64"),
+};
+
+const base = new URL(process.env.BASE_URL || "http://127.0.0.1:4173").origin;
+assert(["127.0.0.1", "localhost", "[::1]"].includes(new URL(base).hostname));
+const locales = ["zh", "en", "es", "ar", "fr", "pt", "ru", "de", "it", "tr"];
+const cover = [318, 850],
+  open = [706, 829],
+  wide = [848, 782],
+  book = [788, 835, "vertical", 28, 361],
+  table = [770, 926, "horizontal", 22, 452];
+const settle = (p) =>
+  p.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+async function exercise(browser, lang) {
+  const path = base + (lang === "zh" ? "/" : "/" + lang + "/");
+  const context = await browser.newContext({
+    viewport: { width: cover[0], height: cover[1] },
+    deviceScaleFactor: 1,
+    isMobile: true,
+    hasTouch: true,
+    reducedMotion: "reduce",
+    serviceWorkers: "block",
+  });
+  const errors = [];
+  context.on("page", (page) => page.on("pageerror", (e) => errors.push(e.message)));
+  context.setDefaultTimeout(12000);
+  await context.route("**/*", (route) => {
+    const req = route.request(),
+      url = new URL(req.url());
+    if (["data:", "blob:", "about:"].includes(url.protocol)) return route.continue();
+    if (req.method() !== "GET" || req.postData()) {
+      errors.push("意外写请求");
+      return route.abort();
+    }
+    if (url.origin !== base || url.pathname.includes("maplibre-gl-")) return route.abort();
+    if (url.pathname === "/api/consent-region")
+      return route.fulfill({ json: { policy: "quiet-denied", gpc: true } });
+    return route.continue();
+  });
+  const page = await context.newPage(),
+    session = await context.newCDPSession(page);
+  async function pose([width, height, orientation, maskLength, offset]) {
+    await session.send("Emulation.setDeviceMetricsOverride", {
+      mobile: true,
+      width,
+      height,
+      deviceScaleFactor: 1,
+      screenWidth: width,
+      screenHeight: height,
+      ...(orientation
+        ? { displayFeature: { orientation, maskLength, offset }, devicePosture: { type: "folded" } }
+        : {}),
+    });
+    await settle(page);
+    const dimensions = await page.evaluate(() => [
+      innerWidth,
+      document.documentElement.scrollWidth,
+      matchMedia("(horizontal-viewport-segments:2)").matches,
+      matchMedia("(vertical-viewport-segments:2)").matches,
+    ]);
+    assert.deepEqual(
+      dimensions,
+      [width, width, orientation === "vertical", orientation === "horizontal"],
+      lang + " 视口 " + width,
+    );
+  }
+  async function separated(selectors) {
+    const bad = await page.evaluate((list) => {
+      const [side, other] = window.viewport.segments;
+      return list.filter((s) => {
+        const n = document.querySelector(s),
+          r = n?.getBoundingClientRect();
+        return (
+          !r?.width ||
+          r.left < -0.5 ||
+          r.right > innerWidth + 0.5 ||
+          (other.x > 0
+            ? r.left < other.left - 0.5 && r.right > side.right + 0.5
+            : r.top < other.top - 0.5 && r.bottom > side.bottom + 0.5)
+        );
+      });
+    }, selectors);
+    assert.deepEqual(bad, [], lang + " 控件应完整显示在单个屏幕内");
+  }
+  async function quoteRight() {
+    const align = await page.evaluate(() => {
+      const q = [...document.querySelectorAll(".phone-quote,.site-nav-quote-action")].find((n) => n.offsetWidth);
+      if (!q) return null;
+      const b = q.getBoundingClientRect(),
+        range = document.createRange();
+      range.selectNodeContents(q);
+      const text = range.getBoundingClientRect();
+      return [innerWidth - b.right, Math.abs(b.left + b.width / 2 - text.left - text.width / 2), b.height];
+    });
+    assert(
+      align && align[0] >= 0 && align[0] <= 24 && align[1] < 2 && align[2] >= 48,
+      lang + " 报价应靠右且文字居中 " + JSON.stringify(align),
+    );
+  }
+  try {
+    await page.goto(path);
+    await pose(cover);
+    await quoteRight();
+    await pose(open);
+    await quoteRight();
+    await pose(wide);
+    await quoteRight();
+    await pose(book);
+    await quoteRight();
+    await separated([
+      ".site-nav-tool-pill",
+      ".site-nav-quote-action",
+      ".site-nav-language",
+      ".site-nav-mobile-menu",
+      ".hero-brand-partnership",
+      ".inquiry-entry-button",
+      ".locator-viewport",
+      ".locator-tree",
+      ".locator-switch",
+      "#locator-title",
+    ]);
+    await page.tap(".site-nav-language summary");
+    await separated([".language-options"]);
+    await page.keyboard.press("Escape");
+    await page.tap('[data-view="cn"]');
+    await page.tap('.locator-pin[data-store="qichun"] .locator-tag');
+    await pose(cover);
+    await pose(table);
+    assert.equal(await page.getAttribute('.locator-leaf[aria-pressed="true"]', "data-store"), "qichun");
+    await page.tap('[data-view="world"]');
+    await settle(page);
+    await separated([".locator-viewport", ".locator-switch"]);
+
+    await page.goto(path + "calculator/");
+    await pose(book);
+    await separated([".calculator-panel", ".calculator-results", "#length", "#qty"]);
+    for (const [id, n] of Object.entries({ length: "50", width: "40", height: "20", qty: "25" }))
+      await page.fill("#" + id, n);
+    await page.click("#cbm-calculator [type=submit]");
+    const total = await page.textContent("[data-total-cbm]");
+    assert.match(total, /m³/);
+    await pose(cover);
+    await pose(open);
+    assert.equal(await page.inputValue("#qty"), "25");
+    assert.equal(await page.textContent("[data-total-cbm]"), total);
+    await pose(book);
+    await page.click('[data-calculator-mode="excel"]');
+    await separated(['[data-calculator-mode="quick"]', '[data-calculator-mode="excel"]']);
+    const loadOrder = page.locator("[data-order-load]");
+    if (await loadOrder.count()) await loadOrder.click();
+    await page.locator("[data-order-file]").setInputFiles(order);
+    await page.waitForFunction(
+      (name) =>
+        window.JABBAR_ORDER_ANALYZER_QA?.lastResult?.fileName === name &&
+        document.querySelector("[data-order-analyzer]").getAttribute("aria-busy") !== "true",
+      order.name,
+    );
+    if (await page.locator("[data-order-export]").isDisabled()) {
+      if (!(await page.isVisible("[data-order-apply]")))
+        await page.click("details:has([data-order-apply]) > summary");
+      await page.click("[data-order-apply]");
+    }
+    await page.click("[data-order-items]");
+    await page.locator(".order-item-line input").first().check();
+    await pose(cover);
+    await pose(book);
+    await separated([
+      ".order-analyzer__overview",
+      ".order-analyzer__container",
+      ".order-item-picker",
+      "[data-order-import]",
+    ]);
+    await page.click("[data-order-import]");
+    await page.waitForURL(path + "inquiry/");
+    await page.waitForSelector('[data-direct-inquiry-ready="true"]');
+    assert.equal(await page.inputValue('input[name="product"]'), "Box A");
+    assert.equal(await page.inputValue('input[name="quantity"]'), "65");
+    await pose(cover);
+    const product = 'input[name="product"]',
+      contact = 'input[name="contact"]';
+    await page.fill(product, "QA");
+    await page.fill(contact, "qa@example.invalid");
+    await pose(book);
+    await separated([product, contact, ".inquiry-panel .inquiry-copy", ".inquiry-direct-panel"]);
+    await pose(table);
+    // 将输入框放在铰链位置后切入焦点，检查自动避让和懒加载。
+    await page.waitForFunction(() =>
+      performance.getEntriesByType("resource").some((r) => r.name.includes("/fold-focus.js?")),
+    );
+    await page.locator(".inquiry-additional-details").evaluate((n) => (n.open = true));
+    await settle(page);
+    const crosses = await page
+      .locator(".inquiry-additional-fields textarea")
+      .first()
+      .evaluate((n) => {
+        const y = window.viewport.segments[0].bottom;
+        window.scrollBy({ top: n.getBoundingClientRect().top - y + 10, behavior: "instant" });
+        const r = n.getBoundingClientRect();
+        n.focus({ preventScroll: true });
+        return r.top < y && r.bottom > y;
+      });
+    assert(crosses, lang + " 避让前输入框需位于折痕");
+    await settle(page);
+    await separated([".inquiry-additional-fields textarea"]);
+    await pose(cover);
+    assert.equal(await page.inputValue(product), "QA");
+    assert.equal(await page.inputValue(contact), "qa@example.invalid");
+    // 重置仅限本用例的本机标签页，避免把合成联系人与下一份报价合并。
+    await page.evaluate(() => sessionStorage.clear());
+    await page.goto(path + "store-planner/");
+    await page.waitForFunction(
+      () => !document.querySelector("main").inert && document.querySelector("#loading").hidden,
+    );
+    await pose(book);
+    await separated(["#stage", ".workspace aside", "#quote-plan", "#views", "#draft-open"]);
+    await page.click("#calibrate");
+    await separated(["#edit .blueprint", "#edit .edit-side", "#edit #apply", "#edit #undo"]);
+    await page.click("#edit [data-close]");
+    await page.click("#expand");
+    await separated(["#stage", "#views", "#expand"]);
+    await page.click("#expand");
+    await page.click("#views [data-view=plan]");
+    await page.click("#plan-bar [data-stock-map]");
+    await separated([
+      "#number-map",
+      ".number-panel",
+      "#number-filter",
+      "#number-in",
+      "#number-find",
+      ".number-downloads .main",
+      ".number-downloads .bare",
+    ]);
+    assert(
+      await page.locator("#number-map").evaluate((n) => n.clientWidth > 220 && n.clientHeight > 150),
+      lang + " 编号图可绘制区域过小",
+    );
+    await page.fill("#number-find", "2");
+    await page.press("#number-find", "Enter");
+    await page.locator("#number-layers button").first().click();
+    const item = await page.inputValue("#number-filter");
+    assert(item);
+    if (!(await page.isVisible("#number-distribution"))) await page.click("#number-toggle");
+    for (const size of [table, cover, open, book]) {
+      await pose(size);
+      assert.equal(await page.inputValue("#number-find"), "2");
+      assert.equal(await page.inputValue("#number-filter"), item);
+      assert(await page.isVisible("#number-distribution"));
+      if (size === table || size === book)
+        await separated([
+          "#number-distribution",
+          "#number-find",
+          "#number-toggle",
+          "#number-quote",
+          ".number-downloads .main",
+        ]);
+    }
+    await page.click("#number-edit");
+    await page.click("#move-rack");
+    const position = await page.textContent("#position-values");
+    for (const size of [book, table]) {
+      await pose(size);
+      await separated([
+        "#position-map",
+        "#position-plus",
+        "#position-cat",
+        "#position-model",
+        "#place-rack",
+        "#rotate-rack",
+      ]);
+      assert(
+        await page.locator("#position-map").evaluate((n) => n.clientWidth > 200 && n.clientHeight > 130),
+        lang + " 货架定位图太窄",
+      );
+      assert.equal(await page.textContent("#position-values"), position);
+    }
+    await page.click("#position [data-close]");
+    if (await page.isVisible("#shelf[open]")) await page.click("#shelf [data-close]");
+    if (await page.isVisible("#stock-map[open]")) await page.click("#stock-map [data-close]");
+    await pose(table);
+    await separated(["#stage"]);
+    await page.click("#quote-plan");
+    await separated(["#quote-review .list-scroll", "#quote-cart", "#quote-next"]);
+    if (!(await page.isVisible("#pick-options"))) await page.click("#quote-picks > summary");
+    await page.check("[data-pick-product=flask]");
+    const line = "[data-pick-qty=flask]";
+    await page.fill(line, "47");
+    for (const size of [cover, wide, book]) {
+      await pose(size);
+      assert.equal(await page.inputValue(line), "47", lang + " 折叠丢失选品数量");
+      assert(await page.isChecked("[data-pick-product=flask]"));
+    }
+    await separated(["#quote-cart", "#quote-review .list-scroll", "#quote-review [data-close]", "#quote-next"]);
+    assert.equal(await page.textContent("#cart-total"), "47");
+    const [form] = await Promise.all([context.waitForEvent("page"), page.click("#quote-next")]);
+    await form.locator("#inquiry-plan-card").waitFor();
+    assert.equal(form.url(), path + "inquiry/");
+    assert.equal(await form.locator("[data-item-field=quantity]").first().inputValue(), "47");
+    assert.deepEqual(errors, []);
+    console.log(
+      "折叠屏通过：%s 外屏、展开、左右双屏、上下悬停、地图、估算、Excel 导入、草稿、柜位和报价。",
+      lang,
+    );
+  } finally {
+    await context.close();
+  }
+}
+const browser = await chromium.launch();
+try {
+  for (const lang of locales) await exercise(browser, lang);
+} finally {
+  await browser.close();
+}

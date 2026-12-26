@@ -73,8 +73,22 @@ jobs:
             browsers: chromium webkit
           - group: planner
             browsers: chromium webkit
-          - group: planner-webkit
+          - group: planner-webkit-phone
             browsers: webkit
+            view: phone
+          - group: planner-webkit-desktop
+            browsers: webkit
+            view: desktop
+          - group: map-phone
+            browsers: chromium webkit
+            view: phone
+          - group: map-desktop
+            browsers: chromium webkit
+            view: desktop
+          - group: buyer-access
+            browsers: chromium webkit
+          - group: foldable
+            browsers: chromium
           - group: estimates
             browsers: chromium webkit
           - group: interface
@@ -117,8 +131,10 @@ jobs:
 
       # 软件渲染下不让两个浏览器共用一个时限；双端十语仍需全部通过。
       - name: qa:store-planner (WebKit)
-        if: matrix.group == 'planner-webkit'
-        # Linux 软件渲染偶有 15 分钟以上的全量用时；保留每项交互时限及全部断言。
+        if: startsWith(matrix.group, 'planner-webkit-')
+        # 按设备拆分 Linux 软件渲染任务，两组都通过才允许发布。
+        env:
+          PLANNER_VIEW: ${{ matrix.view }}
         timeout-minutes: 25
         run: PLANNER_ENGINE=webkit npm run qa:store-planner
 
@@ -147,8 +163,15 @@ jobs:
         timeout-minutes: 18
         run: npm run qa:post-launch-home
 
+      - name: qa:foldable
+        if: matrix.group == 'foldable'
+        timeout-minutes: 12
+        run: npm run qa:foldable
+
       - name: qa:store-map
-        if: matrix.group == 'home'
+        if: startsWith(matrix.group, 'map-')
+        env:
+          MAP_VIEW: ${{ matrix.view }}
         timeout-minutes: 8
         run: npm run qa:store-map
 
@@ -158,7 +181,7 @@ jobs:
         run: npm run qa:gallery-loading
 
       - name: qa:buyer-access
-        if: matrix.group == 'home'
+        if: matrix.group == 'buyer-access'
         timeout-minutes: 8
         run: npm run qa:buyer-access
 
@@ -567,6 +590,8 @@ jobs:
           test -s _site/assets/calculator-purchase-template.js
           test -s _site/assets/calculator-numbers.js
           test -s _site/assets/phone-chapter-controls.js
+          test -s _site/assets/fold-focus.js
+          test "$(find _site/assets -maxdepth 1 -name 'fold-*.js' -type f | wc -l)" -eq 1
           test -f _site/assets/vendor/xlsx.full.min.js
           test -f _site/assets/vendor/lucide-trash-2.svg
           test -f _site/assets/vendor/LUCIDE-LICENSE.txt
