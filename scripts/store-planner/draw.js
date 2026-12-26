@@ -164,7 +164,7 @@ export function drawPlan(g,m,w,h,options={}){
  const {dark=false,fraction=1,route=true,technical=false,compact=false}=options;
  g.save();
  const {B,turn,paper,vector,b}=planProjection(m);
- const font=Math.max(11,Math.min(w*.026,h*.034,compact?17:26)),pad=font*(technical?2.2:2.9);
+ const font=Math.max(11,Math.min(w*.026,h*.034,compact?17:26)),pad=options.thumbnail?6:font*(technical?2.2:2.9);
  const {zoom=1,pan=[0,0],selection,mark,center=vector(b.c)}=options;
  const s=Math.max(.1,Math.min((w-pad*2)/b.w,(h-pad*2)/b.d))*zoom;
  const anchorPoint=paper(center);
@@ -218,10 +218,15 @@ export function drawPlan(g,m,w,h,options={}){
    g.strokeRect(-L/2,-D/2,L,D);
    poly(g,[[-L/2,-D/2],[L/2,D/2]],null,'#b52311',2,false);
   }
-  if(r.id===selection){
+  if(r.id===selection||mark&&m[mark]&&(m[mark].rack===r.id||m[mark].opposite===r.id)||options.highlight?.has(r.id)){
    g.strokeStyle='#ffab26';g.lineWidth=3;
    if(round){g.beginPath();g.arc(0,0,L/2+2,0,2*Math.PI);g.stroke()}
    else g.strokeRect(-L/2-2,-D/2-2,L+4,D+4);
+  }
+  const num=options.numbers?.get(r.id);
+  if(num&&L>30&&D>14){
+   g.rotate(-r.angle-turn);
+   text(g,'#'+num,0,0,Math.min(14,D*.8),'#fff','center',700,Math.max(25,Math.min(L,D)*.92));
   }
   if(!technical&&r.type==='counter'&&L>font*2.2)text(g,uiText.till,0,1,Math.min(D*.58,font),'#fff','center',500,L*.94);
   g.restore();
@@ -279,6 +284,23 @@ export function drawPlan(g,m,w,h,options={}){
  g.restore();return {from,to,s,vector,entrance};
 }
 
+// 缩略图只作定位和返回全店。高亮范围来自当前画布反投影，不参与碰撞或导出。
+export function overview(button,m,map,w,h,zoom,id){
+ const {b}=planProjection(m);
+ button.hidden=zoom<=1||Math.max(b.w,b.d)<2.4*Math.min(b.w,b.d)||button.parentElement.clientWidth<408||h<270||innerWidth<861;
+ if(button.hidden)return;
+ const c=button.querySelector('canvas'),g=c.getContext('2d');
+ const vertical=b.d>b.w;
+ button.classList.toggle('vertical',vertical);
+ const a=c.clientWidth,d=c.clientHeight;if(!a||!d)return;
+ fitView(g,a,d);
+ const mini=drawPlan(g,m,a,d,{route:false,selection:id,thumbnail:true,compact:true,overview:true});
+ const p=mini.to(map.from([0,0])),q=mini.to(map.from([w,h]));
+ g.fillStyle='#08786924';g.strokeStyle=teal;g.lineWidth=2;
+ const x=clamp(p[0],2,a-2),y=clamp(p[1],2,d-2);
+ const dx=clamp(q[0],2,a-2)-x,dy=clamp(q[1],2,d-2)-y;
+ g.fillRect(x,y,dx,dy);g.strokeRect(x,y,dx,dy);
+}
 export function flatBackground(g,w,h,night=false){
  const grad=g.createRadialGradient(w*.48,h*.38,0,w*.5,h*.57,Math.max(w,h)*.71);
  grad.addColorStop(0,night?'#324c56':'#f8faf8');grad.addColorStop(1,night?'#11212d':'#e4ebe9');

@@ -6,7 +6,8 @@ import {positions,showsHanging,hookRows,hooksPerRow} from './fixture-stock.js';
 import {classicSlots,decks,bay,adjacent as nextBay} from './classic-stock.js';
 import {displays} from './feature.js';
 import {profiles,shapeItem} from './products.js';
-import {stock,PRODUCTS,pitchFor,rackDef,presentation,assortment} from './models.js';
+import {hangPlan} from './peg-stock.js';
+import {stock,PRODUCTS,shelfCatalog,pitchFor,rackDef,presentation,assortment} from './models.js';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import {CATS,minus,dist,mix,plus,mul,edges,norm,perpendicular,dot,signed,inside,footprint,overlap} from './plan.js';
 
@@ -264,7 +265,9 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
  if(!solo){floor(.18,-.21,'#d2bb9c');floor(.07,-.28,INK);floor(0,.003,modern?'#a9aeb4':'#dedfdb',tileTexture())}
  origin(box.c);ao(.10,.21,box.w*1.47,box.d*1.49,-.285,true);
  // 面向镜头的墙面可剖开；入口和柱的位置来自平面校准。
- const midHeight=3.15;
+ // 店高只作用于建筑围护、吊顶及吊装件。柜高和商品始终用各自的物理尺寸。
+ const ceilingHeight=model.roomHeight??3.138,rise=ceilingHeight-3.138,wallHeight=ceilingHeight-.018;
+ const low=ceilingHeight<3.08;
  const back=edges(model.outline).map(([a,b],i)=>{
   const U=mul(norm(minus(b,a)),Math.sign(signed(model.outline)));
   return {i,a,b,L:dist(a,b),U,V:perpendicular(U),c:mix(a,b,.5)};
@@ -295,35 +298,36 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
 
    for(let j=0;j<=Math.ceil(L/1.6);j++){
     const u=-L/2+L*j/Math.ceil(L/1.6);
-    if(doors.every(d=>Math.abs(u-d.x)>d.width/2+.04))cube(u,1.52,0,.052,3.04,.068,INK);
+    if(doors.every(d=>Math.abs(u-d.x)>d.width/2+.04))cube(u,(3.04+rise)/2,0,.052,3.04+rise,.068,INK);
    }
-   for(const d of doors)for(const p of [-1,1])cube(d.x+p*d.width/2,1.48,.008,.07,2.96,.09,INK);
+   for(const d of doors)for(const p of [-1,1])cube(d.x+p*d.width/2,(2.96+rise)/2,.008,.07,2.96+rise,.09,INK);
    // 玻璃门用两道横档和成对拉手标示，不在通道里另砌一段窗墙。
    for(const d of doors)if(d.glazed){
-    for(const h of [.18,2.48])cube(d.x,h,0,d.width,.046,.06,TEAL);
+    for(const h of [.18,Math.min(2.48,wallHeight-.43)])cube(d.x,h,0,d.width,.046,.06,TEAL);
     for(const sign of [-1,1])cube(d.x+sign*.072,1.08,.04,.032,.62,.045,INK);
    }
-   cube(0,2.93,0,L,.38,.12,INK);
-   for(const d of doors)placard(d.center===model.openings[0].center?uiText.entrance:uiText.exitLabel,d.x,2.92,.064,Math.min(1.68,d.width),.32,INK,'caption');
+   cube(0,2.93+rise,0,L,.38,.12,INK);
+   for(const d of doors)placard(d.center===model.openings[0].center?uiText.entrance:uiText.exitLabel,d.x,2.92+rise,.064,Math.min(1.68,d.width),.32,INK,'caption');
   }else if(glass.length){
    // 分段砌墙，不把货架上方的装饰牌横穿橱窗。
    let left=-L/2;
    for(const w of glass){
     const stop=w.x-w.width/2;
-    if(stop-left>.001)cube((stop+left)/2,1.56,-.044,stop-left,3.12,.122,WHITE);
+    if(stop-left>.001)cube((stop+left)/2,wallHeight/2,-.044,stop-left,wallHeight,.122,WHITE);
     left=Math.max(left,w.x+w.width/2);
    }
-   if(L/2-left>.001)cube((L/2+left)/2,1.56,-.044,L/2-left,3.12,.122,WHITE);
-   cube(0,3.075,-.02,L+.06,.09,.18,INK);
+   if(L/2-left>.001)cube((L/2+left)/2,wallHeight/2,-.044,L/2-left,wallHeight,.122,WHITE);
+   cube(0,3.075+rise,-.02,L+.06,.09,.18,INK);
   }else{
-   cube(0,1.56,-.044,L+.09,3.12,.122,modern?'#fafafa':'#f6ecdc');
+   cube(0,wallHeight/2,-.044,L+.09,wallHeight,.122,modern?'#fafafa':'#f6ecdc');
    cube(0,1.16,.026,L,.02,.02,'#ddbf9c');
    if(model.config.series&&model.config.series!=='classic'){
-    cube(0,2.894,.045,L,.427,.079,modern?'#e4e6e8':'#d6bb94');
-    cube(0,2.708,.102,L,.019,.08,'#ffe9ce','lit');
+    cube(0,2.894+rise,.045,L,.427,.079,modern?'#e4e6e8':'#d6bb94');
+    cube(0,2.708+rise,.102,L,.019,.08,'#ffe9ce','lit');
    }else{
    cube(0,2.174,.042,L,.065,.18,OAK);
    cube(0,2.218,.098,L,.027,.06,'#ffe8b3','lit');
+   if(!low){
    cube(0,2.62,.04,L+.005,.785,.058,modern?'#edecea':e===hero?TEAL:'#ddb889');
    if(modern){
     const signs=Math.floor(L/2.4);
@@ -354,21 +358,22 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
     }
    }
    }
-   cube(0,3.10,-.01,L+.13,.105,.26,INK);
-   cube(0,3.035,.15,L+.025,.067,.095,LIGHT);
-   cube(0,3.009,.196,L,.029,.021,'#ffeed2','lit');
+   }
+   cube(0,3.10+rise,-.01,L+.13,.105,.26,INK);
+   cube(0,3.035+rise,.15,L+.025,.067,.095,LIGHT);
+   cube(0,3.009+rise,.196,L,.029,.021,'#ffeed2','lit');
    for(let j=.55;j<L;j+=1.8){
-    cube(j-L/2,2.98,.29,.035,.045,.34,INK);
-    tube(j-L/2,2.926,.438,.117,.168,.115,INK);
-    tube(j-L/2,2.838,.438,.10,.012,.10,'#fff7c5','lit');
+    cube(j-L/2,2.98+rise,.29,.035,.045,.34,INK);
+    tube(j-L/2,2.926+rise,.438,.117,.168,.115,INK);
+    tube(j-L/2,2.838+rise,.438,.10,.012,.10,'#fff7c5','lit');
    }
   }
   for(const [j,w] of glass.entries()){
    groupId='Window-'+i+'-'+j;
-   const sill=Math.max(.14,w.sill??.85),top=Math.min(3.06,Math.max(2.70,sill+.28)),h=top-sill;
+   const sill=Math.min(wallHeight-.34,Math.max(.14,w.sill??.85)),top=Math.min(wallHeight-.06,Math.max(2.70,sill+.28)),h=top-sill;
    if(w.width<.06)continue;
    cube(w.x,sill/2,-.046,w.width,sill,.116,WHITE);
-   cube(w.x,(top+3.12)/2,-.046,w.width,3.12-top,.116,WHITE);
+   cube(w.x,(top+wallHeight)/2,-.046,w.width,wallHeight-top,.116,WHITE);
    cube(w.x,sill+h/2,-.052,w.width,h,.023,modern?'#b5dbed':'#cadee4','lit');
    for(const y of [sill,top])cube(w.x,y,-.008,w.width+.02,.043,.10,TEAL);
    const panes=Math.max(1,Math.ceil(w.width/1.45));
@@ -394,11 +399,11 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
   groupId=(r.type==='zone'?'Zone-':'Column-')+model.blocks.indexOf(r);
   origin(r.c,r.U);
   if(r.type==='column'||r.type==='partition'){
-   cube(0,1.54,0,r.w,3.08,r.d,modern?'#f6f5f2':'#f6e4cc');
+   cube(0,(3.08+rise)/2,0,r.w,3.08+rise,r.d,modern?'#f6f5f2':'#f6e4cc');
    cube(0,modern?.059:.336,0,r.w+.022,modern?.118:.67,r.d+.022,modern?'#303136':TEAL);
    if(!modern)cube(0,.685,0,r.w+.028,.038,r.d+.028,BRASS);
-   if(!modern)cube(0,2.74,0,r.w+.015,.068,r.d+.015,LIGHT);
-   cube(0,3,0,r.w+.026,modern?.29:.06,r.d+.026,INK);
+   if(!modern)cube(0,2.74+rise,0,r.w+.015,.068,r.d+.015,LIGHT);
+   cube(0,3+rise,0,r.w+.026,modern?.29:.06,r.d+.026,INK);
   }else{
    cube(0,.07,0,r.w,.14,r.d,'#c3cece');
    const n=Math.min(64,Math.ceil(r.w/.22));
@@ -539,7 +544,7 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
    pivot=null;
   }
  }
- const library=PRODUCTS.map(p=>stock(model.config.custom,p.id));
+ const library=shelfCatalog(model.config);
  const pivotMatrix=new T.Matrix4();
  // 明细来自完整排布，显示档位只决定绘制哪些物件。导出整店保留全部商品。
  const counts=new Map(),emptyLevels=new Map();
@@ -549,10 +554,21 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
   counts.set(p.id,(counts.get(p.id)||0)+1);sampled++;return true;
  }
  let itemNo=0;
- function product(p,x,y,z,angle,c,accent,depth=detail){
+ function product(p,x,y,z,angle,c,accent,depth=detail,packet){
   const w=p.w/1000,h=p.h/1000,d=p.d/1000;
   if(archive)productId=p.id+'-'+(++itemNo);
   counts.set(p.id,(counts.get(p.id)||0)+1);
+  if(packet){
+   // 挂孔与挂杆共轴，包装背卡位于产品后侧；双面架的背面连同挂孔绕 Y 轴旋转。
+   const hole=packet.hole/1000,W=packet.w/1000,H=packet.h/1000,D=packet.d/1000;
+   pivot=pivotMatrix.makeRotationY(angle).setPosition(x,y+H-hole,z);
+   piece='Hang-card';
+   const back=-D/2+.001;
+   cube(0,-(H-hole+.006)/2,back,W,H-hole-.006,.002,accent);
+   cube(0,(hole+.006)/2,back,W,hole-.006,.002,c);
+   for(const s of [-1,1])cube(s*(W+.014)/4,0,back,(W-.014)/2,.012,.002,c);
+   piece='';pivot=null;
+  }
   if(level&&imported[p.id]?.small){
    proxy=imported[p.id];
    part(/^(mug|bowl|flask|cream|jar|wash|pump)$/.test(p.id)?'tube':'box',x,y+h/2,z,w,h,d,c,'matte',0,angle);
@@ -695,13 +711,13 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
  const ceiling=new T.Group();root.add(ceiling);
  origin(box.c,[1,0],ceiling);
  const soffit=new T.Mesh(new T.ShapeGeometry(new T.Shape(model.outline.map(([x,z])=>new T.Vector2(x,-z)))),new T.MeshBasicMaterial({color:modern?'#252528':'#e2e1d8',side:T.DoubleSide}));
- soffit.rotation.x=-Math.PI/2;soffit.position.y=3.138;if(!solo)ceiling.add(soffit);
+ soffit.rotation.x=-Math.PI/2;soffit.position.y=ceilingHeight;soffit.name='Ceiling';if(!solo)ceiling.add(soffit);
  resources.add(soffit.geometry);resources.add(soffit.material);
  if(modern&&!solo&&!model.door.landing){
   const front=back[model.door.edge];
   origin(front.c,[-1,0],ceiling);
   mats.outdoor=new T.MeshBasicMaterial({map:daylight()});
-  part('panel',0,1.53,-.12,front.L,3.09,1,'#fff','outdoor');
+  part('panel',0,1.53+rise/2,-.12,front.L,3.09+rise,1,'#fff','outdoor');
   cube(0,.035,-.056,front.L,.07,.05,'#343f42');
   const shift=front.c[0];
   for(const s of [-1,1]){
@@ -717,16 +733,16 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
   for(let z=-box.d*.5+.51;z<box.d*.5;z+=1.07){
    const p=plus(box.c,[x*side,z]);
    if(!inside(model.outline,p))continue;
-   cube(x*side,3.009,z,.103,.084,1.07,modern?'#343537':'#70695f');
-   tube(x*side,3.092,z,.01,.094,.01,INK);
-   cube(x*side,2.964,z,.083,.013,1.033,modern?'#ffffff':'#fff9e3','lit');
+   cube(x*side,3.009+rise,z,.103,.084,1.07,modern?'#343537':'#70695f');
+   tube(x*side,3.092+rise,z,.01,.094,.01,INK);
+   cube(x*side,2.964+rise,z,.083,.013,1.033,modern?'#ffffff':'#fff9e3','lit');
    if(Math.abs(z)%2<1){
-    tube(x*side+.196,3.094,z,.126,.067,.126,'#655e4e');
-    tube(x*side+.196,3.056,z,.106,.012,.106,'#fff0cd','lit');
+    tube(x*side+.196,3.094+rise,z,.126,.067,.126,'#655e4e');
+    tube(x*side+.196,3.056+rise,z,.106,.012,.106,'#fff0cd','lit');
    }
   }
  }
- for(let i=1;i<box.d;i+=1.55)cube(0,3.11,i-box.d*.5,box.w,.043,.095,modern?'#202025':'#948b7c');
+ for(let i=1;i<box.d;i+=1.55)cube(0,3.11+rise,i-box.d*.5,box.w,.043,.095,modern?'#202025':'#948b7c');
  ceiling.traverse(o=>o.castShadow=false);
  // 通道吊牌在店内显示，全店剖面保留清晰视线。
  if(modern){
@@ -744,7 +760,8 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
    if(signSpots.some(p=>dist(p,c)<2.1))return;
    signSpots.push(c);
    origin(c,U,ceiling);
-   for(const x of [-.45,.45])tube(x,2.891,0,.009,.47,.009,'#343337');
+   if(low)return;
+   for(const x of [-.45,.45])tube(x,2.891+rise/2,0,.009,.47+rise,.009,'#343337');
    cube(0,2.56,0,1.25,.35,.055,INK);
    for(const s of [1,-1])placard(k,0,2.56,.03*s,1.265,.347,typeof k==='string'?TEAL:'#34435b',typeof k==='string'?'caption':'zone',s===1?0:Math.PI);
   };
@@ -772,7 +789,16 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
   }
   const group=wall&&!solo&&r.edge!=null?sides[r.edge]:root;
   origin(r.c,r.U,group);
-  if(r.type==='counter')till(r.w,r.d);else if(r.fixture)actual(r,solo?.index??i);else{
+  if(r.type==='counter'){
+   if(r.back){
+    const depth=Math.abs(r.back),sign=Math.sign(r.back),tail=r.d-depth;
+    // 原图转角柜的前台和回折边共享占地；柜后留给店员，不渲染成实心整块。
+    cube(sign*(r.w-depth)/2,.45,-depth/2,depth,.89,tail,modern?'#996344':TEAL);
+    cube(sign*(r.w-depth)/2,.92,-depth/2,depth,.06,tail,modern?'#32333b':'#f9e3c1');
+    origin(plus(r.c,mul(perpendicular(r.U),tail/2)),r.U,group);
+    till(r.w,depth);
+   }else till(r.w,r.d);
+  }else if(r.fixture)actual(r,solo?.index??i);else{
    if(r.drawing==='table'||r.drawing==='round')displayDecks(r);
    else if(!r.drawing&&(r.exhibit||imported[r.type])){
     if(!solo)ao(0,0,r.w+.68,r.d+.66);
@@ -781,6 +807,14 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
    if(r.mount)mixedHardware(r);
    if(r.ends)hangers(r);
    stockClassic(r,solo?.index??i);
+  }
+  const packed=model.inventory?.pegs?.get(r.id)??hangPlan(model.config,r);
+  if(packed&&!bare&&(!solo||solo.stocked)){
+   phase=2;
+   for(const {item:p,pack,x,y,z,az,j} of packed.output){
+    if(!omit(p,false,j))product(p,x,y-(pack.h-pack.hole)/1000,z,az,p.color,p.accent,detail,pack);
+   }
+   phase=1;
   }
   if(archive)return;
   const pick=new T.Mesh(geo.box,mats.matte);

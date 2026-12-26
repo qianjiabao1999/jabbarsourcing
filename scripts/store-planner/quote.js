@@ -17,7 +17,7 @@ export function bill(m){
  const list=new Map();
  for(const r of m.units){
   if(r.type==='counter')continue;
-  const item=fixtureLine(r),key=[item.id,...item.dims,r.estimated].join('-');
+  const item=fixtureLine(r),key=[item.id,...item.dims,r.estimated,r.tiers].join('-');
   if(!list.has(key))list.set(key,{...item,qty:0,rack:r});
   list.get(key).qty++;
  }
@@ -67,7 +67,7 @@ function assignments(m){
  }
  return lines.sort((a,b)=>Number(b.special)-Number(a.special));
 }
-function summary(m,items,only=false,attach=false,edition){
+function summary(m,items,only=false,attach=false,edition,advice=false){
  const n=m.info.count;
  const title=[label(n?'shopDesign':'manualPlan'),' · '+m.area+' m²'];
  const amount=[n?label('rackTotal',n):label('manualQty')];
@@ -81,13 +81,23 @@ function summary(m,items,only=false,attach=false,edition){
   parts.push('\n',label('cadSection',m.part,m.parts));
   if(m.role)parts.push(' · ',label(m.role));
   parts.push(' · ',label(drawingBasis(m)));
+  if(!m.door.landing){
+   parts.push('\n',label(m.entryConfirmed?'entryChecked':'entryProposed',m.door.width.toFixed(2)));
+   const swing=m.openings[0].swing;
+   if(swing)parts.push(' · ',label('swingDepth',swing.d.toFixed(2)));
+  }
+  if(m.roomHeight){
+   const h=m.roomHeight.toFixed(2);
+   if(m.heightConfirmed)parts.push('\n',label('clearHeight'),': '+h+' m');
+   else parts.push('\n',label('paperHeight',h));
+  }
   if(m.unconfirmed)parts.push('\n',label('candidateCount',m.unconfirmed));
   if(m.excludedCount)parts.push('\n',label('excludedCount',m.excludedCount));
   if(m.outlineChanged)parts.push(' · ',label('boundaryEdited'));
   if(m.area!==m.paperArea)parts.push('\n',label('insideEstimate',m.paperArea));
   if(m.sales)parts.push('\n',label('salesReported',m.sales));
   if(m.drawn){
-   parts.push('\n',label('cadCounts',m.review.rows,m.review.ends),' · ',label('cadQuote'));
+   parts.push('\n',label('cadCounts',m.review.rows,m.review.ends),' · ',label(m.entryConfirmed?'cadChecked':'cadQuote'));
    if(m.review.bad.size)parts.push('\n',label('cadConflict',m.review.bad.size));
    if(m.loose)parts.push('\n',label('cadLoose',m.loose));
    if(m.skipped)parts.push('\n',label('cadMissed',m.skipped));
@@ -101,11 +111,13 @@ function summary(m,items,only=false,attach=false,edition){
   label('roundTight',m.radial.d.toFixed(3),m.config.spacing.toFixed(2)):label('roundGap',m.radial.d.toFixed(3)));
  if(!n)parts.push('\n',label('manualNote'));
  if(m.cashTight)parts.push('\n',label('cashTight',m.checkout.d.toFixed(3),checkoutReserve.toFixed(2)));
- if(n)parts.push('\n',label(only?'racksOnly':'stockScope'));
+ if(n)parts.push('\n',label(only?'racksOnly':advice?'stockAdvice':'stockScope'));
  if(!only&&m.inventory?.misses)parts.push('\n',label('noStock',m.inventory.misses));
  if(!only&&m.inventory?.ends)parts.push(' · ',label('endOnly',m.inventory.ends));
  if(!only&&m.inventory?.audit?.blocked)parts.push('\n',label('noFitCount',m.inventory.audit.blocked));
- parts.push('\n',label('plannedQty'),': ',...amount,'\n',label('wallUnits'),': '+m.info.wall+' · ',label('fixtureUnits'),': '+m.info.island+' · ',label('checkout'),': '+m.info.cash);
+ parts.push('\n',label('plannedQty'),': ',...amount,'\n',label('wallUnits'),': '+m.info.wall+' · ',label('fixtureUnits'),': '+m.info.island+' · ',label('checkout'),': '+(m.pendingTill?0:m.info.cash));
+ const till=m.units.find(r=>r.id==='cad-checkout');
+ if(till)parts.push(' · ',label(till.reserved?'reserveTill':'orderTill'),' ('+till.w.toFixed(2)+' × '+till.d.toFixed(2)+' m)');
  const detail=[],compact=[];
  let estimates=false;
  for(const item of items){
@@ -115,6 +127,11 @@ function summary(m,items,only=false,attach=false,edition){
    if(spec.length)spec.push(' · ');
    spec.push(label('mixedEstimate',rack.levels,rack.mount.count));
   }else if(rack.drawing&&rack.fixture==='real_hook')spec.push(label('hookInfo'));
+  if(rack.drawing==='table'&&!rack.fixture){
+   if(spec.length)spec.push(' · ');
+   spec.push(label(rack.tiers?'tierMeasure':'tierGuess'));
+   if(rack.tiers)spec.push(' '+rack.tiers.map(pair=>pair.map(v=>Math.round(v*1000)).join('×')).join(' / ')+' mm');
+  }
   item.spec=render(spec);
   detail.push('\n',label(names[id]),' · '+(rack.drawing&&!rack.fixture?'':code+' ')+'('+dims.join(' × ')+' mm) × '+qty);
   if(spec.length)detail.push(' · ',...spec);
@@ -134,8 +151,14 @@ function summary(m,items,only=false,attach=false,edition){
  totals.forEach((count,i)=>{
   if(!count||only)return;
   if(!first)parts.push(' · ');
-  first=false;parts.push(label(departments[i]),' × '+count);
+  first=false;parts.push(label(departments[i]),' × ',label('departmentCount',count));
  });
+ if(!only&&m.config.packing)for(const [id,pack] of Object.entries(m.config.packing)){
+  if(!m.inventory?.counts.has(id))continue;
+  const info=['\n',label(products[id]||id),' · ',label(pack.mode==='hang'?'hangMode':'bothMode'),
+   ' '+[pack.w,pack.d,pack.h].join('×')+' mm · ',label('hungSku',pack.hole)];
+  if(!over(parts,info))parts.push(...info);
+ }
  // 在同一备注框内整行保留型号；超长非标清单改用明确标记的分类汇总。
  // 不能把截断后的商品数量冒充全量，也不能使超长消息卡在交接页。
  const edits=m.drawn&&!only?assignments(m):[];
@@ -184,6 +207,8 @@ export function setupQuote(read,graphics,source,saveScope,version,revision,picke
  const manual=$('quote-manual'),next=$('quote-next');
  const attach=$('attach-fit'),partial=$('fit-limit');
  const goods=$('include-goods');
+ let updateIntent;
+ $('quote-picks').addEventListener('intentchange',()=>{if(dialog.open)updateIntent?.()});
  // 小屏软键盘压缩高度时，让摘要随选品区滚动，保留报价与隐私提示。
  const short=matchMedia('(max-width:519px) and (max-height:600px)');
  const scroller=dialog.querySelector('.list-scroll');
@@ -271,8 +296,10 @@ export function setupQuote(read,graphics,source,saveScope,version,revision,picke
   try{if(model.info.count)rows=revision.stock()}catch{msg.textContent=uiText.mismatchCount}
   picker.start(rows,version(),revision.selection());
   if(!restore&&wide.matches)$('quote-picks').open=true;
-  const refresh=()=>{
-   picker.scope(only.checked);
+  const refresh=(scope=true)=>{
+   if(scope)picker.scope(only.checked);
+   const advice=picker.advice();
+   $('scope-label').textContent=advice?uiText.stockAdvice:uiText.stockScope;
    $('quote-privacy').textContent=revision.active()?uiText.revisePrivacy:rows.length&&!only.checked?uiText.pickPrivacy:uiText.quotePrivacy;
    const {misses,ends,audit}=model.inventory;
    const pending=model.units.filter(r=>r.type!=='counter'&&r.cat===UNASSIGNED).length;
@@ -283,12 +310,12 @@ export function setupQuote(read,graphics,source,saveScope,version,revision,picke
      audit.blocked&&format(uiText.noFitCount,audit.blocked),uiText.stockCheck].filter(Boolean).join(' · ');
    attach.closest('label').hidden=only.checked||!audit.blocked;
    if(only.checked||!audit.blocked)attach.checked=false;
-   const {payload,included}=summary(model,items,only.checked,attach.checked,version());
+   const {payload,included}=summary(model,items,only.checked,attach.checked,version(),advice);
    partial.hidden=!attach.checked||included===audit.blocked;
    partial.textContent=partial.hidden?'':format(uiText.fitLimit,included,audit.blocked);
    data=payload;note.value=data.note;msg.textContent=model.info.count&&!rows.length&&model.inventory.counts.size?uiText.mismatchCount:'';
-   next.textContent=!model.info.count?uiText.quoteGo:only.checked?uiText.racksCta:uiText.goodsCta;
-   next.setAttribute('aria-label',uiText.quoteGo+(model.info.count?' · '+(only.checked?uiText.racksOnly:uiText.stockScope):''));
+   next.textContent=!model.info.count?uiText.quoteGo:only.checked?uiText.racksCta:advice?uiText.adviceCta:uiText.goodsCta;
+   next.setAttribute('aria-label',uiText.quoteGo+(model.info.count?' · '+(only.checked?uiText.racksOnly:advice?uiText.stockAdvice:uiText.stockScope):''));
    if(revision.active()){
     next.textContent=uiText.updateDesign;
     next.setAttribute('aria-label',uiText.updateDesign);
@@ -298,6 +325,7 @@ export function setupQuote(read,graphics,source,saveScope,version,revision,picke
    }
    expand();
   };
+  updateIntent=()=>refresh(false);
   attach.onchange=()=>{
    refresh();design.attachFit=attach.checked;saveScope();
   };
@@ -310,6 +338,21 @@ export function setupQuote(read,graphics,source,saveScope,version,revision,picke
   };
   refresh();
   $('quote-title').textContent=model.info.count?uiText.quotePreview:uiText.manualPlan;
+  const facts=$('cart-facts');
+  const estimated=items.reduce((a,item)=>a+(item.rack.estimated?item.qty:0),0);
+  facts.replaceChildren();
+  const lines=[
+   [uiText.wallUnits,model.info.wall],[uiText.fixtureUnits,model.info.island],
+   model.info.cash&&[model.pendingTill?uiText.reserveTill:uiText.checkout,model.info.cash],
+   model.facing&&[uiText.storeClearance,model.facing.d.toFixed(3)+' m'],
+   model.checkout&&[uiText.checkout+' · '+uiText.localGap,model.checkout.d.toFixed(3)+' m'],
+   estimated&&[uiText.heightEstimate,format(uiText.departmentCount,estimated)],
+   model.roomHeight&&[model.heightConfirmed?uiText.clearHeight:uiText.paperHeight.replace('{0}',model.roomHeight.toFixed(2)),model.heightConfirmed?model.roomHeight.toFixed(2)+' m':'']
+  ];
+  for(const [label,value] of lines.filter(Boolean)){
+   const row=document.createElement('div'),key=document.createElement('span'),val=document.createElement('bdi');
+   key.textContent=label;val.textContent=value;row.append(key,val);facts.append(row);
+  }
   const overview=$('quote-overview');
   if(model.info.count){
    // 单独隔离面积与数量，避免阿语中 m² 和后面的货架数被当成同一个左向片段。
@@ -325,7 +368,7 @@ export function setupQuote(read,graphics,source,saveScope,version,revision,picke
   }else overview.textContent=uiText.manualNote;
   const review=$('quote-cad');
   review.hidden=!model.drawn;
-  review.textContent=model.drawn?[uiText.cadQuote,model.review.bad.size&&format(uiText.cadConflict,model.review.bad.size)].filter(Boolean).join(' · '):'';
+  review.textContent=model.drawn?[model.entryConfirmed?uiText.cadChecked:uiText.cadQuote,model.review.bad.size&&format(uiText.cadConflict,model.review.bad.size)].filter(Boolean).join(' · '):'';
   renderBill($('quote-items'),model,items,graphics());
   for(const {size,basis,qty} of endList(model)){
    const row=document.createElement('li'),name=document.createElement('span');
@@ -353,7 +396,7 @@ export function setupQuote(read,graphics,source,saveScope,version,revision,picke
  for(const button of [$('quote-preview-cta'),$('quote-plan'),$('quote-list'),$('quote-details'),document.querySelector('.planner-footer .main')])button.onclick=open;
  function reviewed(){
   if($('review-scope').hidden)return true;
-  if(!confirm(uiText.confirmScope+'\n'+uiText.scope+': '+(goods.checked?uiText.stockScope:uiText.racksOnly)))return false;
+  if(!confirm(uiText.confirmScope+'\n'+uiText.scope+': '+(goods.checked?$('scope-label').textContent:uiText.racksOnly)))return false;
   const design=source();
   design.reviewScope=false;design.onlyRacks=$('only-racks').checked;
   $('review-scope').hidden=true;saveScope();

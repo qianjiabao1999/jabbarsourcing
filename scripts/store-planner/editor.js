@@ -48,7 +48,7 @@ export function editor(commit,preview){
  const guide=()=>draft.blocks.find(b=>draft.review.guides?.some(line=>line.every((x,i)=>b[i]===x)));
  const zones=new Map(),sales=$('sales-area'),role=$('zone-role');
  let base,scaleTimer,startKey;
- const zoneKey=()=>JSON.stringify([draft.outline,draft.blocks,draft.door,draft.windows,draft.role,draft.cad.original,draft.cad.fit,!!draft.cad.include,draft.cad.selected,area.value,sales.value,$('edit-theme').value,redrawing]);
+ const zoneKey=()=>JSON.stringify([draft.outline,draft.blocks,draft.door,draft.windows,draft.role,draft.cad.original,draft.cad.fit,draft.cad.tillMode,draft.cad.entryWidth,draft.cad.clearHeight,!!draft.cad.include,draft.cad.selected,area.value,sales.value,$('edit-theme').value,redrawing]);
  function rememberZone(){
   const id=draft.cad.active;
   zones.set(id,{draft,value:area.value,redrawing,theme:$('edit-theme').value,sales:sales.value,base,startKey,dirty:zoneKey()!==startKey});
@@ -151,6 +151,13 @@ export function editor(commit,preview){
   role.value=draft.role??cad.parts[cad.active].role??'';
   if(!keepInput)sales.value=draft.sales??'';
   $('cad-mode').value=cad.original?'original':'auto';
+  const {till,height}=cad.parts[cad.active];
+  if(!keepInput)$('clear-height').value=cad.clearHeight??'';
+  $('clear-height').placeholder=height?height.toFixed(2):'';
+  $('height-help').textContent=(height?format(uiText.paperHeight,height.toFixed(2))+' · ':'')+uiText.heightHelp;
+  $('till-field').hidden=!cad.original||!till;
+  $('till-choice').value=cad.tillMode||'reserve';
+  if(till)$('till-size').textContent=uiText.tillFound+' · '+till.w.toFixed(2)+' × '+till.d.toFixed(2)+' m';
   const matches=cad.parts[cad.active].marks.map(matchingModels);
   $('fit-models').hidden=!cad.original||!matches.some(list=>list.length);
   const sameSize=matches.filter(list=>list.length>1).length;
@@ -220,6 +227,10 @@ export function editor(commit,preview){
   selectPart();if(fresh)sales.value=fresh.sales;
   startKey=fresh?.startKey??zoneKey();
   refresh();previewScale();
+ };
+ $('till-choice').onchange=()=>{
+  draft.cad={...draft.cad,tillMode:$('till-choice').value};
+  verified.checked=false;refresh();compare(false);
  };
  $('cad-mode').onchange=()=>{
   draft.cad={...draft.cad,original:$('cad-mode').value==='original'};
@@ -319,7 +330,17 @@ export function editor(commit,preview){
   else draft.windows.splice(-selected-2,1);
   selected=0;refresh();
  };
+ $('entry-checked').onchange=()=>{
+  draft.cad={...draft.cad,entryWidth:$('entry-checked').checked?draft.door.fixed:undefined};
+  check();
+ };
+ $('clear-height').oninput=()=>{
+  const val=$('clear-height').value.trim();
+  draft.cad={...draft.cad,clearHeight:val?measurement(val,2.6,8):undefined};
+  check();
+ };
  width.oninput=()=>{
+  if(!selected&&draft.cad)draft.cad={...draft.cad,entryWidth:undefined};
   const d=opening();if(!d)return;
   const v=width.value.trim();d.fixed=v?measurement(v,.65,110):undefined;
   if(Number.isNaN(d.fixed))d.invalidWidth=v;
@@ -349,6 +370,9 @@ export function editor(commit,preview){
   area.setAttribute('aria-invalid',String(!value&&(show||!!area.value)));
   const d=opening();
   width.placeholder='';
+  $('entry-data').hidden=!draft.cad||!!selected||!!d?.landing||!d?.fixed;
+  $('entry-checked').checked=!!d?.fixed&&d.fixed===draft.cad?.entryWidth;
+  $('swing-hint').textContent='';
   const glass=draft.windows[-selected-2];
   if(glass){
    const span=value&&P[glass.edge]&&dist(...edges(P)[glass.edge])>.001?doorInfo(P,glass,value).width:NaN;
@@ -362,7 +386,10 @@ export function editor(commit,preview){
   $('sill').setAttribute('aria-invalid',String(glass?.invalidSill!==undefined));
   const reported=draft.cad&&sales.value.trim()?readArea(sales.value,.01):undefined;
   sales.setAttribute('aria-invalid',String(reported!==undefined&&(!reported||reported>value)));
-  if(!value)invalid=areaError;
+  const badHeight=Number.isNaN(draft.cad?.clearHeight);
+  $('clear-height').setAttribute('aria-invalid',String(badHeight));
+  if(badHeight)invalid=uiText.heightHelp;
+  else if(!value)invalid=areaError;
   else if(reported!==undefined&&(!reported||reported>value))invalid=uiText.salesInvalid;
   else if(validate(P))invalid=validate(P);
   else if(mode==='crop')invalid=uiText.cropHelp;
@@ -371,6 +398,7 @@ export function editor(commit,preview){
   else try{
    draft.sales=reported;
    const r=site(draft,{area:value});
+   if(r.openings[0].swing)$('swing-hint').textContent=format(uiText.swingDepth,r.openings[0].swing.d.toFixed(2));
    if(r.glazing){
     clash=r.glazing;
     invalid=uiText.glassOverlap;
@@ -667,6 +695,7 @@ export function editor(commit,preview){
   check(true);
   if(invalid){
    if(!read())area.focus();
+   else if(invalid===uiText.heightHelp)$('clear-height').focus();
    else if(invalid===uiText.salesInvalid)sales.focus();
    else if(invalid===uiText.sillRange&&draft.windows.some(d=>d.invalidSill!==undefined)){
     selected=-2-draft.windows.findIndex(d=>d.invalidSill!==undefined);

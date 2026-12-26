@@ -186,6 +186,25 @@ export function routeMap(m,accessOnly=false){
  }
  // 入口依据图纸推测，可能朝向墙面。只从入口可达的站位取景，沿主轴寻找
  // 有纵深、左右均有货品的通道；不穿透隔断、柱子或空柜来计算商品可见性。
+ // 独立选择可达的正面机位，不把品类导览镜头复制为近景。优先指定柜，再考虑附近挂摆架。
+ function closeUp(id,from=eye){
+  const allowed=r=>r.type!=='counter'&&r.cat!==UNASSIGNED;
+  const rank=r=>r.id===id?0:r.mount||r.fixture==='real_hook'?1:2;
+  const racks=m.units.filter(allowed).sort((a,b)=>rank(a)-rank(b)||dist(from,a.c)-dist(from,b.c));
+  for(const r of racks.slice(0,32)){
+   const v=perpendicular(r.U);
+   const faces=r.type==='wall'?[v]:[v,mul(v,-1)].sort((a,b)=>dot(minus(r.c,from),minus(a,b)));
+   for(const dir of faces)for(const offset of [0,-.22,.22])for(const d of [1.08,.93,.8,.68,.57,.47,.37]){
+    const edge=plus(plus(r.c,mul(dir,r.d/2)),mul(r.U,r.w*offset));
+    const p=plus(edge,mul(dir,d)),[gx,gy]=grid(p);
+    if(gx<0||gx>=W||gy<0||gy>=H||!seen[gy*W+gx]||!canStand(p)||!visible(plus(edge,mul(dir,.18)),p))continue;
+    const target=plus(r.c,mul(dir,r.d*.28));
+    const y=r.mount?r.mount.first+(r.mount.rows-1)*r.mount.hookStep*.25-.12:r.size*.57;
+    return {unit:r.id,name:uiText.goodsClose,close:true,p,target,yaw:Math.atan2(target[0]-p[0],p[1]-target[1]),
+     pitch:Math.atan2(y-1.59,dist(p,target)),zoom:d<.75?.9:1.06};
+   }
+  }
+ }
  let featured=0;
  if(m.drawn){
   const stocked=new Set(m.units.filter(r=>r.type!=='counter'&&r.cat!==UNASSIGNED).map(r=>r.id));
@@ -215,13 +234,13 @@ export function routeMap(m,accessOnly=false){
    if(!aisle||score>aisle.score)aisle={name:uiText.mainAisle,p,target,yaw,pitch:-.14,score};
   }
   if(close){
-   const near={...close,name:uiText.goodsClose,key:undefined};
+   const near=closeUp()||{...close,name:uiText.goodsClose,key:undefined,close:true,zoom:1.35,pitch:close.pitch-.16};
    spots.splice(1,0,...(aisle?[aisle,near]:[near]));featured=1;
   }
  }
  const length=way.slice(1).reduce((s,p,i)=>s+dist(way[i],p),0);
  const path=length>2.15?way:[];
- return {spots,featured,path,length,canStand,visible,cameraSafe};
+ return {spots,featured,path,length,canStand,visible,cameraSafe,closeUp};
 }
 
 export function along(path,value){

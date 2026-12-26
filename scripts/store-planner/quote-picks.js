@@ -51,7 +51,8 @@ export function quotePicks(language){
  filter.onclick=()=>{
   filter.setAttribute('aria-pressed',String(filter.getAttribute('aria-pressed')!=='true'));applyFilter();
  };
- let selected=new Map(),options=[],limit=9,only=false,needsReview=false,edition;
+ let selected=new Map(),options=[],limit=9,only=false,needsReview=false,edition,retained;
+ let intent=null;
  // 换语仅续接同一标签、同一版的公开商品编号、柜号与数字。领取后立即移除。
  const marker='jabbar.planner.picksOnce';
  let carried,unmatched=[];
@@ -61,6 +62,33 @@ export function quotePicks(language){
   const age=Date.now()-record?.time;
   if(record?.next===language&&age>=0&&age<90000&&Array.isArray(record.picks))carried=record;
  }catch{}
+ // 本标签页的短时购物篮。只按可信的本机方案版号和询价回改会话续接，绝不写入工程。
+ const cartKey='jabbar.planner.cart.v1';
+ const forget=()=>{try{sessionStorage.removeItem(cartKey)}catch{}};
+ let context;
+ function resume(read){
+  context=read;
+  const {tag,enabled,edit}=read();
+  if(!enabled)return forget();
+  if(carried)return;
+  try{
+   const stored=JSON.parse(sessionStorage.getItem(cartKey)),age=Date.now()-stored?.time;
+   if(stored?.edition===tag&&stored.edit===edit&&age>=0&&age<30*60000&&
+    Array.isArray(stored.picks)&&stored.picks.length<=9){
+    carried=stored;
+   }else forget();
+  }catch{forget()}
+ }
+ function remember(){
+  const current=context?.();
+  if(!current?.enabled||!current.tag)return;
+  const picks=pending();
+  if(!picks.length&&!current.edit)return forget();
+  for(const p of picks)if(!/^[1-9]\d{0,5}$/.test(p.quantity))p.quantity='';
+  const record={edition:current.tag,edit:current.edit,time:Date.now(),picks,
+   needsReview:!!(needsReview||carried?.needsReview||picks.length&&(edition||carried?.edition)!==current.tag)};
+  try{sessionStorage.setItem(cartKey,JSON.stringify(record))}catch{forget()}
+ }
  function pending(){
   // 版号可能在弹窗关闭时已变化。移交上次选择，由目标页按新柜位逐项复核。
   return (!edition&&carried?carried.picks:[...selected.values(),...unmatched.filter(v=>!selected.has(v.key))]).filter(Boolean).map(v=>({
@@ -77,6 +105,7 @@ export function quotePicks(language){
   catch{return false}
  }
  function reset(){
+  forget();
   carried=null;selected.clear();edition=null;needsReview=false;unmatched=[];
   choices.replaceChildren();options=[];panel.open=false;draw();
  }
@@ -116,9 +145,21 @@ export function quotePicks(language){
   cart('count').textContent=$('count').textContent;
   const quantities=active.map(x=>qty(x.input.value));
   const complete=quantities.every(n=>/^[1-9]\d{0,5}$/.test(n));
-  cart('total').textContent=complete?String(quantities.reduce((sum,n)=>sum+Number(n),0)):t.cartPending;
+  const subtotal=quantities.reduce((sum,n)=>sum+Number(n),0);
+  cart('total').textContent=complete?String(subtotal):t.cartPending;
+  const sticky=cart('sticky');
+  sticky.hidden=only||!cart('fixtures').textContent||cart('fixtures').textContent==='0';
+  sticky.classList.toggle('has-held',limit<9);
+  const parts=active.length||limit<9?[$('count').textContent,format(t.newSubtotal,cart('total').textContent)]:[t.stockAdvice];
+  if(limit<9)parts.push(retained?format(t.keepSubtotal,retained,complete?subtotal+retained:t.cartPending):t.updateOnly);
+  sticky.textContent=parts.join(' · ');
+  const advice=!active.length&&limit===9;
+  if(intent!==advice){
+   intent=advice;
+   panel.dispatchEvent(new CustomEvent('intentchange'));
+  }
   cart('empty').hidden=!!active.length;
-  cart('empty').textContent=only?t.racksOnly:options.length?format(t.pickHelp,limit):t.stockScope;
+  cart('empty').textContent=only?t.racksOnly:limit<9?t.updateOnly:t.adviceHelp;
   for(const item of options){
    item.check.disabled=item.locked||!item.check.checked&&active.length>=limit;
    item.panel.hidden=!item.check.checked;
@@ -142,6 +183,7 @@ export function quotePicks(language){
   const notice=needsReview?reviewText():active.length>=limit?format(t.pickLimit,limit):'';
   feedback.hidden=only||!notice;
   feedback.textContent=notice;
+  if(edition)remember();
  }
  function reviewText(){
   const lost=unmatched.filter(v=>!selected.has(v.key)).map(v=>t[v.key]+' · '+racksText(v.racks)+' · '+(qty(v.quantity)||'—'));
@@ -293,6 +335,7 @@ export function quotePicks(language){
  function start(rows,tag,seed){
   const initial=!edition;
   limit=Math.min(9,Math.max(0,Number.isInteger(seed?.limit)?seed.limit:9));
+  retained=Number.isSafeInteger(seed?.retained)&&seed.retained>0&&seed.retained<=(9-limit)*999999?seed.retained:undefined;
   if(initial&&carried){
    seed={...seed,edition:carried.edition,picks:carried.picks};
    needsReview=!!carried.needsReview||tag!==carried.edition;
@@ -345,5 +388,5 @@ export function quotePicks(language){
   const lines=value().map(v=>t[v.key]+' · '+(selected.get(v.key)?.waiting?t.pickWaiting:racksText(v.racks))+' · '+t.pickQuantity+': '+(v.quantity||'—'));
   return lines.length?'\n\n'+lines.join('\n'):'';
  }
- return {start,focusRack,scope(v){only=v;draw()},valid,value,text,pending,carry,reset,lock(v){panel.inert=preview.inert=v}};
+ return {start,advice:()=>!!intent,focusRack,resume,remember,forget,scope(v){only=v;draw()},valid,value,text,pending,carry,reset,lock(v){panel.inert=preview.inert=v}};
 }

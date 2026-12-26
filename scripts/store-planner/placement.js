@@ -1,10 +1,11 @@
 import {drawnName,accessories,isRound,sameRun} from './drawn-layout.js';
-import {rackNumber} from './rack-label.js';
+import {rackNumber,racksOf} from './rack-label.js';
+import {rowPreview} from './row-preview.js';
 import {uiText,format} from './uiText.js';
 import {FIXTURES} from './fixtures.js';
 import {SHELVES} from './models.js';
 import {CATS,bounds,footprint,plus,minus,mul,perpendicular,dist,clamp,checkoutGap,checkoutReserve,mix} from './plan.js';
-import {drawPlan,fitView,poly,tag} from './draw.js';
+import {drawPlan,fitView,poly,tag,text,overview} from './draw.js';
 import {adjustRack,createRack,obstruction,canReachAll,shiftRun} from './arrange.js';
 
 import {localGap,suggest} from './fit-space.js';
@@ -52,7 +53,7 @@ export function placementTool(commit,inspect){
  const kind=$('position-model'),section=$('position-cat'),submit=$('place-rack'),note=$('position-note');
  let m,r,origin,zoom,center,map,drag,checked,adjusted,pinch,noBetter;
  let group,problem,trial;
- const impact=$('position-impact');
+ const impact=$('position-impact'),compare=rowPreview(dialog,commit);
  const unchanged=old=>old&&old.cat===r.cat&&old.fixture===r.fixture&&dist(old.c,r.c)<1e-6&&dist(old.U,r.U)<1e-6;
  const fingers=new Map();
  // 复用上次位置的可达性结果。移动、旋转都会替换坐标或方向数组。
@@ -72,7 +73,10 @@ export function placementTool(commit,inspect){
   const shown=group?.plan||m;
   const error=group?'':obstruction(m,r)||(!drag&&!reachable(r)?uiText.noAccess:'');
   fitView(g,w,h);
-  map=drawPlan(g,{...shown,units:shown.units.filter(x=>x.id!==r.id)},w,h,{zoom,center,route:false,compact:true});
+  map=drawPlan(g,{...shown,units:shown.units.filter(x=>x.id!==r.id)},w,h,{zoom,center,route:false,compact:true,
+   highlight:problem&&new Set([problem.rack,problem.opposite]),
+   numbers:zoom>1?new Map(racksOf(m).map((u,i)=>[u.id,i+1])):null});
+  overview($('position-overview'),shown,map,w,h,zoom,r.id);
   if(group)for(const u of shown.units)if(group.ids.has(u.id)&&u.id!==r.id)poly(g,footprint(u).map(map.to),'#00847855','#00695d',2);
   const gap=error||drag||pinch?null:localGap(shown,r);
   const tight=gap&&gap.d<m.config.spacing-1e-5;
@@ -90,6 +94,9 @@ export function placementTool(commit,inspect){
   const p=map.to(r.c),face=map.to(plus(r.c,mul(perpendicular(r.U),r.d/2)));
   poly(g,[p,face],null,'#ffffff',2,false);
   tag(g,...face,5,color,'#fff',2);
+  const no=rackNumber(m,r.id);
+  if(no&&zoom>1)text(g,'#'+no,...p,14,'#fff','center',750);
+  $('section-hint').hidden=!problem||!unchanged(origin)||!!drag;
   submit.disabled=!!error||!!drag||!!pinch;
   const shelving=gap?.cash?gap.shelving:gap;
   const readings=[];
@@ -115,7 +122,7 @@ export function placementTool(commit,inspect){
   // 结果是当前姿态的状态，不是一次性的文案，旋屏和画布重绘后仍要可见。
   const limited=noBetter&&unchanged(noBetter);
   if(limited&&unchanged(original)&&!drag&&!pinch)submit.disabled=false;
-  if(limited)note.textContent=uiText.noBetter+' · '+note.textContent;
+  if(limited&&$('section-limit').textContent==='')note.textContent=uiText.noBetter+' · '+note.textContent;
   $('suggest-rack').disabled=!!limited||!!group;
   submit.textContent=limited&&unchanged(m.units.find(t=>t.id===r.id))?uiText.rackOptions:uiText.placeRack;
   note.classList.toggle('warn',!!error||!!tight);
@@ -125,6 +132,8 @@ export function placementTool(commit,inspect){
   const scale=m.drawn?m.scale:1;
   const angle=(Math.round((orientation(r)+(m.drawn?orientation(m):0))*180/Math.PI)+360)%360;
   $('position-values').value='X '+((xy[0]-b.x)*scale).toFixed(2)+' m  ·  Y '+((xy[1]-b.z)*scale).toFixed(2)+' m  ·  '+angle+'°';
+  const paper=m.paperUnits?.get(r.id);
+  if(paper)$('position-values').value+=' · '+uiText.paperDelta+' '+Math.round(dist(r.c,paper.c)*1000)+' mm';
  }
  function recenter(scale){
   zoom=clamp(scale,1,12);center=zoom===1?m.box.c:r.c;paint();
@@ -139,7 +148,7 @@ export function placementTool(commit,inspect){
  }
  function nudge(delta){move(plus(r.c,mul(map.vector(delta),+$('move-step').value)))}
  for(const b of dialog.querySelectorAll('[data-nudge]'))b.onclick=()=>nudge(b.dataset.nudge.split(',').map(Number));
- $('position-reset').onclick=()=>recenter(1);
+ $('position-overview').onclick=$('position-reset').onclick=()=>recenter(1);
  $('position-plus').onclick=()=>recenter(zoom*1.6);
  $('position-minus').onclick=()=>recenter(zoom/1.6);
  $('suggest-rack').onclick=()=>{
@@ -269,8 +278,13 @@ export function placementTool(commit,inspect){
   kind.value=row?(row.fixture||row.type):m.config.series==='classic'?'island':'real_center';
   section.value=String(row?.cat??m.units.find(t=>t.type!=='counter')?.cat??0);
   kind.disabled=isMove||!!row?.drawing;
+  compare(m,row,problem);
   if(!dialog.open)dialog.showModal();
-  if(isMove){r={...row};recenter(1)}
+  if(isMove){
+   r={...row};
+   const span=Math.max(m.box.w,m.box.d);
+   recenter(span>2.4*Math.min(m.box.w,m.box.d)&&(innerWidth>860||problem)?span/5.6:1);
+  }
   else kind.onchange();
   if(correct&&isMove)$('suggest-rack').click();
   c.focus({preventScroll:true});

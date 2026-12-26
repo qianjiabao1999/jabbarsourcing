@@ -1,4 +1,4 @@
-import {stock,PRODUCTS,pickSKU,pitchFor,presentation,assortment,UNASSIGNED} from './models.js';
+import {shelfCatalog,pickSKU,pitchFor,presentation,assortment,UNASSIGNED} from './models.js';
 import {dist,plus,mul,dot} from './plan.js';
 import {nearby} from './nearby.js';
 
@@ -14,7 +14,7 @@ export function adjacent(model,r,s){
 export function decks(r){
  return Array.from({length:r.levels},(_,i)=>{
   const t=i/Math.max(1,r.levels-1),step=(r.size-.21)/r.levels;
-  return {i,y:.17+i*step,width:r.w*(1-.24*t),depth:r.d*(1-.44*t),head:step-.043};
+  return {i,y:.17+i*step,width:r.tiers?.[i][0]??r.w*(1-.24*t),depth:r.tiers?.[i][1]??r.d*(1-.44*t),head:step-.043};
  });
 }
 export function bay(model,r){
@@ -46,7 +46,7 @@ export function classicSlots(model,r,library){
   const cs=Math.cos(angle),sn=Math.sin(angle);
   const rows=front?1:Math.max(1,Math.min(rowsMax,Math.floor(depth/(p.d/1000+.022))));
    // 长展示台按连续色块陈列。副款必须放得进原格，不能缩放、加深层板或增加数量。
-   const alternate=r.drawing==='table'&&qty>=4?library.find(q=>q.cat===k&&q.id!==p.id&&
+   const alternate=r.drawing==='table'&&qty>=4?library.find(q=>!q.hangOnly&&q.cat===k&&q.id!==p.id&&
     q.w<=Math.min(p.w,cell*1000-8)&&q.d<=p.d&&q.h<=room*1000-10):null;
   for(let j=0;j<qty;j++)for(let n=0;n<rows;n++){
     const item=alternate&&j>=Math.ceil(qty*.6)?alternate:p;
@@ -104,13 +104,13 @@ export function classicSlots(model,r,library){
  return {output,checks,empty:[...empty],misses:empty.size,ends};
 }
 export function classicInventory(model){
- const catalog=PRODUCTS.map(p=>stock(model.config.custom,p.id));
+ const catalog=shelfCatalog(model.config);
  const rows=new Map(),counts=new Map(),shortages=[],cache=new Map();
  let misses=0,ends=0;
  for(const rack of model.units){
   if(rack.type==='counter'||rack.fixture)continue;
   const {endL,endR}=bay(model,rack);
-  const key=[rack.type,rack.drawing,rack.w,rack.d,rack.size,rack.levels,rack.mount?.pitch,rack.exhibit,rack.cat,assortment(rack),endL,endR].join('/');
+  const key=[rack.type,rack.drawing,rack.w,rack.d,rack.size,rack.levels,rack.tiers,rack.mount?.pitch,rack.exhibit,rack.cat,assortment(rack),endL,endR].join('/');
   if(!cache.has(key))cache.set(key,classicSlots(model,rack,catalog));
   const slots=cache.get(key);rows.set(rack.id,slots);
   ends+=slots.ends;

@@ -25,7 +25,7 @@ export function frontView(m,r){
  };
  const id=r.fixture||r.exhibit||r.type,opts=m.config;
  const isolated=soloScene(id,opts.custom,true,r.cat,opts.style,opts.assets);
- isolated.config.showPegs=opts.showPegs;
+ isolated.config.showPegs=opts.showPegs;isolated.config.packing=opts.packing;
  const index=m.units.findIndex(item=>item.id===r.id),original=m.units[index];
  isolated.isolated.closeup=true;isolated.isolated.index=index;
  isolated.units=[{...r,c:[0,0],U:[1,0],angle:0,edge:0}];
@@ -166,7 +166,7 @@ export function modelStudio(getOptions,commit,toast){
   try{
    const data=form(),spec=base(id),ref=assets[id]||realMeshes[id]||displays[id],library={...custom,[id]:data};
    const m=soloScene(id,library,trial.value!=='-1',Math.max(0,+trial.value),getOptions().style,assets);
-   m.config.showPegs=getOptions().showPegs;
+   m.config.showPegs=getOptions().showPegs;m.config.packing=getOptions().packing;
    draw.update(m,recenter);cache=m;
    if(m.isolated.stocked&&m.units[0]&&id!=='counter'){
     const fit=fitText(m,m.units[0]);hint.hidden=false;

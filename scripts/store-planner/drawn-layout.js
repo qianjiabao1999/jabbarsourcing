@@ -70,7 +70,8 @@ export function drawnLayout(cad,m,cat){
   if(kind==='end'){ends.push({...r,nominal:mark.nominal});continue}
   if(wall)alignWall(m,r);
   const size=h||(wall?2.18:kind==='table'?1.25:kind==='round'?1.2:1.42);
-  const levels=Math.max(2,Math.min(wall?5:4,Math.floor(size/.27)));
+  if(mark.tiers)r.tiers=mark.tiers;
+  const levels=mark.tiers?.length??Math.max(2,Math.min(wall?5:4,Math.floor(size/.27)));
   const group=mark.use==='stationery'?4:mark.use==='color'?UNASSIGNED:cat(Math.floor(units.length/4));
   units.push({...r,id:'cad-'+i,type:wall?'wall':'island',cat:group,use:mark.use,estimated:!h,
    size,levels,angle:Math.atan2(r.U[1],r.U[0])});
@@ -91,7 +92,14 @@ export function drawnLayout(cad,m,cat){
   const mount=mixedMount(r);
   if(mount){r.mount=mount;r.levels=mount.levels}
  }
- return {units,drawn:true,part:cad.active+1,parts:cad.parts.length,loose,skipped:cad.skipped};
+ const part=cad.parts[cad.active],till=part.till;
+ const reserved=till&&cad.tillMode!=='ignore'&&cad.tillMode!=='order';
+ if(till&&cad.tillMode!=='ignore'){
+  const axis=[till.u,till.v],U=norm([dot(axis,m.U),dot(axis,m.V)]);
+  units.push({type:'counter',id:'cad-checkout',c:m.toLocal([till.x,till.y]),w:till.w,d:till.d,
+   U,size:1.3,angle:Math.atan2(U[1],U[0]),back:till.back,reserved});
+ }
+ return {units,pendingTill:!!reserved,drawn:true,part:cad.active+1,parts:cad.parts.length,loose,skipped:cad.skipped};
 }
 
 // 按实际邻接关系分排，而非累计规格文字数。移动、转向或删去中间一节后重新分组。
@@ -135,6 +143,7 @@ export function endList(m){
 
 // 图线取整和共用立柱允许最多 25 mm 差异。对超出容差的柜位逐个留标，
 // 不把原图错位当作空地，也不主动删柜。入口始终保留安全余量。
+export const paperTolerance=.025;
 export function reviewDrawing(m){
  const conflicts=[],bad=new Set(),pieces=nearby(),order=new Map();
  let ends=0;
@@ -147,11 +156,11 @@ export function reviewDrawing(m){
  for(const unit of m.units){
   const attached=accessories(unit);ends+=attached.length;
   for(const r of [unit,...attached]){
-   if(!fits(m.outline,r,-.025))flag(r,'outside');
-   if(m.openings.some(o=>placementOverlap(r,o.pad,.001)))flag(r,'entry');
-   if(m.blocks.some(b=>placementOverlap(r,b,-.025))||coversWindow(m,r,unit.size))flag(r,'block');
+   if(!fits(m.outline,r,-paperTolerance))flag(r,'outside');
+   if(m.openings.some(o=>placementOverlap(r,r.type==='counter'&&o.swing?o.swing:o.pad,.001)))flag(r,'entry');
+   if(m.blocks.some(b=>placementOverlap(r,b,-paperTolerance))||coversWindow(m,r,unit.size))flag(r,'block');
    const prior=pieces.around(r).sort((a,b)=>order.get(a)-order.get(b));
-   for(const p of prior)if(r.id!==p.id&&placementOverlap(r,p,-.025))flag(r,'overlap',p);
+   for(const p of prior)if(r.id!==p.id&&placementOverlap(r,p,-paperTolerance))flag(r,'overlap',p);
    order.set(r,order.size);pieces.add(r);
   }
  }

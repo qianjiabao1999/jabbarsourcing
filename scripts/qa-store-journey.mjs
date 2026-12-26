@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {build} from 'esbuild';
+import {detailChecks} from './qa-store-detail.mjs';
 
 // 独立浏览器上下文：选品、修改、撤销与原报价的字段隔离。不允许真实提交。
 export async function selectionCases(browser,base){
@@ -713,7 +714,7 @@ async function mixedCabinets(p){
 }
 
 export async function geometryCases(browser){
- const files=['scan','plan','models','fixtures','fixture-stock','arrange','drawn-layout','recommend','limits','nearby','cabinet-marks'];
+ const files=['scan','plan','models','fixtures','fixture-stock','arrange','drawn-layout','recommend','limits','nearby','cabinet-marks','cad-details','classic-stock','clearance','peg-stock'];
  const source=files.map(x=>"export * from './scripts/store-planner/"+x+".js';").join('\n');
  const built=await build({stdin:{contents:source,resolveDir:process.cwd()},platform:'browser',bundle:true,format:'iife',globalName:'plannerCheck',write:false});
  const p=await browser.newPage();
@@ -721,6 +722,7 @@ export async function geometryCases(browser){
   const markup=await readFile('store-planner/index.html','utf8');
   await p.setContent(markup.match(/<script id="messages" type="application\/json">[\s\S]*?<\/script>/)[0]);
   await p.addScriptTag({content:built.outputFiles[0].text});
+  await detailChecks(p);
   await areaCases(p);
   await mixedCabinets(p);
   await regressionPlans(p);

@@ -81,7 +81,7 @@ export function imageOutput(action,view,m,mode,overlay,plan,prefix,check){
  g.fillStyle='#f2f5f2';g.fillRect(0,0,w,h);
  text(g,'Jabbar Sourcing',74,59,33,'#08635f','left',700);
  text(g,THEMES[m.config.theme].name+(m.config.series!=='classic'?' · '+uiText.fixtureTrial:' · '+uiText.shopDesign),74,125,53,'#183639','left',700,875);
- const stats=[[m.part?uiText.area:uiText.shopArea,m.area+' m²'],[uiText.wallUnits,info.wall],[m.drawn||m.config.series!=='classic'?uiText.fixtureUnits:info.special?uiText.customUnits:uiText.gondolas,info.island],[uiText.checkout,info.cash],[uiText.frontage,info.length+' m']];
+ const stats=[[m.part?uiText.area:uiText.shopArea,m.area+' m²'],[uiText.wallUnits,info.wall],[m.drawn||m.config.series!=='classic'?uiText.fixtureUnits:info.special?uiText.customUnits:uiText.gondolas,info.island],[m.pendingTill?uiText.tillFound:uiText.checkout,info.cash],[uiText.frontage,info.length+' m']];
  stats.forEach(([name,value],i)=>{
   const x=978+i*255;
   text(g,name,x,62,28,'#486069','left',500,234);

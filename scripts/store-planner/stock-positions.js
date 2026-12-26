@@ -7,7 +7,7 @@ export function onRack(row,product){
  let qty=0;
  for(const line of row.layers)if(line.item.id===product.item.id){
   qty+=line.qty;
-  levels.push(line.level);
+  levels.push(line.hook?t.hookLine+' '+line.hook:line.level);
  }
  return {qty,levels};
 }

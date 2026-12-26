@@ -89,6 +89,7 @@
      <button data-view="inside" title="{{t.walk}}" aria-label="{{t.walk}}" aria-pressed="false"><i data-ic="eye"></i><span>{{t.walk}}</span><span class="short" aria-hidden="true">{{t.mapTour}}</span></button>
      <button data-view="plan" title="{{t.plan}}" aria-label="{{t.plan}}" aria-pressed="false"><i data-ic="map"></i><span>{{t.plan}}</span><span class="short" aria-hidden="true">{{t.mapFlat}}</span></button>
     </div>
+    <button id="walk-gap" dir="ltr" hidden aria-label="{{t.locateAisle}}"></button>
     <div id="rack-tools"></div>
     <div class="tools">
      <button class="icon" id="reset-camera" aria-label="{{t.resetView}}" title="{{t.resetView}}"><i data-ic="reset"></i></button>
@@ -110,6 +111,7 @@
     <canvas id="view" tabindex="0" aria-label="{{t.viewGuide}}"></canvas>
     <canvas id="overlay" aria-hidden="true"></canvas>
     <canvas id="flat" tabindex="0" hidden aria-label="{{t.flatGuide}}"></canvas>
+    <button id="plan-overview" class="overview-map" hidden aria-label="{{t.resetView}}" title="{{t.resetView}}"><canvas aria-hidden="true"></canvas></button>
     <span id="rack-hover" hidden></span>
     <div id="tools3d" class="control">
      <button id="zoom-in" class="icon" aria-label="{{t.zoomIn}}" title="{{t.zoomIn}}"><i data-ic="plus"></i></button>
@@ -203,7 +205,11 @@
     <label><input id="cash" type="checkbox" role="switch" checked>{{t.checkout}}</label>
    </div>
    <div class="switches display-option"><label><input type="checkbox" role="switch" id="exhibits">{{t.displays}}</label></div>
-   <div class="switches display-option" id="peg-control" hidden><label><input type="checkbox" role="switch" id="show-pegs">{{t.showPegs}}</label></div>
+   <div id="peg-control" hidden>
+    <div class="switches display-option"><label><input type="checkbox" role="switch" id="show-pegs">{{t.showPegs}}</label></div>
+    <button class="bare" id="pack-open" aria-haspopup="dialog">{{t.packTrial}}</button>
+    <small id="pack-status"></small>
+   </div>
    <label class="material">{{t.style}}<select id="style"><option value="modern">{{t.modern}}</option><option value="warm">{{t.wood}}</option></select></label>
    <button id="review-plan" class="bare"><canvas id="mini-map" width="280" height="184" aria-hidden="true"></canvas><span>{{t.preview}}<small id="mini-stats"></small></span></button>
   </aside>
@@ -328,6 +334,13 @@
     <button id="compare-layouts" class="action" aria-haspopup="dialog" aria-controls="layout-options">{{t.compareDesigns}}</button>
     <small id="layout-delta" role="status" hidden></small>
     <p id="cad-info" role="status"></p>
+    <label>{{t.clearHeight}}<span class="input-unit"><input id="clear-height" inputmode="decimal" type="text" autocomplete="off" aria-describedby="height-help edit-msg"><span>m</span></span></label>
+    <small id="height-help"></small>
+    <label id="till-field" hidden><span id="till-size"></span>
+     <select id="till-choice">
+      <option value="reserve">{{t.reserveTill}}</option><option value="order">{{t.orderTill}}</option><option value="ignore">{{t.skipTill}}</option>
+     </select>
+    </label>
     <div id="column-review" hidden>
      <p id="column-risk" class="warn" role="status" hidden></p>
      <button id="column-locate" class="action">{{t.cadLocate}}</button>
@@ -373,6 +386,10 @@
    <div class="entries">
     <label>{{t.opening}}<select id="entry-pick"></select></label>
     <label><span id="width-name">{{t.doorWidth}}</span><span class="input-unit"><input id="door-width" type="text" inputmode="decimal" autocomplete="off" aria-describedby="extent edit-msg"><span>m</span></span></label>
+    <div id="entry-data" hidden>
+     <label><input type="checkbox" id="entry-checked"> {{t.confirmWidth}}</label>
+     <small id="swing-hint"></small>
+    </div>
     <button id="main-entry" class="bare" hidden>{{t.makeEntrance}}</button>
     <button id="window-role" class="bare" hidden>{{t.markWindow}}</button>
     <button id="remove-exit" class="action" hidden>{{t.removeExit}}</button>
@@ -498,7 +515,7 @@
  <div id="quote-scope">
   <p id="quote-overview"></p>
   <div id="quote-options" role="radiogroup" aria-label="{{t.scope}}">
-   <label><input type="radio" id="include-goods" name="scope" value="all">{{t.stockScope}}</label>
+   <label><input type="radio" id="include-goods" name="scope" value="all"><span id="scope-label">{{t.stockScope}}</span></label>
    <label><input type="radio" id="only-racks" name="scope" value="racks">{{t.racksOnly}}</label>
   </div>
  </div>
@@ -536,10 +553,12 @@
   </div>
   <div id="cart-body" tabindex="0">
    <p id="cart-empty"></p>
+   <div id="cart-facts"></div>
   </div>
  </div>
  <p id="quote-privacy">{{t.quotePrivacy}}</p>
  <div class="quote-actions">
+  <div id="cart-sticky" role="status" hidden></div>
   <button id="quote-next" class="main">{{t.quoteGo}}</button>
   <button id="quote-copy" class="action"><i data-ic="copy"></i>{{t.quoteCopy}}</button>
  </div>
@@ -559,10 +578,25 @@
  <div class="modal-title"><h2 id="pick-title">{{t.chooseModel}}</h2><button data-close class="icon" aria-label="{{t.cancel}}"><i data-ic="close"></i></button></div>
  <div id="rack-candidates"></div>
 </dialog>
+<dialog id="pack-dialog" aria-labelledby="pack-title">
+ <div class="modal-title"><h2 id="pack-title">{{t.packTrial}}</h2><button data-close class="icon" aria-label="{{t.cancel}}"><i data-ic="close"></i></button></div>
+ <label>{{t.packItem}}<select id="pack-item"></select></label>
+ <label>{{t.packMode}}<select id="pack-mode"><option value="shelf">{{t.shelfMode}}</option><option value="both">{{t.bothMode}}</option><option value="hang">{{t.hangMode}}</option></select></label>
+ <div id="pack-inputs" hidden>
+  <label>{{t.widthMm}}<input id="pack-w" inputmode="numeric" maxlength="3" dir="ltr"></label>
+  <label>{{t.depthMm}}<input id="pack-d" inputmode="numeric" maxlength="3" dir="ltr"></label>
+  <label>{{t.heightMm}}<input id="pack-h" inputmode="numeric" maxlength="3" dir="ltr"></label>
+  <label>{{t.holeOffset}}<input id="pack-hole" inputmode="numeric" maxlength="2" dir="ltr"></label>
+ </div>
+ <p id="pack-note" role="status"></p>
+ <small>{{t.packHint}}</small>
+ <button id="pack-apply" class="main">{{t.packApply}}</button>
+</dialog>
 <dialog id="shelf" aria-labelledby="shelf-title">
  <div class="modal-title"><h2 id="shelf-title">{{t.changeDisplay}}</h2><button data-close class="icon" aria-label="{{t.close}}"><i data-ic="close"></i></button></div>
  <div class="shelf-body">
  <p id="shelf-info"></p>
+ <button id="pack-rack" class="action" aria-haspopup="dialog" hidden>{{t.packTrial}}</button>
  <div class="rack-actions">
   <button id="front-open" class="bare" aria-haspopup="dialog"><i data-ic="eye"></i>{{t.frontView}}</button>
   <button id="move-rack" class="bare" aria-haspopup="dialog"><i data-ic="map"></i>{{t.moveRack}}</button>
@@ -584,6 +618,7 @@
  <div class="position-main">
   <div class="position-view">
    <canvas id="position-map" aria-label="{{t.placeHint}}" tabindex="0"></canvas>
+   <button id="position-overview" class="overview-map" hidden aria-label="{{t.resetView}}" title="{{t.resetView}}"><canvas aria-hidden="true"></canvas></button>
    <div class="position-zoom">
     <button class="icon bare" id="position-plus" aria-label="{{t.zoomIn}}"><i data-ic="plus"></i></button>
     <button class="icon bare" id="position-minus" aria-label="{{t.zoomOut}}"><i data-ic="minus"></i></button>
@@ -591,6 +626,11 @@
    </div>
   </div>
   <div class="position-tools">
+   <div id="section-hint" hidden>
+    <strong id="section-pair"></strong>
+    <div id="section-limit"></div>
+    <button id="try-fewer" class="bare" aria-haspopup="dialog" hidden>{{t.tryFewer}}</button>
+   </div>
    <div class="position-form">
     <label>{{t.modelType}}<select id="position-model"></select></label>
     <label>{{t.category}}<select id="position-cat"></select></label>
@@ -612,6 +652,19 @@
  <div class="position-actions">
   <button class="bare" id="rotate-rack"><i data-ic="reset"></i>{{t.rotateRack}}</button>
   <button class="main" id="place-rack">{{t.placeRack}}</button>
+ </div>
+</dialog>
+<dialog id="row-trial" aria-labelledby="row-trial-title">
+ <div class="modal-title"><h2 id="row-trial-title">{{t.tryFewer}}</h2><button data-close class="icon" aria-label="{{t.close}}"><i data-ic="close"></i></button></div>
+ <div class="row-compare">
+  <canvas id="rows-before" aria-label="{{t.keepRows}}"></canvas>
+  <canvas id="rows-after" aria-label="{{t.tryFewer}}"></canvas>
+ </div>
+ <strong id="row-distances"></strong>
+ <p id="row-changes"></p>
+ <div class="position-actions">
+  <button class="bare" id="keep-rows">{{t.keepRows}}</button>
+  <button class="main" id="apply-fewer">{{t.applyFewer}}</button>
  </div>
 </dialog>
 <dialog id="closeup" aria-labelledby="front-title">

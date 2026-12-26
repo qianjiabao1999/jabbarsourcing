@@ -85,7 +85,7 @@ export class ModelView{
   if(now)this.paint();else this.schedule();
  }
  spot(v){
-  this.setMode('inside');this.eye=v.p.slice();this.yaw=v.yaw;this.pitch=v.pitch;
+  this.setMode('inside');this.eye=v.p.slice();this.yaw=v.yaw;this.pitch=v.pitch;this.zoom=v.zoom??1;
   this.schedule();
  }
  project([x,z],y,w,h){
@@ -130,7 +130,7 @@ export class ModelView{
    c.position.copy(new T.Vector3(x,1.1,z)).addScaledVector(v,200);
    c.lookAt(x,1.1,z);c.updateMatrixWorld();
    let lo=Infinity,hi=-Infinity,l=Infinity,h=-Infinity;
-   for(const p of this.model.outline)for(const y of [-.35,3.19]){
+   for(const p of this.model.outline)for(const y of [-.35,(this.model.roomHeight??3.138)+.052]){
     let t=new T.Vector3(p[0],y,p[1]).applyMatrix4(c.matrixWorldInverse);
     lo=Math.min(lo,t.x);hi=Math.max(hi,t.x);l=Math.min(l,t.y);h=Math.max(h,t.y);
    }

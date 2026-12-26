@@ -2,7 +2,8 @@ import {drawnName} from './drawn-layout.js';
 import {rackQuery,rackIndex} from './rack-label.js';
 import {uiText,format} from './uiText.js';
 import {CATS} from './plan.js';
-import {stock,base,PRODUCTS,assortment,UNASSIGNED} from './models.js';
+import {pegStatus} from './peg-stock.js';
+import {shelfCatalog,stock,base,PRODUCTS,assortment,UNASSIGNED} from './models.js';
 import {classicSlots} from './classic-stock.js';
 import {positions} from './fixture-stock.js';
 import {classify} from './feature.js';
@@ -12,7 +13,7 @@ export function slots(m,r){
  const k=r.fixture?r.fixture+'-'+r.cat+'-'+assortment(r):r.id;
  const saved=m.inventory?.rows.get(k);
  if(saved)return saved;
- const catalog=PRODUCTS.map(p=>stock(m.config.custom,p.id));
+ const catalog=shelfCatalog(m.config);
  return r.fixture?positions(r.fixture,r.cat,catalog,2,assortment(r)):classicSlots(m,r,catalog);
 }
 function shortfall(items,key,limit,term){
@@ -38,13 +39,17 @@ export function fitText(m,r,only=false){
  }
  const rows=[];
  if(misses)rows.push(format(uiText.noStock,misses)+(ends?' · '+format(uiText.endOnly,ends):''));
- if(r.fixture==='real_hook'||r.mount)rows.push(m.config.showPegs===false?uiText.pegsOff:uiText.pegHint);
+ if(r.fixture==='real_hook'||r.mount)rows.push(pegStatus(m.config,r));
  for(const [text,levels] of groups)rows.push(uiText.levels+' '+levels.join(', ')+' — '+text);
  return {text:rows.join('\n'),misses};
 }
 
 // 单款复用实际陈列的碰撞、净高及支撑柱算法；不能用“层上有货”推断每款都上架。
 function trialSKU(m,units,item){
+ if(m.config.packing?.[item.id]?.mode==='hang'){
+  const rack=units.find(r=>r.cat===item.cat&&(r.fixture==='real_hook'||r.mount));
+  return {item,lines:[rack?pegStatus(m.config,rack):uiText.noMount],rack,fits:false,depth:0,height:0};
+ }
  const library=PRODUCTS.map(()=>item),checked=new Set(),fits=[],gaps=[];
  let firstFit;
  for(const [i,r] of units.entries()){

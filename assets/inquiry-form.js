@@ -1384,7 +1384,11 @@
             JSON.stringify(record.fields) !== JSON.stringify(draftFields())) throw Error();
           var onlyRacks = !!scopeToken(storePlan);
           var selection = separatePicks(storePlan);
-          sessionStorage.setItem(editKey, JSON.stringify({edition:storePlan.edition,onlyRacks:onlyRacks,
+          // 只传仍是原选品、同单位且件数明确的保留行合计，不复制客户输入的行名、链接或联系方式。
+          var retained = selection.other.length && selection.other.every(function (row) {
+            return row.originPick && row.product === row.originPick.product && /^[1-9]\d{0,5}$/.test(row.quantity);
+          }) ? selection.other.reduce(function (sum,row) { return sum + Number(row.quantity); },0) : undefined;
+          sessionStorage.setItem(editKey, JSON.stringify({edition:storePlan.edition,onlyRacks:onlyRacks,retained:retained,
             picks:selection.picks,locked:selection.locked,limit:9-selection.other.length,
             attachFit:!onlyRacks && storePlan.attachFit === true,time:record.savedAt}));
           location.assign((locale === "zh" ? "/" : "/"+locale+"/")+"store-planner/");
@@ -1462,7 +1466,7 @@
       var zone = tokens.find(t => Array.isArray(t) && t[0] === "cadSection");
       var summary = [storePlan.quantity];
       if (zone) summary.push(planTerms.cadSection.replace("{0}",zone[1]).replace("{1}",zone[2]));
-      if (storePlan.count) summary.push(planTerms[scopeToken(storePlan) || "stockScope"]);
+      if (storePlan.count) summary.push(planTerms[scopeToken(storePlan) || (tokens.some(part => Array.isArray(part) && part[0] === "stockAdvice") ? "stockAdvice" : "stockScope")]);
       if (storePlan.catalogReview) summary.push(planTerms.pickReview);
       w.info.textContent = summary.join(" · ");
       syncScopeReview();

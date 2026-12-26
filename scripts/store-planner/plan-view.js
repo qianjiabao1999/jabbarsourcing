@@ -33,9 +33,9 @@ export function planView(canvas,getMap,getModel,paint,inspect,clearIssue=()=>{})
   tip.hidden=true;canvas.classList.remove('magnified');
   if(draw)paint();
  }
- function locate(key='closest'){
+ function locate(key='closest',id){
   const gap=getModel()[key];if(!gap)return;
-  reset();view.mark=key;view.selection=gap.rack;
+  reset();view.mark=key;view.selection=id||gap.rack;
   adjust(center(),Math.max(2.8,44/getMap().s),getMap().to(mix(gap.p,gap.point,.5)));
  }
  function focusRack(r){

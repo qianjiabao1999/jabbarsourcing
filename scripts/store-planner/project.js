@@ -1,3 +1,4 @@
+import {checkedPacking} from './peg-stock.js';
 import {MAX_AREA,MAX_RACKS} from './limits.js';
 import {uiText} from './uiText.js';
 import {series,fronts,fixtures} from './fixtures.js';
@@ -87,6 +88,7 @@ function designData(source,model,local){
  if(source.initialArea!=null&&source.initialTheme!=null&&
    (source.initialArea!==options.area||source.initialTheme!==options.theme))options.initial=[source.initialArea,source.initialTheme];
  // 不给历史方案增加默认字段；只有明确关闭时才记录。
+ if(model.config.packing)options.packing=checkedPacking(model.config.packing);
  if(model.config.showPegs===false)options.showPegs=false;
  // 旧工程继续用创建时的排架步长，防止恢复时节号或总数变化。
  if(source.refine)options.refine=true;
@@ -118,7 +120,7 @@ export function writeProject(source,model,local=false){
  if(source.cad)data.plan.cad=source.cad;
  if(source.sections?.size){
   data.sections=Array.from(source.sections,([index,entry])=>({
-   index,original:entry.source.cad.original,fit:entry.source.cad.fit,...(entry.source.cad.include?{include:true}:{}),...(entry.source.cad.selected?{selected:entry.source.cad.selected}:{}),...designData(entry.source,entry.model,local)
+   index,original:entry.source.cad.original,fit:entry.source.cad.fit,...zoneDetails(entry.source.cad),...(entry.source.cad.include?{include:true}:{}),...(entry.source.cad.selected?{selected:entry.source.cad.selected}:{}),...designData(entry.source,entry.model,local)
   }));
  }
  const meshes=local?undefined:Object.fromEntries(Object.entries(model.config.assets||{}).map(([k,v])=>[k,bytesToText(v.data)]));
@@ -155,7 +157,10 @@ function checkedDrawing(raw,ok){
      Math.abs(Math.hypot(u,v)-1)>.00001||w<.4||w>4.8||d<.11||d>1.8||d>w||
      h!==0&&(h<.5||h>3.4)||kind==='round'&&Math.abs(w-d)>.025||
      !inside(m.outline,m.toLocal([x,y])))invalid();
-   return {x,y,u,v,kind,w,d,h,...(typeof r.hint==='string'&&Object.hasOwn(fixtures,'real_'+r.hint)?{hint:r.hint}:{}),...(['stationery','color'].includes(r.use)?{use:r.use}:{}),
+   const tiers=r.tiers;
+   if(tiers!==undefined&&(kind!=='table'||h&&h<.8||!Array.isArray(tiers)||tiers.length!==4||
+      tiers.some((q,i)=>!ok(q,2)||q[1]<.23||q[0]<q[1]||q.some((n,j)=>i?n>tiers[i-1][j]-.039:n!==[w,d][j]))))invalid();
+   return {x,y,u,v,kind,w,d,h,...(tiers?{tiers}:{}),...(typeof r.hint==='string'&&Object.hasOwn(fixtures,'real_'+r.hint)?{hint:r.hint}:{}),...(['stationery','color'].includes(r.use)?{use:r.use}:{}),
     ...(r.mixed===true&&(kind==='wall'||kind==='island')?{mixed:true}:{}),
     ...(kind==='end'&&r.nominal===true?{nominal:true}:{})};
   };
@@ -168,7 +173,23 @@ function checkedDrawing(raw,ok){
    return item;
   });
   if(candidates?.some(r=>!['wall','island'].includes(r.kind)))invalid();
-  return {area,rect,outline,blocks,door,marks,...(candidates?.length?{candidates}:{}),...(areaRoles.includes(p.role)?{role:p.role}:{})};
+  const details={};
+  if(p.till!=null){
+   const {x,y,u,v,w,d,back}=p.till;
+   if(!ok([x,y,u,v,w,d],6)||Math.abs(Math.hypot(u,v)-1)>1e-5||w<.9||w>4||d<.4||d>1.8||
+    x<0||x>rect[2]||y<0||y>rect[3]||!inside(m.outline,m.toLocal([x,y]))||
+    back!=null&&(!Number.isFinite(back)||Math.abs(back)<.36||Math.abs(back)>=Math.min(w,d)))invalid();
+   details.till={x,y,u,v,w,d,back};
+  }
+  if(p.height!=null){
+   if(!Number.isFinite(p.height)||p.height<2.6||p.height>8)invalid();
+   details.height=p.height;
+  }
+  if(p.swing!=null){
+   if(!Number.isFinite(p.swing)||p.swing<.45||p.swing>2.4||d.landing||Math.abs(p.swing*2-door.fixed)>.65)invalid();
+   details.swing=p.swing;
+  }
+  return {area,rect,outline,blocks,door,marks,...details,...(candidates?.length?{candidates}:{}),...(areaRoles.includes(p.role)?{role:p.role}:{})};
  });
  const refs=raw.references;
  if(refs!==undefined&&(!Array.isArray(refs)||refs.length>4||!refs.every(x=>Number.isFinite(x)&&x>=8&&x<=MAX_AREA&&Math.abs(x*100-Math.round(x*100))<1e-6)))invalid();
@@ -176,9 +197,22 @@ function checkedDrawing(raw,ok){
  if(excluded!==undefined&&(!Array.isArray(excluded)||excluded.length+parts.length>16||
     !excluded.every(v=>Number.isFinite(v)&&v>MAX_AREA&&v<=1e9)))invalid();
  if(raw.include===true&&!parts[raw.active].candidates?.length)invalid();
- return {...chosenRows(raw,parts[raw.active]),parts,active:raw.active,original:raw.original,dimensions:raw.dimensions,skipped:raw.skipped,references:refs,
+ return {...chosenRows(raw,parts[raw.active]),...zoneDetails(raw),parts,active:raw.active,original:raw.original,dimensions:raw.dimensions,skipped:raw.skipped,references:refs,
   ...(excluded?.length?{excluded}:{}),...(raw.include===true?{include:true}:{}),
   ...(['auto','none','display','hook'].includes(raw.fit)?{fit:raw.fit}:{})};
+}
+function zoneDetails({tillMode,entryWidth,clearHeight}){
+ const result={};
+ if(tillMode!=null){
+  if(!['order','ignore','reserve'].includes(tillMode))throw Error(uiText.badPlan);
+  result.tillMode=tillMode;
+ }
+ for(const [key,value,min,max] of [['entryWidth',entryWidth,.65,110],['clearHeight',clearHeight,2.6,8]]){
+  if(value==null)continue;
+  if(!Number.isFinite(value)||value<min||value>max)throw Error(uiText.badPlan);
+  result[key]=value;
+ }
+ return result;
 }
 function chosenRows(raw,part){
  const {selected}=raw;
@@ -206,7 +240,8 @@ export async function readProject(text,meshes){
       typeof original!=='boolean'||saved.include===true&&!cad.parts[index].candidates?.length||
       original&&!cad.parts[index].marks.length&&saved.include!==true||saved.plan?.cad||saved.sections)throw Error(uiText.badPlan);
    const section={...cad,active:index,original};
-   delete section.selected;Object.assign(section,chosenRows(saved,cad.parts[index]));
+   delete section.selected;delete section.tillMode;delete section.entryWidth;delete section.clearHeight;
+   Object.assign(section,chosenRows(saved,cad.parts[index]),zoneDetails(saved));
    if(saved.include===true)section.include=true;else delete section.include;
    if(['auto','none','display','hook'].includes(saved.fit))section.fit=saved.fit;else delete section.fit;
    if(legacy)upgradeCategories(saved);
@@ -250,6 +285,7 @@ function restoreDesign(data,library,local,section){
   opts.strategy=o.strategy;
  }
  if(o.showPegs!==undefined&&typeof o.showPegs!=='boolean')throw Error(uiText.badOptions);
+ if(o.packing!==undefined)opts.packing=checkedPacking(o.packing);
  if(o.showPegs===false)opts.showPegs=false;
  Object.assign(opts,library);
  const spec=site(plan,opts);

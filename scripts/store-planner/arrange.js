@@ -1,10 +1,10 @@
 import {MAX_RACKS} from './limits.js';
-import {accessories,isRound} from './drawn-layout.js';
+import {accessories,isRound,paperTolerance} from './drawn-layout.js';
 import {uiText} from './uiText.js';
 import {fixtures,specFor} from './fixtures.js';
 import {rackDef} from './models.js';
 import {routeMap} from './route.js';
-import {CATS,THEMES,placementOverlap,fits,inside,nearest,summarize,coversWindow} from './plan.js';
+import {CATS,THEMES,placementOverlap,fits,inside,nearest,summarize,coversWindow,dist} from './plan.js';
 
 const added=/^extra-[1-9]\d{0,3}$/;
 const pair=x=>Array.isArray(x)&&x.length===2&&x.every(n=>Number.isFinite(n)&&Math.abs(n)<=250);
@@ -23,15 +23,38 @@ export function createRack(m,key,cat){
  return {id:'extra-'+n,c:[...m.box.c],U:[1,0],w:def.w,d:def.d,size:def.h,levels:def.levels,cat,
   type,fixture:def.fixture?def.id:undefined,angle:0,placed:true,manual:true};
 }
+// 仅继承原图同一节、同一接缝的误差。移出原位、复制、旋转和新增货架仍需严格校验。
+function baseline(m,p){
+ const from=m.paperUnits?.get(p.id);
+ return from&&p.drawing===from.drawing&&p.w===from.w&&p.d===from.d&&
+  dist(p.U,from.U)<1e-7&&dist(p.c,from.c)<=paperTolerance+1e-7?from:null;
+}
+function inherited(before,after,margin){
+ // 二分查原接缝能提供的余量，不能把全图允许的 25 mm 当作每次移动的增量。
+ let lo=-paperTolerance,hi=margin;
+ if(before(lo)||!before(hi))return false;
+ for(let i=0;i<19;i++){
+  const s=(lo+hi)/2;
+  if(before(s))hi=s;else lo=s;
+ }
+ return !after(lo);
+}
+const outside=(m,p,s)=>isRound(p)?!inside(m.outline,p.c)||nearest(m.outline,p.c).d<p.w/2+s:!fits(m.outline,p,s);
 export function obstruction(m,r){
  const otherParts=m.drawn?m.units.filter(t=>t.id!==r.id).flatMap(accessories):[];
  for(const p of [r,...accessories(r)]){
-  const within=isRound(p)?inside(m.outline,p.c)&&nearest(m.outline,p.c).d>=p.w/2+.006:fits(m.outline,p,.006);
-  if(!within)return uiText.moveOutside;
+  const base=baseline(m,p);
+  if(outside(m,p,.006)&&!(base&&inherited(s=>outside(m,base,s),s=>outside(m,p,s),.006)))return uiText.moveOutside;
   if(coversWindow(m,p,r.size))return uiText.windowBlocked;
   if(m.openings.some(e=>placementOverlap(e.pad,p,.04)))return uiText.moveEntry;
-  if(m.blocks.some(b=>placementOverlap(b,p,.025)))return uiText.moveBlock;
-  if(m.units.some(t=>t.id!==r.id&&placementOverlap(t,p))||otherParts.some(t=>placementOverlap(t,p)))return uiText.moveOverlap;
+  if(m.blocks.some(b=>placementOverlap(b,p,.025)&&!(base&&
+    inherited(s=>placementOverlap(b,base,s),s=>placementOverlap(b,p,s),.025))))return uiText.moveBlock;
+  const collision=t=>{
+   if(t.id===r.id||!placementOverlap(t,p))return false;
+   const peer=base&&baseline(m,t);
+   return !peer||!inherited(s=>placementOverlap(peer,base,s),s=>placementOverlap(t,p,s),0);
+  };
+  if(m.units.some(collision)||otherParts.some(collision))return uiText.moveOverlap;
  }
  return '';
 }
@@ -123,4 +146,14 @@ export function restorePlacements(m,edits){
   if(warning)throw Error(warning);
  }
  return revise(m,units,dropped.slice());
+}
+
+// 减列预览与普通手调共用验碰撞、可达性、撤销和项目恢复规则。
+export function reduceRuns(model,removed,moved){
+ const omit=new Set(removed.map(r=>r.id)),update=new Map(moved.map(r=>[r.id,position(r)]));
+ if(!omit.size||!update.size||!model.units.filter(r=>r.type==='island').length||
+  [...removed,...moved].some(r=>!r.drawing||r.type!=='island'||!model.units.some(u=>u.id===r.id&&u.type==='island')))throw Error(uiText.badPlan);
+ const units=model.units.filter(r=>!omit.has(r.id)).map(r=>update.get(r.id)||r),candidate={...model,units};
+ for(const r of update.values())if(omit.has(r.id)||obstruction(candidate,r))throw Error(uiText.badPlan);
+ return revise(model,units,[...(model.dropped||[]),...Array.from(omit).filter(id=>!added.test(id))]);
 }

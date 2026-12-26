@@ -17,7 +17,9 @@ export function stockList(set){
   const label=rackLabel(rack,i+1),layers=new Map(),sample=slots(m,rack);
   const pending=rack.cat===UNASSIGNED,conflict=!!m.review?.bad.has(rack.id);
   const extra=showsHanging(rack,m.config)?pegCount(rack):0;
-  for(const {item,level} of sample.output){
+  const mounted=m.inventory.pegs?.get(rack.id);
+  const content=mounted?sample.output.concat(mounted.output):sample.output;
+  for(const {item,level,pack,row} of content){
    let line=products.get(item.id);
    if(!line){
     line={item,qty:0,racks:new Set()};
@@ -25,15 +27,15 @@ export function stockList(set){
    }
    line.qty++;line.racks.add(label.number);
    const key=(level+1)+':'+item.id;
-   if(!layers.has(key))layers.set(key,{item,level:level+1,qty:0});
+   if(!layers.has(key))layers.set(key,{item,level:level+1,qty:0,...(pack?{hook:row+1}:{})});
    layers.get(key).qty++;
   }
-  total+=sample.output.length;hanging+=extra;
-  const warnings=[pending&&t.pendingDisplay,conflict&&t.conflicts,
+  total+=content.length;hanging+=extra;
+  const warnings=[mounted&&format(t.hungCount,mounted.output.length,mounted.free),...new Set(mounted?.issues.values()),pending&&t.pendingDisplay,conflict&&t.conflicts,
    sample.empty.length&&format(t.emptyLayers,sample.empty.join(', ')),
    sample.ends&&format(t.endOnly,sample.ends)].filter(Boolean);
   return {rack,number:label.number,batch:batches.get(rack.id),category:CATS[rack.cat].name,
-   fixture:fixtureLine(rack),qty:sample.output.length,hanging:extra,
+   fixture:fixtureLine(rack),qty:content.length,hanging:extra,
    layers:[...layers.values()].sort((a,b)=>a.level-b.level),empty:sample.empty,warnings};
  });
  if(rows.length!==set.common.unitCount||rows.some(r=>!r.batch)||
@@ -58,17 +60,18 @@ export function stockWorkbook(list,image){
  const {model:m,rows,total,hanging,section,edition}=list;
  const context=[t.exportEdition+': '+edition,m.area+' m²',section,format(t.rackTotal,rows.length)].filter(Boolean).join('  ·  ');
  const sizes=[t.widthMm,t.depthMm,t.heightMm];
- const review=[t.stockSample+': '+total,t.stockHooks+': '+hanging,t.stockLimit].join('   ·   ');
+ const quantity=m.inventory.pegs?.size?t.displayQty:t.stockSample;
+ const review=[quantity+': '+total,t.stockHooks+': '+hanging,t.stockLimit].join('   ·   ');
  const fixtures=bill(m).map(({name,code,qty,dims,rack})=>
   [code,name,dims.join(' × '),qty,[rack.estimated&&t.heightEstimate,rack.mount&&format(t.mixedEstimate,rack.levels,rack.mount.count)].filter(Boolean).join(' · '),null,null]);
- if(m.info.cash)fixtures.push(['—',t.checkout,'—',m.info.cash,'',null,null]);
+ if(m.info.cash)fixtures.push(['—',m.pendingTill?t.reserveTill:t.checkout,'—',m.info.cash,'',null,null]);
  for(const item of endList(m))fixtures.push(['—',t.endAccessory,item.size,item.qty,t[item.basis],null,null]);
  const shelves=[],levels=[];
  for(const r of rows){
   const {rack,fixture:f,number,batch,category}=r;
   shelves.push([number,batch,f.code,f.name,category,...f.dims,r.qty,r.hanging,rack.ends?.length||0,
    [...r.warnings,rack.estimated&&t.heightEstimate].filter(Boolean).join(' · '),null]);
-  for(const layer of r.layers)levels.push([number,batch,category,layer.level,layer.item.id,layer.item.name,layer.qty,null]);
+  for(const layer of r.layers)levels.push([number,batch,category,layer.hook?t.hookLine+' '+layer.hook:layer.level,layer.item.id,layer.item.name,layer.qty,null]);
   for(const level of r.empty)levels.push([number,batch,category,level,'—',format(t.emptyLayers,level),0,null]);
   if(!r.layers.length&&!r.empty.length)levels.push([number,batch,category,'—','—',r.warnings.join(' · ')||t.emptyShelf,0,null]);
  }
@@ -79,10 +82,10 @@ export function stockWorkbook(list,image){
    headers:[t.modelCode,t.modelType,t.dimensions+' (mm)',t.plannedQty,t.stockReview,t.stockOrder,t.stockNotes],rows:fixtures},
   {name:t.stockMap,hint:t.verifySite,widths:Array(10).fill(16),image},
   {name:t.stockByRack,hint:review,widths:[17,15,20,30,27,16,16,16,20,19,19,48,26],input:1,alert:11,
-   headers:[t.rackNo,t.stockBatch,t.modelCode,t.modelType,t.category,...sizes,t.stockSample,t.stockHooks,t.endAccessory,t.stockReview,t.stockNotes],rows:shelves},
+   headers:[t.rackNo,t.stockBatch,t.modelCode,t.modelType,t.category,...sizes,quantity,t.stockHooks,t.endAccessory,t.stockReview,t.stockNotes],rows:shelves},
   {name:t.stockSummary,hint:t.stockComment,widths:[22,30,28,16,16,16,20,22,43,22,28],input:2,
-   headers:[t.modelCode,t.stockGoods,t.category,...sizes,t.stockSample,t.stockRackCount,t.stockNumbers,t.stockOrder,t.stockNotes],rows:goods},
+   headers:[t.modelCode,t.stockGoods,t.category,...sizes,quantity,t.stockRackCount,t.stockNumbers,t.stockOrder,t.stockNotes],rows:goods},
   {name:t.stockLevelsList,hint:review,widths:[18,16,28,16,24,40,24,34],input:1,
-   headers:[t.rackNo,t.stockBatch,t.category,t.stockLevel,t.modelCode,t.stockGoods,t.stockSample,t.stockNotes],rows:levels}
+   headers:[t.rackNo,t.stockBatch,t.category,t.stockLevel,t.modelCode,t.stockGoods,quantity,t.stockNotes],rows:levels}
  ],context);
 }

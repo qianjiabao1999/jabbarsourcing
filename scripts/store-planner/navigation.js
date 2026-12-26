@@ -50,7 +50,7 @@ export function navigation(get,jump){
  function go(key,index){
   if(key!=='inside'&&!target)return;
   recent.set(current.model,target?String(rows.indexOf(target)+1):'');
-  dlg.close();jump(key,key==='inside'?index:target);
+  dlg.close();jump(key,key==='inside'?index:target,target);
  }
  search.oninput=update;
  search.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();go('plan')}};
@@ -97,19 +97,40 @@ export function navigation(get,jump){
   more.dataset.end=String(end);
   more.firstElementChild.style.transform=end!==rtl?'rotate(180deg)':'';
  }
- new ResizeObserver(position).observe(spots);
+ new ResizeObserver(()=>{
+  position();
+  const active=spots.querySelector('button[aria-pressed=true]');
+  if(!active||spots.hidden)return;
+  const b=active.getBoundingClientRect(),r=spots.getBoundingClientRect();
+  if(b.left<r.left||b.right>r.right)spots.scrollLeft+=(b.left+b.right-r.left-r.right)/2;
+ }).observe(spots);
  spots.addEventListener('scroll',position,{passive:true});
  more.onclick=()=>{
   if(more.dataset.end==='true')spots.scrollLeft=0;
-  else spots.scrollBy({left:(getComputedStyle(spots).direction==='rtl'?-1:1)*Math.max(44,spots.clientWidth*.8)});
+  else spots.scrollBy({left:(getComputedStyle(spots).direction==='rtl'?-1:1)*Math.max(44,small.matches?spots.clientWidth+4:spots.clientWidth*.8)});
  };
- toggle.onclick=()=>{
-  const on=toggle.getAttribute('aria-expanded')!=='true';
-  toggle.setAttribute('aria-expanded',String(on));$('walk').hidden=!on;
- };
+ const pad=$('walk'),small=matchMedia('(max-width:860px), (max-height:540px)');
+ let idle,using=false;
+ function keys(on){
+  toggle.setAttribute('aria-expanded',String(on));pad.hidden=!on;
+  schedule();
+ }
+ function schedule(){
+  clearTimeout(idle);
+  if(!small.matches||pad.hidden||using)return;
+  idle=setTimeout(()=>{
+   if(!using&&!pad.querySelector(':focus-visible')&&small.matches&&!pad.hidden)keys(false);
+  },4600);
+ }
+ pad.addEventListener('pointerdown',()=>{using=true;clearTimeout(idle)});
+ for(const event of ['pointerup','pointercancel','lostpointercapture'])pad.addEventListener(event,()=>{using=false;schedule()});
+ pad.addEventListener('focusout',schedule);
+ small.addEventListener('change',schedule);
+ toggle.onclick=()=>keys(toggle.getAttribute('aria-expanded')!=='true');
  return inside=>{
   toggle.hidden=spots.hidden=!inside;
   $('walk').hidden=!inside||toggle.getAttribute('aria-expanded')==='false';
+  using=false;schedule();
   if(!inside)more.hidden=true;else requestAnimationFrame(position);
  };
 }

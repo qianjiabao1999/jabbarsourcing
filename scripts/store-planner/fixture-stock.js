@@ -1,11 +1,11 @@
 import {fixtures} from './fixtures.js';
-import {PRODUCTS,stock,presentation,assortment,UNASSIGNED} from './models.js';
+import {PRODUCTS,shelfCatalog,presentation,assortment,UNASSIGNED} from './models.js';
 import {overlap,footprint} from './plan.js';
 
 // 挂钩位是柜体规格，示意挂品是单独的渲染层，均不计入可采购商品数量。
 export const hookRows=6,hooksPerRow=8,hookCount=hookRows*hooksPerRow;
 export const pegCount=rack=>rack.fixture==='real_hook'?hookCount:rack.mount?.count??0;
-export const showsHanging=(rack,config)=>pegCount(rack)>0&&config.showPegs!==false&&rack.cat!==UNASSIGNED;
+export const showsHanging=(rack,config)=>pegCount(rack)>0&&config.showPegs!==false&&rack.cat!==UNASSIGNED&&!(config.packing&&PRODUCTS.some(p=>p.cat===rack.cat&&config.packing[p.id]));
 // 以毫米记录各层可用范围及逐层立管坐标。坐标由校正后的实物网格截面复核，+Z 指向顾客。
 const cross=(xs,zs)=>xs.flatMap(x=>zs.map(z=>[x,z]));
 const guides={
@@ -113,9 +113,9 @@ export function positions(id,category,catalog,density=2,variant=0){
   const types=[];
   for(let j=0;j<3;j++){
    const p=catalog[category*3+(i+j+variant)%3];
-   if(p.h+6<=rule.clearance)types.push(p);
+   if(!p.hangOnly&&p.h+6<=rule.clearance)types.push(p);
   }
-  const small=catalog.find(p=>p.smallItem&&p.cat===category);
+  const small=catalog.find(p=>!p.hangOnly&&p.smallItem&&p.cat===category);
   if(small&&small.h+6<=rule.clearance)types.push(small);
   const start=output.length;
   if(f.wall||f.key==='center')onShelf(level,types,density,f.key);
@@ -138,7 +138,7 @@ export function positions(id,category,catalog,density=2,variant=0){
 
 // 清单不依赖绘制精度或 WebGL。每种架型与品类仅排一次，按实际摆放节数累加。
 export function fixtureInventory(model){
- const catalog=PRODUCTS.map(p=>stock(model.config.custom,p.id));
+ const catalog=shelfCatalog(model.config);
  const rows=new Map(),counts=new Map(),shortages=[];
  let misses=0;
  for(const rack of model.units){

@@ -29,7 +29,7 @@ export function showLayouts(designs,original,select,goals=false){
   const list=make('dl'),counts=goals?[
    [uiText.plannedQty,model.info.count],
    [uiText.featureCount,model.units.filter(special).length],
-   [uiText.checkout,model.info.cash],
+   [model.pendingTill?uiText.tillFound:uiText.checkout,model.info.cash],
    [uiText.orientation,uiText[model.config.direction]],
    [uiText.storeClearance,model.facing?model.facing.d.toFixed(3)+' m':'—']
   ]:[

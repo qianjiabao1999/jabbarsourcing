@@ -101,21 +101,21 @@ export function stockMap(locate,edit,quote){
   const meta=el('small','');
   meta.append(tag,' · ',size);
   if(rack.estimated)meta.append(' · '+t.heightEstimate);
-  const summary=el('small',[t.stockSample+': '+qty,hanging&&t.stockHooks+': '+hanging,list.batches>1&&t.stockBatch+' '+row.batch].filter(Boolean).join('  ·  '));
+  const summary=el('small',[(row.layers.some(v=>v.hook)?t.displayQty:t.stockSample)+': '+qty,hanging&&t.stockHooks+': '+hanging,list.batches>1&&t.stockBatch+' '+row.batch].filter(Boolean).join('  ·  '));
   if(!pending&&product&&product.racks.has(number)){
    summary.prepend(el('b',product.item.name+' × '+onRack(row,product).qty),' · ');
   }
   info.append(heading,meta,summary);
   canvas.setAttribute('aria-label',t.stockMap+' · '+heading.textContent+' · '+category);
   if(warnings.length)layers.append(el('p',warnings.join(' · ')));
-  for(const {item,level,qty} of row.layers){
+  for(const {item,level,qty,hook} of row.layers){
    const line=el('div','');
    const same=product?.item.id===item.id;
    if(same)line.setAttribute('aria-current','true');
    const button=el('button','');
    button.type='button';button.dataset.product=item.id;
    button.title=same?t.byLocation:format(t.sameProduct,item.name);
-   button.append(el('small',t.stockLevel+' '+level),el('span',item.name),el('bdi','× '+qty),icon('right'));
+   button.append(el('small',hook?t.hookLine+' '+hook:t.stockLevel+' '+level),el('span',item.name),el('bdi','× '+qty),icon('right'));
    button.onclick=()=>{
     if(!list)return;
     if(!same){

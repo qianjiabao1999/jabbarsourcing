@@ -1,6 +1,7 @@
 import {MAX_AREA,MAX_RACKS} from './limits.js';
 // 只有尺寸链和实物边线同时成立时才进入原图模式。计算全部在本机进行，
 // 不保存 PDF 文件名、原始文字、图片或操作流。
+import {checkoutMark,pairedLeaves,roomLabels} from './cad-details.js';
 import {dimensionScale} from './dimension-scale.js';
 import {stairBays} from './cad-stairs.js';
 import {cabinetMarks} from './cabinet-marks.js';
@@ -197,6 +198,10 @@ function zone(page,section,scale,factor,excluded,remaining){
  if(door.landing)door.landing=door.landing.map(pos);
  const marks=section.list.map(r=>({...r,x:pos(r.x,0),y:pos(r.y,1)}));
  const part={area,rect,outline:P.map(p=>p.map(pos)),blocks:blocks.map(b=>b.map(pos)),door,marks};
+ const opening=pairedLeaves(page,P,k,door);
+ if(opening){door.t=opening.t;door.fixed=opening.fixed;part.swing=opening.depth}
+ const till=checkoutMark(page,P,k,racks,blocks.map(rectOf));
+ if(till)part.till={...till,x:pos(till.x,0),y:pos(till.y,1)};
  const candidates=repeated(page,P,k,section.list,remaining.n);
  if(candidates.length){
   part.candidates=candidates.map(r=>({...r,x:pos(r.x,0),y:pos(r.y,1)}));
@@ -249,6 +254,7 @@ export function recognize(page,factor){
   }
  }
  if(!parts.length&&!excluded.length)return;
+ roomLabels(page,parts,scale.k,factor);
  const skipped=labels.hits.length+labels.missed.length-parts.reduce((s,p)=>s+p.marks.length,0);
  return {parts,active:0,fit:'auto',original:!!parts[0]?.marks.length,dimensions:scale.matched.length,skipped,references:references(page.words),
   ...(excluded.length?{excluded}:{})};

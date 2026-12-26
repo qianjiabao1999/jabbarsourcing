@@ -191,11 +191,15 @@ export function site(plan,options){
   const center=mix(a,b,d.t);
   const pad={c:plus(center,mul(perpendicular(U),.72)),w:d.width,d:1.44,U,type:'entry'};
   if(d.landing&&!fits(m.outline,pad))throw Error(uiText.entranceWall);
+  const part=plan.cad?.parts[plan.cad.active];
+  const swing=!d.landing&&d===door&&part?.swing&&d.edge===part.door.edge&&Math.abs(d.t-part.door.t)<.001?
+   {c:plus(center,mul(perpendicular(U),part.swing/2)),w:d.width,d:part.swing,U}:null;
+  if(swing&&swing.d>pad.d){pad.d=swing.d;pad.c=swing.c}
   const marks=plan.blocks.filter((_,i)=>overlap(blocks[i],pad,.025));
   if(marks.length)throw Object.assign(Error(uiText.obstruction),{
    blocked:{marks,entry:footprint(pad).map(m.toScreen)}
   });
-  return {...d,center,pad};
+  return {...d,center,pad,swing};
  });
  for(const [i,d] of openings.entries())for(const q of openings.slice(i+1)){
   if(q.edge===d.edge&&dist(q.center,d.center)<(d.width+q.width)/2)throw Error(uiText.doorOverlap);
@@ -335,6 +339,9 @@ export function layout(plan,opts={}){
  if(m.assumedRoom&&plan.room)m.customRoom=true;
  if(plan.cad){
   const current=plan.cad.parts[plan.cad.active];
+  m.roomHeight=plan.cad.clearHeight??current.height;
+  m.heightConfirmed=!!plan.cad.clearHeight;
+  m.entryConfirmed=!!door.fixed&&plan.cad.entryWidth===door.fixed;
   m.part=plan.cad.active+1;m.parts=plan.cad.parts.length;
   m.excludedCount=plan.cad.excluded?.length||0;
   if(plan.cad.original)m.unconfirmed=plan.cad.include?
@@ -364,6 +371,8 @@ export function layout(plan,opts={}){
    const U=mul(r.U,-1);
    if(reachable({...r,U})){r.U=U;r.angle=Math.atan2(U[1],U[0])}
   }
+  // 只从本次校准过的图纸重建基准，不接受存档自报的豁免范围。
+  result.paperUnits=new Map(result.units.map(r=>[r.id,{...r,c:[...r.c],U:[...r.U]}]));
   return summarize(result);
  }
  const real=o.series!=='classic',mixed=o.series==='real';

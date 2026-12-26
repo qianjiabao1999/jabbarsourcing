@@ -121,6 +121,6 @@ export function displayDrawing(cad,rotation,width,height){
    const [x,y]=local([r.x,r.y]),[u,v]=turn([r.u,r.v]);
    return {...r,x,y,u,v};
   };
-  return {...p,rect,door,marks:p.marks.map(rotateMark),...(p.candidates?{candidates:p.candidates.map(rotateMark)}:{}),outline:p.outline.map(local),blocks:p.blocks.map(b=>pair(local(b),local(b.slice(2))))};
+  return {...p,rect,door,...(p.till?{till:rotateMark(p.till)}:{}),marks:p.marks.map(rotateMark),...(p.candidates?{candidates:p.candidates.map(rotateMark)}:{}),outline:p.outline.map(local),blocks:p.blocks.map(b=>pair(local(b),local(b.slice(2))))};
  })};
 }

@@ -71,6 +71,45 @@ function pair(p,s,near,k,turn){
  }
  return choice;
 }
+// 仅采用同心、两两相对且四条边能组成一圈的线段；圆角留下的缺口应相等。
+// 无法可靠配对的内圈不参与估算，以免把标注线、货品或台脚当成新层板。
+function tableTiers(e,s,near,k){
+ const dirs=[[],[]];
+ for(const l of near){
+  if(l.solid||l.l<k*.15)continue;
+  const x=(l.x-e.x)/k,y=(l.y-e.y)/k,a=x*e.u+y*e.v,b=y*e.u-x*e.v;
+  const angle=Math.abs(l.u*e.u+l.v*e.v);
+  const across=angle<.012,along=angle>.9999;
+  if(!along&&!across||Math.abs(along?a:b)>.012)continue;
+  const offset=along?b:a;
+  if(Math.abs(offset)>(along?s.d:s.w)*.5+.012||Math.abs(offset)<.12)continue;
+  const dir=dirs[along?0:1];
+  if(dir.length>64)return;
+  dir.push({offset,len:l.l/k,color:l.color});
+ }
+ const [depths,widths]=dirs.map(edges=>edges.flatMap(a=>{
+  if(a.offset<0)return [];
+  const b=edges.find(b=>b.color===a.color&&Math.abs(a.offset+b.offset)<.012&&Math.abs(a.len-b.len)<.012);
+  return b?[{size:a.offset-b.offset,len:(a.len+b.len)/2,color:a.color}]:[];
+ }));
+ const rings=[];
+ for(const a of widths)for(const b of depths){
+  const dx=a.size-b.len,dy=b.size-a.len;
+  if(a.color!==b.color||Math.min(dx,dy)<-.012||Math.max(dx,dy)>.45||Math.abs(dx-dy)>.018)continue;
+  if(!rings.some(([w,d])=>Math.abs(w-a.size)<.012&&Math.abs(d-b.size)<.012))rings.push([a.size,b.size]);
+  if(rings.length>4)return;
+ }
+ rings.sort((a,b)=>b[0]-a[0]);
+ if(rings.length!==4||Math.abs(rings[0][0]-s.w)>.018||Math.abs(rings[0][1]-s.d)>.018||s.h&&s.h<.8)return;
+ const tiers=[[s.w,s.d]];
+ for(const ring of rings.slice(1)){
+  // 矢量线框存在约数毫米的画线误差，量测结果四舍五入至厘米。
+  const size=ring.map(n=>Math.round(n*100)/100);
+  if(size.some((v,i)=>v>tiers.at(-1)[i]-.04))return;
+  tiers.push(size);
+ }
+ return tiers;
+}
 function fit(p,s,lines,boxes,k){
  const outline=boxes.find(b=>b.closed&&!b.arc&&b.corners===4&&Math.hypot(b.x-p.x,b.y-p.y)<k*.13&&
   Math.abs(s.w-Math.max(b.w,b.h)/k)<.018&&Math.abs(s.d-Math.min(b.w,b.h)/k)<.018);
@@ -105,7 +144,8 @@ function fit(p,s,lines,boxes,k){
   }
  }
  const {x,y,u,v}=e;
- return {...s,x,y,u,v};
+ const tiers=s.kind==='table'&&tableTiers(e,s,lines,k);
+ return {...s,x,y,u,v,...(tiers?{tiers}:{})};
 }
 // 用途只保留受限的类别，不保存图纸中的名称、客户信息或其它任意文字。
 // 只合并字高、方向、基线和距离匹配的拆字，不能把相邻柜位的文字串起来。

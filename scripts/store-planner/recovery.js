@@ -48,7 +48,7 @@ function tile(row,active){
  return wrap;
 }
 
-export function recovery(get,accept,notify,fail){
+export function recovery(get,accept,notify,fail,forgetCart){
  const manager=$('draft-manager'),toggle=$('draft-enabled'),label=$('draft-open'),panel=$('draft-notice');
  const choice=$('save-choice'),pausedHere='jabbar.planner.pauseHere';
  let db,bundled,active,previous,assets,last=null,busy=false,seq=0,ready=false;
@@ -76,6 +76,7 @@ export function recovery(get,accept,notify,fail){
  const hide=()=>{panel.hidden=true;previous=null};
  const error=()=>display(uiText.draftError);
  function reset(){
+  forgetCart?.();
   seq++;generation++;active=assets=last=revision=activeImage=null;committed=fork=false;
   try{sessionStorage.removeItem(marker);sessionStorage.removeItem(copyMarker)}catch{}
   status();

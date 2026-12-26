@@ -80,7 +80,7 @@ export function numberedCanvas(list){
  g.fillStyle='white';g.fillRect(0,0,width,height);
  text(g,t.stockMap,x,72,52,'#103e40',align,800,width*.45);
  text(g,['Jabbar Sourcing',list.edition].join('  /  '),opposite,72,37,'#106a62',rtl?'left':'right',700,width*.5);
- text(g,[m.parts>1&&list.section,'\u2066'+m.area+' m²\u2069',format(t.rackTotal,list.rows.length),m.info.cash&&t.checkout+' × '+m.info.cash].filter(Boolean).join('    ·    '),
+ text(g,[m.parts>1&&list.section,'\u2066'+m.area+' m²\u2069',format(t.rackTotal,list.rows.length),m.info.cash&&(m.pendingTill?t.tillFound:t.checkout)+' × '+m.info.cash].filter(Boolean).join('    ·    '),
   x,149,36,'#38555a',align,600,width-145);
  const w=width-112,h=height-492;
  g.save();g.translate(56,202);

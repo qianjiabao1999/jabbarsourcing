@@ -58,7 +58,7 @@ export function partSource({cad,sheet,name,pages,reviewScope},active){
  if(sheet)g.drawImage(sheet,x,y,w,h,0,0,w,h);
  const {outline,blocks,door}=part;
  const local={...cad,active};
- if(active!==cad.active){delete local.include;delete local.selected;if(local.fit)local.fit='auto'}
+ if(active!==cad.active){delete local.include;delete local.selected;delete local.tillMode;delete local.entryWidth;delete local.clearHeight;if(local.fit)local.fit='auto'}
  return {image,sheet,name,pages,reviewScope,cad:local,outline,blocks,door,
   confident:true,found:false,initialBlocks:blocks.length,isSample:false,refine:true};
 }

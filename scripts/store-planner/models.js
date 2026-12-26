@@ -43,6 +43,11 @@ export const base=id=>MODELS.find(x=>x.id===id);
 export const limits=id=>base(id)?.fixture?Object.fromEntries(['w','d','h'].map(k=>[k,[base(id)[k],base(id)[k]]])):base(id)?.special?{w:[900,900],d:[820,820],h:[1500,1500]}:id==='wall'?{w:[660,1350],d:[320,560],h:[1500,2150],levels:[3,7]}:
  id==='island'?{w:[660,1350],d:[640,1080],h:[1050,1900],levels:[2,6]}:{w:[50,410],d:[40,375],h:[45,450]};
 export const stock=(custom,id)=>({...base(id),...custom?.[id]});
+export const shelfCatalog=c=>PRODUCTS.map(p=>{
+ const item=stock(c.custom,p.id);
+ if(c.packing?.[p.id]?.mode==='hang')item.hangOnly=true;
+ return item;
+});
 export function checkSpec(id,v){
  const proto=base(id);
  if(!proto||!v||typeof v!=='object')throw Error(uiText.noModel);
@@ -100,8 +105,8 @@ export function pickSKU(library,k,t,len,d,height){
  const from=k*3;
  for(let j=0;j<3;j++){
   const p=library[from+((t+j)%3)];
-  if(p.w<=1000*len-8&&p.d<=1000*d-8&&p.h<=1000*height-10)return p;
+  if(!p.hangOnly&&p.w<=1000*len-8&&p.d<=1000*d-8&&p.h<=1000*height-10)return p;
  }
- const small=library.find(v=>v.cat===k&&v.smallItem);
+ const small=library.find(v=>v.cat===k&&v.smallItem&&!v.hangOnly);
  return small&&small.w<=1000*len-8&&small.d<=1000*d-8&&small.h<=1000*height-10?small:null;
 }
