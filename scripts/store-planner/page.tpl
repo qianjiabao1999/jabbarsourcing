@@ -101,9 +101,10 @@
     <div class="find-clearance">
      <button id="review-notes" class="action" aria-expanded="false" aria-controls="notes">{{t.viewNotices}}</button>
      <button id="cad-locate" class="action" hidden>{{t.cadLocate}}</button>
-     <button id="locate-aisle" class="action" hidden>{{t.locateAisle}}</button>
+     <button id="locate-aisle" class="action gap-link" hidden><i data-ic="map"></i><span></span></button>
      <button id="review-stock" class="action" aria-haspopup="dialog" hidden>{{t.stockCheck}}</button>
-     <button id="locate-gap" class="action" hidden><i data-ic="map"></i>{{t.locate}}</button>
+     <button id="locate-gap" class="action gap-link" hidden><i data-ic="map"></i><span></span></button>
+     <button id="locate-obstacle" class="action gap-link" hidden><i data-ic="map"></i><span></span></button>
      <button id="fix-gap" class="action" aria-haspopup="dialog" hidden>{{t.fixGap}}</button>
     </div>
    </div>
@@ -530,6 +531,7 @@
   <details id="quote-picks" hidden>
    <summary>{{t.pickTitle}} <bdi id="pick-count"></bdi></summary>
    <p id="pick-help"></p>
+   <p id="pick-unsaved" role="status" class="warn" hidden>{{t.pickUnsaved}}</p>
    <div class="pick-search">
     <input id="pick-search" type="search" autocomplete="off" aria-label="{{t.pickSearch}}" placeholder="{{t.pickSearch}}">
     <button id="pick-selected" type="button" class="bare" aria-pressed="false">{{t.pickSelected}}</button>

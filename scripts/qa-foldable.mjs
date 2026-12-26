@@ -223,6 +223,27 @@ async function exercise(browser, lang) {
     assert(crosses, lang + " 避让前输入框需位于折痕");
     await settle(page);
     await separated([".inquiry-additional-fields textarea"]);
+    const visibleField = (selector) => page.waitForFunction((key) => {
+      const n = document.querySelector(key);
+      if (n !== document.activeElement) return false;
+      const r = n.getBoundingClientRect();
+      return r.top >= 0 && r.bottom <= innerHeight + 1 &&
+        document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === n;
+    }, selector);
+    const note = "textarea[name=note]";
+    await page.fill(note, "Sample ".repeat(32));
+    for (const size of [[318, 756], [883, 644], cover]) {
+      await pose(size);
+      await visibleField(note);
+      assert.equal(await page.inputValue(note), "Sample ".repeat(32), lang + " 换屏后备注内容丢失");
+    }
+    for (const selector of [".site-nav-mobile-return-home", ".site-nav-language > summary"]) {
+      assert(await page.locator(selector).evaluate((n) => {
+        const line = document.createRange();
+        line.selectNodeContents(n);
+        return line.getClientRects().length === 1 && n.scrollWidth <= n.clientWidth + 1;
+      }), lang + " 外屏导航断词 " + selector);
+    }
     await pose(cover);
     assert.equal(await page.inputValue(product), "QA");
     assert.equal(await page.inputValue(contact), "qa@example.invalid");
@@ -232,8 +253,21 @@ async function exercise(browser, lang) {
     await page.waitForFunction(
       () => !document.querySelector("main").inert && document.querySelector("#loading").hidden,
     );
+    await pose([880, 390]);
+    if (lang === "de") {
+      assert(await page.locator(".intro h1").evaluate((el) =>
+        el.clientHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1), "德语横屏标题被拆分");
+    }
     await pose(book);
     await separated(["#stage", ".workspace aside", "#quote-plan", "#views", "#draft-open"]);
+    for (const [kind, value] of [["aisle", "1.218"], ["gap", "0.32"]]) {
+      const control = page.locator("#locate-" + kind);
+      assert((await control.textContent()).includes(value), lang + " 缺少测量对象对应的距离");
+      await control.click();
+      await page.locator("#flat").waitFor();
+      assert((await page.textContent("#notes")).includes(value), lang + " 图上定位的距离不一致");
+    }
+    await page.click("#views [data-view=orbit]");
     await page.click("#calibrate");
     await separated(["#edit .blueprint", "#edit .edit-side", "#edit #apply", "#edit #undo"]);
     await page.click("#edit [data-close]");
@@ -312,6 +346,23 @@ async function exercise(browser, lang) {
     }
     await separated(["#quote-cart", "#quote-review .list-scroll", "#quote-review [data-close]", "#quote-next"]);
     assert.equal(await page.textContent("#cart-total"), "47");
+    await page.locator("[data-cart-quantity=flask]").evaluate((n) => {
+      n.focus();
+      n.setSelectionRange(2, 2);
+    });
+    await pose(cover);
+    await visibleField(line);
+    await page.keyboard.type("5");
+    assert.equal(await page.inputValue(line), "475", lang + " 合屏后未接续光标");
+    await pose(book);
+    await visibleField(line);
+    await page.keyboard.press("Backspace");
+    assert.equal(await page.textContent("#cart-total"), "47", lang + " 展开后清单合计未同步");
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => !document.querySelector("main").inert && document.querySelector("#loading").hidden);
+    await page.click("#quote-plan");
+    assert(await page.isChecked("[data-pick-product=flask]"), lang + " 默认示例刷新后丢失选品");
+    assert.equal(await page.inputValue(line), "47", lang + " 默认示例刷新后丢失数量");
     const [form] = await Promise.all([context.waitForEvent("page"), page.click("#quote-next")]);
     await form.locator("#inquiry-plan-card").waitFor();
     assert.equal(form.url(), path + "inquiry/");

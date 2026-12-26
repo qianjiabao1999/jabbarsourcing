@@ -1134,7 +1134,8 @@ body.wide .placement-row{display:flex}
 @media(min-width:520px) and (max-width:1050px) and (orientation:landscape) and (max-height:540px){
  body:not(.wide) main.container-wide{width:calc(100% - 24px);display:grid;grid-template-columns:clamp(144px,23vw,185px) minmax(0,1fr);gap:6px 10px;align-items:start;padding-top:7px}
  body:not(.wide) main>.intro{grid-column:1;grid-row:1;display:block;padding:0;min-width:0}
- body:not(.wide) main .intro h1{font-size:18px;letter-spacing:-.02em}
+ body:not(.wide) main .intro>div:first-child{width:100%;max-width:none}
+ body:not(.wide) main .intro h1{font-size:18px;letter-spacing:-.02em;overflow-wrap:break-word;word-break:normal;text-wrap:balance}
  body:not(.wide) main .intro small,body:not(.wide) main .intro-actions svg{display:none}
  body:not(.wide) main .intro-actions{display:flex;flex-direction:column;align-items:stretch;gap:4px;margin-top:5px}
  body:not(.wide) main .intro-actions button{white-space:normal;padding:5px;min-height:46px;line-height:1.25}
@@ -1358,6 +1359,10 @@ body.wide .placement-row{display:flex}
 #feedback #fix-gap{margin-inline-start:auto;background:#78451e;color:white;border-color:transparent}
 #feedback #cad-locate{color:#932f18;background:#fff0e9;border-color:#ffcbb7}
 #feedback #review-notes[aria-expanded=true]{background:#f5dfbc}
+#feedback .gap-link{min-height:44px;gap:5px;overflow-wrap:anywhere}
+#feedback .gap-link bdi{font-weight:750;font-variant-numeric:tabular-nums;white-space:nowrap}
+#feedback .clear-gap{background:#f0faf6;border-color:#b7dbd1;color:#0d5b51}
+@media(max-width:860px){#feedback .gap-link svg{display:none}}
 #feedback .action:hover{box-shadow:inset 0 0 0 1px currentColor}
 @media(max-width:860px){
  #feedback .find-clearance{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr))}
@@ -1487,6 +1492,7 @@ body.wide .placement-row{display:flex}
 @media(max-width:440px){
  #feedback .find-clearance{grid-template-columns:1fr 1fr}
  #feedback .action{padding-inline:5px}
+ #feedback .find-clearance:has(#locate-aisle:not([hidden])):has(#locate-gap:not([hidden])):not(:has(:is(#cad-locate,#review-stock,#fix-gap,#locate-obstacle):not([hidden]))) #review-notes{grid-column:1/-1}
  #feedback .find-clearance:has(#review-stock:not([hidden])):has(#cad-locate:not([hidden])):has(#locate-aisle:not([hidden])):has(#locate-gap[hidden]) #fix-gap{grid-column:1/-1}
 }
 

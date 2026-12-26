@@ -454,12 +454,60 @@
     window.jabbarCaptureAttribution = captureAttribution;
   }
 
-  function keepNarrowFocusVisible(form) {
+  function keepInquiryFocusVisible(form) {
     var nav = document.querySelector("header.site-nav");
     var narrow = window.matchMedia && window.matchMedia("(max-width: 767px)");
     if (!nav || !narrow) return;
 
     var focusRevision = 0;
+    var viewport = window.visualViewport;
+    var frame, settled, layout;
+    // 换屏不一定触发 focusin。只对当前仍在编辑的字段，按可见视口和实际分屏边界纠偏。
+    function adjust(field) {
+      if (document.activeElement !== field || !field.isConnected || (viewport && viewport.scale !== 1)) return;
+      var bounds = field.getBoundingClientRect();
+      if (!bounds.width || !bounds.height) return;
+      var top = Math.max(nav.getBoundingClientRect().bottom, viewport ? viewport.offsetTop : 0) + 8;
+      var bottom = (viewport ? viewport.offsetTop + viewport.height : window.innerHeight) - 8;
+      var panes = window.viewport && window.viewport.segments;
+      var bands = panes && panes.length === 2 && panes[1].top > 0
+        ? [[top, Math.min(bottom, panes[0].bottom - 8)], [Math.max(top, panes[1].top + 8), bottom]]
+        : [[top, bottom]];
+      var shift;
+      bands.forEach(function (band) {
+        if (band[1] - band[0] < bounds.height) return;
+        var dy = Math.min(bounds.top - band[0], Math.max(0, bounds.bottom - band[1]));
+        if (scrollY + dy < -1 || scrollY + dy + innerHeight > document.documentElement.scrollHeight + 1) return;
+        if (shift === undefined || Math.abs(dy) < Math.abs(shift)) shift = dy;
+      });
+      if (Math.abs(shift) >= 1) window.scrollBy({ top:shift, behavior:"instant" });
+    }
+    function cancel() {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(settled);
+      if (layout) layout.disconnect();
+    }
+    function onResize() {
+      cancel();
+      var field = document.activeElement;
+      if (!form.contains(field) || !field.matches("input,textarea,select")) return;
+      frame = window.requestAnimationFrame(function () {
+        frame = window.requestAnimationFrame(function () { adjust(field); });
+      });
+      // 验证反馈可能在换屏后才改变表单高度。只在本次换屏的短暂重排期跟踪，主动滚动立即退出。
+      if (window.ResizeObserver) {
+        layout = new ResizeObserver(function () { adjust(field); });
+        layout.observe(form);
+        layout.observe(nav);
+        settled = window.setTimeout(cancel, 4000);
+      } else settled = window.setTimeout(function () { adjust(field); }, 260);
+    }
+    window.addEventListener("resize", onResize);
+    if (viewport) viewport.addEventListener("resize", onResize);
+    form.addEventListener("focusout", cancel);
+    ["pointerdown", "touchmove", "wheel"].forEach(function (type) {
+      window.addEventListener(type, cancel, { passive:true });
+    });
     form.addEventListener("focusin", function (event) {
       var field = event.target;
       var revision = ++focusRevision;
@@ -1791,7 +1839,7 @@
       updateStatusForDraftEdit();
       refreshDisclosureLabels();
     }, function () { return storePlan; });
-    keepNarrowFocusVisible(form);
+    keepInquiryFocusVisible(form);
 
     function analyticsParams(extra) {
       var params = {

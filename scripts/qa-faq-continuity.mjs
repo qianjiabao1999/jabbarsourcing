@@ -46,6 +46,7 @@ async function test(b, l) {
   try {
     await c.route("**/*",r=>{
       if (!["GET","HEAD"].includes(r.request().method())) { writes.push(r.request().method()); return r.abort(); }
+      if (new URL(r.request().url()).pathname.includes("/store-map/maplibre-gl-")) return r.abort();
       return new URL(r.request().url()).origin === base ? r.continue() : r.abort();
     });
     const p=await c.newPage(); p.setDefaultTimeout(10000); p.on("pageerror",e=>errors.push(String(e)));
@@ -75,11 +76,21 @@ async function test(b, l) {
     await quote.tap(); await p.waitForURL(base+root(next)+"inquiry/"); assert.equal(await back.getAttribute("href"),"../#reviews");
 
     // WebKit 深层遍历会丢 history.state；同一地址里两次选择不能以 URL 当成同一记录。
+    const visitMap = async (store, id) => {
+      if (l !== "zh" && l !== "ar") return;
+      await p.locator(".locator-viewport").evaluate(n=>n.scrollIntoView({block:"center",behavior:"instant"}));
+      if (store==="qichun") await p.locator("[data-view=cn]").tap();
+      await p.locator('.locator-pin[data-store="'+store+'"] .locator-tag').tap();
+      await p.locator("#"+id).evaluate(n=>n.scrollIntoView({block:"start",behavior:"instant"}));
+      await readAt(p,id);
+    };
     await p.goto(home+"#faq"); await ready(p); await readAt(p,"faq");
+    await visitMap("qichun","faq");
     await p.locator('[aria-controls="'+target+'"]').tap(); await readAt(p,target);
     await menu.locator("summary").tap(); await lang.tap(); await p.waitForURL(base+root(next)+"#"+target);
     await ready(p); await readAt(p,target);
     const second="faq-item-2", nextHome=base+root(next);
+    await visitMap("tbilisi",target);
     await p.locator('[aria-controls="'+second+'"]').tap(); await readAt(p,second);
     await quote.tap(); await p.waitForURL(nextHome+"inquiry/"); assert.equal(await back.getAttribute("href"),"../#"+second);
     for (const [operation,url,id] of [["goBack",nextHome+"#"+target,second],["goBack",home+"#faq",target],

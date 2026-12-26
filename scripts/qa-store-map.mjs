@@ -18,6 +18,10 @@ async function geometry(page, scope, label) {
     const tags = [...root.querySelectorAll(".locator-tag")].filter(visible);
     const controls = [...root.querySelectorAll(".locator-reset,.locator-source,.locator-zoom")];
     const issues = [];
+    for (const button of root.querySelectorAll(".locator-reset,.locator-zoom button")) {
+      const { width, height } = button.getBoundingClientRect();
+      if (width < 44 || height < 44) issues.push(["地图按钮触控范围过小", width, height]);
+    }
     const overlap = (a, b) =>
       Math.min(a.right, b.right) > Math.max(a.left, b.left) + 1 &&
       Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top) + 1;
@@ -182,6 +186,68 @@ async function run(browser, engine, phone, lang) {
       downloads.some((s) => s.includes("maplibre-gl-")),
       id,
     );
+    const tab = (scope) => root.locator("[data-view=" + scope + "]").click();
+    const city = async (store) => {
+      const row = root.locator('.locator-leaf[data-store="' + store + '"]');
+      await row.waitFor();
+      assert.equal(await row.getAttribute("aria-pressed"), "true", id + store);
+      assert.equal(await root.locator(".locator-pin[data-active=true]").getAttribute("data-store"), store, id);
+    };
+    const center = () => root.locator(".locator-viewport").evaluate((el) =>
+      el.scrollIntoView({ block: "center", behavior: "instant" }));
+    const pick = async (store) => {
+      await center();
+      await root.locator('.locator-pin[data-store="' + store + '"] .locator-tag').click();
+      await city(store);
+    };
+    await pick("songjiang");
+    await tab("world");
+    await pick("kano");
+    await tab("cn");
+    await city("songjiang");
+    await tab("world");
+    await tab("world");
+    await city("kano");
+    await reset.click();
+    assert.equal(await root.locator(".locator-leaf[aria-pressed=true]").count(), 0, id);
+    await pick("tbilisi");
+    await tab("cn");
+    await pick("qichun");
+    await center();
+    const home = new URL(page.url());
+    await page.locator('header.site-nav a[href="inquiry/"]:visible').click();
+    await page.waitForURL(new URL("inquiry/", home).href);
+    if (phone) {
+      const back = page.locator("a.site-nav-mobile-return-home:visible");
+      assert.equal(await back.getAttribute("href"), "../#store-network", id);
+      await back.click();
+      await page.waitForURL(home.href + "#store-network");
+    } else await page.goBack();
+    await city("qichun");
+    await page.waitForFunction(() => window.jabbarHomeReading() === "store-network");
+    await tab("world");
+    await city("tbilisi");
+    await center();
+    await page.locator(".site-nav-language:visible summary").click();
+    const target = (lang === "zh" ? "/en/" : "/") + "#store-network";
+    await page.locator('.site-nav-language:visible a[href="' + target + '"]').click();
+    await page.waitForURL(base + target);
+    await city("tbilisi");
+    await tab("cn");
+    await city("qichun");
+    // 双重后退时，即使浏览器没有恢复 history.state，不同页面也不能复用最后一个城市。
+    if (lang === "zh" || lang === "ar") {
+      await pick("songjiang");
+      await center();
+      await page.locator('header.site-nav a[href="inquiry/"]:visible').click();
+      await page.waitForURL(new URL("inquiry/", base + target).href);
+      await page.goBack();
+      await city("songjiang");
+      await page.goBack();
+      await city("tbilisi");
+      await page.goForward();
+      await city("songjiang");
+    }
     assert.deepEqual(external, [], id);
     assert.deepEqual(errors, [], id);
   } finally {

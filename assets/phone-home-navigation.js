@@ -7,9 +7,9 @@
   const chapters = links.map(link => [link, document.getElementById(link.hash.slice(1))])
     .filter(([, section]) => section);
   if (!chapters.length) return;
-  const media = matchMedia("(max-width: 767px), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse)");
+  const media = window.jabbarReadingEntry?.phone || matchMedia("(max-width: 767px)");
   let frame = 0, observer, current = null, swipeTimer;
-  const reading = [...document.querySelectorAll("#services,#how-it-works,#reviews,#faq,#social-accounts,.site-footer")].reverse();
+  const reading = [...document.querySelectorAll("#services,#store-network,#how-it-works,#reviews,#faq,#social-accounts,.site-footer")].reverse();
   let seeking, side;
   const distance = () => seeking.getBoundingClientRect().top - parseFloat(getComputedStyle(seeking).scrollMarginTop);
   function aim(hash) {
@@ -45,12 +45,14 @@
   });
   window.jabbarHomeReading = function () {
     const id = location.hash.slice(1);
-    if (!media.matches || seeking?.id === id && side * distance() > 4) return id;
+    if (seeking?.id === id && side * distance() > 4) return id;
+    if (window.jabbarMapReading?.()) return "store-network";
+    if (!media.matches) return id === "store-network" ? "" : id;
     const top = header.getBoundingClientRect().bottom, line = top + Math.min(90, innerHeight / 5);
     const title = id && id !== "team" && document.getElementById(id)?.getBoundingClientRect().top;
     if (title >= top && title <= innerHeight * .45) return id;
     const section = scrollY > 1 && reading.find(el => el.getBoundingClientRect().top <= line);
-    return section ? section.id || "contact" : location.hash === "#team" ? "team" : "";
+    return section ? section.id || "contact" : id === "team" ? id : "";
   };
 
   function reveal(link) {
@@ -83,7 +85,7 @@
       const box = section.getBoundingClientRect();
       return box.top <= line && box.bottom > line;
     });
-    if (window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2) {
+    if (scrollY + innerHeight >= document.documentElement.scrollHeight - 2) {
       let lowest = -Infinity;
       for (const chapter of chapters) {
         const box = chapter[1].getBoundingClientRect();

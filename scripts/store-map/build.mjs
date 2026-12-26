@@ -6,7 +6,7 @@ import { build } from "esbuild";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const read = (file) => readFileSync(root + file, "utf8");
-const version = "locations-20261226b";
+const version = "locations-20261226c";
 const template = read("scripts/store-map/section.html").trim();
 const locations = JSON.parse(read("scripts/store-map/locations.json"));
 const [header, ...rows] = read("scripts/store-map/labels.tsv")

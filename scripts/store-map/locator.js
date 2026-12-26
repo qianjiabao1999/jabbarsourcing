@@ -105,8 +105,57 @@
     else describe(scope ? [t.china] : [t.overall, t.world], stores(rows.length) + " · " + t.cityOnly);
     paint();
   }
-  function startScope(next) {
+  // 只记公开地图的稳定 ID 和视角；客户资料与询价目的地不参与地图恢复。
+  const mapKey = "jabbarStoreMapV1", views = [];
+  let camera;
+  window.jabbarMapReading = () => {
+    const { top, bottom } = root.getBoundingClientRect();
+    const line = (innerHeight + (document.querySelector(".site-nav")?.getBoundingClientRect().bottom || 0)) / 2;
+    return top <= line && bottom >= line;
+  };
+  function snapshot() {
+    const view = { id: rows[selected]?.id, group: expanded, mode: geoState };
+    if (geoState === "moving") {
+      const { center, zoom } = map ? { center: map.getCenter().toArray(), zoom: map.getZoom() } : viewParams();
+      view.camera = [center[0], center[1], zoom];
+    }
+    views[scope] = view;
+  }
+  // 深层前进/后退时一些浏览器不保留 history.state。按历史条目区分同一 URL 的不同门店。
+  function entry(state) {
+    const id = window.navigation?.currentEntry?.key;
+    if (!id) return;
+    const key = mapKey + "Entries";
+    const list = JSON.parse(sessionStorage.getItem(key) || "[]");
+    if (!state) return list.find(([k]) => k === id)?.[1];
+    const keep = list.filter(([k, v]) => k !== id && Date.now() - v.at < 1800000);
+    sessionStorage.setItem(key, JSON.stringify([[id, state], ...keep.slice(0, 11)]));
+  }
+  function remember(updateEntry = true) {
+    const reading = window.jabbarMapReading();
+    if (!reading && (!updateEntry || !views.length && geoState === "all")) return;
+    snapshot();
+    const state = { scope, views, at: Date.now(), reading };
+    if (updateEntry) {
+      try { history.replaceState({ ...history.state, [mapKey]: state }, ""); } catch {}
+      try { entry(state); } catch {}
+    }
+    try { if (state.reading) sessionStorage.setItem(mapKey, JSON.stringify(state)); } catch {}
+  }
+  function previous() {
+    try {
+      const nav = performance.getEntriesByType("navigation")[0]?.type;
+      const handoff = location.hash === "#" + root.id && document.referrer && new URL(document.referrer).origin === location.origin;
+      const back = nav === "back_forward" || nav === "reload";
+      const state = history.state?.[mapKey] || (back && entry()) ||
+        ((handoff || back && !location.hash && !window.navigation) && JSON.parse(sessionStorage.getItem(mapKey)));
+      if (state && [0, 1].includes(state.scope) && Array.isArray(state.views) && state.views.length <= 2 &&
+          Number.isFinite(state.at) && state.at <= Date.now() && Date.now() - state.at < 1800000) return state;
+    } catch {}
+  }
+  function startScope(next, view) {
     closeDetail();
+    camera = null;
     scope = next;
     rows = lists[next];
     groups = groupsFor(rows);
@@ -116,6 +165,20 @@
     );
     expanded = activeGroup(rows[selected]);
     geoState = "all";
+    if (view && ["all", "city", "group", "moving"].includes(view.mode)) {
+      const id = rows.findIndex((r) => r.id === view.id);
+      if ((!view.id || id >= 0) && (!view.group || groups.has(view.group))) {
+        selected = id;
+        expanded = id >= 0 ? activeGroup(rows[id]) : view.group || "";
+        if (view.mode === "city" && id >= 0 || view.mode === "group" && expanded) geoState = view.mode;
+        const c = view.camera;
+        if (view.mode === "moving" && Array.isArray(c) && c.length === 3 && c.every(Number.isFinite) &&
+            Math.abs(c[0]) <= 180 && Math.abs(c[1]) <= 86 && c[2] >= -1.5 && c[2] <= 13) {
+          geoState = "moving";
+          camera = { center: c.slice(0, 2), zoom: c[2] };
+        }
+      }
+    }
     root.dataset.scope = scope ? "cn" : "world";
     screens.forEach((a, i) => a.setAttribute("aria-pressed", i === scope));
     get(".locator-groups").replaceChildren(
@@ -198,6 +261,7 @@
     // 先收起非活动目录，再测量地图；切换前后最终高度相同不会触发 ResizeObserver。
     drawState();
     fitControls();
+    if (nearMap && geoState !== "all") details();
   }
   const tabletop = matchMedia("(vertical-viewport-segments:2)");
   function reveal(action) {
@@ -223,6 +287,7 @@
 
   function reset() {
     closeDetail();
+    camera = null;
     selected = -1;
     expanded = "";
     geoState = "all";
@@ -307,6 +372,7 @@
 
   function viewParams() {
     const { W, H, x, y, size } = projection;
+    if (geoState === "moving" && camera) return camera;
     if (geoState === "city" && selected >= 0) return { center: rows[selected].at, zoom: W < 510 ? 8.05 : 9 };
     if (geoState === "group" && expanded) {
       const points = groups.get(expanded).map((j) => rows[j].at);
@@ -567,6 +633,9 @@
       map.touchZoomRotate.disableRotation();
       map.getCanvas().tabIndex = -1;
       map.on("move", paint);
+      map.on("moveend", () => {
+        if (map === instance && geoState === "moving") scheduleSave();
+      });
       map.on("movestart", (event) => {
         if (event.originalEvent) geoState = "moving";
         watch(ticket);
@@ -611,8 +680,10 @@
   screens.forEach((b, i) => {
     b.lastElementChild.textContent = lists[i].length;
     b.onclick = () => {
-      if (i === scope) reset();
-      else startScope(i);
+      if (i !== scope) {
+        snapshot();
+        startScope(i, views[i]);
+      }
       if (tabletop.matches) reveal(b);
     };
   });
@@ -674,13 +745,37 @@
   });
   get(".locator-card").hidden = false;
   get(".locator-directory").hidden = true;
-  startScope(0);
+  const saved = previous();
+  if (saved) views.push(...saved.views);
+  const initial = saved?.scope || 0;
+  startScope(initial, views[initial]);
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest?.("a[href]");
+    if (a && a.origin === location.origin && a.pathname !== location.pathname && !e.defaultPrevented) remember();
+  });
+  let saveTimer;
+  function scheduleSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(remember, 160);
+  }
+  root.addEventListener("click", scheduleSave);
+  // WebKit 后退时 pagehide 已可能指向下一条历史。离页只更新本标签的临时记录。
+  window.addEventListener("pagehide", () => {
+    clearTimeout(saveTimer);
+    remember(false);
+  });
+  if (saved?.reading) window.addEventListener("pageshow", (event) => {
+    if (!event.persisted) requestAnimationFrame(() => {
+      if (!window.jabbarMapReading()) root.scrollIntoView({ block: "start", behavior: "instant" });
+    });
+  }, { once: true });
   if (!nearMap) {
     const wake = () => {
       if (nearMap) return;
       nearMap = true;
       observer.disconnect();
       overviewLayout();
+      if (geoState !== "all") details();
     };
     const observer = new IntersectionObserver(
       (entries) => {

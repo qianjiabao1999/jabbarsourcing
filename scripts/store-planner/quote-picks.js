@@ -79,15 +79,22 @@ export function quotePicks(language){
    }else forget();
   }catch{forget()}
  }
- function remember(){
+ let attempt=0;
+ function remember(fromPicker=false){
   const current=context?.();
-  if(!current?.enabled||!current.tag)return;
+  const warning=$('unsaved'),ticket=++attempt;
+  warning.hidden=!!(current?.enabled&&current.tag);
+  if(!warning.hidden)return;
   const picks=pending();
   if(!picks.length&&!current.edit)return forget();
   for(const p of picks)if(!/^[1-9]\d{0,5}$/.test(p.quantity))p.quantity='';
   const record={edition:current.tag,edit:current.edit,time:Date.now(),picks,
    needsReview:!!(needsReview||carried?.needsReview||picks.length&&(edition||carried?.edition)!==current.tag)};
-  try{sessionStorage.setItem(cartKey,JSON.stringify(record))}catch{forget()}
+  try{sessionStorage.setItem(cartKey,JSON.stringify(record))}catch{forget();warning.hidden=false;return}
+  // 启动示例在首次选品时才保存可恢复的方案版号。商品和采购量仍只在当前标签暂存。
+  if(fromPicker&&picks.length&&!current.saved)current.ensureSaved().then(saved=>{
+   if(ticket===attempt)warning.hidden=saved;
+  });
  }
  function pending(){
   // 版号可能在弹窗关闭时已变化。移交上次选择，由目标页按新柜位逐项复核。
@@ -183,7 +190,7 @@ export function quotePicks(language){
   const notice=needsReview?reviewText():active.length>=limit?format(t.pickLimit,limit):'';
   feedback.hidden=only||!notice;
   feedback.textContent=notice;
-  if(edition)remember();
+  if(edition)remember(true);
  }
  function reviewText(){
   const lost=unmatched.filter(v=>!selected.has(v.key)).map(v=>t[v.key]+' · '+racksText(v.racks)+' · '+(qty(v.quantity)||'—'));
@@ -311,6 +318,17 @@ export function quotePicks(language){
   return {check,input,panel:box,value,name:item.name,feedbackFor,locked,wrap,racks,change,rackBox,
    query:normalized(item.name+' '+item.id+' '+key)};
  }
+ // 收起右侧清单之前，把输入交还给同款商品，保留光标和选区，不触碰采购量。
+ function transferQuantity(){
+  const edit=document.activeElement;
+  const row=options.find(x=>x.preview?.edit===edit&&x.check.checked);
+  if(!row||only||preview.inert)return;
+  const {selectionStart,selectionEnd,selectionDirection}=edit;
+  if(row.wrap.hidden)reveal();
+  else panel.open=true;
+  row.input.focus({preventScroll:true});
+  row.input.setSelectionRange(selectionStart,selectionEnd,selectionDirection);
+ }
  function focusRack({id,number}){
   reveal();
   const row=options.find(x=>x.check.dataset.pickProduct===id&&x.racks.has(number));
@@ -388,5 +406,5 @@ export function quotePicks(language){
   const lines=value().map(v=>t[v.key]+' · '+(selected.get(v.key)?.waiting?t.pickWaiting:racksText(v.racks))+' · '+t.pickQuantity+': '+(v.quantity||'—'));
   return lines.length?'\n\n'+lines.join('\n'):'';
  }
- return {start,advice:()=>!!intent,focusRack,resume,remember,forget,scope(v){only=v;draw()},valid,value,text,pending,carry,reset,lock(v){panel.inert=preview.inert=v}};
+ return {start,advice:()=>!!intent,focusRack,transferQuantity,resume,remember,forget,scope(v){only=v;draw()},valid,value,text,pending,carry,reset,lock(v){panel.inert=preview.inert=v}};
 }

@@ -14264,6 +14264,19 @@ main > #team .section-heading h2 {
   body.inquiry-page-compact #contact, body.inquiry-page-compact #inquiry {
     scroll-margin-top: var(--inquiry-anchor-clearance, 80px);
   }
+  @media (max-width: 390px) {
+    body.inquiry-page-compact header.site-nav {
+      padding-inline: 6px !important;
+      column-gap: 4px !important;
+      grid-template-columns: minmax(88px, 1fr) minmax(0, 1.45fr) minmax(88px, 1fr) !important;
+    }
+    body.inquiry-page-compact header.site-nav .site-nav-links > a.site-nav-mobile-return-home {
+      gap: 4px; padding-inline: 2px !important;
+    }
+    body.inquiry-page-compact header.site-nav .site-nav-language > summary {
+      min-width: 44px !important; gap: 3px !important; padding-inline: 4px !important;
+    }
+  }
 }
 /* 无脚本且文本相对视口很大时，为锚点保留多行页头的空间。 */
 @media (max-width: 21em) and (max-width: 767px) {

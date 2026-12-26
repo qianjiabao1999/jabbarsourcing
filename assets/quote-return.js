@@ -4,7 +4,7 @@
   const slot = "jabbarQuoteNumbersV1", report = "jabbarCalcResult";
   const stamp = window[key] = crypto.getRandomValues(new Uint32Array(2)).join("-");
   const locales = ["zh", "en", "es", "ar", "fr", "pt", "ru", "de", "it", "tr"];
-  const chapters = ["services", "how-it-works", "reviews", "faq", "social-accounts", "contact"];
+  const chapters = ["services", "store-network", "how-it-works", "reviews", "faq", "social-accounts", "contact"];
   const places = ["home", "calculator", ...chapters, ...Array.from({length:9},(_,i)=> "faq-item-"+(i+1))];
   const media = matchMedia("(max-width: 767px), (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse)");
   const memo = window.jabbarReadingEntry = value => {

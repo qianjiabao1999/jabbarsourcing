@@ -1104,7 +1104,7 @@
     var route = /^\/(?:(?:en|es|ar|fr|pt|ru|de|it|tr)\/)?(inquiry\/|)$/;
     var page = window.location.pathname.replace(/\/index\.html$/, "/").match(route);
     if (!page) return;
-    var allowedSections = page[1] ? ["inquiry", "contact"] : ["team", "services", "how-it-works", "reviews", "faq", "social-accounts", "contact"];
+    var allowedSections = page[1] ? ["inquiry", "contact"] : ["team", "services", "store-network", "how-it-works", "reviews", "faq", "social-accounts", "contact"];
     var menu = document.querySelector(".site-nav-language");
     if (!menu) return;
     var links = menu.querySelectorAll(".language-options a[href]");

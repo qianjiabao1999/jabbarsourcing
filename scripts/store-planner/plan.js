@@ -624,16 +624,16 @@ export function summarize(m){
   if(!overlap(r,b,closest?.d??gap))continue;
   if(isRound(r)){
    const hit=rim(r,b);
-   if(hit.d<(closest?.d??gap))closest=hit;
+   if(hit.d<(closest?.d??gap))closest={...hit,obstacle:b.type};
    continue;
   }
   const A=footprint(r),B=footprint(b);
   for(const [corners,other] of [[A,B],[B,A]])for(const p of corners){
    const {d,point}=nearest(other,p);
-   if(d<(closest?.d??gap))closest={d,p,point,rack:r.id};
+   if(d<(closest?.d??gap))closest={d,p,point,rack:r.id,obstacle:b.type};
   }
  }
- if(closest)notes.push(format(uiText.blockDistance,closest.d.toFixed(2)));
+ if(closest)notes.push(format(closest.obstacle==='column'?uiText.columnDistance:uiText.blockDistance,closest.d.toFixed(2)));
  const facing=facingGap(units,blocks,P),radial=roundGap(units);
  if(radial&&radial.d<gap-1e-5)notes.unshift(format(uiText.roundTight,radial.d.toFixed(3),gap.toFixed(2)));
  if(facing&&facing.d<gap-1e-5)notes.unshift(format(uiText.tightAisle,facing.d.toFixed(3),gap.toFixed(2)));

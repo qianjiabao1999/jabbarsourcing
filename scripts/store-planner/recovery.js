@@ -284,7 +284,7 @@ export function recovery(get,accept,notify,fail,forgetCart){
  }
  return {init,save,carry,beforeReset,pending,keepQuoted,get busy(){return busy},get saved(){return committed&&!!db},
   get enabled(){return !!db&&toggle.checked},
-  async readyForEdit(){
+  async ensureSaved(){
    if(!db||!toggle.checked)return false;
    if(!committed&&!last)save();
    const write=last;
