@@ -44,6 +44,9 @@ export function vectorPDF({rotate=0,scale=25,dimensions=true,conflict=false,empt
    }else if(detail==='posts'){
     box(2,3,1.02,.68,'1020x680');box(5,7,1.03,.36,'1030x360');
     box(2.5,3.36,.6,.6,'','f');box(10,8,.6,.6,'','f');
+   }else if(detail==='mounts'){
+    box(2,3,.95,.38,'HookShelves950x380');box(6,3,1.1,.68,'HookShelves1100x680x1450');
+    box(10,3,1.1,.68,'1100x680');
    }else if(detail==='types'){
     box(2,2,1.03,.36,'Display1030x360x2660');box(5,2,1.03,.36,'Hook1030x360x2660');
     box(8,2,1.02,.68,'Center1020x680H1420','B');box(11,2,1.204,1.204,'Round1204x1204x1017');
@@ -405,6 +408,22 @@ export async function recognitionCases(browser,base){
   assert.equal(partly.assignments.length,1+partly.plan.cad.selected.length);
   await click('calibrate');await $('accept-candidates').check();await apply();
   assert.equal((await read()).assignments.length,24);
+  // 同一份图中既有已标高度的挂摆柜，也有估高的挂摆柜、普通柜。
+  await upload({detail:'mounts'});await apply();
+  assert.equal((await read()).assignments.length,3);
+  if(!await p.isVisible('#plan-bar [data-stock-map]'))await p.click('[data-view=plan]');
+  await p.click('#plan-bar [data-stock-map]');
+  const labels=[];
+  for(const no of ['1','2','3']){
+   await $('number-find').fill(no);await click('number-edit');await $('shelf').waitFor();
+   const info=await $('shelf-info').textContent();
+   labels.push(info);
+   assert.equal(info.split(msg.heightEstimate).length-1,info.includes('1450 mm')?0:1,info);
+   await p.click('#shelf [data-close]');
+  }
+  assert.equal(labels.filter(v=>v.includes(msg.hookWall)&&v.includes('2180 mm')).length,1);
+  assert.equal(labels.filter(v=>v.includes(msg.mixedIsland)&&v.includes('1450 mm')).length,1);
+  await p.keyboard.press('Escape');
   await upload({detail:'types'});await apply();
   const catalog=await read();
   assert.equal(catalog.assignments.length,7);

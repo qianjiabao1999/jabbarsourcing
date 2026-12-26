@@ -346,13 +346,15 @@ function inspectShelf(row){
  if(!row)return;
  if(row.type==='counter')return notify(format(uiText.counterSize,row.w.toFixed(2),row.d.toFixed(2)));
  chosen=row;view?.select(row);
- $('shelf-info').textContent=(row.drawing?drawnName(row):row.exhibit==='beauty'?uiText.beautyDisplay:row.exhibit==='toys'?uiText.toyDisplay:row.type==='wall'?uiText.wallSingle:uiText.gondolas)+' · '+Math.round(row.w*1000)+' × '+Math.round(row.d*1000)+' × '+Math.round(row.size*1000)+' mm'+(row.estimated?' · '+uiText.heightEstimate:'')+(row.exhibit?'':' · '+(row.mount?format(uiText.mixedEstimate,row.levels,row.mount.count):format(uiText.levelCount,row.levels)));
- if(row.fixture){
-  const p=fixtures[row.fixture];
-  $('shelf-info').textContent=p.name+' · '+[p.w,p.d,p.h].join(' × ')+' mm · '+(p.key==='hook'?uiText.hookInfo:format(uiText.deckCount,p.decks.length));
- }
- if(row.estimated)$('shelf-info').textContent+=' · '+uiText.heightEstimate;
- $('shelf-info').textContent='#'+rackNumber(state.model,row.id)+' · '+$('shelf-info').textContent;
+ const fixture=row.fixture&&fixtures[row.fixture];
+ const name=fixture?fixture.name:row.drawing?drawnName(row):
+  row.exhibit==='beauty'?uiText.beautyDisplay:row.exhibit==='toys'?uiText.toyDisplay:row.type==='wall'?uiText.wallSingle:uiText.gondolas;
+ const dims=fixture?[fixture.w,fixture.d,fixture.h]:[row.w,row.d,row.size].map(v=>Math.round(v*1000));
+ const info=['#'+rackNumber(state.model,row.id),name,dims.join(' × ')+' mm'];
+ if(row.estimated)info.push(uiText.heightEstimate);
+ if(fixture)info.push(fixture.key==='hook'?uiText.hookInfo:format(uiText.deckCount,fixture.decks.length));
+ else if(!row.exhibit)info.push(row.mount?format(uiText.mixedEstimate,row.levels,row.mount.count):format(uiText.levelCount,row.levels));
+ $('shelf-info').textContent=info.join(' · ');
  $('stock-origin').textContent=row.manual?uiText.byHand:row.use?uiText.fromPlan+' · '+drawnName(row):uiText.suggestedStock;
  const rowSize=sameRun(state.model.units,row).length;
  const groupSize=state.model.units.filter(r=>r.type!=='counter'&&r.cat===row.cat).length;
