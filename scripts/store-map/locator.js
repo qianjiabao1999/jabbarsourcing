@@ -62,8 +62,7 @@
     flag.src = file(name + ".svg");
     node.prepend(flag);
   }
-  const screens = all("[data-view]"),
-    activeGroup = (row) => row.group;
+  const screens = all("[data-view]");
   const describe = (parts, summary = t.cityOnly) => {
     route.replaceChildren();
     for (const t of parts) {
@@ -76,7 +75,7 @@
   function groupsFor(data) {
     const groups = new Map();
     for (const [j, r] of data.entries()) {
-      const name = activeGroup(r);
+      const name = r.group;
       if (!groups.has(name)) groups.set(name, []);
       groups.get(name).push(j);
     }
@@ -106,11 +105,14 @@
     paint();
   }
   // 只记公开地图的稳定 ID 和视角；客户资料与询价目的地不参与地图恢复。
+  const header = document.querySelector("header.site-nav");
+  const headerEdge = () => header?.getBoundingClientRect().bottom || 0;
+  const mapHash = () => location.hash === "#" + root.id;
   const mapKey = "jabbarStoreMapV1", views = [];
   let camera, pendingZoom = 0, zoomGoal;
   window.jabbarMapReading = () => {
     const { top, bottom } = root.getBoundingClientRect();
-    const line = (innerHeight + (document.querySelector(".site-nav")?.getBoundingClientRect().bottom || 0)) / 2;
+    const line = (innerHeight + headerEdge()) / 2;
     return top <= line && bottom >= line;
   };
   function snapshot() {
@@ -142,10 +144,10 @@
     }
     try { if (state.reading) sessionStorage.setItem(mapKey, JSON.stringify(state)); } catch {}
   }
+  const nav = performance.getEntriesByType("navigation")[0]?.type;
   function previous() {
     try {
-      const nav = performance.getEntriesByType("navigation")[0]?.type;
-      const handoff = location.hash === "#" + root.id && document.referrer && new URL(document.referrer).origin === location.origin;
+      const handoff = mapHash() && document.referrer && new URL(document.referrer).origin === location.origin;
       const back = nav === "back_forward" || nav === "reload";
       const state = history.state?.[mapKey] || (back && entry()) ||
         ((handoff || back && !location.hash && !window.navigation) && JSON.parse(sessionStorage.getItem(mapKey)));
@@ -164,13 +166,13 @@
       0,
       rows.findIndex((r) => r.id === (scope ? "yiwu" : "luanda")),
     );
-    expanded = activeGroup(rows[selected]);
+    expanded = rows[selected].group;
     geoState = "all";
     if (view && ["all", "city", "group", "moving"].includes(view.mode)) {
       const id = rows.findIndex((r) => r.id === view.id);
       if ((!view.id || id >= 0) && (!view.group || groups.has(view.group))) {
         selected = id;
-        expanded = id >= 0 ? activeGroup(rows[id]) : view.group || "";
+        expanded = id >= 0 ? rows[id].group : view.group || "";
         if (view.mode === "city" && id >= 0 || view.mode === "group" && expanded) geoState = view.mode;
         const c = view.camera;
         if (view.mode === "moving" && Array.isArray(c) && c.length === 3 && c.every(Number.isFinite) &&
@@ -269,8 +271,8 @@
   const tabletop = matchMedia("(vertical-viewport-segments:2)");
   function reveal(action) {
     const top = box.getBoundingClientRect().top;
-    const edge = document.querySelector(".site-nav")?.getBoundingClientRect().bottom;
-    const safe = Math.min(innerHeight * 0.35, Math.max(12, edge || 0)) + 8;
+    const edge = headerEdge();
+    const safe = Math.min(innerHeight * 0.35, Math.max(12, edge)) + 8;
     if (action.matches(":focus-visible")) return;
     if (tabletop.matches) {
       const high = window.viewport?.segments?.[0]?.bottom || innerHeight / 2;
@@ -284,7 +286,7 @@
     pendingZoom = 0;
     camera = null;
     selected = j;
-    expanded = activeGroup(rows[j]);
+    expanded = rows[j].group;
     geoState = "city";
     drawState();
     details();
@@ -307,7 +309,7 @@
   const latitude = (y) => (Math.atan(Math.sinh((0.5 - y) * 2 * Math.PI)) * 180) / Math.PI;
   const pixel = (v) => v + "px";
   const small = matchMedia("(max-width:640px)");
-  let nearMap = !("IntersectionObserver" in window) || location.hash === "#store-network";
+  let nearMap = !("IntersectionObserver" in window) || mapHash();
   let projection,
     step = 0,
     pan = [0, 0];
@@ -383,11 +385,7 @@
     if (geoState === "group" && expanded) {
       const points = groups.get(expanded).map((j) => rows[j].at);
       if (points.length === 1) return { center: points[0], zoom: scope ? 6.7 : 4.4 };
-      const bounds = points.reduce((a, b) => a.extend(b), new window.maplibregl.LngLatBounds());
-      return map.cameraForBounds(bounds, {
-        padding: { top: 64, left: Math.min(95, W * 0.24), bottom: 72, right: Math.min(105, W * 0.24) },
-        maxZoom: 7.25,
-      });
+      return groupView(map,points,W);
     }
     const zoom = Math.log2(size / 512);
     return {
@@ -523,7 +521,7 @@
   }
 
   // 浏览首页、切换概览不加载 WebGL 或第三方瓦片。用户点选分组、城市或操作地图时才加载。
-  let engine,
+  let groupView, engine,
     request = 0,
     styleFailures = 0,
     timer,
@@ -549,7 +547,10 @@
         throw error;
       });
       engine = Promise.all([lib, styles])
-        .then(([, style]) => style.prepareMap(window.maplibregl, language, t, file))
+        .then(([, style]) => {
+          groupView = style.groupView;
+          return style.prepareMap(window.maplibregl, language, t, file);
+        })
         .catch((error) => {
           engine = null;
           throw error;
@@ -728,11 +729,10 @@
   const initial = saved?.scope || 0;
   startScope(initial, views[initial]);
   // 只跟随正在阅读的图面；不能在浏览其他章节时因切屏又被带回地图。
-  const header = document.querySelector("header.site-nav");
   const spread = matchMedia("(horizontal-viewport-segments:2)");
   const layoutId = () => innerWidth + "/" + spread.matches + "/" + tabletop.matches;
   let layout = layoutId(), anchor = null, adjusting = 0;
-  const safeTop = () => Math.max(0, header?.getBoundingClientRect().bottom || 0) + 8;
+  const safeTop = () => Math.max(0, headerEdge()) + 8;
   function trackReading() {
     if (adjusting || layout !== layoutId()) return;
     const rect = box.getBoundingClientRect(), top = safeTop();
@@ -740,9 +740,11 @@
     anchor = middle >= top && middle < innerHeight && window.jabbarMapReading()
       ? (middle - top) / Math.max(1, innerHeight - top) : null;
     // 只看概览、不点城市也会产生地图锚点。首次真正读到时记录该条目。
-    if (anchor !== null && location.hash === "#" + root.id && !history.state?.[mapKey]) remember();
+    if (anchor !== null && mapHash() && !history.state?.[mapKey]) remember();
   }
+  let manual = false;
   function stopAligning() {
+    if (manual) { history.scrollRestoration = "auto"; manual = false; }
     cancelAnimationFrame(adjusting);
     adjusting = 0;
   }
@@ -787,31 +789,34 @@
     clearTimeout(saveTimer);
     try {
       const last = history.state?.[mapKey];
-      if (last?.reading) sessionStorage.setItem(mapKey + "Y", JSON.stringify([last.at,scrollY,window.jabbarMapReading()]));
+      if (last) sessionStorage.setItem(mapKey + "Y", JSON.stringify([last.at,scrollY,window.jabbarMapReading()]));
     } catch {}
     remember(false);
   });
-  // WebKit 立即刷新时可能在 pageshow 之后恢复到上一次滚动前的位置。
-  // 只在同一次地图选择、已离开地图却被恢复到地图时纠偏，不接管别处的历史记录。
-  if (saved?.reading) window.addEventListener("pageshow", (event) => {
-    if (event.persisted) return;
-    if (performance.getEntriesByType("navigation")[0]?.type === "reload") {
-      try {
-        const [time,y,reading] = JSON.parse(sessionStorage.getItem(mapKey + "Y"));
-        if (time === saved.at && !reading) adjusting = requestAnimationFrame(() => {
+  // WebKit 会在 pageshow 后把刚刚回到顶部的页面恢复到旧的地图位置。
+  // 仅同一条目在顶部刷新时，提前关闭原生恢复；两帧后或主动操作时立即交还。
+  if (saved && nav === "reload") {
+    try {
+      const [time,y,reading] = JSON.parse(sessionStorage.getItem(mapKey + "Y"));
+      if (time === saved.at && !reading && (!location.hash || mapHash())) {
+        const stale = mapHash();
+        if (stale) history.replaceState(history.state,"",location.href.split("#")[0]);
+        if (y === 0 && history.scrollRestoration === "auto") {
+          history.scrollRestoration = "manual";
+          manual = true;
+        }
+        window.addEventListener("pageshow", () => {
           adjusting = requestAnimationFrame(() => {
-            adjusting = 0;
-            // 带地图锚点时 WebKit 在 pageshow 之后才开始平滑滚动，不能等它抵达地图再取消。
-            const stale = location.hash === "#" + root.id;
-            if (stale || window.jabbarMapReading()) window.scrollTo({top:y,behavior:"instant"});
-            // 保留其他历史字段和查询参数，不让换语和报价返回再沿用已离开的地图锚点。
-            if (stale) try {history.replaceState(history.state,"",location.href.split("#")[0])} catch {}
+            adjusting = requestAnimationFrame(() => {
+              stopAligning();
+              if (stale || window.jabbarMapReading()) window.scrollTo({top:y,behavior:"instant"});
+            });
           });
-        });
-      } catch {}
-      return;
-    }
-    requestAnimationFrame(() => {
+        }, {once:true});
+      }
+    } catch {}
+  } else if (saved?.reading) window.addEventListener("pageshow", (event) => {
+    if (!event.persisted) requestAnimationFrame(() => {
       if (!window.jabbarMapReading()) root.scrollIntoView({ block: "start", behavior: "instant" });
     });
   }, { once: true });

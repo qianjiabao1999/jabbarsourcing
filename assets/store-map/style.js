@@ -10,6 +10,15 @@ export function styleFor(language) {
   return style;
 }
 
+// 多城市分组的相机范围只在详图中使用。
+export function groupView(map, points, width) {
+  const bounds = points.reduce((a, b) => a.extend(b), new window.maplibregl.LngLatBounds());
+  return map.cameraForBounds(bounds, {
+    padding: { top: 64, left: Math.min(95, width * 0.24), bottom: 72, right: Math.min(105, width * 0.24) },
+    maxZoom: 7.25,
+  });
+}
+
 // 详图的控件、语言插件与图层一起按需加载；初始概览不依赖地图引擎。
 export async function prepareMap(api, language, t, file) {
   if (language === "ar") {

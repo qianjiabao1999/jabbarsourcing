@@ -357,10 +357,29 @@ async function delayedZoom(browser,phone) {
     await page.waitForFunction(()=>history.state?.jabbarStoreMapV1?.reading);
     await page.evaluate(()=>scrollTo({top:0,behavior:"instant"}));
     await settle(page);
+    assert.equal(await page.evaluate(()=>scrollY),0,city+" 刷新前确认已回到顶部");
     await page.reload();
     await settle(page);
     assert.equal(await marker.getAttribute("aria-pressed"),"true",city+" 刷新保留所选门店");
     assert.equal(await page.evaluate(()=>scrollY),0,city+" 已返回顶部，刷新不应跳回地图");
+    await page.waitForTimeout(400);
+    assert.deepEqual(await page.evaluate(()=>[scrollY,history.scrollRestoration]),[0,"auto"],
+      city+" 原生恢复结束后仍在顶部，正常历史滚动必须交还浏览器");
+    // 如果点击后的延迟保存落在回顶之后，历史条目中的 reading 已经为 false。
+    await root.locator(".locator-viewport").evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+    await settle(page);
+    await root.evaluate(el=>{
+      el.click();
+      scrollTo({top:0,behavior:"instant"});
+    });
+    await page.waitForFunction(()=>history.state?.jabbarStoreMapV1?.reading === false);
+    assert.equal(await page.evaluate(()=>scrollY),0,city+" 延迟保存后应在页首");
+    await page.reload();
+    await settle(page);
+    assert.equal(await page.evaluate(()=>scrollY),0,city+" 回顶后才保存也不能跳回地图");
+    await page.waitForTimeout(400);
+    assert.deepEqual(await page.evaluate(()=>[scrollY,history.scrollRestoration]),[0,"auto"]);
+    assert.equal(await marker.getAttribute("aria-pressed"),"true",city+" 延迟保存后保留选择");
     assert.deepEqual(errors,[]);
   } finally {resume();await page.close()}
 }
