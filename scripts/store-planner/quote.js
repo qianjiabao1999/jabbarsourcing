@@ -67,7 +67,7 @@ function assignments(m){
  }
  return lines.sort((a,b)=>Number(b.special)-Number(a.special));
 }
-function summary(m,items,only=false,attach=false,edition,advice=false){
+function summary(m,items,only=false,attach=false,edition,advice=false,racksLabel="racksOnly"){
  const n=m.info.count;
  const title=[label(n?'shopDesign':'manualPlan'),' · '+m.area+' m²'];
  const amount=[n?label('rackTotal',n):label('manualQty')];
@@ -111,7 +111,7 @@ function summary(m,items,only=false,attach=false,edition,advice=false){
   label('roundTight',m.radial.d.toFixed(3),m.config.spacing.toFixed(2)):label('roundGap',m.radial.d.toFixed(3)));
  if(!n)parts.push('\n',label('manualNote'));
  if(m.cashTight)parts.push('\n',label('cashTight',m.checkout.d.toFixed(3),checkoutReserve.toFixed(2)));
- if(n)parts.push('\n',label(only?'racksOnly':advice?'stockAdvice':'stockScope'));
+ if(n)parts.push('\n',label(only?racksLabel:advice?'stockAdvice':'stockScope'));
  if(!only&&m.inventory?.misses)parts.push('\n',label('noStock',m.inventory.misses));
  if(!only&&m.inventory?.ends)parts.push(' · ',label('endOnly',m.inventory.ends));
  if(!only&&m.inventory?.audit?.blocked)parts.push('\n',label('noFitCount',m.inventory.audit.blocked));
@@ -151,7 +151,7 @@ function summary(m,items,only=false,attach=false,edition,advice=false){
  totals.forEach((count,i)=>{
   if(!count||only)return;
   if(!first)parts.push(' · ');
-  first=false;parts.push(label(departments[i]),' × ',label('departmentCount',count));
+  first=false;parts.push(label(departments[i]),' × ',label(count===1?'departmentCountOne':'departmentCount',count));
  });
  if(!only&&m.config.packing)for(const [id,pack] of Object.entries(m.config.packing)){
   if(!m.inventory?.counts.has(id))continue;
@@ -213,29 +213,37 @@ export function setupQuote(read,graphics,source,saveScope,version,revision,picke
  const short=matchMedia('(max-width:519px) and (max-height:600px)');
  const scroller=dialog.querySelector('.list-scroll');
  const wide=matchMedia('(min-width:940px) and (min-height:580px), (pointer: coarse) and (min-width: 640px) and (max-width: 1024px) and (min-height: 540px) and (min-aspect-ratio: 3/4) and (max-aspect-ratio: 4/3) and (min-height:580px), (horizontal-viewport-segments: 2) and (min-height:580px), (vertical-viewport-segments: 2) and (min-width:580px) and (min-height:580px)');
- function keepQuantityVisible(){
+ function keepFieldVisible(){
   const field=document.activeElement;
-  if(!dialog.open||!field?.matches('[data-pick-qty],[data-cart-quantity]')||!dialog.contains(field))return;
-  const pane=field.closest('.list-scroll,#cart-body');
+  if(!dialog.open||!dialog.contains(field)||!field.matches('input,.pick-alert .warn,.cart-product,.cart-remove'))return;
+  const pane=field.closest('.list-scroll,#cart-body')||field.closest('#quote-scope');
   if(!pane||!field.getClientRects().length)return;
-  const box=pane.getBoundingClientRect(),r=field.getBoundingClientRect();
+  const target=field.type==='radio'?field.closest('label'):field;
+  const box=pane.getBoundingClientRect(),r=target.getBoundingClientRect();
   if(r.top<box.top+4||r.bottom>box.bottom-4)pane.scrollTop+=(r.top+r.bottom-box.top-box.bottom)/2;
+ }
+ function recoverFocus(field){
+  if(!dialog.open)return;
+  if(field?.isConnected&&field.getClientRects().length&&document.activeElement===document.body)field.focus({preventScroll:true});
+  requestAnimationFrame(keepFieldVisible);
  }
  function placeCart(){
   const side=wide.matches&&!$('quote-options').hidden;
   if(!side&&dialog.open)picker.transferQuantity();
+  const focus=document.activeElement;
   dialog.classList.toggle('quote-wide',side);
   $('quote-cart').hidden=!side;
   const preview=$('pick-preview'),feedback=$('pick-feedback');
   if(side)$('cart-body').append(preview,feedback);
   else $('quote-breakdown').before(preview,feedback);
-  if(dialog.open){expand();requestAnimationFrame(keepQuantityVisible)}
+  if(dialog.open){expand();recoverFocus(preview.contains(focus)?focus:null)}
  }
  wide.addEventListener('change',placeCart);
  function placeScope(){
-  const scope=$('quote-scope');
+  const scope=$('quote-scope'),focus=document.activeElement;
   if(short.matches)scroller.prepend(scope);
   else scroller.before(scope);
+  recoverFocus(scope.contains(focus)?focus:null);
   if(dialog.open&&scroller.contains(document.activeElement))document.activeElement.scrollIntoView({block:'center',behavior:'instant'});
  }
  short.addEventListener('change',placeScope);
@@ -254,8 +262,9 @@ export function setupQuote(read,graphics,source,saveScope,version,revision,picke
  let measuredWidth=0;
  new ResizeObserver(([entry])=>{
   if(entry.contentRect.width!==measuredWidth){measuredWidth=entry.contentRect.width;expand()}
-  keepQuantityVisible();
+  keepFieldVisible();
  }).observe(scroller);
+ window.addEventListener('resize',()=>{if(dialog.open)requestAnimationFrame(keepFieldVisible)});
  let data,channel,timer,invoker,returnOnFocus;
  // 成功交接后，新标签页的首次输入不能被原生 dialog.close() 的焦点恢复抢走。
  // 只暂时排除原入口；主动取消、Esc 和交接失败仍由浏览器处理。
@@ -309,6 +318,9 @@ export function setupQuote(read,graphics,source,saveScope,version,revision,picke
   const refresh=(scope=true)=>{
    if(scope)picker.scope(only.checked);
    const advice=picker.advice();
+   const edit=revision.selection();
+   const racksLabel=edit?.separateGoods===true&&edit.edition===version()?'racksExtra':'racksOnly';
+   $('racks-label').textContent=uiText[racksLabel];
    $('scope-label').textContent=advice?uiText.stockAdvice:uiText.stockScope;
    $('quote-privacy').textContent=revision.active()?uiText.revisePrivacy:rows.length&&!only.checked?uiText.pickPrivacy:uiText.quotePrivacy;
    const {misses,ends,audit}=model.inventory;
@@ -320,12 +332,12 @@ export function setupQuote(read,graphics,source,saveScope,version,revision,picke
      audit.blocked&&format(uiText.noFitCount,audit.blocked),uiText.stockCheck].filter(Boolean).join(' · ');
    attach.closest('label').hidden=only.checked||!audit.blocked;
    if(only.checked||!audit.blocked)attach.checked=false;
-   const {payload,included}=summary(model,items,only.checked,attach.checked,version(),advice);
+   const {payload,included}=summary(model,items,only.checked,attach.checked,version(),advice,racksLabel);
    partial.hidden=!attach.checked||included===audit.blocked;
    partial.textContent=partial.hidden?'':format(uiText.fitLimit,included,audit.blocked);
    data=payload;note.value=data.note;msg.textContent=model.info.count&&!rows.length&&model.inventory.counts.size?uiText.mismatchCount:'';
    next.textContent=!model.info.count?uiText.quoteGo:only.checked?uiText.racksCta:advice?uiText.adviceCta:uiText.goodsCta;
-   next.setAttribute('aria-label',uiText.quoteGo+(model.info.count?' · '+(only.checked?uiText.racksOnly:advice?uiText.stockAdvice:uiText.stockScope):''));
+   next.setAttribute('aria-label',uiText.quoteGo+(model.info.count?' · '+(only.checked?uiText[racksLabel]:advice?uiText.stockAdvice:uiText.stockScope):''));
    if(revision.active()){
     next.textContent=uiText.updateDesign;
     next.setAttribute('aria-label',uiText.updateDesign);
@@ -356,7 +368,7 @@ export function setupQuote(read,graphics,source,saveScope,version,revision,picke
    model.info.cash&&[model.pendingTill?uiText.reserveTill:uiText.checkout,model.info.cash],
    model.facing&&[uiText.storeClearance,model.facing.d.toFixed(3)+' m'],
    model.checkout&&[uiText.checkout+' · '+uiText.localGap,model.checkout.d.toFixed(3)+' m'],
-   estimated&&[uiText.heightEstimate,format(uiText.departmentCount,estimated)],
+   estimated&&[uiText.heightEstimate,format(estimated===1?uiText.departmentCountOne:uiText.departmentCount,estimated)],
    model.roomHeight&&[model.heightConfirmed?uiText.clearHeight:uiText.paperHeight.replace('{0}',model.roomHeight.toFixed(2)),model.heightConfirmed?model.roomHeight.toFixed(2)+' m':'']
   ];
   for(const [label,value] of lines.filter(Boolean)){
@@ -406,7 +418,7 @@ export function setupQuote(read,graphics,source,saveScope,version,revision,picke
  for(const button of [$('quote-preview-cta'),$('quote-plan'),$('quote-list'),$('quote-details'),document.querySelector('.planner-footer .main')])button.onclick=open;
  function reviewed(){
   if($('review-scope').hidden)return true;
-  if(!confirm(uiText.confirmScope+'\n'+uiText.scope+': '+(goods.checked?$('scope-label').textContent:uiText.racksOnly)))return false;
+  if(!confirm(uiText.confirmScope+'\n'+uiText.scope+': '+(goods.checked?$('scope-label').textContent:$('racks-label').textContent)))return false;
   const design=source();
   design.reviewScope=false;design.onlyRacks=$('only-racks').checked;
   $('review-scope').hidden=true;saveScope();

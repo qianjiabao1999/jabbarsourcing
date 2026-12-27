@@ -29,6 +29,7 @@ import {icon,icons} from './icons.js';
 import {$,editor,readArea,areaError,thumbnail,scaleText} from './editor.js';
 import {filmController,imageOutput,savePNG,coverPreview} from './output.js';
 import {labelZones} from './film.js';
+import {zoneGuide,largeStore} from './zone-guide.js';
 import {modelFile,saveBlob} from './library.js';
 import {exportSet} from './export-kit.js';
 import {rackNumber,racksOf} from './rack-label.js';
@@ -99,6 +100,18 @@ const pressing=(node,active)=>node.setAttribute('aria-pressed',String(!!active))
 const make=(tag,txt)=>{const el=document.createElement(tag);if(txt!=null)el.textContent=txt;return el};
 let noticeTimer,view,map,chosen,revision=0,reading=false,failedFile=null;
 const chart=planView(flat,()=>map,()=>state.model,resize,inspectShelf,clearIssue);
+const guide=zoneGuide($('zone-guide'),rack=>{
+ if(!view?.active||state.mode!=='orbit'||failed)return;
+ if(rack){
+  frontRack=rack;view.focusRack(rack);
+  notify(CATS[rack.cat].name+' · #'+rackNumber(state.model,rack.id));
+ }else{mode('inside');selectSpot(0)}
+ $('view').focus({preventScroll:true});
+});
+function showWholeButton(){
+ const away=state.mode!=='orbit'||view?.zoom>1.02||view?.pan.some(x=>Math.abs(x)>.02);
+ $('whole-store').hidden=failed||!largeStore(state.model)||!away;
+}
 function notify(msg){
  const n=$('notice');n.hidden=!msg;n.textContent=msg;
  clearTimeout(noticeTimer);
@@ -109,9 +122,15 @@ function overlay(){
   const spot=state.model?.tour.spots[selectedSpot];
   if(!spot||Math.hypot(view.eye[0]-spot.p[0],view.eye[1]-spot.p[1])>.6)markSpot(-1);
  }
- if(!view?.active||state.mode!=='orbit'||!state.zones)return;
+ if(!view?.active||$('screening').open)return;
+ showWholeButton();
+ if(state.mode!=='orbit'||!state.zones)return;
  const g=labels.getContext('2d'),w=stage.clientWidth,h=stage.clientHeight;
- fitView(g,w,h);labelZones(g,view,state.model,w,h);
+ fitView(g,w,h);
+ if(largeStore(state.model)){
+  if(view.zoom<=1.6)guide.draw(g,view,w,h);
+  else $('zone-guide').hidden=true;
+ }else labelZones(g,view,state.model,w,h);
 }
 $('plan-overview').onclick=()=>chart.reset();
 let stockLocation=null;
@@ -217,12 +236,16 @@ function mode(key,keep=false,reset=false){
  if(reset)cameras.delete(key);
  if(key!=='orbit'||reset)view?.select(null);
  state.mode=key;$('preview').dataset.mode=key;
+ const whole=$('whole-store'),host=plan?$('jump-bar'):stage;
+ if(whole.parentElement!==host)host.prepend(whole);
  views.forEach(b=>{
   pressing(b,b.dataset.view===key);
   b.disabled=(b.dataset.view==='inside'&&!state.model.tour.spots.length)||(b.dataset.view!=='plan'&&failed);
  });
  flat.hidden=!plan;$('view').hidden=plan;$('plan-overview').hidden=true;
  labels.hidden=!orbit||!state.zones;
+ $('zone-guide').hidden=true;
+ showWholeButton();
  const controls=$('tools3d'),parent=plan?$('plan-bar'):stage;
  if(controls.parentElement!==parent)parent.append(controls);
  $('plan-bar').hidden=!plan;controls.hidden=inside;showNavigation(inside);
@@ -488,6 +511,7 @@ $('review-stock').onclick=()=>$('check-stock').click();
 function clearIssue(){
  if(!selectedIssue)return;
  selectedIssue=null;
+ for(const b of document.querySelectorAll('.gap-link'))b.removeAttribute('aria-current');
  expandNotes(false);
  $('notes').textContent=defaultNotes;$('notes').hidden=!defaultNotes;
  $('fix-gap').textContent=uiText.fixGap;
@@ -523,6 +547,7 @@ const gapValue=(key,gap)=>gap.d.toFixed(key==='closest'?2:3)+' m';
 function gapLink(id,m,key){
  const button=$(id),gap=key&&m[key];
  button.hidden=!gap;
+ button.dataset.measure=key||'';
  if(!gap)return;
  const label=gapLabel(m,key);
  const value=make('bdi',gapValue(key,gap));
@@ -538,6 +563,8 @@ function locateIssue(key){
  if(!row)return;
  mode('plan');chart.locate(key,row.id);
  chooseIssue(m,row.id,gapLabel(m,key)+' · '+gapValue(key,gap),gap);
+ for(const b of document.querySelectorAll('.gap-link'))if(b.dataset.measure===key)b.setAttribute('aria-current','location');
+ flat.setAttribute('aria-label',$('notes').textContent);
  previewTop();flat.focus({preventScroll:true});
 }
 $('locate-gap').onclick=()=>locateIssue(state.model.cashTight?'checkout':'closest');
@@ -877,6 +904,8 @@ function apply(source,config,model=null,keep=false,record=true,restoredTag=null)
   edition=exportSet(next,restoredTag);
   state.exportTag=edition.common.edition;
  }
+ if(!previous||largeStore(previous)!==largeStore(next))state.zones=largeStore(next);
+ guide.build(next);
  state.source=source;state.config=config;state.model=next;
  if(previous&&record){
   if(!same&&!editActive)picker.reset();
@@ -1275,6 +1304,12 @@ const zoom=f=>state.mode==='plan'?chart.zoom(f):view.zoomBy(f);
 $('zoom-in').onclick=()=>zoom(1.35);
 $('zoom-out').onclick=()=>zoom(1/1.35);
 $('reset-camera').onclick=()=>state.mode==='plan'?chart.reset():mode(state.mode,false,true);
+$('whole-store').onclick=()=>{
+ if(failed)return;
+ frontRack=null;chart.reset(false);
+ mode('orbit',false,true);previewTop();
+ $('view').focus({preventScroll:true});
+};
 function expand(){
  const on=document.body.classList.toggle('wide'),btn=$('expand');
  pressing(btn,on);btn.title=on?uiText.collapse:uiText.expand;

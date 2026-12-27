@@ -9,3 +9,48 @@ export function styleFor(language) {
   }
   return style;
 }
+
+// 详图的控件、语言插件与图层一起按需加载；初始概览不依赖地图引擎。
+export async function prepareMap(api, language, t, file) {
+  if (language === "ar") {
+    // 插件只能注册一次。先完整取回同源脚本，断网时允许重试，不把失败地址锁在工作线程里。
+    const response = await fetch(file("rtl-0.3.0.js"), { mode: "same-origin", redirect: "error" });
+    if (!response.ok || !/javascript/i.test(response.headers.get("content-type") || "")) {
+      throw new Error("RTL");
+    }
+    // 工作线程重建时仍要访问插件，和页面共享对象地址的生命周期。
+    await api.setRTLTextPlugin(URL.createObjectURL(await response.blob()), false);
+  }
+  return (container, center, ready, fail) => {
+    const map = new api.Map({
+      container,
+      style: styleFor(language),
+      minZoom: -1.5,
+      maxZoom: 13,
+      renderWorldCopies: false,
+      dragRotate: false,
+      pitchWithRotate: false,
+      touchPitch: false,
+      keyboard: true,
+      scrollZoom: false,
+      attributionControl: false,
+      boxZoom: false,
+      localIdeographFontFamily: "PingFang SC, Microsoft YaHei, sans-serif",
+      locale: { "Map.Title": t.map, "CooperativeGesturesHandler.MobileHelpText": t.moveHint },
+      fadeDuration: 0,
+      cooperativeGestures: true,
+      center,
+      zoom: 5,
+    });
+    map.touchZoomRotate.disableRotation();
+    map.getCanvas().tabIndex = -1;
+    map.on("idle", () => {
+      if (map.isSourceLoaded("openmaptiles") && map.queryRenderedFeatures().length) ready(map);
+    });
+    map.on("error", (event) => {
+      if (!event.tile || event.error?.message?.includes("WebGL")) fail();
+    });
+    map.on("webglcontextlost", fail);
+    return map;
+  };
+}

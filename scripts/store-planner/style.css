@@ -2149,3 +2149,29 @@ body.wide .placement-row{display:flex}
  #position .position-actions{grid-area:6/1}
  #position .position-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 }
+
+/* 大店预览只显示当前视口放得下的真实分区。标记随画面移动，空隙仍交给画布拖动。 */
+#zone-guide{position:absolute;inset:0;overflow:clip;pointer-events:none;z-index:1}
+#zone-guide button{position:absolute;left:0;top:0;pointer-events:auto;display:flex;align-items:center;
+ justify-content:center;gap:6px;max-width:min(43%,205px);min-height:44px;line-height:1.2;
+ font-size:14px;font-weight:650;text-wrap:balance;overflow-wrap:anywhere;padding:5px 11px;
+ background:#103435;color:#fff;border:1px solid #fff;border-radius:12px;box-shadow:0 2px 6px #102e342b}
+#zone-guide button:before{content:"";display:block;flex:none;width:9px;height:9px;border:1px solid #fff;border-radius:50%;background:var(--zone-color)}
+#zone-guide [data-zone=entry]{background:#934313}
+#zone-guide button:is(:hover,:focus-visible){background:#055354;outline:3px solid white;outline-offset:-4px}
+#preview #whole-store{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;min-width:0;
+ flex:none;max-width:46%;border-radius:10px;font-weight:650;padding:5px 10px;font-size:15px;
+ line-height:1.2;text-wrap:balance;overflow-wrap:anywhere;background:#0b645e;color:white}
+#preview #whole-store svg{flex:none}
+#jump-bar #whole-store:not([hidden])+#jump-open{width:auto;min-width:0;overflow-wrap:anywhere;padding-inline:8px}
+#stage #whole-store{position:absolute;z-index:2;top:10px;left:10px;max-width:55%;border:1px solid white}
+#feedback .gap-link[aria-current]{box-shadow:inset 0 0 0 2px currentColor;text-decoration:underline;text-underline-offset:4px}
+@media(min-width:861px) and (min-height:541px){
+ #feedback .gap-link{flex:1 1 135px;min-width:0;justify-content:center;max-width:245px}
+ #feedback .gap-link span{display:grid;line-height:1.2;gap:2px;text-align:center}
+ #feedback .gap-link bdi{font-size:16px}
+}
+@media(max-width:640px),(max-height:540px){
+ #zone-guide button{font-size:13px;padding-inline:7px;gap:4px}
+ #preview #whole-store svg{display:none}
+}

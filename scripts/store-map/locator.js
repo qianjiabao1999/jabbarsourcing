@@ -107,7 +107,7 @@
   }
   // 只记公开地图的稳定 ID 和视角；客户资料与询价目的地不参与地图恢复。
   const mapKey = "jabbarStoreMapV1", views = [];
-  let camera;
+  let camera, pendingZoom = 0, zoomGoal;
   window.jabbarMapReading = () => {
     const { top, bottom } = root.getBoundingClientRect();
     const line = (innerHeight + (document.querySelector(".site-nav")?.getBoundingClientRect().bottom || 0)) / 2;
@@ -155,6 +155,7 @@
   }
   function startScope(next, view) {
     closeDetail();
+    pendingZoom = 0;
     camera = null;
     scope = next;
     rows = lists[next];
@@ -209,6 +210,8 @@
         }
         expanded = name;
         selected = -1;
+        pendingZoom = 0;
+        camera = null;
         geoState = "group";
         drawState();
         details();
@@ -278,6 +281,8 @@
     }
   }
   function choose(j) {
+    pendingZoom = 0;
+    camera = null;
     selected = j;
     expanded = activeGroup(rows[j]);
     geoState = "city";
@@ -287,6 +292,7 @@
 
   function reset() {
     closeDetail();
+    pendingZoom = 0;
     camera = null;
     selected = -1;
     expanded = "";
@@ -392,6 +398,12 @@
   function position() {
     if (!map || !projection) return;
     const next = viewParams();
+    // 先用城市或省份求中心，再应用底图加载期间的缩放。切换目标会取消旧请求。
+    if (next && pendingZoom) {
+      next.zoom = clamp(next.zoom + pendingZoom, -1.5, 13);
+      pendingZoom = 0;
+      geoState = "moving";
+    }
     if (next) map.jumpTo({ ...next, bearing: 0, pitch: 0 });
     paint();
   }
@@ -537,19 +549,7 @@
         throw error;
       });
       engine = Promise.all([lib, styles])
-        .then(async ([, style]) => {
-          const api = window.maplibregl;
-          if (language === "ar") {
-            // 插件只能注册一次。先完整取回同源脚本，断网时允许重试，不把失败地址锁在工作线程里。
-            const response = await fetch(file("rtl-0.3.0.js"), { mode: "same-origin", redirect: "error" });
-            if (!response.ok || !/javascript/i.test(response.headers.get("content-type") || "")) {
-              throw new Error("RTL");
-            }
-            // 工作线程重建时仍要访问插件，和页面共享对象地址的生命周期。
-            await api.setRTLTextPlugin(URL.createObjectURL(await response.blob()), false);
-          }
-          return { api, style };
-        })
+        .then(([, style]) => style.prepareMap(window.maplibregl, language, t, file))
         .catch((error) => {
           engine = null;
           throw error;
@@ -607,46 +607,11 @@
     loader.hidden = false;
     watch(ticket);
     try {
-      const { api, style } = await loadEngine();
+      const createMap = await loadEngine();
       if (ticket !== request) return;
-      map = new api.Map({
-        container: canvas,
-        style: style.styleFor(language),
-        minZoom: -1.5,
-        maxZoom: 13,
-        renderWorldCopies: false,
-        dragRotate: false,
-        pitchWithRotate: false,
-        touchPitch: false,
-        keyboard: true,
-        scrollZoom: false,
-        attributionControl: false,
-        boxZoom: false,
-        localIdeographFontFamily: "PingFang SC, Microsoft YaHei, sans-serif",
-        locale: { "Map.Title": t.map, "CooperativeGesturesHandler.MobileHelpText": t.moveHint },
-        fadeDuration: 0,
-        cooperativeGestures: true,
-        center: selected >= 0 ? rows[selected].at : [projection.x, latitude(projection.y)],
-        zoom: 5,
-      });
-      const instance = map;
-      map.touchZoomRotate.disableRotation();
-      map.getCanvas().tabIndex = -1;
-      map.on("move", paint);
-      map.on("moveend", () => {
-        if (map === instance && geoState === "moving") scheduleSave();
-      });
-      map.on("movestart", (event) => {
-        if (event.originalEvent) geoState = "moving";
-        watch(ticket);
-      });
-      map.on("idle", () => {
-        if (
-          ticket !== request ||
-          !instance.isSourceLoaded("openmaptiles") ||
-          !instance.queryRenderedFeatures().length
-        )
-          return;
+      const center = selected >= 0 ? rows[selected].at : [projection.x, latitude(projection.y)];
+      map = createMap(canvas, center, (instance) => {
+        if (ticket !== request) return;
         clearTimeout(timer);
         available = true;
         loading = false;
@@ -656,11 +621,18 @@
         instance.getCanvas().tabIndex = 0;
         overview.hidden = true;
         paint();
+      }, () => fail(ticket));
+      map.on("move", paint);
+      map.on("moveend", () => {
+        if (ticket === request && geoState === "moving") scheduleSave();
       });
-      map.on("error", (event) => {
-        if (!event.tile || event.error?.message?.includes("WebGL")) fail(ticket);
+      map.on("movestart", (event) => {
+        if (event.originalEvent) {
+          geoState = "moving";
+          zoomGoal = null;
+        }
+        watch(ticket);
       });
-      map.on("webglcontextlost", () => fail(ticket));
       position();
     } catch {
       fail(ticket);
@@ -669,7 +641,13 @@
   function zoom(delta) {
     if (map) {
       geoState = "moving";
-      map.zoomTo(map.getZoom() + delta, { duration: reduced.matches ? 0 : 230 });
+      // 连点时以前一次目标为准，而不是取动画中间帧。
+      const level = map.isZooming() && zoomGoal != null ? zoomGoal : map.getZoom();
+      zoomGoal = clamp(level + delta, -1.5, 13);
+      map.zoomTo(zoomGoal, { duration: reduced.matches ? 0 : 230 });
+    } else if (geoState === "city" || geoState === "group" || camera) {
+      pendingZoom = clamp(pendingZoom + delta, -15, 15);
+      details();
     } else {
       geoState = "moving";
       step = clamp(step + delta, -6, 10);
@@ -749,6 +727,49 @@
   if (saved) views.push(...saved.views);
   const initial = saved?.scope || 0;
   startScope(initial, views[initial]);
+  // 只跟随正在阅读的图面；不能在浏览其他章节时因切屏又被带回地图。
+  const header = document.querySelector("header.site-nav");
+  const spread = matchMedia("(horizontal-viewport-segments:2)");
+  const layoutId = () => innerWidth + "/" + spread.matches + "/" + tabletop.matches;
+  let layout = layoutId(), anchor = null, adjusting = 0;
+  const safeTop = () => Math.max(0, header?.getBoundingClientRect().bottom || 0) + 8;
+  function trackReading() {
+    if (adjusting || layout !== layoutId()) return;
+    const rect = box.getBoundingClientRect(), top = safeTop();
+    const middle = rect.top + rect.height / 2;
+    anchor = middle >= top && middle < innerHeight && window.jabbarMapReading()
+      ? (middle - top) / Math.max(1, innerHeight - top) : null;
+  }
+  function stopAligning() {
+    cancelAnimationFrame(adjusting);
+    adjusting = 0;
+  }
+  function reflow() {
+    if (layout === layoutId()) return;
+    layout = layoutId();
+    stopAligning();
+    if (anchor === null) return;
+    const until = performance.now() + 360;
+    function align() {
+      const rect = box.getBoundingClientRect(), top = safeTop();
+      const bottom = tabletop.matches ? (window.viewport?.segments?.[0]?.bottom || innerHeight / 2) - 8 : innerHeight - 8;
+      const room = bottom - top - rect.height;
+      const ideal = (innerHeight - top) * anchor - rect.height / 2;
+      const y = top + (tabletop.matches ? room : room < 0 ? room / 2 : clamp(ideal, 0, room));
+      const shift = rect.top - y;
+      if (Math.abs(shift) > 1) window.scrollBy({ top: shift, behavior: "instant" });
+      if (performance.now() < until) adjusting = requestAnimationFrame(align);
+      else { adjusting = 0; trackReading(); }
+    }
+    adjusting = requestAnimationFrame(align);
+  }
+  window.addEventListener("resize", reflow);
+  for (const query of [spread, tabletop]) query.addEventListener?.("change", reflow);
+  for (const event of ["scroll", "pageshow"]) window.addEventListener(event, trackReading, { passive: true });
+  for (const event of ["wheel", "pointerdown", "touchstart", "keydown", "pagehide"]) {
+    window.addEventListener(event, stopAligning, { capture: true, passive: true });
+  }
+  trackReading();
   document.addEventListener("click", (e) => {
     const a = e.target.closest?.("a[href]");
     if (a && a.origin === location.origin && a.pathname !== location.pathname && !e.defaultPrevented) remember();
@@ -762,10 +783,29 @@
   // WebKit 后退时 pagehide 已可能指向下一条历史。离页只更新本标签的临时记录。
   window.addEventListener("pagehide", () => {
     clearTimeout(saveTimer);
+    try {
+      const last = history.state?.[mapKey];
+      if (last?.reading) sessionStorage.setItem(mapKey + "Y", JSON.stringify([last.at,scrollY,window.jabbarMapReading()]));
+    } catch {}
     remember(false);
   });
+  // WebKit 立即刷新时可能在 pageshow 之后恢复到上一次滚动前的位置。
+  // 只在同一次地图选择、已离开地图却被恢复到地图时纠偏，不接管别处的历史记录。
   if (saved?.reading) window.addEventListener("pageshow", (event) => {
-    if (!event.persisted) requestAnimationFrame(() => {
+    if (event.persisted) return;
+    if (performance.getEntriesByType("navigation")[0]?.type === "reload") {
+      try {
+        const [time,y,reading] = JSON.parse(sessionStorage.getItem(mapKey + "Y"));
+        if (time === saved.at && !reading) adjusting = requestAnimationFrame(() => {
+          adjusting = requestAnimationFrame(() => {
+            adjusting = 0;
+            if (window.jabbarMapReading()) window.scrollTo({top:y,behavior:"instant"});
+          });
+        });
+      } catch {}
+      return;
+    }
+    requestAnimationFrame(() => {
       if (!window.jabbarMapReading()) root.scrollIntoView({ block: "start", behavior: "instant" });
     });
   }, { once: true });

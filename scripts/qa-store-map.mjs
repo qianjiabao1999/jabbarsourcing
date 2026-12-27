@@ -315,6 +315,56 @@ async function retryModules(browser) {
   }
 }
 
+// 不取外网瓦片。主动延后详图模块，验证首个镜头、累计缩放及非地图位置刷新。
+async function delayedZoom(browser,phone) {
+  const page=await browser.newPage({viewport:{width:phone?390:1440,height:phone?844:900},reducedMotion:"reduce"});
+  const errors=[];
+  page.on("pageerror",e=>errors.push(e.message));
+  let resume;
+  const ready=new Promise(resolve=>{resume=resolve});
+  try {
+    await page.route("**/*",async route=>{
+      const url=new URL(route.request().url());
+      if(url.origin!==base||route.request().method()!=="GET")return route.abort();
+      if(url.pathname==="/api/consent-region")return route.fulfill({json:{policy:"quiet-denied",gpc:true}});
+      if(url.pathname==="/assets/store-map/style.js")await ready;
+      return route.continue();
+    });
+    await page.addInitScript(()=>{
+      window.maplibregl={Map:class {
+        on(){} resize(){} remove(){}
+        touchZoomRotate={disableRotation(){}};
+        getCanvas(){return document.createElement("canvas")}
+        getCenter(){return {toArray:()=>window.camera.center}}
+        getZoom(){return window.camera.zoom}
+        jumpTo(pose){window.camera=pose}
+      }};
+    });
+    await page.goto(base+"/",{waitUntil:"domcontentloaded"});
+    const root=page.locator("#store-network"),city=phone?"qichun":"tbilisi";
+    await root.locator(".locator-viewport").evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}));
+    if(phone)await root.locator('[data-view="cn"]').click();
+    const marker=root.locator('.locator-pin[data-store="'+city+'"] .locator-tag');
+    await marker.click();
+    const plus=root.locator(".locator-zoom button").first();
+    await plus.click();await plus.click();
+    resume();
+    await page.waitForFunction(()=>!!window.camera);
+    const {lists}=await root.locator(".locator-data").evaluate(n=>JSON.parse(n.textContent));
+    const camera=await page.evaluate(()=>window.camera);
+    assert.deepEqual(camera.center,lists.flat().find(r=>r.id===city).at,city+" 提前放大不应落在总览");
+    assert.equal(camera.zoom,phone?10.05:11,city+" 两次缩放均须生效");
+    await page.waitForFunction(()=>history.state?.jabbarStoreMapV1?.reading);
+    await page.evaluate(()=>scrollTo({top:0,behavior:"instant"}));
+    await settle(page);
+    await page.reload();
+    await settle(page);
+    assert.equal(await marker.getAttribute("aria-pressed"),"true",city+" 刷新保留所选门店");
+    assert.equal(await page.evaluate(()=>scrollY),0,city+" 已返回顶部，刷新不应跳回地图");
+    assert.deepEqual(errors,[]);
+  } finally {resume();await page.close()}
+}
+
 const group = process.env.MAP_VIEW || "all";
 assert(["phone", "desktop", "all"].includes(group));
 const devices = group === "all" ? [true, false] : [group === "phone"];
@@ -322,6 +372,7 @@ for (const type of [chromium, webkit]) {
   const browser = await type.launch();
   try {
     await retryModules(browser);
+    for(const phone of devices)await delayedZoom(browser,phone);
     for (const lang of locales) {
       for (const phone of devices) await run(browser, type.name(), phone, lang);
       console.log(

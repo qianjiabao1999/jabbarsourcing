@@ -111,6 +111,7 @@
    <div id="stage">
     <canvas id="view" tabindex="0" aria-label="{{t.viewGuide}}"></canvas>
     <canvas id="overlay" aria-hidden="true"></canvas>
+    <div id="zone-guide" role="group" aria-label="{{t.exploreZones}}" hidden></div>
     <canvas id="flat" tabindex="0" hidden aria-label="{{t.flatGuide}}"></canvas>
     <button id="plan-overview" class="overview-map" hidden aria-label="{{t.resetView}}" title="{{t.resetView}}"><canvas aria-hidden="true"></canvas></button>
     <span id="rack-hover" hidden></span>
@@ -128,6 +129,7 @@
     <button id="mobile-back" class="icon" hidden aria-label="{{t.collapse}}"><i data-ic="close"></i></button>
    </div>
    <div id="jump-bar">
+    <button id="whole-store" hidden><i data-ic="reset"></i><span>{{t.backWhole}}</span></button>
     <button id="jump-open" aria-haspopup="dialog" aria-controls="navigator"><i data-ic="map"></i><span>{{t.mapJump}}</span></button>
     <div id="spots" role="group" aria-label="{{t.spots}}" hidden></div>
     <button id="spots-next" class="icon" aria-controls="spots" aria-label="{{t.mapSwipe}}" title="{{t.mapSwipe}}" hidden><i data-ic="right"></i></button>
@@ -517,7 +519,7 @@
   <p id="quote-overview"></p>
   <div id="quote-options" role="radiogroup" aria-label="{{t.scope}}">
    <label><input type="radio" id="include-goods" name="scope" value="all"><span id="scope-label">{{t.stockScope}}</span></label>
-   <label><input type="radio" id="only-racks" name="scope" value="racks">{{t.racksOnly}}</label>
+   <label><input type="radio" id="only-racks" name="scope" value="racks"><span id="racks-label">{{t.racksOnly}}</span></label>
   </div>
  </div>
  <div class="list-scroll" tabindex="0">

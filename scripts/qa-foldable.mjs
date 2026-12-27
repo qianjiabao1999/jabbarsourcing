@@ -122,6 +122,17 @@ async function exercise(browser, lang) {
     await page.goto(path);
     await pose(cover);
     await quoteRight();
+    const quick = page.locator(".hero-store-links a");
+    assert.deepEqual(await quick.evaluateAll(nodes=>nodes.map(n=>n.getAttribute("href"))),["store-planner/","#store-network"]);
+    assert(await quick.evaluateAll(nodes=>nodes.every(n=>n.textContent.trim()&&n.offsetHeight>=44&&n.scrollWidth<=n.clientWidth+1)),lang+" 首屏入口溢出");
+    for(const w of [961,1024]){
+      await pose([w,768]);
+      await quoteRight();
+      assert(await page.locator(".site-nav-mobile-menu summary").evaluate(el=>
+        !!el.getAttribute("aria-label") && getComputedStyle(el,"::before").content==="none" &&
+        el.offsetWidth===44 && el.offsetHeight===44 && [...el.children].every(s=>s.offsetWidth>0)
+      ),lang+" 触控展开时菜单必须使用图标并保留名称");
+    }
     await pose(open);
     await quoteRight();
     await pose(wide);
@@ -135,6 +146,7 @@ async function exercise(browser, lang) {
       ".site-nav-mobile-menu",
       ".hero-brand-partnership",
       ".inquiry-entry-button",
+      ".hero-store-links",
       ".locator-viewport",
       ".locator-tree",
       ".locator-switch",
@@ -145,8 +157,17 @@ async function exercise(browser, lang) {
     await page.keyboard.press("Escape");
     await page.tap('[data-view="cn"]');
     await page.tap('.locator-pin[data-store="qichun"] .locator-tag');
-    await pose(cover);
-    await pose(table);
+    await page.locator(".locator-viewport").evaluate(el => el.scrollIntoView({ block:"center", behavior:"instant" }));
+    await settle(page);
+    for (const size of [cover, book, cover, table]) {
+      await pose(size);
+      await page.waitForFunction(() => {
+        const r = document.querySelector(".locator-viewport").getBoundingClientRect();
+        const head = document.querySelector("header.site-nav").getBoundingClientRect().bottom;
+        const bottom = window.viewport?.segments?.[1]?.top ? viewport.segments[0].bottom : innerHeight;
+        return r.top >= head - 1 && r.bottom <= bottom + 1;
+      }, null, { timeout: 3000 });
+    }
     assert.equal(await page.getAttribute('.locator-leaf[aria-pressed="true"]', "data-store"), "qichun");
     await page.tap('[data-view="world"]');
     await settle(page);
@@ -266,6 +287,9 @@ async function exercise(browser, lang) {
       await control.click();
       await page.locator("#flat").waitFor();
       assert((await page.textContent("#notes")).includes(value), lang + " 图上定位的距离不一致");
+      assert.equal(await control.getAttribute("aria-current"),"location");
+      assert.equal(await page.locator(".gap-link[aria-current]").count(),1);
+      assert((await page.getAttribute("#flat","aria-label")).includes(value),lang+" 距离定位的读屏提示错误");
     }
     await page.click("#views [data-view=orbit]");
     await page.click("#calibrate");
@@ -358,6 +382,20 @@ async function exercise(browser, lang) {
     await visibleField(line);
     await page.keyboard.press("Backspace");
     assert.equal(await page.textContent("#cart-total"), "47", lang + " 展开后清单合计未同步");
+    await pose([390, 844]);
+    const fields = page.locator(".pick-fields").filter({ has: page.locator(line) });
+    await fields.locator("details > summary").click();
+    const search = fields.locator("input[type=search]");
+    await search.evaluate(el => { el.scrollIntoView({block:"center",behavior:"instant"}); el.focus(); });
+    await pose([320, 605]);
+    assert(await search.evaluate(el => {
+      const r=el.getBoundingClientRect(), box=el.closest(".list-scroll").getBoundingClientRect();
+      return document.activeElement===el && r.y>=box.y-1 && r.bottom<=box.bottom+1;
+    }), lang + " 柜号搜索框应完整可见");
+    await page.focus("#include-goods");
+    await pose([320, 490]);
+    assert(await page.locator("#include-goods").evaluate(el=>el===document.activeElement),lang+" 短屏报价范围失焦");
+    await pose(book);
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.waitForFunction(() => !document.querySelector("main").inert && document.querySelector("#loading").hidden);
     await page.click("#quote-plan");
@@ -367,6 +405,25 @@ async function exercise(browser, lang) {
     await form.locator("#inquiry-plan-card").waitFor();
     assert.equal(form.url(), path + "inquiry/");
     assert.equal(await form.locator("[data-item-field=quantity]").first().inputValue(), "47");
+    // 表单的复核区与方案卡跨栏移动后必须能直接用键盘继续，不能靠重新点按才恢复。
+    await form.setViewportSize({width:390,height:844});
+    await settle(form);
+    await form.locator("#inquiry-plan-card .plan-toggle").first().focus();
+    await form.keyboard.press("Tab");
+    const edit=form.locator("#inquiry-plan-edit");
+    assert(await edit.evaluate(el=>el===document.activeElement),lang+" 方案回改 Tab 顺序");
+    await form.setViewportSize({width:1114,height:845});
+    await settle(form);
+    assert(await edit.evaluate(el=>el===document.activeElement),lang+" 展开丢失方案回改焦点");
+    const review=form.locator(".inquiry-review");
+    if(!await review.evaluate(el=>el.open))await review.locator(":scope > summary").click();
+    const jump=review.locator(".inquiry-review-edit").last();
+    await jump.focus();
+    await form.setViewportSize({width:788,height:835});
+    await settle(form);
+    assert(await jump.evaluate(el=>el===document.activeElement),lang+" 合屏丢失商品编辑焦点");
+    await form.keyboard.press("Enter");
+    assert(await form.locator("[data-item-field=product]").first().evaluate(el=>el===document.activeElement));
     assert.deepEqual(errors, []);
     console.log(
       "折叠屏通过：%s 外屏、展开、左右双屏、上下悬停、地图、估算、Excel 导入、草稿、柜位和报价。",

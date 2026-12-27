@@ -15128,8 +15128,12 @@ main > #team .section-heading h2 {
     justify-self:stretch; width:100% !important;
   }
   body header.site-nav .site-nav-mobile-menu > summary {
-    display:grid !important; width:44px; height:44px; place-items:center; padding:0 !important; min-width:0;
+    display:grid !important; width:44px !important; height:44px !important; place-items:center;
+    place-content:center; gap:5px !important; padding:0 !important; min-width:0;
   }
+  /* 展开触屏继续使用三线菜单和原有读屏名称，不在圆形按钮里塞桌面菜单文字。 */
+  body header.site-nav .site-nav-mobile-menu > summary::before { content:none !important; }
+  body header.site-nav .site-nav-mobile-menu > summary span { display:block !important; }
   body header.site-nav .site-nav-mobile-menu .site-nav-mobile-panel,
   body header.site-nav .site-nav-language .language-options {
     left:0 !important; right:auto !important; transform:none !important;
@@ -15335,3 +15339,50 @@ main > #team .section-heading h2 {
   .calculator-view .order-analyzer__metric strong { max-width:100%; hyphens:auto; white-space:normal; }
   .calculator-view .order-analyzer__metric { min-width:0; }
 }
+
+/* 多款询价：长清单在本栏滚动，不给页底或导航增加常驻按钮。 */
+.inquiry-review-dock,.inquiry-review-rail { min-width:0; grid-column:1/-1; }
+.inquiry-review-dock[hidden],.inquiry-review-jump[hidden] { display:none!important; }
+.inquiry-review-rail { display:grid; grid-template-columns:minmax(0,1fr); gap:6px; }
+.inquiry-panel .inquiry-review-jump {
+ grid-column:1/-1; border:1px solid #b8d9d7; background:#f5fbfa; color:#055e60;
+ border-radius:12px; font:inherit; font-size:16px; font-weight:650; min-height:48px;
+ padding:8px 12px; cursor:pointer; overflow-wrap:anywhere; text-wrap:balance;
+}
+.inquiry-review-jump:hover,.inquiry-review li.is-editing { background:#ddf3ef; }
+.inquiry-review li.is-editing { border-inline-start:3px solid var(--brand-teal); padding-inline:6px; }
+.inquiry-product-row:focus-within { border-color:var(--brand-teal); }
+.inquiry-review > summary,.inquiry-review-jump { scroll-margin-top:var(--inquiry-anchor-clearance,92px); }
+.inquiry-direct-panel:focus { outline:2px solid var(--brand-teal); outline-offset:3px; }
+@media (min-width:1024px) {
+ body.inquiry-page-compact .team.inquiry-page:has(.has-item-review),
+ body.inquiry-page-compact .inquiry-panel.has-item-review { overflow:clip; }
+ .inquiry-panel.has-item-review .inquiry-copy {align-self:stretch; display:flex; flex-direction:column; min-width:0;}
+ .inquiry-copy > .inquiry-review-dock { flex:1 0 auto; margin-block:12px; }
+ .inquiry-copy .inquiry-review-rail {
+   position:sticky; top:var(--inquiry-anchor-clearance,96px);
+   max-height:calc(100dvh - var(--inquiry-anchor-clearance,96px) - 16px);
+   overflow:auto; scrollbar-width:thin;
+ }
+ .inquiry-copy .inquiry-review ol { max-block-size:clamp(145px,40dvh,380px); }
+}
+
+/* 首屏次要路径保留文字与图标，报价仍是唯一实心主按钮。 */
+.home-hero-compact .quote-entry { display:grid; justify-items:center; grid-template-columns:minmax(0,1fr); row-gap:6px; }
+.hero-store-links {
+ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:min(100%,430px);
+ align-items:stretch; position:relative;
+}
+.hero-store-links::before {
+ content:""; position:absolute; top:25%; bottom:25%; left:50%; width:1px; background:#aacbcb;
+}
+.hero-store-links a {
+ display:flex; justify-content:center; align-items:center; min-height:44px; min-width:0;
+ color:#075b58; font-size:16px; font-weight:650; line-height:1.25; padding:5px 8px;
+ border-radius:10px; gap:7px; text-align:center; text-decoration:none;
+}
+.hero-store-links span { overflow-wrap:anywhere; text-wrap:balance; hyphens:auto; }
+.hero-store-links svg { flex:none; width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:1.75; stroke-linejoin:round; }
+.hero-store-links a:is(:hover,:focus-visible) { background:#e6f4f1; text-decoration:underline; text-underline-offset:4px; }
+.hero-store-links a:focus-visible { outline:2px solid var(--brand-teal); outline-offset:-2px; }
+@media(max-width:359px) { .hero-store-links a { padding-inline:4px; gap:4px; } }

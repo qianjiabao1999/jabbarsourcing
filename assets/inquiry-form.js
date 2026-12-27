@@ -454,6 +454,21 @@
     window.jabbarCaptureAttribution = captureAttribution;
   }
 
+  // 跨栏移动原节点会触发失焦。只恢复原操作，不能抢走刚切到别处的焦点。
+  function moveInquiryBlock(block, move) {
+    var active = document.activeElement;
+    var inside = block.contains(active);
+    move();
+    if (!inside || !active.isConnected || active.disabled) return;
+    if (document.activeElement === document.body) active.focus({ preventScroll:true });
+    requestAnimationFrame(function () {
+      if (document.activeElement !== active) return;
+      var bounds = active.getBoundingClientRect();
+      var top = document.querySelector("header.site-nav")?.getBoundingClientRect().bottom || 0;
+      if (bounds.top < top || bounds.bottom > innerHeight) active.scrollIntoView({block:"center",behavior:"instant"});
+    });
+  }
+
   function keepInquiryFocusVisible(form) {
     var nav = document.querySelector("header.site-nav");
     var narrow = window.matchMedia && window.matchMedia("(max-width: 767px)");
@@ -688,7 +703,20 @@
     tr: ["Dolu satırları daralt","Tümünü aç","Düzenle","Daralt","Ürünleri kontrol et","Belirlenecek"]
   };
 
+  var REVIEW_NAV = {
+    zh:["方案货架 {n} 节 · 商品 {m} 款","前往提交区","回到清单"],
+    en:["Planned fixtures: {n} · Products: {m}","Go to submission","Back to list"],
+    es:["Muebles previstos: {n} · Productos: {m}","Ir al envío","Volver a la lista"],
+    ar:["تجهيزات المخطط: {n} · المنتجات: {m}","الانتقال إلى قسم الإرسال","العودة إلى القائمة"],
+    fr:["Mobilier prévu : {n} · Articles : {m}","Aller à la section d’envoi","Retour à la liste"],
+    pt:["Expositores previstos: {n} · Produtos: {m}","Ir para o envio","Voltar à lista"],
+    ru:["Секции по плану: {n} · Товары: {m}","К отправке","К списку"],
+    de:["Geplante Regale: {n} · Artikel: {m}","Zum Versand der Anfrage","Zurück zur Liste"],
+    it:["Espositori previsti: {n} · Articoli: {m}","Vai all’invio","Torna alla lista"],
+    tr:["Plandaki üniteler: {n} · Ürünler: {m}","Gönderim bölümüne git","Listeye dön"]
+  };
   function productList(form, locale, urlError, completeUrl, tooLong, changed, getPlan) {
+    var nav = REVIEW_NAV[locale] || REVIEW_NAV.en;
     var controls = ITEM_CONTROLS[locale] || ITEM_CONTROLS.en;
     var t = ITEM_LABELS[locale] || ITEM_LABELS.en;
     var q = QUANTITY_LABELS[locale] || QUANTITY_LABELS.en;
@@ -775,17 +803,39 @@
     var attached = el("button","inquiry-review-estimate");
     attached.hidden = true;
     review.append(reviewTitle,reviewBody,attached);
+    var panel = form.closest(".inquiry-panel");
+    var dock = el("div","inquiry-review-dock field-wide");
+    var rail = el("div","inquiry-review-rail");
+    var submitArea = form.querySelector(".inquiry-direct-panel");
+    var toSend = el("button","inquiry-review-jump",nav[1]);
+    var toList = el("button","inquiry-review-jump",nav[2]);
+    dock.append(rail);
+    rail.append(review,toSend);
+    submitArea.before(toList);
+    toSend.onclick = function () {
+      submitArea.tabIndex = -1;
+      submitArea.focus({preventScroll:true});
+      // 同时保留“回到清单”和提交说明，不把返回按钮藏在吸顶栏下。
+      toList.scrollIntoView({block:"start",behavior:"instant"});
+    };
+    toList.onclick = function () {
+      review.open = true;
+      reviewTitle.focus({preventScroll:true});
+      reviewTitle.scrollIntoView({block:"start",behavior:"instant"});
+    };
     list.before(collapse);
     var wide = window.matchMedia("(min-width: 1024px)");
     var intro = form.closest(".inquiry-panel")?.querySelector(".inquiry-copy-intro");
     var firstProduct = form.elements.product;
-    var firstLabel = firstProduct.closest("label");
     var fromSheet = false;
     // 只移动同一份复核清单。空表手动输入时不在当前输入框上方插入内容。
     function placeReview() {
-      if (wide.matches && intro) intro.after(review);
-      else if (fromSheet || !attached.hidden) firstLabel.before(review);
-      else form.querySelector(".inquiry-direct-panel").before(review);
+      showJumps();
+      moveInquiryBlock(dock, function () {
+        if (wide.matches && intro) (panel.querySelector(".inquiry-copy > #inquiry-plan-card") || intro).after(dock);
+        else if (fromSheet || !attached.hidden) form.elements.contact.closest("label").after(dock);
+        else toList.before(dock);
+      });
     }
     placeReview();
     wide.addEventListener("change",placeReview);
@@ -812,18 +862,29 @@
       if (event.target === firstProduct || event.target === url || event.target === qty ||
           event.target === total || event.target.dataset.itemField) refreshReview();
     });
+    function showJumps() {
+      var longList = !review.hidden && (fromSheet || wide.matches || !attached.hidden) && rows.length >= 2;
+      toSend.hidden = toList.hidden = !longList;
+    }
     function refreshReview() {
       var all = [{product:firstProduct,referenceUrl:url,quantity:qty}].concat(rows).filter(function (row,index) {
         return !index || row.product.value.trim() || row.referenceUrl.value.trim() || row.quantity.value.trim();
       });
       review.hidden = !rows.length && !fromSheet && attached.hidden;
+      dock.hidden = review.hidden;
+      var plan = getPlan();
+      showJumps();
+      panel.classList.toggle("has-item-review",!review.hidden);
       if (review.hidden) review.open = false;
-      reviewTitle.textContent = controls[4] + " · " + localCount(all.length,locale);
+      reviewTitle.textContent = plan?.count && all.length > 1
+        ? nav[0].replace("{n}",localCount(plan.count,locale)).replace("{m}",localCount(all.length-1,locale))
+        : controls[4] + " · " + localCount(all.length,locale);
       var opened = new Set(Array.from(reviewBody.querySelectorAll(".inquiry-review-url[open] > bdi"),function (x) { return x.textContent; }));
       reviewBody.replaceChildren();
       if (review.hidden) return;
       all.forEach(function (row,i) {
         var summary = el("li","");
+        if (row.box && row.box.contains(document.activeElement)) summary.classList.add("is-editing");
         var name = row.product.value.trim() || t[1] + " " + localCount(i+1,locale);
         var edit = el("button","inquiry-review-edit",controls[2]);
         edit.setAttribute("aria-label",controls[2] + " · " + name);
@@ -848,6 +909,22 @@
       });
       if (total.value.trim()) reviewBody.appendChild(el("li","inquiry-review-total",q[0] + ": " + total.value.trim()));
     }
+    list.addEventListener("focusin",function (event) {
+      var active = rows.find(function (row) { return row.box.contains(event.target); });
+      var index = rows.filter(function (row) {
+        return row.product.value.trim() || row.referenceUrl.value.trim() || row.quantity.value.trim();
+      }).indexOf(active);
+      Array.from(reviewBody.children).forEach(function (line,i) {
+        line.classList.toggle("is-editing", index >= 0 && i === index + 1);
+        if (review.open && wide.matches && line.classList.contains("is-editing")) {
+          var r = line.getBoundingClientRect(), box = reviewBody.getBoundingClientRect();
+          if (r.top < box.top || r.bottom > box.bottom) reviewBody.scrollTop += r.top - box.top;
+        }
+      });
+    });
+    list.addEventListener("focusout", function (event) {
+      if (!list.contains(event.relatedTarget)) reviewBody.querySelector(".is-editing")?.classList.remove("is-editing");
+    });
     function canFold(row) {
       return (row.product.value.trim() || row.referenceUrl.value.trim()) &&
         !row.box.querySelector("input:invalid") && blockedInput !== row.referenceUrl;
@@ -1061,8 +1138,12 @@
       firstIsItem = Boolean(singleIsItem);
       fromSheet = firstIsItem || Boolean(data?.length);
       placeReview();
-      review.open = fromSheet || !attached.hidden;
+      review.open = !attached.hidden || (fromSheet && (wide.matches || !getPlan() && (data?.length || 0)<3));
       if (Array.isArray(data)) data.slice(0, 9).forEach(addRow);
+      // 恢复已填方案或长清单时，商品可直接展开编辑。错误、空行和待补数量保持展开。
+      if (getPlan() || rows.length >= 3) rows.forEach(function (row) {
+        if (row.quantity.value.trim() && canFold(row)) row.box.open = false;
+      });
       sync(true);
     }
     // 只在用户主动粘贴独立网址时拆行；链接查询参数内部的 URL 不拆分。
@@ -1296,11 +1377,31 @@
     cancelPreviousEdit();
     var planCard, planWidgets, mergePanel, mergeReview, scopeBox;
     var omittedProducts = new WeakMap();
+    var approvedGoods = new WeakMap();
     function scopeToken(plan) {
       return plan?.tokens.note.find(part => Array.isArray(part) && ["racksOnly","racksExtra"].includes(part[0]))?.[0];
     }
     function reviewScopeNeeded() {
       return scopeToken(storePlan) === "racksOnly" && items.payload().length > 0;
+    }
+    // 只按本页的商品和完整链接确认范围。数量、留言变化或换语不撤销确认；
+    // 替换和新增商品时恢复原来的三选一，既不覆盖手写备注也不向设计室转交行内容。
+    function checkExtraGoods(field) {
+      if (scopeToken(storePlan) !== "racksExtra") return;
+      var names = JSON.stringify(items.payload().map(row => [row.product,row.referenceUrl]));
+      if (!approvedGoods.has(storePlan)) {
+        approvedGoods.set(storePlan,names);
+        return;
+      }
+      if (approvedGoods.get(storePlan) === names) return;
+      var tokens = {...storePlan.tokens, note:storePlan.tokens.note.map(t => t[0] === "racksExtra" ? ["racksOnly"] : t)};
+      var next = localizedPlan({...storePlan,tokens:tokens});
+      if (!next) return;
+      var merged = replaceSummary(field.value,storePlan.note,next.note);
+      if (merged !== null) field.value = merged;
+      storePlan.tokens = tokens;
+      storePlan.note = next.note;
+      approvedGoods.delete(storePlan);
     }
     // 附加行只在询价页处理。暂存跟随本标签页草稿；排除仅在本页提供撤销。
     function syncScopeReview() {
@@ -1310,7 +1411,8 @@
       scopeBox.replaceChildren();
       if (scopeBox.hidden) return;
       function lineList(key, rows) {
-        var caption = planTerms[key].replace("{0}",localCount(rows.length,locale));
+        var pattern = rows.length === 1 && planTerms[key + "One"] || planTerms[key];
+        var caption = pattern.replace("{0}",localCount(rows.length,locale));
         scopeBox.append(planNode("strong","",caption));
         var list = planNode("ul","");
         rows.forEach(function (row) {
@@ -1436,7 +1538,9 @@
           var retained = selection.other.length && selection.other.every(function (row) {
             return row.originPick && row.product === row.originPick.product && /^[1-9]\d{0,5}$/.test(row.quantity);
           }) ? selection.other.reduce(function (sum,row) { return sum + Number(row.quantity); },0) : undefined;
-          sessionStorage.setItem(editKey, JSON.stringify({edition:storePlan.edition,onlyRacks:onlyRacks,retained:retained,
+          // 分开询价是已确认的第三种范围。仅转交选择，不向设计室复制附加行的文字。
+          var separateGoods = scopeToken(storePlan) === "racksExtra" && selection.other.length > 0;
+          sessionStorage.setItem(editKey, JSON.stringify({edition:storePlan.edition,onlyRacks:onlyRacks,separateGoods:separateGoods,retained:retained,
             picks:selection.picks,locked:selection.locked,limit:9-selection.other.length,
             attachFit:!onlyRacks && storePlan.attachFit === true,time:record.savedAt}));
           location.assign((locale === "zh" ? "/" : "/"+locale+"/")+"store-planner/");
@@ -1451,8 +1555,10 @@
       scopeBox.hidden = true;
       info.after(scopeBox);
       function position() {
-        if (desktop.matches && main) main.after(planCard);
-        else draftPanel.before(planCard);
+        moveInquiryBlock(planCard, function () {
+          if (desktop.matches && main) main.after(planCard);
+          else draftPanel.before(planCard);
+        });
       }
       position();
       desktop.addEventListener("change",position);
@@ -1509,6 +1615,7 @@
         quantityField.before(planQuantity);
         planQuantity.append(quantityField,unlinkPlan);
       }
+      checkExtraGoods(field);
       w.title.textContent = storePlan.product;
       var tokens = storePlan.tokens.note;
       var zone = tokens.find(t => Array.isArray(t) && t[0] === "cadSection");

@@ -6,7 +6,7 @@ export const DURATION=34;
 const smooth=t=>t*t*(3-2*t);
 const bound=x=>clamp(x,0,1);
 const zoneOrder=new WeakMap();
-function labelOrder(m){
+export function labelOrder(m){
  if(zoneOrder.has(m))return zoneOrder.get(m);
  const islands=m.units.filter(r=>r.type==='island');
  if(m.info.count>=450){

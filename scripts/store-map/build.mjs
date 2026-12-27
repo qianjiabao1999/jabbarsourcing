@@ -6,7 +6,7 @@ import { build } from "esbuild";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const read = (file) => readFileSync(root + file, "utf8");
-const version = "locations-20261226c";
+const version = "locations-20261227a";
 const template = read("scripts/store-map/section.html").trim();
 const locations = JSON.parse(read("scripts/store-map/locations.json"));
 const [header, ...rows] = read("scripts/store-map/labels.tsv")
@@ -25,8 +25,7 @@ const escape = (value) =>
   String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
 const asset = (file) => "/assets/store-map/" + file + "?v=" + version;
 
-function section(language) {
-  const t = Object.fromEntries(rows.map((row) => [row[0], row[header.indexOf(language)]]));
+function section(language, t) {
   const label = (key) => {
     assert(Object.hasOwn(t, key), "缺少词条：" + key);
     return t[key];
@@ -71,10 +70,18 @@ function section(language) {
 for (const language of languages) {
   const file = (language === "zh" ? "" : language + "/") + "index.html";
   const original = read(file);
+  const {designStore,findStores,...labels} = Object.fromEntries(rows.map((row) => [row[0],row[header.indexOf(language)]]));
+  // 首屏入口是普通站内链接，无需等待底图或设计室脚本加载。
+  const quick = [
+    '            <div class="hero-store-links">',
+    '              <a href="store-planner/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 22 7.5v9L12 22 2 16.5v-9z M2 7.5l10 5.6 10-5.6 M12 13v9 M7 4.8l10 5.6"/></svg><span>'+escape(designStore)+'</span></a>',
+    '              <a href="#store-network"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg><span>'+escape(findStores)+'</span></a>',
+    '            </div>',
+  ].join("\n");
   const css = '    <link rel="stylesheet" href="' + asset("map.min.css") + '" />';
   const js = '    <script src="' + asset("locator.js") + '" defer></script>';
   const block =
-    ["<!-- store-map:start -->", section(language), "<!-- store-map:end -->"]
+    ["<!-- store-map:start -->", section(language,labels), "<!-- store-map:end -->"]
       .join("\n")
       .split("\n")
       .map((line) => (line ? "          " + line : ""))
@@ -86,9 +93,11 @@ for (const language of languages) {
   assert.equal(source.split(anchor).length, 2, file);
   assert.equal(source.split("styles.min.css?v=").length, 2, file);
   const html = source
+    .replace(/^(          <section class="inquiry-entry quote-entry"[^]*?^            <\/a>)(?:\n            <div class="hero-store-links">[^]*?^            <\/div>)?/m, (_,card) => card+"\n"+quick)
     .replace(/^    <link rel="stylesheet" [^\n]+styles\.min\.css[^\n]+$/m, (line) => [line, css, js].join("\n"))
     .replace(anchor, () => block + anchor);
   assert(html.includes(css) && html.includes(js));
+  assert.equal(html.split('class="hero-store-links"').length, 2, file);
   assert.equal(html.split('id="store-network"').length, 2, file);
   if (original !== html) writeFileSync(root + file, html);
 }

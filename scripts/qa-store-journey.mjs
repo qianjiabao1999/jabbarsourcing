@@ -84,6 +84,19 @@ export async function selectionCases(browser,base){
   assert.equal(await other.locator('[data-item-field=quantity]').inputValue(),'20');
   await q.click('[name=contact]');await q.keyboard.insertText('qa@example.invalid');
   assert.equal(await q.inputValue('[name=contact]'),'qa@example.invalid','选品后第一次点联系方式就能输入');
+  assert(!await other.evaluate(el=>el.open),'已填好的选品默认折叠');
+  // 长清单的快捷操作只移动焦点，不提交；目标必须避开吸顶栏。
+  const send='.inquiry-review-rail .inquiry-review-jump',back='form > .inquiry-review-jump';
+  for(const [button,target,focus] of [[send,back,'.inquiry-direct-panel'],[back,'.inquiry-review > summary','.inquiry-review > summary']]){
+   assert.equal(await q.getAttribute(button,'type'),'button');
+   await q.click(button);
+   await q.waitForFunction(([s,f])=>{
+    const el=document.querySelector(s),r=el.getBoundingClientRect();
+    return document.activeElement===document.querySelector(f)&&r.top>=document.querySelector('header.site-nav').getBoundingClientRect().bottom-1&&
+      el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+   },[target,focus]);
+  }
+  await other.locator('summary').first().click();
   await other.locator('[data-item-field=quantity]').fill('888');
   await q.fill('[name=quantity]','41');
   const memo=q.locator('#inquiry-plan-memo');
@@ -149,6 +162,61 @@ export async function selectionCases(browser,base){
   assert.equal(await old.inputValue('#inquiry-plan-memo'),'QA only');
   assert((await old.inputValue('[name=note]')).endsWith('待确认\nQA only'));
   assert((await old.textContent('#inquiry-plan-card')).includes('请重新核对'));
+  // 同版方案、相同商品保留已确认的另询范围；改数量不重置，替换或新增商品须重新核对。
+  const revise=async only=>{
+   await q.click('#inquiry-plan-edit');
+   await q.waitForURL(base+'/store-planner/');
+   await q.waitForFunction(()=>!document.querySelector('main').inert);
+   await q.click('#quote-plan');
+   if(only)await q.check('#only-racks');
+   else assert.match(await q.textContent('#racks-label'),/附加商品另询/);
+   await q.click('#quote-next');
+   await q.waitForURL(base+'/inquiry/');await q.waitForSelector('#inquiry-plan-card');
+  };
+  await revise(true);
+  const action=name=>q.locator('[data-scope-action='+name+']');
+  await action('rackPark').click();
+  assert.equal(await items.count(),0);
+  await q.reload();await action('rackRestore').click();
+  await action('rackKeep').click();
+  await q.reload();await q.waitForSelector('#inquiry-plan-card');
+  await revise(false);
+  assert(await q.isHidden('#inquiry-scope-review'));
+  assert(await q.isEnabled('#inquiry-plan-edit'));
+  assert.equal(await q.inputValue('[data-item-field=quantity]'),'888');
+  assert.equal(await q.inputValue('[name=quantity]'),'41');
+  assert.equal(await memo.inputValue(),'QA only');
+  await items.locator('summary').click();
+  await q.fill('[data-item-field=quantity]','882');
+  assert(await q.isEnabled('#inquiry-plan-edit'));
+  await q.fill('[data-item-field=product]','QA replacement');
+  assert(await action('rackKeep').isVisible());
+  await q.reload();await action('rackKeep').click();
+  await q.click('.inquiry-product-add');
+  await q.locator('[data-item-field=product]').last().fill('QA second');
+  assert(await q.isDisabled('#inquiry-plan-edit'));
+  await action('rackSkip').click();
+  assert.equal(await items.count(),0);
+  await action('rackRestore').click();
+  assert.equal(await items.count(),2);
+  // 大店导览只改变视角；切换入口和货区不能改变原货架清单。
+  if(await p.isVisible('#view')){
+   await q.close();await p.bringToFront();
+   p.on('dialog',d=>d.type()==='confirm'?d.accept():d.dismiss());
+   await p.click('#samples');await p.fill('#fresh-area','10000');await p.click('#fresh-build');
+   const entry=p.locator('#zone-guide [data-zone=entry]');
+   await entry.waitFor();
+   const total=await p.textContent('#count-total');
+   assert.match(total,/3241/);
+   await entry.click();await p.waitForSelector('#preview[data-mode=inside]');
+   await p.click('#whole-store');await entry.waitFor();
+   await p.locator('#zone-guide button:not([data-zone=entry]):visible').first().click();
+   await p.waitForSelector('#whole-store');assert(await entry.isHidden());
+   await p.click('#whole-store');await entry.waitFor();
+   assert.equal(await p.textContent('#count-total'),total);
+   assert(await p.isHidden('#whole-store'));
+   await p.click('#quote-plan');assert.match(await p.textContent('#quote-overview'),/3241/);
+  }
   assert.deepEqual(errors,[]);
  }finally{await context.close()}
 }

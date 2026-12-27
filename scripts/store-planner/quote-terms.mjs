@@ -19,6 +19,7 @@ export const terms=[...new Set([...themes,...departments,...Object.values(names)
  'noteLimit','refreshNote','exportEdition','stockScope','stockAdvice','departmentCount','hungSku','hangMode','bothMode','hookLine','quoteCopy','quoteCopied','copyManually',
  'planHide','planExcess','pickAll','pickReady','pickReview','pickQuantity',
  'rackConflict','racksExtra','rackKeep','rackPark','rackSkip','rackParked','rackSkipped','rackRestore',
+ 'rackConflictOne','rackParkedOne','rackSkippedOne','departmentCountOne',
  'planView','planMemo','planSubmitText','planRemaining','planChanged',
  'editDesign','backInquiry','editSession','cannotEdit','updateDesign','planUpdated','mergePlan','keepCurrent',
  'keepPlanText','planImport','reviewEditedPlan',
