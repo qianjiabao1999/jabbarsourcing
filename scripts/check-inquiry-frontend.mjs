@@ -11,7 +11,7 @@ const TURNSTILE_ACTION = "turnstile-spin-v1";
 const PRIVACY_VERSION = "2026-12-02";
 const CSS_VERSION = "apple-225";
 const CONSENT_VERSION = "consent-20261215a";
-const JS_VERSION = "inquiry-20261228b";
+const JS_VERSION = "inquiry-20261228c";
 
 const PAGES = [
   { file: "inquiry/index.html", locale: "zh", source: "/inquiry/" },

@@ -429,7 +429,7 @@ async function exercise(browser, lang) {
     const foldQuote=async ([width,height,orientation,maskLength,offset])=>{
       await quoteScreen.send("Emulation.setDeviceMetricsOverride",{
         mobile:true,width,height,screenWidth:width,screenHeight:height,deviceScaleFactor:1,
-        displayFeature:{orientation,maskLength,offset},devicePosture:{type:"folded"},
+        ...(orientation ? {displayFeature:{orientation,maskLength,offset},devicePosture:{type:"folded"}} : {}),
       });
       await settle(form);
     };
@@ -457,6 +457,37 @@ async function exercise(browser, lang) {
         return r.height>=44&&r.top>=0&&r.bottom<=innerHeight&&(r.bottom<=upper.bottom||r.top>=lower.top);
       }),lang+" "+pose[0]+"px 前往提交区不能跨越折缝");
     }
+    // 焦点还在并不能证明按钮可见：长商品名换行后，编辑入口可能被清单自身裁掉。
+    await reviewProduct.fill("Long product · ".repeat(20).trim());
+    await form.locator("[data-item-field=referenceUrl]").last().fill("https://example.invalid/"+"x".repeat(420));
+    await jump.scrollIntoViewIfNeeded();
+    await jump.focus();
+    async function checkReviewFocus(control,size) {
+      await foldQuote(size);
+      await form.waitForFunction(()=>{
+        const button=document.activeElement;
+        if (!button?.matches(".inquiry-review-edit,.inquiry-review-url > summary")) return false;
+        const r=button.getBoundingClientRect(), list=button.closest("ol").getBoundingClientRect();
+        const [a,b]=window.viewport?.segments||[];
+        return r.height>0 && r.top>=list.top-1 && r.bottom<=list.bottom+1 &&
+          r.top>=document.querySelector("header.site-nav").getBoundingClientRect().bottom-1 && r.bottom<=innerHeight+1 &&
+          (!b?.top || r.bottom<=a.bottom || r.top>=b.top) &&
+          button.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+      },null,{timeout:4000});
+      assert(await control.evaluate(n=>n===document.activeElement),lang+" "+size[0]+"px 切屏后应仍能操作原商品");
+    }
+    for (const size of [[1440,900],[320,720],book,table,[1280,1050,"horizontal",22,514]]) {
+      await checkReviewFocus(jump,size);
+    }
+    await form.keyboard.press("Enter");
+    assert(await reviewProduct.evaluate(n=>n===document.activeElement),lang+" 确认编辑应返回原商品");
+    const linkTitle=review.locator(".inquiry-review-url > summary").last();
+    await linkTitle.scrollIntoViewIfNeeded();
+    await linkTitle.focus();
+    await checkReviewFocus(linkTitle,[1440,900]);
+    await checkReviewFocus(linkTitle,[320,720]);
+    await form.keyboard.press("Enter");
+    assert(await linkTitle.evaluate(n=>n.parentElement.open),lang+" 切屏后应仍可展开商品链接");
     assert.equal(await form.locator("[data-item-field=quantity]").first().inputValue(),"47");
     assert.deepEqual(errors, []);
     console.log(

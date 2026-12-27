@@ -477,11 +477,27 @@
     var focusRevision = 0;
     var viewport = window.visualViewport;
     var frame, settled, layout;
-    // 换屏不一定触发 focusin。只对当前仍在编辑的字段，按可见视口和实际分屏边界纠偏。
+    function reviewList(field) {
+      return field?.matches(".inquiry-review-edit, .inquiry-review-url > summary") && field.closest(".inquiry-review ol");
+    }
+    // 换屏不一定触发 focusin。只对仍持有焦点的输入框或清单控件纠偏。
     function adjust(field) {
       if (document.activeElement !== field || !field.isConnected || (viewport && viewport.scale !== 1)) return;
       var bounds = field.getBoundingClientRect();
       if (!bounds.width || !bounds.height) return;
+      // 换栏后按钮可能仍在屏幕内，却被清单或侧栏裁掉。先做最小内滚动，再由下方逻辑避开导航和折缝。
+      var list = reviewList(field);
+      if (list) {
+        var rail = field.closest(".inquiry-copy");
+        if ([list,rail].some(function (box) {
+          if (!box || box.clientHeight >= box.scrollHeight) return false;
+          var clip = box.getBoundingClientRect();
+          return bounds.top < clip.top || bounds.bottom > clip.bottom;
+        })) {
+          field.scrollIntoView({block:"nearest",behavior:"instant"});
+          bounds = field.getBoundingClientRect();
+        }
+      }
       var top = Math.max(nav.getBoundingClientRect().bottom, viewport ? viewport.offsetTop : 0) + 8;
       var bottom = (viewport ? viewport.offsetTop + viewport.height : window.innerHeight) - 8;
       var panes = window.viewport && window.viewport.segments;
@@ -505,7 +521,8 @@
     function onResize() {
       cancel();
       var field = document.activeElement;
-      if (!form.contains(field) || !field.matches("input,textarea,select")) return;
+      var list = reviewList(field);
+      if (!list && (!form.contains(field) || !field.matches("input,textarea,select"))) return;
       frame = window.requestAnimationFrame(function () {
         frame = window.requestAnimationFrame(function () { adjust(field); });
       });
@@ -514,12 +531,16 @@
         layout = new ResizeObserver(function () { adjust(field); });
         layout.observe(form);
         layout.observe(nav);
+        if (list) layout.observe(list);
         settled = window.setTimeout(cancel, 4000);
       } else settled = window.setTimeout(function () { adjust(field); }, 260);
     }
     window.addEventListener("resize", onResize);
     if (viewport) viewport.addEventListener("resize", onResize);
-    form.addEventListener("focusout", cancel);
+    form.addEventListener("focusout", function (event) {
+      // 跨栏移动同一控件会短暂失焦；校正前仍须检查原控件确实持有焦点。
+      if (!reviewList(event.target)) cancel();
+    });
     ["pointerdown", "touchmove", "wheel"].forEach(function (type) {
       window.addEventListener(type, cancel, { passive:true });
     });
