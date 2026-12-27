@@ -1161,6 +1161,10 @@
       validate(row, !!value);
       return row;
     }
+    // 行内校验会在失焦时撑高列表。等点击成立后再由新行接管焦点，拖离、键盘操作仍由浏览器处理。
+    add.addEventListener("mousedown",function (event) {
+      if (event.button === 0 && list.contains(document.activeElement)) event.preventDefault();
+    });
     add.addEventListener("click",function () {
       var row = addRow();
       if (!row) return;

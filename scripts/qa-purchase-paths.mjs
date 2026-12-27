@@ -158,6 +158,18 @@ async function checkEmptyRow(p,lang) {
   await add.click();
   assert.equal(await field("quantity").inputValue(),"20");
   assert.equal(await form.locator("#inquiry-overall-quantity").inputValue(),"");
+  // 失焦才出现的错误提示不能把“新增”挤出落点；一次轻触或左键只能新增一行。
+  for (const [key,value] of [["quantity","44"],["referenceUrl","not-a-valid-link"]]) {
+    const index=await rows.count()-1;
+    const row=rows.nth(index);
+    await row.locator("[data-item-field="+key+"]").fill(value);
+    if(p.viewportSize().width<600) await add.tap();
+    else await add.click();
+    assert.equal(await rows.count(),index+2,lang+" 失焦校验后应一次新增成功");
+    assert(await row.locator(".inquiry-list-error").isVisible());
+    assert.equal(await row.locator("[data-item-field="+key+"]").inputValue(),value);
+    assert(await rows.last().locator("[data-item-field=product]").evaluate(n=>document.activeElement===n));
+  }
 }
 
 async function checkNumbers(p,lang) {
