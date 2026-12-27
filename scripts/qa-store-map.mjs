@@ -365,6 +365,46 @@ async function delayedZoom(browser,phone) {
   } finally {resume();await page.close()}
 }
 
+// 新入口会留下锚点。WebKit 刷新后可能在 pageshow 之后才开始原生平滑滚动。
+async function anchoredReload(browser,phone) {
+  const page=await browser.newPage({
+    viewport:phone?{width:390,height:844}:{width:1440,height:900},
+    hasTouch:phone,isMobile:phone,reducedMotion:"no-preference",serviceWorkers:"block",
+  });
+  const errors=[];
+  page.on("pageerror",e=>errors.push(e.message));
+  try {
+    await page.route("**/*",route=>{
+      const req=route.request(),url=new URL(req.url());
+      if(req.method()!=="GET"||url.origin!==base||url.pathname.includes("maplibre-gl-"))return route.abort();
+      if(url.pathname==="/api/consent-region")return route.fulfill({json:{policy:"quiet-denied",gpc:true}});
+      return route.continue();
+    });
+    for(const selectCity of [false,true]){
+      await page.goto(base+"/");
+      await page.click('.hero-store-links a[href="#store-network"]');
+      await page.waitForFunction(()=>location.hash==="#store-network"&&window.jabbarMapReading?.());
+      await page.waitForTimeout(700);
+      if(selectCity){
+        await page.click('.locator-pin[data-store="tbilisi"] .locator-tag');
+        await page.waitForFunction(()=>history.state?.jabbarStoreMapV1?.views[0]?.id==="tbilisi");
+      }
+      await page.evaluate(()=>scrollTo({top:0,behavior:"instant"}));
+      await settle(page);
+      await page.reload();
+      await settle(page);
+      // 等待可能迟到的原生锚点滚动结束，避免只断言最初的零位置。
+      await page.waitForTimeout(720);
+      assert.equal(await page.evaluate(()=>scrollY),0,"离开地图后刷新，不能跟随旧锚点跳回");
+      if(selectCity)assert.equal(await page.getAttribute('.locator-leaf[aria-pressed=true]',"data-store"),"tbilisi");
+      await page.click(".site-nav-language:visible summary");
+      assert.equal(await page.locator('.site-nav-language:visible a[lang^="en"]').evaluate(a=>a.hash),"",
+        "页首刷新再切换语言，不能携带已离开的地图锚点");
+    }
+    assert.deepEqual(errors,[]);
+  } finally {await page.close()}
+}
+
 const group = process.env.MAP_VIEW || "all";
 assert(["phone", "desktop", "all"].includes(group));
 const devices = group === "all" ? [true, false] : [group === "phone"];
@@ -373,6 +413,7 @@ for (const type of [chromium, webkit]) {
   try {
     await retryModules(browser);
     for(const phone of devices)await delayedZoom(browser,phone);
+    for(const phone of devices)await anchoredReload(browser,phone);
     for (const lang of locales) {
       for (const phone of devices) await run(browser, type.name(), phone, lang);
       console.log(

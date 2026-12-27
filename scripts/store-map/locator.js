@@ -739,6 +739,8 @@
     const middle = rect.top + rect.height / 2;
     anchor = middle >= top && middle < innerHeight && window.jabbarMapReading()
       ? (middle - top) / Math.max(1, innerHeight - top) : null;
+    // 只看概览、不点城市也会产生地图锚点。首次真正读到时记录该条目。
+    if (anchor !== null && location.hash === "#" + root.id && !history.state?.[mapKey]) remember();
   }
   function stopAligning() {
     cancelAnimationFrame(adjusting);
@@ -799,7 +801,11 @@
         if (time === saved.at && !reading) adjusting = requestAnimationFrame(() => {
           adjusting = requestAnimationFrame(() => {
             adjusting = 0;
-            if (window.jabbarMapReading()) window.scrollTo({top:y,behavior:"instant"});
+            // 带地图锚点时 WebKit 在 pageshow 之后才开始平滑滚动，不能等它抵达地图再取消。
+            const stale = location.hash === "#" + root.id;
+            if (stale || window.jabbarMapReading()) window.scrollTo({top:y,behavior:"instant"});
+            // 保留其他历史字段和查询参数，不让换语和报价返回再沿用已离开的地图锚点。
+            if (stale) try {history.replaceState(history.state,"",location.href.split("#")[0])} catch {}
           });
         });
       } catch {}
