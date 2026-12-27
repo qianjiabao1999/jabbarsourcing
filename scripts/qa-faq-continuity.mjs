@@ -194,6 +194,37 @@ async function test(b, l) {
         }), "跨屏返回后蕲春标记不可见或被遮挡");
       }
     }
+    // 手动离开流程后地址仍是旧章节。相邻两像素分别由图面与目录接手。
+    if (["zh","en","ar"].includes(l)) {
+      const small = {width:318,height:720};
+      await p.setViewportSize(small);
+      await p.route("**/api/consent-region", r => r.fulfill({json:{policy:"quiet-denied",gpc:false}}));
+      await p.goto(home);
+      await ready(p);
+      await p.locator('.phone-chapters a[href="#how-it-works"]').tap();
+      await atHeading("how-it-works", true);
+      for (const offset of [null, 1, -1]) {
+        const chapter = p.locator(offset === null ? ".sourcing-gallery" : "#store-network");
+        await chapter.evaluate((el, offset) => {
+          const top = document.querySelector(".site-nav").getBoundingClientRect().bottom;
+          const r = (offset === null ? el : el.querySelector(".locator-viewport")).getBoundingClientRect();
+          const dy = offset === null ? r.top+r.height/4-top-12 : r.top+r.height/2-top-8-offset;
+          // 独立发出滚动意图，再把阅读点精确设在边界两侧，不受滚轮步长影响。
+          window.dispatchEvent(new WheelEvent("wheel", {deltaY:dy}));
+          window.scrollBy({top:dy,behavior:"instant"});
+        },offset);
+        for (const size of [small,book,small]) {
+          await p.setViewportSize(size);
+          await waitForStableTarget(chapter, "手动切换章节后折屏");
+          const inside = await chapter.evaluate(el => {
+            const top = document.querySelector(".site-nav").getBoundingClientRect().bottom;
+            return el.contains(document.elementFromPoint(innerWidth/2, (top + innerHeight)/2));
+          });
+          assert(inside, l+" "+size.width+"px 阅读区中心离开"+(offset === null ? "采购现场" : "门店地图 "+offset));
+          assert.equal(p.url(),home+"#how-it-works");
+        }
+      }
+    }
     assert.deepEqual(errors,[]); assert.deepEqual(writes,[]);
     console.log("%s/%s：旋转、报价返回、双后退双前进、页首/页脚换语、跨屏章节后退前进、键盘与主动离开通过", b.browserType().name(), l);
   } catch (err) {

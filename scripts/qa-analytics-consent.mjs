@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
+import { waitForStableTarget } from "./qa-stable-target.mjs";
 
 const BASE_URL = process.env.BASE_URL || "http://127.0.0.1:4173";
 const STORAGE_KEY = "jabbar.analyticsConsent.v1";
@@ -31,6 +32,14 @@ async function createMobileContext({
   });
   const analyticsRequests = [];
 
+  // 后注册的地区、统计模拟优先；页面导航不得连到真实验证服务或提交询价。
+  const site = new URL(BASE_URL).origin;
+  await context.route("**/*", route => {
+    const request = route.request(), url = new URL(request.url());
+    if (url.origin !== site || !["GET","HEAD"].includes(request.method()) ||
+        url.pathname.startsWith("/api/") || url.pathname.includes("/store-map/maplibre-gl-")) return route.abort();
+    return route.continue();
+  });
   await context.route("**/api/consent-region", async (route) => {
     if (regionDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, regionDelayMs));
     if (regionStatus !== 200) {
@@ -108,6 +117,49 @@ async function showAutomaticPanelOnFirstScroll(page, label) {
   assert.equal(await page.locator("#jabbar-analytics-consent").isVisible(), false, `${label}: consent panel appeared before the first-scroll trigger`);
   await page.mouse.wheel(0, 260);
   await waitForAutomaticPanel(page, label, 1000);
+}
+
+// 严格区域首访：在 1.8 秒提示展开前点同页链接，原生平滑滚动不得被打断。
+{
+  const { context, analyticsRequests } = await createMobileContext();
+  const page = await context.newPage();
+  await page.setViewportSize({width:318, height:720});
+  await gotoAndWait(page, "/");
+  const jump = page.locator('.phone-chapters a[href="#how-it-works"]');
+  const click = await jump.evaluateHandle(a => {
+    const start = {};
+    a.addEventListener("click", e => {
+      start.beforePrompt = e.isTrusted && document.getElementById("jabbar-analytics-consent").hidden;
+    }, {once:true});
+    return start;
+  });
+  // 用模拟地区请求完成的时间作基准，避免叠加测试进程调度延迟。
+  await page.evaluate(() => {
+    const url = new URL("/api/consent-region", location.href);
+    const start = performance.getEntriesByName(url.href).at(-1)?.responseEnd ?? performance.now();
+    return new Promise(resolve => setTimeout(resolve, Math.max(0, start+1250-performance.now())));
+  });
+  await jump.tap();
+  assert.equal(await click.evaluate(start => start.beforePrompt), true, "点击必须在首次提示展开之前");
+  await click.dispose();
+  await waitForAutomaticPanel(page, "首次章节跳转");
+  await waitForStableTarget(page.locator("#how-it-works"), "首访提示后的合作流程");
+  const result = await page.evaluate(() => {
+    const top = document.querySelector(".site-nav").getBoundingClientRect().bottom;
+    const section = document.querySelector("#how-it-works");
+    return {
+      reading:window.jabbarHomeReading(),
+      current:document.querySelector(".phone-chapters a[aria-current]")?.hash,
+      hit:section.contains(document.elementFromPoint(innerWidth/2, top+100))
+    };
+  });
+  assert.deepEqual(result, {reading:"how-it-works", current:"#how-it-works", hit:true});
+  assert.equal(await storedConsent(page), null);
+  assert.equal(analyticsRequests.length, 0);
+  await page.locator(".phone-quote").tap();
+  await page.waitForURL(BASE_URL+"/inquiry/");
+  assert.equal(await page.locator(".site-nav-mobile-return-home").getAttribute("href"), "../#how-it-works");
+  await context.close();
 }
 
 // Decide later is persisted as a terminal state (30 days), does not load analytics,

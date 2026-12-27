@@ -1,4 +1,3 @@
-// 首页章节切屏；普通读图仍由地图自己对齐。
 (() => {
   "use strict";
   const memo = window.jabbarReadingEntry;
@@ -9,43 +8,55 @@
   const layout = () => innerWidth + "/" + book.matches + "/" + table.matches;
   const active = () => memo.phone.matches || touch.matches || book.matches || table.matches;
   const header = document.querySelector("header.site-nav");
-  const line = () => header.getBoundingClientRect().bottom + 12;
+  const line = el => {
+    const top = header.getBoundingClientRect().bottom;
+    return el?.id === "store-network" ? (top + innerHeight) / 2 : top + 12;
+  };
 
   memo.followHome = (pick) => {
     let view = layout(), enabled = active(), anchor, frame, moving, fixed;
-    // 历史条目仅跟踪公开章节。手动离开后更新内存，不改网址。
     let entry;
     function record() {
       if (!entry) return;
       entry.view = view;
-      entry.anchor = anchor?.el.matches("#services,#how-it-works,#reviews,#social-accounts,#contact,.site-footer") ? anchor : null;
+      entry.anchor = anchor?.el.matches("#services,#how-it-works,#reviews,#social-accounts,#contact,#store-network,.sourcing-gallery,.site-footer") ? anchor : null;
     }
     function bind(next) {
       entry = next;
       record();
     }
     const pending = () => anchor?.until > performance.now();
-    if (window.jabbarMapReading) window.jabbarMapReading.pending = pending;
+    if (window.jabbarMapReading) window.jabbarMapReading.pending = () => pending() || current()?.id === "store-network";
     const moved = () => fixed != null && Math.abs(scrollY - fixed) > 1;
     function choose(el) {
       stop();
-      anchor = {el, until:performance.now() + 1600};
+      const panel = document.querySelector("#jabbar-analytics-consent[hidden]");
+      anchor = {el, panel, until:performance.now() + 1600};
     }
     function snapshot() {
       anchor = null;
       record();
       if (!enabled || !scrollY || document.querySelector("dialog[open], .contact-modal.is-open")) return;
+      let y = line();
+      let el;
       if (window.jabbarMapReading?.()) {
-        const el = document.querySelector(".locator-viewport");
+        el = document.querySelector(".locator-viewport");
         const rect = el.getBoundingClientRect(), mid = rect.top + rect.height / 2;
-        if (entry && mid >= line() && mid < innerHeight) entry.anchor = {el, map:true};
-        return;
+        // 地图自行对齐，列表按中线定位。
+        if (mid >= header.getBoundingClientRect().bottom + 8 && mid < innerHeight) {
+          if (entry) entry.anchor = {el, map:true};
+          return;
+        }
+        el = el.closest("#store-network");
+        y = line(el);
+      } else el = pick();
+      if (!el || el.id === "services" && el.getBoundingClientRect().bottom <= y) {
+        el = document.querySelector(".sourcing-gallery");
+        if (el?.getBoundingClientRect().top > (innerHeight + y) / 2) return;
       }
-      const el = pick();
       if (!el || el.id === "team") return;
-      const rect = el.getBoundingClientRect(), y = line();
+      const rect = el.getBoundingClientRect();
       if (rect.bottom <= y || rect.top >= innerHeight) return;
-      // 保留长章节内进度。
       const progress = rect.top < y - 20 && !el.closest("#faq") ? (y - rect.top) / rect.height : 0;
       const bottom = el.matches(".site-footer") ? document.documentElement.scrollHeight - innerHeight - scrollY : null;
       anchor = { el, progress, bottom };
@@ -66,7 +77,7 @@
         if (view !== layout()) return schedule();
         if (moved()) return refresh();
         const rect = el.getBoundingClientRect();
-        const dy = rect.top + rect.height * progress - line();
+        const dy = rect.top + rect.height * progress - line(el);
         const limit = document.documentElement.scrollHeight - innerHeight;
         const to = Math.max(0, Math.min(limit, bottom === null ? scrollY + dy : limit - bottom));
         if (Math.abs(to - scrollY) > 1) scrollTo({top:to, behavior:"instant"});
@@ -94,6 +105,11 @@
     function refresh() {
       if (layout() !== view) return schedule();
       if (moved()) stop();
+      // 首访提示打断跳转时续接一次。
+      if (pending() && anchor.panel && !anchor.panel.hidden) {
+        anchor.panel = null;
+        if (location.hash === "#" + anchor.el.id) anchor.el.scrollIntoView({behavior:"instant"});
+      }
       if (fixed == null && !pending()) snapshot();
     }
     addEventListener("scroll", refresh, {passive:true});
@@ -107,7 +123,7 @@
       addEventListener(event, e => {
         if ((event === "pointerdown" || event === "touchstart") && e.target.closest?.(".phone-quote,.site-nav-language,a[href^='#']")) return;
         stop();
-        // 手势后只采样，不滚回。
+        // 手动滚动只采样。
         if (event !== "pagehide") schedule();
       }, {passive:true, capture:true});
     }
