@@ -1,11 +1,16 @@
-# 交接文档（2026-12-27 UTC，第 44 轮 / 新增商品单击补修、折屏报价与手动头像）
+# 交接文档（2026-12-27 UTC，第 45 轮 / 询价长清单、大字号及单击定位）
 
 ## 1. 当前目标
 
-十语修复新增商品时的失焦错位，保留上一轮 7 项修复与 5 项界面改进，门店地图、设计室和报价在切屏后保持同一上下文。社媒头像由站主手动检查或更新。
+十语询价页在桌面大字号下避开固定导航，编辑长商品名时复核清单宽度稳定，保留上一轮手机、折屏、地图、3D 分区及手动头像功能。
 
 ## 2. 已完成（提交与验证）
 
+- 第 44 轮 3ceff22：发布任务 52165497812 的 18 项成功，41 个浏览器步骤全部通过；首次德语 WebKit 刷新的文档提交超时，原提交复跑失败组后通过，未缩减检查。正式站询价脚本已与该提交一致。
+- 本轮 d6f72d7：桌面与双页固定整个复核栏，保留上下折叠时的独立高度规则。商品从选中切换到非选中时保留等宽边界，不让长商品名重排挤走点击目标。桌面导航、字体与七款货架未改。
+- 本轮 5f12693：已聚焦的编辑按钮或链接展开控件由宽屏切入外屏、双页及上下折叠时，先处理清单裁切，再避让导航与折缝。用户滚动或切走焦点后不拉回。将实测命中和回车操作加入十语 qa:foldable。
+- 补验：12 套涉及询价的回归通过；最终字节复核十语折屏与大字号，另查 36 组设计方案长清单、四语九姿态 180 组键盘、触控及手动滚动。未发送真实询价。
+- 补充 Firefox 原生 200% 文字缩放十语实测，检查活动商品的第一行实际命中和单击编辑事件次数。用同一批长名称对比旧版，放大及普通字号的同坐标开关和定位、十语折叠屏复测均通过。
 - 基线 e909c57。头像配置 e766971；网站及测试 9282d44。第 43 轮交接 c7e8a47，发布任务 52162813935 的 18 项均成功，正式域名已命中新版地图与设计脚本。
 - 补修 5c70754：按下“新增商品”时，如果焦点来自附加商品列表，不让按下动作抢先触发失焦排版。仍由原生 click 决定是否新增、自动聚焦新行；原行失焦校验、键盘及拖出取消保留，不绕过输入限制。只更新十语询价脚本引用及对应检查。
 - 补修验证：npm test、十语采购路径与折叠屏套件通过；另在电脑鼠标与手机触控场景核对数量、链接和文本长度等 100 组单击操作，键盘及拖出取消单独核对。十语分段姿态下 160 次触控通过；询价主流程、折叠区、回执、反馈和重置补验通过。
@@ -17,7 +22,8 @@
 
 ## 3. 进行中
 
-远端头像入口已确认仅限手动，未触发刷新。以本交接提交对应的 Pages 任务和正式域名为准。上线后按当前提交核对十语页面、资源、手机、电脑和模拟折叠屏，重点验证附加行的新增和校验。
+本轮发布以最新交接提交对应的 Pages 任务和正式域名为准。部署后查验 apple-225、十语桌面与手机、折屏模拟及长名称编辑，确认不会影响电脑导航。
+远端头像入口已确认仅限手动，未触发刷新。上线后按当前提交核对十语页面、资源和附加行的新增与校验。
 
 ## 4. 未开始
 
@@ -37,8 +43,8 @@
 
 ## 7. 验证方法
 
-Node 24 下依次运行 npm run build:planner、npm run build:map、npm run build:css、git diff --check、npm test、npm run test:worker、npm run test:security-headers。仅对本地 BASE_URL 运行 qa:store-map、qa:foldable、qa:purchase-paths、qa:store-planner（默认及 PLANNER_ENGINE=webkit）、qa:inquiry、qa:public-routes 等 deploy.yml 对应检查。检查头像配置无需运行刷新任务。
+Node 24 下依次运行 npm run build:planner、npm run build:map、npm run build:css、git diff --check、npm test、npm run test:worker、npm run test:security-headers。仅对本地 BASE_URL 运行 qa:text-zoom、qa:store-map、qa:foldable、qa:purchase-paths、qa:store-planner（默认及 PLANNER_ENGINE=webkit）、qa:inquiry、qa:public-routes 等 deploy.yml 对应检查。检查头像配置无需运行刷新任务。
 
 ## 8. 环境与外部依赖
 
-正式域名 www.jabbarsourcing.com，GitHub Pages 前置 Cloudflare。未更改域名、服务器、依赖、发布白名单或后端。版本 apple-224、locations-20261228a、studio-20261228a、inquiry-20261228b；保留 ui-20261226b、nav-20261226a、return-20261226a。
+正式域名 www.jabbarsourcing.com，GitHub Pages 前置 Cloudflare。未更改域名、服务器、依赖、发布白名单或后端。版本 apple-225、locations-20261228a、studio-20261228a、inquiry-20261228c；保留 ui-20261226b、nav-20261226a、return-20261226a。
