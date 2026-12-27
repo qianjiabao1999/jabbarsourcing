@@ -715,6 +715,13 @@
     it:["Espositori previsti: {n} · Articoli: {m}","Vai all’invio","Torna alla lista"],
     tr:["Plandaki üniteler: {n} · Ürünler: {m}","Gönderim bölümüne git","Listeye dön"]
   };
+  // 空的编辑占位行不是商品。数量单独填写也必须保留，留给买家补全。
+  function hasProductData(row) {
+    return [row?.product,row?.referenceUrl,row?.quantity].some(value => typeof value === "string" && value.trim());
+  }
+
+  // 只在电脑和有足够空间的左右双页中共用侧栏，横向折缝继续用上下布局。
+  var sideReviewQuery = "(min-width: 1024px), (horizontal-viewport-segments: 2) and (min-width: 640px) and (min-height: 620px)";
   function productList(form, locale, urlError, completeUrl, tooLong, changed, getPlan) {
     var nav = REVIEW_NAV[locale] || REVIEW_NAV.en;
     var controls = ITEM_CONTROLS[locale] || ITEM_CONTROLS.en;
@@ -821,10 +828,22 @@
     toList.onclick = function () {
       review.open = true;
       reviewTitle.focus({preventScroll:true});
+      // 先量出标题、估算附件和跳转按钮实际占用的高度，长译文也不能压在横向折缝上。
+      var panes = window.viewport?.segments;
+      if (panes?.length === 2 && panes[1].top > 0) {
+        var start = parseFloat(getComputedStyle(reviewTitle).scrollMarginTop) || 92;
+        var fixed = toSend.getBoundingClientRect().bottom - reviewTitle.getBoundingClientRect().top - reviewBody.offsetHeight;
+        reviewBody.style.setProperty("--review-fixed", Math.ceil(fixed) + "px");
+        if (panes[0].bottom - start - fixed < 76) {
+          // 上屏太矮时优先在下屏完整展示清单和操作。
+          window.scrollBy({top:reviewTitle.getBoundingClientRect().top - panes[1].top - 8,behavior:"instant"});
+          return;
+        }
+      }
       reviewTitle.scrollIntoView({block:"start",behavior:"instant"});
     };
     list.before(collapse);
-    var wide = window.matchMedia("(min-width: 1024px)");
+    var wide = window.matchMedia(sideReviewQuery);
     var intro = form.closest(".inquiry-panel")?.querySelector(".inquiry-copy-intro");
     var firstProduct = form.elements.product;
     var fromSheet = false;
@@ -838,7 +857,11 @@
       });
     }
     placeReview();
-    wide.addEventListener("change",placeReview);
+    wide.addEventListener("change",function () {
+      placeReview();
+      if (wide.matches && !review.hidden && list.contains(document.activeElement)) review.open = true;
+      followItem();
+    });
     attached.addEventListener("click",function () {
       var section = form.querySelector(".inquiry-estimate");
       if (!section) return;
@@ -866,6 +889,24 @@
       var longList = !review.hidden && (fromSheet || wide.matches || !attached.hidden) && rows.length >= 2;
       toSend.hidden = toList.hidden = !longList;
     }
+    // 更新商品会重建清单；等新行排版结束后只滚动复核区域，不移动输入框或页面。
+    var followFrame;
+    function followItem() {
+      if (!wide.matches || !review.open || followFrame) return;
+      followFrame = requestAnimationFrame(function () {
+        followFrame = 0;
+        var line = reviewBody.querySelector(".is-editing");
+        if (!line || !wide.matches || !review.open || !reviewBody.clientHeight) return;
+        var copy = dock.closest(".inquiry-copy");
+        [reviewBody,rail,copy].forEach(function (box) {
+          if (!box || box.clientHeight >= box.scrollHeight) return;
+          var r = line.getBoundingClientRect(), b = box.getBoundingClientRect();
+          if (r.top < b.top || r.height > box.clientHeight) box.scrollTop += Math.floor(r.top - b.top);
+          else if (r.bottom > b.bottom) box.scrollTop += Math.ceil(r.bottom - b.bottom);
+        });
+      });
+    }
+    if (window.ResizeObserver) new ResizeObserver(followItem).observe(reviewBody);
     function refreshReview() {
       var all = [{product:firstProduct,referenceUrl:url,quantity:qty}].concat(rows).filter(function (row,index) {
         return !index || row.product.value.trim() || row.referenceUrl.value.trim() || row.quantity.value.trim();
@@ -908,6 +949,7 @@
         reviewBody.appendChild(summary);
       });
       if (total.value.trim()) reviewBody.appendChild(el("li","inquiry-review-total",q[0] + ": " + total.value.trim()));
+      followItem();
     }
     list.addEventListener("focusin",function (event) {
       var active = rows.find(function (row) { return row.box.contains(event.target); });
@@ -916,11 +958,8 @@
       }).indexOf(active);
       Array.from(reviewBody.children).forEach(function (line,i) {
         line.classList.toggle("is-editing", index >= 0 && i === index + 1);
-        if (review.open && wide.matches && line.classList.contains("is-editing")) {
-          var r = line.getBoundingClientRect(), box = reviewBody.getBoundingClientRect();
-          if (r.top < box.top || r.bottom > box.bottom) reviewBody.scrollTop += r.top - box.top;
-        }
       });
+      followItem();
     });
     list.addEventListener("focusout", function (event) {
       if (!list.contains(event.relatedTarget)) reviewBody.querySelector(".is-editing")?.classList.remove("is-editing");
@@ -977,7 +1016,7 @@
       return rows.map(function (row) {
         return { product:row.product.value, referenceUrl:row.referenceUrl.value, quantity:row.quantity.value,
           ...(row.originPick ? { originPick:row.originPick } : {}) };
-      });
+      }).filter(hasProductData);
     }
     function payload() {
       return values().map(function (v) {
@@ -1191,7 +1230,7 @@
         sync(true);
       },
       overall:function () { return total.value.trim(); },
-      firstIsItem:function () { return !rows.length && firstIsItem && !!qty.value.trim(); },
+      firstIsItem:function () { return firstIsItem && !!qty.value.trim() && !values().length; },
       blocked:function () {
         if (!blockedInput) return false;
         var fold = blockedInput.closest("details");
@@ -1422,8 +1461,8 @@
         });
         scopeBox.append(list);
       }
-      function action(key,run,disabled) {
-        var button = planNode("button",key === "rackKeep" ? "plan-edit" : "plan-toggle",planTerms[key]);
+      function action(key,run,disabled,label) {
+        var button = planNode("button",key === "rackKeep" ? "plan-edit" : "plan-toggle",label || planTerms[key]);
         button.dataset.scopeAction = key;
         button.disabled = submitting || !!mergePanel || !!disabled;
         button.onclick = function () {
@@ -1462,7 +1501,7 @@
           if (saved) delete storePlan.parked;
           else omittedProducts.delete(storePlan);
           items.restore(current.concat(lines),items.overall(),true);
-        },full);
+        },full,(saved ? planTerms.rackRestore : planTerms.rackUndoSkip).replace("{0}",localCount(lines.length,locale)));
         if (full) scopeBox.append(planNode("small","",ITEM_LABELS[locale][6]));
       }
       recovery(parked,true);
@@ -1482,7 +1521,7 @@
 
     function buildPlanCard() {
       var main = form.closest(".inquiry-panel").querySelector(".inquiry-copy-intro");
-      var desktop = window.matchMedia("(min-width:1024px)");
+      var desktop = window.matchMedia(sideReviewQuery);
       planCard = planNode("section", "inquiry-plan-card field-wide");
       planCard.id = "inquiry-plan-card";
       planCard.setAttribute("aria-label", planTerms.shopDesign);
@@ -1741,6 +1780,7 @@
       return review ? {...plan, catalogReview:true, tokens:{...plan.tokens,note:tokens}, picks:picks} : plan;
     }
     function keepDraftRow(row) {
+      if (!hasProductData(row)) return false;
       var pick = row?.originPick;
       if (!retiredPlanItems.has(pick?.key)) return true;
       // 客户改过的商品、数量、链接或备注保留为独立手填行，不再与旧版商品关联。

@@ -141,6 +141,25 @@ async function checkForm(p, lang, id) {
   assert.equal(split.body.additionalProducts[0].quantity,"400 pcs");
 }
 
+async function checkEmptyRow(p,lang) {
+  await p.goto(pathFor(lang)+"/inquiry/");
+  const form = p.locator('.js-inquiry-form[data-direct-inquiry-ready="true"]');
+  const field = name => form.locator("[name=" + name + "]");
+  const add = form.locator(".inquiry-product-add");
+  const rows = form.locator(".inquiry-product-row");
+  // 先拆分再填首款数量，空白占位行不随草稿恢复，但首款数量不能因此变成整单总量。
+  await form.waitFor();
+  await field("product").fill("Example");
+  await add.click();
+  await field("quantity").fill("20");
+  await p.reload();
+  await form.waitFor();
+  assert.equal(await rows.count(),0);
+  await add.click();
+  assert.equal(await field("quantity").inputValue(),"20");
+  assert.equal(await form.locator("#inquiry-overall-quantity").inputValue(),"");
+}
+
 async function checkNumbers(p,lang) {
   await p.goto(pathFor(lang) + "/calculator/");
   const field = p.locator("#length");
@@ -438,6 +457,9 @@ for (const [engine, width, height] of [[webkit,375,667],[chromium,1366,768]]) {
         await checkNumbers(page, lang);
         await checkTemplate(page, lang);
         await checkItemBridge(page, lang);
+        const fresh = await context.newPage();
+        fresh.on("pageerror",err=>errors.push(err.message));
+        await checkEmptyRow(fresh,lang);
         assert.deepEqual(errors, []);
         console.log("%s %d %s：整单总量、超限粘贴、回执、两类模板和跨页勾选明细导入通过",engine.name(),width,lang);
       } finally {

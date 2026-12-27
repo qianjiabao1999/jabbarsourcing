@@ -34,9 +34,9 @@
     if (moveFocus) (pins[selected]?.tag || pins[0]?.tag)?.focus({ preventScroll: true });
   };
   const reduced = matchMedia("(prefers-reduced-motion:reduce)");
-  const labels = (r) => r.path;
+
   const place = (r) => t[r.id];
-  const path = (r) => labels(r).join(" · ");
+  const path = (r) => r.path.join(" · ");
   let map,
     scope = 0,
     selected = -1,
@@ -72,15 +72,7 @@
     get(".locator-route small").textContent = summary;
   };
 
-  function groupsFor(data) {
-    const groups = new Map();
-    for (const [j, r] of data.entries()) {
-      const name = r.group;
-      if (!groups.has(name)) groups.set(name, []);
-      groups.get(name).push(j);
-    }
-    return groups;
-  }
+
 
   function drawState() {
     for (const [i, pin] of pins.entries()) {
@@ -95,7 +87,7 @@
     }
     for (const item of index.querySelectorAll("[data-leaf]"))
       item.setAttribute("aria-pressed", +item.dataset.leaf === selected);
-    if (selected >= 0) describe(labels(rows[selected]));
+    if (selected >= 0) describe(rows[selected].path);
     else if (expanded)
       describe(
         scope ? [t.china, t[expanded]] : [t[expanded]],
@@ -115,11 +107,13 @@
     const line = (innerHeight + headerEdge()) / 2;
     return top <= line && bottom >= line;
   };
+  const zoomLevel = () => zoomGoal != null && map.isZooming() ? zoomGoal : map.getZoom();
   function snapshot() {
-    const view = { id: rows[selected]?.id, group: expanded, mode: geoState };
+    // 引擎加载中保存未执行的级差，动画中保存目标级别，不能保存中间帧。
+    const view = { id: rows[selected]?.id, group: expanded, mode: geoState, pendingZoom };
     if (geoState === "moving") {
-      const { center, zoom } = map ? { center: map.getCenter().toArray(), zoom: map.getZoom() } : viewParams();
-      view.camera = [center[0], center[1], zoom];
+      const { center, zoom } = map ? { center: map.getCenter().toArray(), zoom: zoomLevel() } : viewParams();
+      view.camera = [...center, zoom];
     }
     views[scope] = view;
   }
@@ -161,7 +155,11 @@
     camera = null;
     scope = next;
     rows = lists[next];
-    groups = groupsFor(rows);
+    groups = new Map();
+    rows.forEach(({group}, j) => {
+      if (!groups.has(group)) groups.set(group, []);
+      groups.get(group).push(j);
+    });
     selected = Math.max(
       0,
       rows.findIndex((r) => r.id === (scope ? "yiwu" : "luanda")),
@@ -180,6 +178,7 @@
           geoState = "moving";
           camera = { center: c.slice(0, 2), zoom: c[2] };
         }
+        if (geoState !== "all" && Number.isInteger(view.pendingZoom)) pendingZoom = clamp(view.pendingZoom, -15, 15);
       }
     }
     root.dataset.scope = scope ? "cn" : "world";
@@ -204,20 +203,7 @@
         content("i", ""),
       );
       if (!scope) addFlag(head, name);
-      head.onclick = () => {
-        const opened = expanded === name;
-        if (opened) {
-          reset();
-          return;
-        }
-        expanded = name;
-        selected = -1;
-        pendingZoom = 0;
-        camera = null;
-        geoState = "group";
-        drawState();
-        details();
-      };
+      head.onclick = () => expanded === name ? reset() : choose(-1, name);
       for (const j of ids) {
         const row = rows[j],
           leaf = button("locator-leaf", path(row));
@@ -269,37 +255,37 @@
     if (nearMap && geoState !== "all") details();
   }
   const tabletop = matchMedia("(vertical-viewport-segments:2)");
+  const safeTop = () => Math.max(0, headerEdge()) + 8;
+  const safeBottom = () => (tabletop.matches ? window.viewport?.segments?.[0]?.bottom || innerHeight / 2 : innerHeight) - 8;
+  function scrollMap(top, smooth = false) {
+    if (Math.abs(top) > 1) window.scrollBy({ top, behavior: smooth && !reduced.matches ? "smooth" : "instant" });
+  }
   function reveal(action) {
-    const top = box.getBoundingClientRect().top;
-    const edge = headerEdge();
-    const safe = Math.min(innerHeight * 0.35, Math.max(12, edge)) + 8;
+    const rect = box.getBoundingClientRect(), top = safeTop(), bottom = safeBottom();
     if (action.matches(":focus-visible")) return;
-    if (tabletop.matches) {
-      const high = window.viewport?.segments?.[0]?.bottom || innerHeight / 2;
-      const target = Math.max(safe, high - box.offsetHeight - 8);
-      if (Math.abs(top - target) > 2) window.scrollBy({ top: top - target, behavior: "instant" });
-    } else if (top < safe - 12 && getComputedStyle(box.parentElement).display !== "grid") {
-      window.scrollBy({ top: top - safe, behavior: reduced.matches ? "instant" : "smooth" });
+    if (!tabletop.matches && getComputedStyle(box.parentElement).display === "grid") {
+      // 双栏优先露出整个图面；矮窗口以选中的标记为准，不把键盘焦点移出屏幕。
+      const target = rect.height > bottom - top && pins[selected] ? pins[selected].tag.getBoundingClientRect() : rect;
+      const shift = Math.min(target.top - top, Math.max(0, target.bottom - bottom));
+      scrollMap(shift);
+    } else {
+      if (tabletop.matches) scrollMap(rect.top - Math.max(top, bottom - rect.height));
+      else if (rect.top < top - 12) scrollMap(rect.top - top, true);
     }
   }
-  function choose(j) {
+  function choose(j, group = rows[j]?.group) {
     pendingZoom = 0;
     camera = null;
     selected = j;
-    expanded = rows[j].group;
-    geoState = "city";
+    expanded = group;
+    geoState = j >= 0 ? "city" : group ? "group" : "all";
     drawState();
-    details();
+    if (group) details();
   }
 
   function reset() {
     closeDetail();
-    pendingZoom = 0;
-    camera = null;
-    selected = -1;
-    expanded = "";
-    geoState = "all";
-    drawState();
+    choose(-1, "");
   }
   const source = get(".locator-source"),
     zoomControl = get(".locator-zoom"),
@@ -402,7 +388,10 @@
       pendingZoom = 0;
       geoState = "moving";
     }
-    if (next) map.jumpTo({ ...next, bearing: 0, pitch: 0 });
+    if (next) {
+      zoomGoal = null;
+      map.jumpTo({ ...next, bearing: 0, pitch: 0 });
+    }
     paint();
   }
 
@@ -558,8 +547,9 @@
     }
     return engine;
   }
-  function closeDetail() {
+  function closeDetail(keep = false) {
     ++request;
+    zoomGoal = null;
     clearTimeout(timer);
     loading = false;
     available = false;
@@ -571,16 +561,14 @@
     canvas.replaceChildren();
     loader.hidden = true;
     overview.hidden = false;
-    pan = [0, 0];
-    step = 0;
+    if (!keep) {
+      pan = [0, 0];
+      step = 0;
+    }
   }
   function fail(ticket) {
     if (ticket !== request) return;
-    const pending = step,
-      offset = pan;
-    closeDetail();
-    step = pending;
-    pan = offset;
+    closeDetail(true);
     const retry = button("");
     retry.textContent = t.retry;
     retry.onclick = () => {
@@ -643,8 +631,7 @@
     if (map) {
       geoState = "moving";
       // 连点时以前一次目标为准，而不是取动画中间帧。
-      const level = map.isZooming() && zoomGoal != null ? zoomGoal : map.getZoom();
-      zoomGoal = clamp(level + delta, -1.5, 13);
+      zoomGoal = clamp(zoomLevel() + delta, -1.5, 13);
       map.zoomTo(zoomGoal, { duration: reduced.matches ? 0 : 230 });
     } else if (geoState === "city" || geoState === "group" || camera) {
       pendingZoom = clamp(pendingZoom + delta, -15, 15);
@@ -732,7 +719,6 @@
   const spread = matchMedia("(horizontal-viewport-segments:2)");
   const layoutId = () => innerWidth + "/" + spread.matches + "/" + tabletop.matches;
   let layout = layoutId(), anchor = null, adjusting = 0;
-  const safeTop = () => Math.max(0, headerEdge()) + 8;
   function trackReading() {
     if (adjusting || layout !== layoutId()) return;
     const rect = box.getBoundingClientRect(), top = safeTop();
@@ -756,12 +742,10 @@
     const until = performance.now() + 360;
     function align() {
       const rect = box.getBoundingClientRect(), top = safeTop();
-      const bottom = tabletop.matches ? (window.viewport?.segments?.[0]?.bottom || innerHeight / 2) - 8 : innerHeight - 8;
-      const room = bottom - top - rect.height;
+      const room = safeBottom() - top - rect.height;
       const ideal = (innerHeight - top) * anchor - rect.height / 2;
       const y = top + (tabletop.matches ? room : room < 0 ? room / 2 : clamp(ideal, 0, room));
-      const shift = rect.top - y;
-      if (Math.abs(shift) > 1) window.scrollBy({ top: shift, behavior: "instant" });
+      scrollMap(rect.top - y);
       if (performance.now() < until) adjusting = requestAnimationFrame(align);
       else { adjusting = 0; trackReading(); }
     }

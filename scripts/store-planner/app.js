@@ -24,7 +24,7 @@ import {routeMap} from './route.js';
 import {loadDrawing,sampleSource,partSource} from './input.js';
 import {trace} from './scan.js';
 import {ModelView} from './scene.js';
-import {drawPlan,fitView,overview} from './draw.js';
+import {drawPlan,fitView,overview,planFrame} from './draw.js';
 import {icon,icons} from './icons.js';
 import {$,editor,readArea,areaError,thumbnail,scaleText} from './editor.js';
 import {filmController,imageOutput,savePNG,coverPreview} from './output.js';
@@ -104,13 +104,39 @@ const guide=zoneGuide($('zone-guide'),rack=>{
  if(!view?.active||state.mode!=='orbit'||failed)return;
  if(rack){
   frontRack=rack;view.focusRack(rack);
-  notify(CATS[rack.cat].name+' · #'+rackNumber(state.model,rack.id));
  }else{mode('inside');selectSpot(0)}
  $('view').focus({preventScroll:true});
 });
 function showWholeButton(){
  const away=state.mode!=='orbit'||view?.zoom>1.02||view?.pan.some(x=>Math.abs(x)>.02);
  $('whole-store').hidden=failed||!largeStore(state.model)||!away;
+}
+function nearZone(){
+ return state.mode==='orbit'&&largeStore(state.model)&&view?.zoom>1.6;
+}
+let labeledRack=null;
+function currentZone(){
+ const rack=nearZone()&&frontRack&&CATS[frontRack.cat]?frontRack:null,button=$('zone-current');
+ button.hidden=!rack;
+ if(!rack||rack===labeledRack)return;
+ labeledRack=rack;
+ const name=CATS[rack.cat].name,number='#'+rackNumber(state.model,rack.id);
+ button.querySelector('span').textContent=name;
+ button.querySelector('bdi').textContent=number;
+ button.setAttribute('aria-label',name+' · '+number+' · '+uiText.stockMap);
+}
+function overlayControl(){
+ const btn=$('overlay-btn'),plan=state.mode==='plan',near=nearZone();
+ const on=plan?state.path:state.zones;
+ const text=near?uiText.allZones:plan?(on?uiText.hidePath:uiText.showPath):(on?uiText.hideZones:uiText.showZones);
+ if(btn.textContent===text&&btn.hasAttribute('aria-haspopup')===near&&
+    (near||btn.getAttribute('aria-pressed')===String(on)))return;
+ btn.textContent=text;
+ if(near){
+  btn.removeAttribute('aria-pressed');btn.setAttribute('aria-haspopup','dialog');btn.setAttribute('aria-controls','navigator');
+ }else{
+  btn.removeAttribute('aria-haspopup');btn.removeAttribute('aria-controls');pressing(btn,on);
+ }
 }
 function notify(msg){
  const n=$('notice');n.hidden=!msg;n.textContent=msg;
@@ -124,23 +150,30 @@ function overlay(){
  }
  if(!view?.active||$('screening').open)return;
  showWholeButton();
+ overlayControl();
+ currentZone();
  if(state.mode!=='orbit'||!state.zones)return;
  const g=labels.getContext('2d'),w=stage.clientWidth,h=stage.clientHeight;
  fitView(g,w,h);
  if(largeStore(state.model)){
-  if(view.zoom<=1.6)guide.draw(g,view,w,h);
-  else $('zone-guide').hidden=true;
+  if(!nearZone())guide.draw(g,view,w,h);
+  else guide.hide();
  }else labelZones(g,view,state.model,w,h);
 }
 $('plan-overview').onclick=()=>chart.reset();
-let stockLocation=null;
+let stockLocation=null,planFit=null;
 function resize(){
  if(!state.model||$('screening').open||!stage.clientWidth||!stage.clientHeight)return;
  const w=state.mode==='plan'?flat.clientWidth:stage.clientWidth,h=stage.clientHeight;
  if(state.mode==='plan'){
   const g=flat.getContext('2d');fitView(g,w,h);
   const numbers=chart.view.zoom>1?new Map(racksOf(state.model).map((r,i)=>[r.id,i+1])):null;
-  map=drawPlan(g,state.model,w,h,{route:state.path,numbers,...chart.view});
+  const frame=planFrame(state.model,w,h);
+  if(planFit?.model===state.model&&planFit.scale!==frame.scale){
+   chart.view.pan=chart.view.pan.map(v=>v*frame.scale/planFit.scale);
+  }
+  planFit={model:state.model,scale:frame.scale};
+  map=drawPlan(g,state.model,w,h,{frame,route:state.path,numbers,...chart.view});
   overview($('plan-overview'),state.model,map,w,h,chart.view.zoom,chart.view.selection);
   if(stockLocation&&(stockLocation.model!==state.model||stockLocation.id!==chart.view.selection)){
    stockLocation=null;$('stock-selection').hidden=$('located-quote').hidden=true;
@@ -148,7 +181,7 @@ function resize(){
  }else view.size(w,h);
 }
 let failed=false,exporting=false,edition=null,priorEdition=false;
-try{view=new ModelView($('view'),inspectShelf,notify);view.afterPaint=overlay}
+try{view=new ModelView($('view'),row=>inspectShelf(row,true),notify);view.afterPaint=overlay}
 catch{failed=true;state.mode='plan';$('fallback').hidden=false}
 function syncGraphics(){
  $('models').disabled=failed;
@@ -216,12 +249,17 @@ CATS.forEach((c,i)=>$('shelf-cat').add(new Option(c.name,i)));
 for(const p of FIXTURES.filter(v=>v.wall))$('same-id').add(new Option(p.name,p.id));
 const cameras=new Map();
 let selectedSpot=-1,frontRack=null;
+function activeRack(){
+ if(state.mode==='orbit')return frontRack;
+ const id=state.mode==='plan'?chart.view.selection:state.model.tour.spots[selectedSpot]?.unit;
+ return id?state.model.units.find(r=>r.id===id&&r.type!=='counter')||null:null;
+}
 const showNavigation=navigation(()=>({
- model:state.model,flatOnly:failed||!view,
+ model:state.model,flatOnly:failed||!view,focused:activeRack(),
  position:state.mode==='inside'?view?.pose():null,spot:state.mode==='inside'?selectedSpot:-1
 }),(key,target,focused)=>{
- if(focused)frontRack=focused;
  mode(key);
+ if(focused)frontRack=focused;
  if(key==='plan')chart.focusRack(target);
  else if(key==='inside')selectSpot(target);
  else view.focusRack(target);
@@ -231,9 +269,10 @@ function mode(key,keep=false,reset=false){
  const plan=key==='plan',inside=key==='inside',orbit=key==='orbit';
  if(!plan&&(failed||!view||inside&&!state.model.tour.spots.length))return;
  if(view?.active&&!view.lost&&view.model===state.model&&key!==state.mode&&state.mode!=='plan'){
-  cameras.set(state.mode,{pose:view.pose(),spot:selectedSpot});
+  cameras.set(state.mode,{pose:view.pose(),spot:selectedSpot,rack:frontRack?.id});
  }
  if(reset)cameras.delete(key);
+ if(reset&&orbit)frontRack=null;
  if(key!=='orbit'||reset)view?.select(null);
  state.mode=key;$('preview').dataset.mode=key;
  const whole=$('whole-store'),host=plan?$('jump-bar'):stage;
@@ -244,7 +283,7 @@ function mode(key,keep=false,reset=false){
  });
  flat.hidden=!plan;$('view').hidden=plan;$('plan-overview').hidden=true;
  labels.hidden=!orbit||!state.zones;
- $('zone-guide').hidden=true;
+ guide.hide();$('zone-current').hidden=true;
  showWholeButton();
  const controls=$('tools3d'),parent=plan?$('plan-bar'):stage;
  if(controls.parentElement!==parent)parent.append(controls);
@@ -253,10 +292,8 @@ function mode(key,keep=false,reset=false){
  $('rack-hover').hidden=true;
 
  $('overlay-btn').hidden=inside;
- const on=plan?state.path:state.zones;
- $('overlay-btn').textContent=plan?(on?uiText.hidePath:uiText.showPath):(on?uiText.hideZones:uiText.showZones);
+ overlayControl();
  $('overlay-btn').disabled=plan&&!state.model.tour.path.length;
- pressing($('overlay-btn'),on);
  $('hint').hidden=plan;$('hint').textContent=inside?uiText.hintWalk:uiText.hintOrbit;
  if(view){
   view.active=!plan;
@@ -271,6 +308,7 @@ function mode(key,keep=false,reset=false){
    else selectSpot(tour.featured||0);
   }}
  }
+ if(orbit)view?.select(frontRack);
  fitWorkArea();resize();
 }
 
@@ -335,8 +373,8 @@ function commitPlacement(model,id){
 }
 const place=placementTool(commitPlacement,inspectShelf);
 function locateRack(rack,caption,target){
- frontRack=rack;
- mode('plan');chart.focusRack(rack);
+ // 先用离开时的柜号保存 3D 镜头，再定位编号图中新选的柜位。
+ mode('plan');frontRack=rack;chart.focusRack(rack);
  if(typeof caption==='string'){
   stockLocation={model:state.model,id:rack.id,target};
   const ask=$('located-quote');
@@ -359,6 +397,11 @@ function askForRack(target){
 $('located-quote').onclick=()=>askForRack(stockLocation?.target);
 const openStock=stockMap(locateRack,inspectShelf,askForRack);
 const stockData=set=>set.stockData??=stockList(set);
+$('zone-current').onclick=()=>{
+ if(!frontRack||reading||failedFile||exporting||!currentPlan()||!nearZone())return;
+ try{openStock(stockData(edition),frontRack.id,frontRack.cat)}
+ catch(e){notify(e.message)}
+};
 for(const button of document.querySelectorAll('[data-stock-map]'))button.onclick=()=>{
  if(reading||failedFile||exporting||!state.model?.info.count||!currentPlan())return;
  try{
@@ -404,9 +447,10 @@ const openPacking=packingEditor(()=>state.model,packing=>{
  notify(uiText.packApplied);
 });
 $('pack-rack').onclick=()=>{if(chosen)openPacking(chosen)};
-function inspectShelf(row){
+function inspectShelf(row,fromScene=false){
  if(!row)return;
- if(row.type!=='counter')frontRack=row;
+ // 从清单查看另一柜不改变背后的镜头，取消后还原当前选框。
+ if(fromScene&&row.type!=='counter')frontRack=row;
  if(row.type==='counter')return notify(format(uiText.counterSize,row.w.toFixed(2),row.d.toFixed(2)));
  chosen=row;view?.select(row);
  const fixture=row.fixture&&fixtures[row.fixture];
@@ -453,7 +497,7 @@ $('front-open').onclick=()=>{
 // 原生 close 可能在下一次打开后才送达，不能取消新选中的货架。
 $('shelf').addEventListener('close',()=>{
  if($('shelf').open)return;
- view?.select(null);chosen=null;
+ view?.select(state.mode==='orbit'?frontRack:null);chosen=null;
 });
 $('follow-theme').onclick=()=>{
  if(!chosen?.manual)return;
@@ -906,7 +950,9 @@ function apply(source,config,model=null,keep=false,record=true,restoredTag=null)
  }
  if(!previous||largeStore(previous)!==largeStore(next))state.zones=largeStore(next);
  guide.build(next);
+ labeledRack=planFit=null;
  state.source=source;state.config=config;state.model=next;
+ frontRack=keep&&frontRack?next.units.find(r=>r.id===frontRack.id&&r.type!=='counter')||null:null;
  if(previous&&record){
   if(!same&&!editActive)picker.reset();
   else if(picker.pending().length)picker.remember();
@@ -1293,10 +1339,18 @@ $('details-button').onclick=()=>{
  $('details').showModal();$('details').querySelector('.list-scroll').scrollTop=0;
 };
 views.forEach(b=>b.onclick=()=>{
- if(state.mode!==b.dataset.view)mode(b.dataset.view);
+ const key=b.dataset.view;
+ if(state.mode!==key){
+  // 仅手动切换视图联动；校验净距、选品等专用入口保留自己的定位。
+  frontRack=activeRack();
+  mode(key);
+  if(key==='plan'&&frontRack&&(chart.view.selection!==frontRack.id||chart.view.mark))chart.focusRack(frontRack);
+  if(key==='orbit'&&frontRack&&cameras.get('orbit')?.rack!==frontRack.id)view.focusRack(frontRack);
+ }
  if(innerHeight<=540&&!document.body.classList.contains('wide'))previewTop();
 });
 $('overlay-btn').onclick=()=>{
+ if(nearZone())return $('jump-open').click();
  if(state.mode==='orbit')state.zones=!state.zones;else state.path=!state.path;
  mode(state.mode,true);view?.schedule();
 };

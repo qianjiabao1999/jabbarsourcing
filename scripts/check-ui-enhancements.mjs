@@ -7,7 +7,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const CSS_VERSION = "apple-223";
+const CSS_VERSION = "apple-224";
 const UI_VERSION = "ui-20261226b";
 const ORDER_VERSION = "order-20261226a";
 const CONTAINER_VERSION = "container-20261220a";
@@ -892,6 +892,11 @@ assert.doesNotMatch(socialJavascript, /selected \|\| "all"|\? "" : button\.datas
 
 const inquiryJavascript = await load("assets/inquiry-form.js");
 const socialAvatarUpdater = await load("scripts/update-social-avatars.mjs");
+const avatarWorkflow = await load(".github/workflows/refresh-social-avatars.yml");
+assert.deepEqual([...avatarWorkflow.matchAll(/^  ([\w-]+):/gm)].filter(m=>m.index<avatarWorkflow.indexOf("permissions:")).map(m=>m[1]),
+  ["workflow_dispatch"], "社媒头像仅允许手动运行");
+assert.match(avatarWorkflow, /commit_changes:[^]*?type: boolean\s+default: false/, "手动头像检查不得默认写入");
+assert.doesNotMatch(avatarWorkflow, /\bschedule\b|\bcron:/, "不能恢复头像定时任务");
 const socialAvatarManifest = await load("assets/social-avatars-manifest.json");
 assert(inquiryJavascript.includes('"inquiry_submit"'), "inquiry-form.js: successful direct inquiry event missing");
 assert(!inquiryJavascript.includes("inquiry_optional_details_toggle"), "inquiry-form.js: removed optional-details analytics returned");

@@ -424,6 +424,40 @@ async function exercise(browser, lang) {
     assert(await jump.evaluate(el=>el===document.activeElement),lang+" 合屏丢失商品编辑焦点");
     await form.keyboard.press("Enter");
     assert(await form.locator("[data-item-field=product]").first().evaluate(el=>el===document.activeElement));
+    // 带铰链的报价弹窗有独立视口。展开只移动复核节点，编辑行、光标和数量均留在原表单。
+    const quoteScreen=await context.newCDPSession(form);
+    const foldQuote=async ([width,height,orientation,maskLength,offset])=>{
+      await quoteScreen.send("Emulation.setDeviceMetricsOverride",{
+        mobile:true,width,height,screenWidth:width,screenHeight:height,deviceScaleFactor:1,
+        displayFeature:{orientation,maskLength,offset},devicePosture:{type:"folded"},
+      });
+      await settle(form);
+    };
+    await form.click(".inquiry-product-add");
+    const reviewProduct=form.locator("[data-item-field=product]").last();
+    await reviewProduct.fill("QA");
+    await foldQuote(book);
+    assert.equal(await form.locator(".inquiry-copy > #inquiry-plan-card").count(),1,lang+" 左右双页应并排方案");
+    assert.equal(await form.locator(".inquiry-copy > .inquiry-review-dock").count(),1,lang+" 左右双页应并排清单");
+    assert(await reviewProduct.evaluate(el=>el===document.activeElement&&el.selectionStart===2),lang+" 展开后光标应保留");
+    await reviewProduct.fill("Product ".repeat(12).trim());
+    await settle(form);
+    assert(await review.locator("li.is-editing").evaluate(row=>{
+      const r=row.getBoundingClientRect(),b=row.parentElement.getBoundingClientRect();
+      return r.top>=b.top-1&&r.bottom<=b.bottom+1&&r.bottom<=innerHeight+1;
+    }),lang+" 当前商品编辑入口应留在左侧清单内");
+    const toSend=form.locator(".inquiry-review-rail > .inquiry-review-jump");
+    for(const pose of [table,[1280,1050,"horizontal",22,514],[1210,530,"horizontal",22,254]]){
+      await foldQuote(pose);
+      await toSend.click();
+      await form.locator(".inquiry-form > .inquiry-review-jump").click();
+      await settle(form);
+      assert(await toSend.evaluate(el=>{
+        const r=el.getBoundingClientRect(),[upper,lower]=window.viewport.segments;
+        return r.height>=44&&r.top>=0&&r.bottom<=innerHeight&&(r.bottom<=upper.bottom||r.top>=lower.top);
+      }),lang+" "+pose[0]+"px 前往提交区不能跨越折缝");
+    }
+    assert.equal(await form.locator("[data-item-field=quantity]").first().inputValue(),"47");
     assert.deepEqual(errors, []);
     console.log(
       "折叠屏通过：%s 外屏、展开、左右双屏、上下悬停、地图、估算、Excel 导入、草稿、柜位和报价。",

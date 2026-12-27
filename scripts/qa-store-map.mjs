@@ -348,6 +348,11 @@ async function delayedZoom(browser,phone) {
     await marker.click();
     const plus=root.locator(".locator-zoom button").first();
     await plus.click();await plus.click();
+    // 引擎还没就绪时离开当前图层，切回后仍要执行两次缩放，而且只能执行一次。
+    const scope=value=>root.locator('[data-view="'+value+'"]').click();
+    await scope(phone?"world":"cn");
+    await scope(phone?"cn":"world");
+    assert.equal(await marker.getAttribute("aria-pressed"),"true",city+" 延迟加载切换范围时保留城市");
     resume();
     await page.waitForFunction(()=>!!window.camera);
     const {lists}=await root.locator(".locator-data").evaluate(n=>JSON.parse(n.textContent));

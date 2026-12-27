@@ -15353,6 +15353,13 @@ main > #team .section-heading h2 {
 .inquiry-review li.is-editing { border-inline-start:3px solid var(--brand-teal); padding-inline:6px; }
 .inquiry-product-row:focus-within { border-color:var(--brand-teal); }
 .inquiry-review > summary,.inquiry-review-jump { scroll-margin-top:var(--inquiry-anchor-clearance,92px); }
+@media (vertical-viewport-segments: 2) {
+ /* 上下悬停的宽屏也按折缝定位，不能再被桌面吸顶限制在上半屏。 */
+ body .inquiry-copy .inquiry-review-rail { position:static; max-height:none; overflow:visible; }
+ body .inquiry-review-rail .inquiry-review ol {
+   max-block-size:clamp(64px,calc(var(--upper-edge) - var(--inquiry-anchor-clearance,92px) - var(--review-fixed,146px) - 12px),300px);
+ }
+}
 .inquiry-direct-panel:focus { outline:2px solid var(--brand-teal); outline-offset:3px; }
 @media (min-width:1024px) {
  body.inquiry-page-compact .team.inquiry-page:has(.has-item-review),
@@ -15365,6 +15372,20 @@ main > #team .section-heading h2 {
    overflow:auto; scrollbar-width:thin;
  }
  .inquiry-copy .inquiry-review ol { max-block-size:clamp(145px,40dvh,380px); }
+}
+@media (horizontal-viewport-segments: 2) and (min-width:640px) and (min-height:620px) {
+ body.inquiry-page-compact .team.inquiry-page:has(.has-item-review),
+ body.inquiry-page-compact .inquiry-panel.has-item-review { overflow:clip; }
+ .inquiry-page-compact .inquiry-panel.has-item-review .inquiry-copy {
+   position:sticky; top:var(--inquiry-anchor-clearance,96px); align-self:start;
+   max-height:calc(100dvh - var(--inquiry-anchor-clearance,96px) - 14px);
+   display:grid; grid-template-columns:minmax(0,1fr); grid-auto-rows:max-content;
+   overflow:auto; scrollbar-width:thin; gap:12px; padding-inline:2px;
+ }
+ .inquiry-copy > :is(.inquiry-review-dock,#inquiry-plan-card) { margin-block:0; }
+ .inquiry-copy > #inquiry-plan-card { padding:10px; gap:6px; }
+ .inquiry-copy .inquiry-review-rail { position:static; max-height:none; overflow:visible; }
+ .inquiry-copy .inquiry-review ol { max-block-size:clamp(155px,30dvh,300px); }
 }
 
 /* 首屏次要路径保留文字与图标，报价仍是唯一实心主按钮。 */

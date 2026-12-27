@@ -12,7 +12,7 @@ export function navigation(get,jump){
  const dlg=$('navigator'),search=$('jump-number'),canvas=$('jump-canvas'),g=canvas.getContext('2d');
  const plan=$('jump-plan'),orbit=$('jump-orbit'),zones=$('jump-zones');
  const spots=$('spots'),more=$('spots-next'),toggle=$('walk-toggle');
- const recent=new WeakMap();
+ const recent=new WeakMap(),previous=$('jump-recent');
  let current,rows,projection,target;
  function paint(){
   const w=canvas.clientWidth,h=canvas.clientHeight;
@@ -39,6 +39,9 @@ export function navigation(get,jump){
  function update(){
   const q=rackQuery(search.value),i=rackIndex(q);
   target=rows[i];
+  const last=recent.get(current.model);
+  previous.hidden=!last||target===last;
+  if(!previous.hidden)previous.querySelector('bdi').textContent='#'+(rows.indexOf(last)+1);
   const invalid=!!q&&!target;
   search.setAttribute('aria-invalid',String(invalid));
   $('jump-name').textContent=target?['#'+(i+1),base(target.fixture)?.name||
@@ -49,9 +52,15 @@ export function navigation(get,jump){
  }
  function go(key,index){
   if(key!=='inside'&&!target)return;
-  recent.set(current.model,target?String(rows.indexOf(target)+1):'');
+  if(key!=='inside')recent.set(current.model,target);
   dlg.close();jump(key,key==='inside'?index:target,target);
  }
+ previous.onclick=()=>{
+  const index=rows.indexOf(recent.get(current.model));
+  if(index<0)return;
+  search.value=String(index+1);
+  update();search.focus({preventScroll:true});
+ };
  search.oninput=update;
  search.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();go('plan')}};
  plan.onclick=()=>go('plan');orbit.onclick=()=>go('orbit');
@@ -81,7 +90,9 @@ export function navigation(get,jump){
   orbit.hidden=flatOnly;
   $('jump-range').textContent=rows.length?'1–'+rows.length:'';
   search.parentElement.hidden=!rows.length;
-  search.value=recent.get(model)||'';
+  // 打开时只标示当前柜位，不把上一次搜索误作当前位置。
+  const active=rows.indexOf(current.focused);
+  search.value=active>=0?String(active+1):'';
   dlg.showModal();dlg.scrollTop=0;update();
  };
  dlg.addEventListener('close',()=>{

@@ -160,13 +160,17 @@ export function planProjection(m){
  const b=m.drawn?bounds(m.outline.map(paper)):m.box;
  return {A,B,turn,paper,vector,b};
 }
+export function planFrame(m,w,h,options={}){
+ const {technical=false,compact=false}=options,projection=planProjection(m),{b}=projection;
+ const font=Math.max(11,Math.min(w*.026,h*.034,compact?17:26)),pad=options.thumbnail?6:font*(technical?2.2:2.9);
+ return {...projection,font,pad,scale:Math.max(.1,Math.min((w-pad*2)/b.w,(h-pad*2)/b.d))};
+}
 export function drawPlan(g,m,w,h,options={}){
  const {dark=false,fraction=1,route=true,technical=false,compact=false}=options;
  g.save();
- const {B,turn,paper,vector,b}=planProjection(m);
- const font=Math.max(11,Math.min(w*.026,h*.034,compact?17:26)),pad=options.thumbnail?6:font*(technical?2.2:2.9);
+ const {B,turn,paper,vector,b,font,pad,scale}=options.frame||planFrame(m,w,h,options);
  const {zoom=1,pan=[0,0],selection,mark,center=vector(b.c)}=options;
- const s=Math.max(.1,Math.min((w-pad*2)/b.w,(h-pad*2)/b.d))*zoom;
+ const s=scale*zoom;
  const anchorPoint=paper(center);
  const draw=([x,y])=>[(x-anchorPoint[0])*s+w/2+pan[0],(y-anchorPoint[1])*s+h/2+pan[1]];
  const to=p=>draw(paper(p));

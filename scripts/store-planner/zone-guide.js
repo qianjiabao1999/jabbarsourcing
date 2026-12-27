@@ -1,7 +1,7 @@
 import {labelOrder} from './film.js';
 import {CATS,clamp} from './plan.js';
 import {UNASSIGNED} from './models.js';
-import {uiText} from './uiText.js';
+import {uiText,format} from './uiText.js';
 import {rackNumber} from './rack-label.js';
 import {tag,poly} from './draw.js';
 
@@ -9,9 +9,32 @@ export const largeStore=m=>m.info.count>=450||m.area>=1000&&m.info.count>0;
 
 // 屏幕导览不是图纸对象，不能写入方案、报价或导出物。每次重排只取各区一个真实柜位。
 export function zoneGuide(layer,visit){
- let pins=[];
+ const more=document.getElementById('zone-more'),picker=document.getElementById('zone-picker');
+ const choices=document.getElementById('zone-choices');
+ let pins=[],missing=[];
+ function hide(){
+  layer.hidden=more.hidden=true;missing=[];
+ }
+ more.onclick=()=>{
+  if(!missing.length)return;
+  if(missing.length===1)return missing[0].click();
+  choices.replaceChildren(...missing.map(pin=>{
+   const button=pin.cloneNode(true);
+   button.className='bare';button.style.removeProperty('transform');button.style.removeProperty('visibility');
+   button.onclick=()=>{picker.close();pin.click()};
+   return button;
+  }));
+  picker.showModal();picker.scrollTop=0;
+ };
+ const focus=node=>node.focus({preventScroll:true});
+ picker.addEventListener('close',()=>{
+  if(picker.open)return;
+  choices.replaceChildren();
+  // 目录打开期间展开了屏幕，原入口可能已经消失。
+  if(more.hidden&&document.activeElement===document.body)focus(document.getElementById('view'));
+ });
  function build(model){
-  pins=[];layer.replaceChildren();layer.hidden=true;
+  picker.close();pins=[];layer.replaceChildren();hide();
   if(!largeStore(model))return;
   const seen=new Set();
   function add(rack){
@@ -39,6 +62,7 @@ export function zoneGuide(layer,visit){
   const back=document.getElementById('whole-store');
   if(!back.hidden)occupied.push([0,0,back.offsetWidth+12,back.offsetHeight+12]);
   const boxes=pins.map(({pin})=>[pin.offsetWidth,pin.offsetHeight]);
+  const hidden=[],focused=document.activeElement;
   // 根据当前投影、按钮实测尺寸避让缩放控件和长译文。放不下的分区仍可从完整目录进入。
   pins.forEach(({pin,rack},i)=>{
    const [x,y]=view.project(rack?rack.c:[0,0],rack?rack.size:0,w,h);
@@ -59,7 +83,18 @@ export function zoneGuide(layer,visit){
     }
    }
    pin.style.visibility=visible?'visible':'hidden';
+   if(!visible)hidden.push(pin);
   });
+  if(hidden.length===missing.length&&hidden.every((pin,i)=>pin===missing[i]))return;
+  missing=hidden;more.hidden=!missing.length;
+  const label=format(uiText.moreZones,missing.length);
+  more.textContent=label;
+  more.title=missing.map(pin=>pin.title||pin.textContent).join(' · ');
+  more.setAttribute('aria-label',label+' · '+more.title);
+  if(missing.length>1)more.setAttribute('aria-haspopup','dialog');
+  else more.removeAttribute('aria-haspopup');
+  if(hidden.includes(focused))focus(more);
+  else if(focused===more&&more.hidden)focus(document.getElementById('view'));
  }
- return {build,draw};
+ return {build,draw,hide};
 }

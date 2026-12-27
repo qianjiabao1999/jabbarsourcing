@@ -68,7 +68,7 @@ export class ModelView{
   this.setMode(this.mode);
  }
  setMode(mode){
-  this.mode=mode;
+  this.mode=mode;this.panAspect=null;this.aimRack=null;
   const U=this.model?.drawn?this.model.U:null;
   this.yaw=mode==='inside'?0:U?Math.atan2(U[1],U[0])+.36:.53;
   this.pitch=mode==='inside'?-.08:U?.84:.67;
@@ -78,10 +78,12 @@ export class ModelView{
  }
  pose(){
   const {mode,yaw,pitch,eye,zoom,pan,progress,altitude}=this;
-  return {mode,yaw,pitch,eye:eye.slice(),zoom,pan:pan.slice(),progress,altitude};
+  return {mode,yaw,pitch,eye:eye.slice(),zoom,pan:pan.slice(),progress,altitude,
+   ...(mode==='orbit'?{panAspect:this.panAspect}:{})};
  }
  place(v,now=true){
-  Object.assign(this,v);
+  this.aimRack=null;this.panAspect=null;
+  Object.assign(this,v,{pan:v.pan.slice()});
   if(now)this.paint();else this.schedule();
  }
  spot(v){
@@ -141,7 +143,13 @@ export class ModelView{
     const p=new T.Vector3(rx,size/2,rz).applyMatrix4(c.matrixWorldInverse);
     this.pan=[(p.x-cx)/(2*mag*aspect),(p.y-cy)/(2*mag)];
     this.aimRack=null;
+   }else if(this.panAspect&&this.panAspect!==aspect){
+    // pan 是画布宽高的比例。先还原旧视口的米制偏移，再投到新视口；
+    // 保持镜头中心而非强制回到货架，用户双指平移过的视角也能保留。
+    const scale=Math.max((hi-lo)/this.panAspect,h-l)/Math.max((hi-lo)/aspect,h-l);
+    this.pan=[this.pan[0]*scale*this.panAspect/aspect,this.pan[1]*scale];
    }
+   this.panAspect=aspect;
    // 按当前投影下的真实轮廓限制平移；窄长店或凹形店不能仅依赖外接框。
    const floor=this.model.outline.map(([x,z])=>{
     const p=new T.Vector3(x,0,z).applyMatrix4(c.matrixWorldInverse);

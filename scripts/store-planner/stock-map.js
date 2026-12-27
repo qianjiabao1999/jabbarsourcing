@@ -260,9 +260,9 @@ export function stockMap(locate,edit,quote){
    list=active=filtered=visible=map=product=lastMatch=pending=null;
   }
  });
- return (data,id)=>{
+ return (data,id,category)=>{
   const refresh=modal.open;
-  const restore=!refresh&&id===back?.id&&data.edition===back?.edition?back:null;
+  const restore=category==null&&!refresh&&id===back?.id&&data.edition===back?.edition?back:null;
   back=null;
   const priorFilter=restore?.key??filter.value;
   const order=restore?.order??(refresh?$('sort').value:'number');
@@ -297,7 +297,8 @@ export function stockMap(locate,edit,quote){
   // 删除柜体后不能用原柜号代指另一件货架。
   if(refresh&&!active){modal.close();return}
   active??=rows[0];
-  if((refresh||restore)&&[...filter.options].some(o=>o.value===priorFilter))filter.value=priorFilter;
+  if(category!=null&&active.rack.cat===category)filter.value=String(category);
+  else if((refresh||restore)&&[...filter.options].some(o=>o.value===priorFilter))filter.value=priorFilter;
   applyFilter(order);
   if(!filtered.includes(active)){filter.value='';applyFilter()}
   lastMatch=active;

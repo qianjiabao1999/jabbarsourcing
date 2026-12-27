@@ -112,6 +112,7 @@
     <canvas id="view" tabindex="0" aria-label="{{t.viewGuide}}"></canvas>
     <canvas id="overlay" aria-hidden="true"></canvas>
     <div id="zone-guide" role="group" aria-label="{{t.exploreZones}}" hidden></div>
+    <button id="zone-current" hidden aria-haspopup="dialog" aria-controls="stock-map" title="{{t.stockMap}}"><span></span><bdi dir="ltr"></bdi><i data-ic="map"></i></button>
     <canvas id="flat" tabindex="0" hidden aria-label="{{t.flatGuide}}"></canvas>
     <button id="plan-overview" class="overview-map" hidden aria-label="{{t.resetView}}" title="{{t.resetView}}"><canvas aria-hidden="true"></canvas></button>
     <span id="rack-hover" hidden></span>
@@ -131,6 +132,7 @@
    <div id="jump-bar">
     <button id="whole-store" hidden><i data-ic="reset"></i><span>{{t.backWhole}}</span></button>
     <button id="jump-open" aria-haspopup="dialog" aria-controls="navigator"><i data-ic="map"></i><span>{{t.mapJump}}</span></button>
+    <button id="zone-more" class="bare" hidden></button>
     <div id="spots" role="group" aria-label="{{t.spots}}" hidden></div>
     <button id="spots-next" class="icon" aria-controls="spots" aria-label="{{t.mapSwipe}}" title="{{t.mapSwipe}}" hidden><i data-ic="right"></i></button>
     <button id="walk-toggle" class="icon" aria-controls="walk" aria-expanded="true" aria-label="{{t.mapKeys}}" title="{{t.mapKeys}}" hidden><i data-ic="grid"></i></button>
@@ -236,6 +238,11 @@
  <a href="{{HOME}}inquiry/" target="_blank" rel="noopener noreferrer" class="link main">{{t.quote}}</a>
 </footer>
 
+<dialog id="zone-picker" aria-labelledby="zone-title">
+ <div class="modal-title"><h2 id="zone-title">{{t.exploreZones}}</h2><button data-close class="icon" aria-label="{{t.close}}"><i data-ic="close"></i></button></div>
+ <div class="jump-picker" id="zone-choices"></div>
+</dialog>
+
 <dialog id="navigator" aria-labelledby="navigator-title">
  <div class="modal-title"><h2 id="navigator-title">{{t.mapJump}}</h2><button data-close class="icon" aria-label="{{t.close}}"><i data-ic="close"></i></button></div>
  <div class="jump-grid">
@@ -243,6 +250,7 @@
    <label for="jump-number">{{t.rackNumber}} <bdi id="jump-range"></bdi></label>
    <input id="jump-number" type="text" inputmode="numeric" autocomplete="off" dir="ltr" aria-describedby="jump-name" maxlength="10" enterkeyhint="go">
    <span id="jump-name" role="status"></span>
+   <button id="jump-recent" class="bare" aria-controls="jump-number" hidden>{{t.lastRack}} <bdi dir="ltr"></bdi></button>
    <div>
     <button class="main" id="jump-plan"><i data-ic="map"></i>{{t.plan}}</button>
     <button class="bare" id="jump-orbit"><i data-ic="cube"></i>{{t.threeDimensional}}</button>
