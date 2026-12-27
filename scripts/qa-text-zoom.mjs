@@ -160,6 +160,55 @@ try {
       });
     }
   }
+  // 只检查列表内部的滚动距离无法发现被吸顶导航遮住的商品首行。
+  for (const locale of locales) {
+    await bounded("询价清单/200% 字号/"+locale,30000,async()=>{
+      const sample=await ctx.newPage();
+      try {
+        await sample.bringToFront();
+        await sample.setViewportSize({width:1024,height:768});
+        const path=(locale==="zh"?"/":"/"+locale+"/")+"inquiry/";
+        await sample.goto(origin+path,{waitUntil:"load"});
+        const form=sample.locator('.js-inquiry-form[data-direct-inquiry-ready="true"]');
+        await form.locator("[name=product]").fill("QA");
+        const add=form.locator(".inquiry-product-add"),rows=form.locator(".inquiry-product-row");
+        const review=sample.locator(".inquiry-review");
+        await add.click();
+        if (!await review.evaluate(n=>n.open)) await review.locator(":scope > summary").click();
+        for (const [key,value] of [["quantity","44"],["referenceUrl","not-a-valid-link"]]) {
+          await rows.last().locator("[data-item-field="+key+"]").fill(value);
+          await add.click();
+        }
+        assert.equal(await rows.count(),3,locale+" 单次操作应只新增一行");
+        const product=rows.last().locator("[data-item-field=product]");
+        const name="Boîte avec couvercle · ".repeat(5)+locale;
+        await product.fill(name);
+        await sample.evaluate(()=>document.fonts.ready);
+        await sample.waitForFunction(()=>{
+          const caption=document.querySelector(".inquiry-review li.is-editing > bdi");
+          if(!caption)return false;
+          const range=document.createRange();
+          range.selectNodeContents(caption);
+          const first=[...range.getClientRects()].find(r=>r.width>0&&r.height>0);
+          return first && first.top>=document.querySelector("header.site-nav").getBoundingClientRect().bottom-1 &&
+            caption.contains(document.elementFromPoint(first.x+first.width/2,first.y+first.height/2));
+        },null,{timeout:5000});
+        const edit=review.locator(".is-editing .inquiry-review-edit");
+        await edit.scrollIntoViewIfNeeded();
+        // 输入框本来就有焦点，单看焦点会把落空的点击也算成成功。
+        await edit.evaluate(n=>n.addEventListener("click",()=>{ window.editHits=(window.editHits||0)+1; }));
+        const button=await edit.boundingBox();
+        assert(button?.width>0 && button.height>0,locale+" 未找到可见的编辑按钮");
+        await sample.mouse.click(button.x+button.width/2,button.y+button.height/2);
+        assert.equal(await sample.evaluate(()=>window.editHits),1,locale+" 长名称编辑按钮应收到且仅收到一次点击");
+        assert(await product.evaluate(n=>n===document.activeElement),locale+" 长名称换行时单击编辑没有回到对应商品");
+        assert.equal(await product.inputValue(),name);
+      } finally {
+        await sample.close();
+      }
+    });
+  }
+  await page.bringToFront();
   for (const [width,height] of [[375,667],[1024,768],[1366,768],[2560,1440]]) {
     await bounded(`viewport ${width}x${height}`,12000,()=>page.setViewportSize({width,height}));
     for (const locale of locales) {
