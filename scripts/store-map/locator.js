@@ -102,7 +102,7 @@
   const mapHash = () => location.hash === "#" + root.id;
   const mapKey = "jabbarStoreMapV1", views = [];
   let camera, pendingZoom = 0, zoomGoal;
-  window.jabbarMapReading = () => {
+  const readingMap = window.jabbarMapReading = () => {
     const { top, bottom } = root.getBoundingClientRect();
     const line = (innerHeight + headerEdge()) / 2;
     return top <= line && bottom >= line;
@@ -128,7 +128,7 @@
     sessionStorage.setItem(key, JSON.stringify([[id, state], ...keep.slice(0, 11)]));
   }
   function remember(updateEntry = true) {
-    const reading = window.jabbarMapReading();
+    const reading = readingMap();
     if (!reading && (!updateEntry || !views.length && geoState === "all")) return;
     snapshot();
     const state = { scope, views, at: Date.now(), reading };
@@ -723,7 +723,7 @@
     if (adjusting || layout !== layoutId()) return;
     const rect = box.getBoundingClientRect(), top = safeTop();
     const middle = rect.top + rect.height / 2;
-    anchor = middle >= top && middle < innerHeight && window.jabbarMapReading()
+    anchor = middle >= top && middle < innerHeight && readingMap() && !readingMap.pending?.()
       ? (middle - top) / Math.max(1, innerHeight - top) : null;
     // 只看概览、不点城市也会产生地图锚点。首次真正读到时记录该条目。
     if (anchor !== null && mapHash() && !history.state?.[mapKey]) remember();
@@ -760,7 +760,11 @@
   trackReading();
   document.addEventListener("click", (e) => {
     const a = e.target.closest?.("a[href]");
-    if (a && a.origin === location.origin && a.pathname !== location.pathname && !e.defaultPrevented) remember();
+    if (a && !e.defaultPrevented && a.origin === location.origin) {
+      if (a.pathname !== location.pathname) remember();
+      // 同页章节会先跳转再发 scroll；切屏时不能拿上帧的地图位置抢回视口。
+      else anchor = null;
+    }
   });
   let saveTimer;
   function scheduleSave() {
@@ -773,7 +777,7 @@
     clearTimeout(saveTimer);
     try {
       const last = history.state?.[mapKey];
-      if (last) sessionStorage.setItem(mapKey + "Y", JSON.stringify([last.at,scrollY,window.jabbarMapReading()]));
+      if (last) sessionStorage.setItem(mapKey + "Y", JSON.stringify([last.at,scrollY,readingMap()]));
     } catch {}
     remember(false);
   });
@@ -793,7 +797,7 @@
           adjusting = requestAnimationFrame(() => {
             adjusting = requestAnimationFrame(() => {
               stopAligning();
-              if (stale || window.jabbarMapReading()) window.scrollTo({top:y,behavior:"instant"});
+              if (stale || readingMap()) window.scrollTo({top:y,behavior:"instant"});
             });
           });
         }, {once:true});
@@ -801,7 +805,7 @@
     } catch {}
   } else if (saved?.reading) window.addEventListener("pageshow", (event) => {
     if (!event.persisted) requestAnimationFrame(() => {
-      if (!window.jabbarMapReading()) root.scrollIntoView({ block: "start", behavior: "instant" });
+      if (!readingMap()) root.scrollIntoView({ block: "start", behavior: "instant" });
     });
   }, { once: true });
   if (!nearMap) {

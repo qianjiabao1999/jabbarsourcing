@@ -8,72 +8,47 @@
   const header = document.querySelector("header.site-nav");
   const memo = window.jabbarReadingEntry;
   if (!memo) return;
-  const phone = memo.phone;
   const key = "jabbarFaqReading", opened = () => items.find(el => el.open && !el.hidden);
   const getItem = id => items.find(el => el.id === id);
   const top = () => header.getBoundingClientRect().bottom;
   const inView = el => el && el.getBoundingClientRect().bottom > top() && el.getBoundingClientRect().top < innerHeight;
-  function inFaq() {
-    const id = read();
-    return id === "faq" || !!getItem(id);
-  }
-  let width = innerWidth, anchor, moving, frame, generation = 0;
-  window.jabbarHomeReading = () => {
-    if (!moving && innerWidth === width) snapshot();
-    return phone.matches && (moving ? faq.contains(moving) : inFaq()) ? opened()?.id || "faq" : read();
-  };
-  function snapshot() {
-    anchor = null;
-    if (!phone.matches) return;
-    if (!inFaq()) {
-      // 即使地址还是旧 FAQ，主动读到另一章节的标题也不应被带回。
-      const section = location.hash.startsWith("#faq") && document.getElementById(read());
-      if (inView(section) && section.getBoundingClientRect().top >= top()-8) anchor = section;
-      return;
-    }
+  const isFaq = id => id === "faq" || !!getItem(id);
+  function pick() {
+    const focus = document.activeElement;
+    if (focus?.matches("input,textarea,select") && inView(focus)) return focus;
+    const id = read(true);
+    if (id === "contact") return document.querySelector(".site-footer");
+    if (!isFaq(id)) return document.getElementById(id);
     if (!inView(faq)) return;
     const item = opened();
-    anchor = inView(item) ? item : faq.getBoundingClientRect().top >= top() - 8 ? faq :
+    return inView(item) ? item : faq.getBoundingClientRect().top >= top() - 8 ? faq :
       [...faq.querySelectorAll(".faq-quick-tag")].find(inView) || faq;
   }
-  function stop() { generation++; moving = false; anchor = null; }
-  function align(el) {
-    const token = ++generation;
-    moving = el;
-    // 断点切换会分帧重排图库和吸顶栏；若买家先滚动，立即交还控制。
-    const until = performance.now() + 360;
-    function place() {
-      if (generation !== token) return;
-      const dy = el.getBoundingClientRect().top - top() - 12;
-      if (Math.abs(dy) > 1) scrollTo({top: scrollY + dy, behavior: "instant"});
-      if (performance.now() < until) requestAnimationFrame(place);
-      else { moving = false; snapshot(); }
-    }
-    place();
-  }
-  function sample() {
-    frame = 0;
-    if (innerWidth !== width) {
-      width = innerWidth;
-      if (phone.matches && anchor?.isConnected) return align(anchor);
-    }
-    if (!moving) snapshot();
-  }
-  function schedule() { if (!frame) frame = requestAnimationFrame(sample); }
-  addEventListener("resize", schedule);
-  addEventListener("scroll", () => { if (innerWidth === width && !moving) snapshot(); else schedule(); }, {passive:true});
-  for (const event of ["touchstart", "wheel", "pointerdown", "keydown"]) addEventListener(event, e => {
-    if (!e.target.closest?.(".phone-quote,.site-nav-language")) stop();
-  }, {passive:true, capture:true});
+  const follow = memo.followHome?.(pick);
+  window.jabbarHomeReading = () => {
+    const moving = follow?.current();
+    if (moving?.matches(".site-footer")) return "contact";
+    const active = follow?.active() ?? memo.phone.matches;
+    const id = moving?.id || read(active);
+    return active && (moving ? faq.contains(moving) : isFaq(id)) ? opened()?.id || "faq" : id;
+  };
   function save() {
     const item = opened();
-    const data = {id:item?.id, reading:phone.matches && inFaq() && inView(item)};
+    const data = {id:item?.id, reading:(follow?.active() ?? memo.phone.matches) && isFaq(window.jabbarHomeReading()) && inView(item)};
     memo(data);
     try { history.replaceState({...history.state, [key]: data}, ""); } catch (_) {}
   }
   const savedReading = () => history.state?.[key] || memo();
   addEventListener("pagehide", save);
-  document.addEventListener("click", e => { if (e.target.closest?.("a[href]")) save(); }, true);
+  document.addEventListener("click", e => {
+    const a = e.target.closest?.("a[href]");
+    if (!a) return;
+    save();
+    if (!follow?.active() || !a.matches("a[href^='#']") || e.defaultPrevented ||
+        e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    const el = document.getElementById(a.hash.slice(1));
+    if (el?.matches("#services,#how-it-works,#reviews,#faq,#social-accounts,#contact")) follow.choose(el);
+  }, true);
   function reveal(el) {
     for (const item of items) {
       item.hidden = item !== el;
@@ -85,12 +60,15 @@
     const target = getItem(state ? state.id : location.hash.slice(1));
     if (target) {
       reveal(target);
-      if (!state || state.reading) align(target);
+      if (!state || state.reading) follow?.align(target);
     }
-    if (!moving) snapshot();
-    schedule();
+    follow?.refresh();
   }
-  addEventListener("hashchange", () => { stop(); arrive(false); });
+  addEventListener("hashchange", () => {
+    // 换语与报价读取实际章节。仅在原生跳转尚未结束时，让折屏接手刚刚点选的目标。
+    if (follow?.current(true)?.id !== location.hash.slice(1)) follow?.stop();
+    arrive(false);
+  });
   addEventListener("pageshow", event => {
     const mode = performance.getEntriesByType("navigation")[0]?.type;
     arrive(event.persisted || mode === "back_forward" || mode === "reload");
@@ -99,7 +77,6 @@
   const saved = savedReading();
   const first = getItem(saved ? saved.id : location.hash.slice(1));
   if (first) reveal(first);
-  if (phone.matches) items.forEach(item => { item.style.scrollMarginTop = "var(--phone-home-anchor, 108px)"; });
-  sample();
-  if (!anchor && location.hash === "#faq" && !scrollY) anchor = faq;
+  if (memo.phone.matches) items.forEach(item => { item.style.scrollMarginTop = "var(--phone-home-anchor, 108px)"; });
+  follow?.sample();
 })();

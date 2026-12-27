@@ -8,7 +8,8 @@
     .filter(([, section]) => section);
   if (!chapters.length) return;
   const media = window.jabbarReadingEntry?.phone || matchMedia("(max-width: 767px)");
-  let frame = 0, observer, current = null, swipeTimer;
+  let frame, observer, current, swipeTimer;
+  const footer = document.querySelector(".site-footer");
   const reading = [...document.querySelectorAll("#services,#store-network,#how-it-works,#reviews,#faq,#social-accounts,.site-footer")].reverse();
   let seeking, side;
   const distance = () => seeking.getBoundingClientRect().top - parseFloat(getComputedStyle(seeking).scrollMarginTop);
@@ -43,14 +44,15 @@
       e.key===" " && e.target.matches?.("body,html");
     if (pageKey && !e.target.closest?.(".language-options")) dismiss();
   });
-  window.jabbarHomeReading = function () {
+  window.jabbarHomeReading = function (fold) {
     const id = location.hash.slice(1);
     if (seeking?.id === id && side * distance() > 4) return id;
     if (window.jabbarMapReading?.()) return "store-network";
-    if (!media.matches) return id === "store-network" ? "" : id;
+    if (!media.matches && !fold) return id === "store-network" ? "" : id;
     const top = header.getBoundingClientRect().bottom, line = top + Math.min(90, innerHeight / 5);
     const title = id && id !== "team" && document.getElementById(id)?.getBoundingClientRect().top;
-    if (title >= top && title <= innerHeight * .45) return id;
+    if (title >= top && title <= (id === "contact" ? innerHeight - 24 : innerHeight * .45)) return id;
+    if (footer?.getBoundingClientRect().top <= (top + innerHeight) / 2) return "contact";
     const section = scrollY > 1 && reading.find(el => el.getBoundingClientRect().top <= line);
     return section ? section.id || "contact" : id === "team" ? id : "";
   };
@@ -85,16 +87,7 @@
       const box = section.getBoundingClientRect();
       return box.top <= line && box.bottom > line;
     });
-    if (scrollY + innerHeight >= document.documentElement.scrollHeight - 2) {
-      let lowest = -Infinity;
-      for (const chapter of chapters) {
-        const box = chapter[1].getBoundingClientRect();
-        if (box.bottom > line && box.top < window.innerHeight && box.top > lowest) {
-          match = chapter;
-          lowest = box.top;
-        }
-      }
-    }
+    if (window.jabbarHomeReading() === "contact") match = chapters.find(([,el]) => el.id === "contact");
     setCurrent(match ? match[0] : null);
 
     const edge = rail.getBoundingClientRect();

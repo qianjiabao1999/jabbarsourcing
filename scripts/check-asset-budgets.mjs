@@ -17,6 +17,7 @@ const BUDGETS = {
   "assets/calculator-numbers.js": 2 * 1024,
   "assets/calculator-purchase-template.js": 4 * 1024,
   "assets/faq-continuity.js": 2 * 1024,
+  "assets/home-reading.js": 2 * 1024,
   "assets/quote-return.js": 3 * 1024,
   "assets/guide-quote-return.js": 2304,
   "assets/guide-language.js": 1536,

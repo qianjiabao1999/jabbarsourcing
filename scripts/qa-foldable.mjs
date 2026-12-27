@@ -173,6 +173,53 @@ async function exercise(browser, lang) {
     await settle(page);
     await separated([".locator-viewport", ".locator-switch"]);
 
+    // 比对真实章节与吸顶栏间距。地址可能还保留上一次点击的章节。
+    await pose(cover);
+    const processLink = page.locator('.phone-chapters a[href="#how-it-works"]');
+    await processLink.focus();
+    await processLink.press("Enter");
+    const chapterAtTop = id => page.waitForFunction(name => {
+      const gap = document.getElementById(name).getBoundingClientRect().top -
+        document.querySelector("header.site-nav").getBoundingClientRect().bottom;
+      return gap >= -1 && gap <= 24 && window.jabbarHomeReading() === name;
+    }, id, {timeout:4000});
+    await chapterAtTop("how-it-works");
+    for (const size of [book, book.slice(0, 2), book, cover]) {
+      await pose(size);
+      await chapterAtTop("how-it-works");
+    }
+    // 在布局还在校正时滚到评价，不能拉回流程；再展开也应是评价。
+    await page.mouse.move(140, 405);
+    const distance = await page.evaluate(() => document.getElementById("reviews").getBoundingClientRect().top -
+      document.querySelector("header.site-nav").getBoundingClientRect().bottom - 12);
+    await page.mouse.wheel(0, Math.round(distance));
+    await chapterAtTop("reviews");
+    await page.waitForTimeout(430);
+    await chapterAtTop("reviews");
+    assert.equal(new URL(page.url()).hash, "#how-it-works");
+    await pose(book);
+    await chapterAtTop("reviews");
+    await pose(cover);
+    await chapterAtTop("reviews");
+    await quoteRight();
+
+    // 页脚常常无法顶到导航下方。向上读一段后，不能又被吸回页底。
+    const contactLink = page.locator('.phone-chapters a[href="#contact"]');
+    await contactLink.focus();
+    await contactLink.press("Enter");
+    const atFooter = gap => page.waitForFunction(n =>
+      Math.abs(document.documentElement.scrollHeight - innerHeight - scrollY - n) <= 2 &&
+      window.jabbarHomeReading() === "contact", gap, {timeout:4000});
+    await atFooter(0);
+    await page.mouse.wheel(0, -70);
+    await atFooter(70);
+    for (const size of [book, table, cover]) {
+      await pose(size);
+      await atFooter(70);
+    }
+    await page.waitForTimeout(430);
+    await atFooter(70);
+
     await page.goto(path + "calculator/");
     await pose(book);
     await separated([".calculator-panel", ".calculator-results", "#length", "#qty"]);
@@ -491,7 +538,7 @@ async function exercise(browser, lang) {
     assert.equal(await form.locator("[data-item-field=quantity]").first().inputValue(),"47");
     assert.deepEqual(errors, []);
     console.log(
-      "折叠屏通过：%s 外屏、展开、左右双屏、上下悬停、地图、估算、Excel 导入、草稿、柜位和报价。",
+      "折叠屏通过：%s 外屏、展开、双页、悬停、地图、读章与主动滚动、估算、Excel 导入、草稿、柜位和报价。",
       lang,
     );
   } finally {
