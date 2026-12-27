@@ -64,14 +64,36 @@
     }
     follow?.refresh();
   }
+  const entries = new Map();
+  let sequence = performance.timeOrigin;
+  function bindEntry(restore) {
+    if (!follow?.bind || !follow.active()) return;
+    let entry = entries.get(history.state?.jabbarChapter);
+    if (!entry) {
+      const id = ++sequence;
+      try { history.replaceState({...history.state, jabbarChapter:id}, ""); } catch { return; }
+      entry = {};
+      entries.set(id, entry);
+      if (entries.size > 32) entries.delete(entries.keys().next().value);
+    }
+    const at = entry.anchor;
+    if (restore && at?.el.isConnected && entry.view !== follow.layout()) {
+      if (at.map) at.el.scrollIntoView({block:"center", behavior:"instant"});
+      else follow.align(at.el, at.progress, at.bottom);
+    }
+    follow.bind(entry);
+  }
+  // 浏览器恢复旧坐标之前，先断开上一条阅读记录。
+  addEventListener("popstate", () => follow?.bind?.());
   addEventListener("hashchange", () => {
-    // 换语与报价读取实际章节。仅在原生跳转尚未结束时，让折屏接手刚刚点选的目标。
     if (follow?.current(true)?.id !== location.hash.slice(1)) follow?.stop();
     arrive(false);
+    bindEntry(true);
   });
   addEventListener("pageshow", event => {
     const mode = performance.getEntriesByType("navigation")[0]?.type;
     arrive(event.persisted || mode === "back_forward" || mode === "reload");
+    bindEntry(false);
   });
   // 在浏览器处理初始片段前先展开目标，使原生滚动也识别正确高度。
   const saved = savedReading();

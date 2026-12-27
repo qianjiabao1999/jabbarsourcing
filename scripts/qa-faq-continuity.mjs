@@ -117,8 +117,65 @@ async function test(b, l) {
     // 此次真正进入已可见的页脚选语言，不能继续使用地址里的旧 #reviews。
     await ready(p); await footer.scrollIntoViewIfNeeded();
     await footer.selectOption(next); await p.waitForURL(nextHome+"#contact");
+    // 同一页的两个章节会留下历史条目。跨屏后不能只核对地址或滚动像素。
+    const cover = {width:318,height:850}, book = {width:788,height:835};
+    await p.setViewportSize(cover);
+    await p.goto(home); await ready(p);
+    async function atHeading(id, highlight = false) {
+      await p.waitForURL(home+"#"+id);
+      await waitForStableTarget(p.locator("#"+id), "章节 "+id);
+      const actual = await p.evaluate(id=>{
+        const top = document.querySelector(".site-nav").getBoundingClientRect().bottom;
+        const rect = document.querySelector("#"+id+" h2").getBoundingClientRect();
+        return {visible:rect.top>=top-1 && rect.bottom<=innerHeight,
+          reading:window.jabbarHomeReading(), gap:Math.round(rect.top-top),
+          current:document.querySelector('.phone-chapters [aria-current="location"]')?.hash};
+      },id);
+      assert(actual.visible && actual.reading===id, id+" 标题错误 "+JSON.stringify(actual));
+      if (highlight) assert.equal(actual.current, "#"+id);
+    }
+    for (const id of ["how-it-works","reviews"]) {
+      await p.locator('.phone-chapters a[href="#'+id+'"]').tap();
+      await atHeading(id, true);
+    }
+    await p.setViewportSize(book);
+    await atHeading("reviews");
+    await p.goBack();
+    await atHeading("how-it-works");
+    await p.setViewportSize(cover);
+    await atHeading("how-it-works", true);
+    await p.goForward();
+    await atHeading("reviews", true);
+    await p.setViewportSize(book);
+    await atHeading("reviews");
+    await p.setViewportSize(cover);
+    await atHeading("reviews", true);
+    // 返回的是实际读过的地图时，必须能点中原来的城市，不能只检查地址。
+    if (l === "zh" || l === "ar") {
+      await p.goto(home+"#store-network");
+      await p.locator('.locator-switch [data-view="cn"]').tap();
+      const tag = p.locator('.locator-pin[data-store="qichun"] .locator-tag');
+      await tag.tap();
+      await p.locator(".locator-viewport").evaluate(el => el.scrollIntoView({block:"center", behavior:"instant"}));
+      await waitForStableTarget(tag, "离开前的蕲春");
+      await p.locator('.phone-chapters a[href="#contact"]').tap();
+      await p.waitForURL(home+"#contact");
+      await p.setViewportSize(book);
+      await waitForStableTarget(p.locator("#contact"), "展开联系区");
+      await p.goBack();
+      await p.waitForURL(home+"#store-network");
+      for (const size of [book, cover]) {
+        await p.setViewportSize(size);
+        await waitForStableTarget(tag, "返回地图的蕲春");
+        assert.equal(await p.getAttribute('.locator-leaf[aria-pressed="true"]',"data-store"),"qichun");
+        assert(await tag.evaluate(el => {
+          const r=el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+        }), "跨屏返回后蕲春标记不可见或被遮挡");
+      }
+    }
     assert.deepEqual(errors,[]); assert.deepEqual(writes,[]);
-    console.log("%s/%s：旋转、报价返回、双后退双前进、页首/页脚换语、键盘与主动离开通过", b.browserType().name(), l);
+    console.log("%s/%s：旋转、报价返回、双后退双前进、页首/页脚换语、跨屏章节后退前进、键盘与主动离开通过", b.browserType().name(), l);
   } catch (err) {
     const page=c.pages()[0];
     const state=await page?.evaluate(()=>({url:location.pathname+location.hash,view:[innerWidth,innerHeight],reading:window.jabbarHomeReading?.(),rects:[".site-nav","#faq","#faq-item-8","#reviews"].map(s=>[s,document.querySelector(s)?.getBoundingClientRect().top]),open:document.querySelector(".faq-item[open]")?.id})).catch(()=>null);

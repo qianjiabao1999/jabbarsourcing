@@ -1,4 +1,4 @@
-// 首页只跟踪阅读中的章节。地图由定位器独立处理；这里与 FAQ 共用一次对齐。
+// 首页章节切屏；普通读图仍由地图自己对齐。
 (() => {
   "use strict";
   const memo = window.jabbarReadingEntry;
@@ -13,27 +13,43 @@
 
   memo.followHome = (pick) => {
     let view = layout(), enabled = active(), anchor, frame, moving, fixed;
-    // 平滑滚动只是路过地图，不把经过的那一帧当作读图位置。
+    // 历史条目仅跟踪公开章节。手动离开后更新内存，不改网址。
+    let entry;
+    function record() {
+      if (!entry) return;
+      entry.view = view;
+      entry.anchor = anchor?.el.matches("#services,#how-it-works,#reviews,#social-accounts,#contact,.site-footer") ? anchor : null;
+    }
+    function bind(next) {
+      entry = next;
+      record();
+    }
     const pending = () => anchor?.until > performance.now();
     if (window.jabbarMapReading) window.jabbarMapReading.pending = pending;
     const moved = () => fixed != null && Math.abs(scrollY - fixed) > 1;
     function choose(el) {
       stop();
-      // 原生平滑滚动沿途会经过其他章，显式选中的目标优先；手势立即解除。
       anchor = {el, until:performance.now() + 1600};
     }
     function snapshot() {
       anchor = null;
-      if (!enabled || !scrollY || document.querySelector("dialog[open], .contact-modal.is-open") || window.jabbarMapReading?.()) return;
+      record();
+      if (!enabled || !scrollY || document.querySelector("dialog[open], .contact-modal.is-open")) return;
+      if (window.jabbarMapReading?.()) {
+        const el = document.querySelector(".locator-viewport");
+        const rect = el.getBoundingClientRect(), mid = rect.top + rect.height / 2;
+        if (entry && mid >= line() && mid < innerHeight) entry.anchor = {el, map:true};
+        return;
+      }
       const el = pick();
       if (!el || el.id === "team") return;
       const rect = el.getBoundingClientRect(), y = line();
       if (rect.bottom <= y || rect.top >= innerHeight) return;
-      // 标题在上方时保留章内进度，避免从长评价或社媒列表中途跳回开头。
+      // 保留长章节内进度。
       const progress = rect.top < y - 20 && !el.closest("#faq") ? (y - rect.top) / rect.height : 0;
-      // 联系区在页末，向上滚动后按离页底的距离还原。
       const bottom = el.matches(".site-footer") ? document.documentElement.scrollHeight - innerHeight - scrollY : null;
       anchor = { el, progress, bottom };
+      record();
     }
     function stop() {
       cancelAnimationFrame(moving);
@@ -44,6 +60,7 @@
     function align(el, progress = 0, bottom = null) {
       stop();
       anchor = { el, progress, bottom };
+      record();
       const until = performance.now() + 360;
       function place() {
         if (view !== layout()) return schedule();
@@ -88,9 +105,9 @@
     });
     for (const event of ["touchstart","touchmove","wheel","pointerdown","keydown","pagehide"]) {
       addEventListener(event, e => {
-        if ((event === "pointerdown" || event === "touchstart") && e.target.closest?.(".phone-quote,.site-nav-language")) return;
+        if ((event === "pointerdown" || event === "touchstart") && e.target.closest?.(".phone-quote,.site-nav-language,a[href^='#']")) return;
         stop();
-        // 最后一次触摸、按键未必还会引发 scroll。下一帧只记录新位置，不滚回旧锚点。
+        // 手势后只采样，不滚回。
         if (event !== "pagehide") schedule();
       }, {passive:true, capture:true});
     }
@@ -98,6 +115,6 @@
       if (moved()) return null;
       return fixed != null || (includeTarget && pending()) ? anchor?.el : null;
     }
-    return { active, stop, align, sample, refresh, choose, current };
+    return { active, stop, align, sample, refresh, choose, current, bind, layout };
   };
 })();

@@ -87,7 +87,8 @@
       const box = section.getBoundingClientRect();
       return box.top <= line && box.bottom > line;
     });
-    if (window.jabbarHomeReading() === "contact") match = chapters.find(([,el]) => el.id === "contact");
+    const reading = window.jabbarHomeReading();
+    if (!match || reading === "contact") match = chapters.find(([, el]) => el.id === reading);
     setCurrent(match ? match[0] : null);
 
     const edge = rail.getBoundingClientRect();
