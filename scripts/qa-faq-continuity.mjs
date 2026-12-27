@@ -150,6 +150,26 @@ async function test(b, l) {
     await atHeading("reviews");
     await p.setViewportSize(cover);
     await atHeading("reviews", true);
+    // 经过手机断点后横栏还会继续收窄。高亮未变也必须仍能看到、点中当前标签。
+    await p.setViewportSize(book);
+    await atHeading("reviews");
+    const rail = p.locator(".phone-chapters");
+    for (const width of [767, 540, cover.width]) {
+      await p.setViewportSize({...cover,width});
+      await waitForStableTarget(rail, "折回后的章节栏");
+      await atHeading("reviews", true);
+      const result = await rail.evaluate(el => {
+        const a = el.querySelector('[aria-current="location"]');
+        const range = document.createRange();
+        range.selectNodeContents(a);
+        const text = range.getBoundingClientRect(), bounds = el.getBoundingClientRect();
+        const r = a.getBoundingClientRect();
+        return {left:text.left-bounds.left, right:bounds.right-text.right,
+          hit:a.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))};
+      });
+      assert(result.left >= -1 && result.right >= -1 && result.hit,
+        l+" "+width+"px 折回后评价标签被裁切或遮挡 "+JSON.stringify(result));
+    }
     // 返回的是实际读过的地图时，必须能点中原来的城市，不能只检查地址。
     if (l === "zh" || l === "ar") {
       await p.goto(home+"#store-network");

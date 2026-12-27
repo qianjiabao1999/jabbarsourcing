@@ -8,7 +8,7 @@
     .filter(([, section]) => section);
   if (!chapters.length) return;
   const media = window.jabbarReadingEntry?.phone || matchMedia("(max-width: 767px)");
-  let frame, observer, current, swipeTimer;
+  let frame, observer, current, width, swipeTimer;
   const footer = document.querySelector(".site-footer");
   const reading = [...document.querySelectorAll("#services,#store-network,#how-it-works,#reviews,#faq,#social-accounts,.site-footer")].reverse();
   let seeking, side;
@@ -65,13 +65,14 @@
   rail.addEventListener("focusin", e => reveal(e.target));
 
   function setCurrent(link) {
-    if (link === current) return;
-    if (current) current.removeAttribute("aria-current");
-    current = link;
-    if (!link) return;
-    link.setAttribute("aria-current", "location");
-    if (rail.contains(document.activeElement) && document.activeElement !== link) return;
-    reveal(link);
+    if (link !== current) {
+      current?.removeAttribute("aria-current");
+      current = link;
+      link?.setAttribute("aria-current", "location");
+    } else if (width === rail.clientWidth) return;
+    width = rail.clientWidth;
+    const target = rail.querySelector("a:focus") || link;
+    if (target && !rail.hasAttribute("data-swipe")) reveal(target);
   }
 
   function update() {
@@ -79,9 +80,7 @@
     if (seeking && side * distance() <= 4) seeking = null;
     const nav = header.getBoundingClientRect();
     const margin = Math.ceil(nav.height) + 16 + "px";
-    if (document.body.style.getPropertyValue("--phone-home-anchor") !== margin) {
-      document.body.style.setProperty("--phone-home-anchor", margin);
-    }
+    document.body.style.setProperty("--phone-home-anchor", margin);
     const line = nav.bottom + 18;
     let match = chapters.find(([, section]) => {
       const box = section.getBoundingClientRect();
