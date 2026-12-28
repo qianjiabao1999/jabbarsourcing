@@ -13,7 +13,7 @@
 
 ## 3. 进行中
 
-本交接文件与代码一并推送 main。推送触发 Pages 自动验收；查该提交对应的 deploy.yml 运行结果，确认 deploy 成功后再核对正式域名。不要用代码提交时间或文档推断上线状态。
+首次推送 d561b76（Actions 52280615613）在地图与采购两项触发步骤超时，不能视为已发布。补修两项测试的运行时限；另复查到德语分屏选填项重叠，已按表单实际宽度排一或两列，标记与计数可换行。同期用户可见文件只更新通用样式及 46 个引用。请以最新 main 对应的 deploy.yml 及 deploy 成功记录为准，再核对正式域名。
 
 ## 4. 未开始
 
@@ -25,6 +25,7 @@
 
 ## 6. 踩过的坑
 
+- 两种浏览器串行十语回归须预留退出时间。电脑地图第 20 组通过时已耗时 477 秒；采购第 19 组完成后达 10 分钟上限。地图步骤从 8 改为 15 分钟，采购步骤从 10 改为 18 分钟，未改变单次操作时限、断言和发布条件。
 - 工作簿不能把带单位合计当明细，不能把数值格式化金额当件数；检查商品排除后的实际请求，不能只看预览。
 - 换屏、横屏键盘和折缝需检查控件中心能否点击。地图不能只对全图判断加载成功，要看指定目标周边。
 - 大店需测入口和放大预览。低开销视图不能修改原实例索引；每帧先按陈列进度恢复原件，再按视距选择绘制。保存视角不能当作永久保存模型。
@@ -32,9 +33,9 @@
 ## 7. 验证方法
 
 - 用 Node 24 运行 npm run build:planner、npm run build:map、npm run build:css，确认无差异；运行 npm test、npm run test:worker、npm run test:security-headers。指定本机静态站 BASE_URL，按 deploy.yml 运行浏览器任务，特别是 qa:purchase-paths、qa:foldable、qa:store-map、qa:store-planner、qa:public-routes。设计器另设 PLANNER_ENGINE=webkit。仅用本机模拟提交及合成工作簿。
-- 复测大店 10,000㎡ 示例：3,241 节、8 个收银台另计，七款导出回读合计 403 节；核对视角、净距、导出和草稿。WebKit 本机 56 页 × 22 档，含 iPhone 横竖、iPad 分屏及 Mac；设计器重建后十语 220 组补测。设备尺寸和键盘是模拟，不代表全系真机。
+- 复测大店 10,000㎡ 示例：3,241 节、8 个收银台另计，七款导出回读合计 403 节；核对视角、净距、导出和草稿。WebKit 本机 56 页 × 22 档，含 iPhone 横竖、iPad 分屏及 Mac；设计器重建后十语 220 组补测。补测 macOS 系统 WKWebView 十语 4 页 × 4 档、选填展开 10 档；新增 qa:inquiry-disclosure 的 507px 分屏回归。设备尺寸和键盘是模拟，不代表全系真机。
 - 发布后按正式域名对照 56 页和 69 项资源、折叠切换、地图恢复和十语报价交接；用只读脚本，不上传图纸或发送真实报价。
 
 ## 8. 环境与外部依赖
 
-www.jabbarsourcing.com，GitHub Pages 与 Cloudflare，地图按需加载 OpenFreeMap。无新增依赖、后台部署或域名变更。当前版本：apple-227、ui-20261228b、inquiry-20261228e、calc-20261228a、order-20261228c、volume-20261228a、subtotals-20261228a、container-20261228a、locations-20261228e、studio-20261228c。
+www.jabbarsourcing.com，GitHub Pages 与 Cloudflare，地图按需加载 OpenFreeMap。无新增依赖、后台部署或域名变更。当前版本：apple-228、ui-20261228b、inquiry-20261228e、calc-20261228a、order-20261228c、volume-20261228a、subtotals-20261228a、container-20261228a、locations-20261228e、studio-20261228c。

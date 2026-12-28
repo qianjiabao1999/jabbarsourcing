@@ -172,7 +172,8 @@ jobs:
         if: startsWith(matrix.group, 'map-')
         env:
           MAP_VIEW: ${{ matrix.view }}
-        timeout-minutes: 8
+        # 单端串行检查两种浏览器、十个语种和地图恢复，保留浏览器正常退出时间。
+        timeout-minutes: 15
         run: npm run qa:store-map
 
       - name: qa:gallery-loading
@@ -237,7 +238,8 @@ jobs:
 
       - name: qa:purchase-paths
         if: matrix.group == 'purchase'
-        timeout-minutes: 10
+        # 十语手机、电脑逐一回导和核对报价附件，保留每个动作原有的超时与断言。
+        timeout-minutes: 18
         run: npm run qa:purchase-paths
 
       - name: qa:inquiry-feedback

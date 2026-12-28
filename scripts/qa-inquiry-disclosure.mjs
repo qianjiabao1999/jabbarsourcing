@@ -105,6 +105,29 @@ async function verifyIn(engineName, engine) {
         assert(focusPosition.bottom <= focusPosition.viewportHeight + 1, `${scope}: revealed error field is below viewport`);
         assert.equal(inquiryRequests, 0, `${scope}: invalid form must never send a request`);
 
+        if (width === 360) {
+          // 平板窄分屏：实际表单比视口窄，检查标题、可选提示和计数是否跨栏。
+          await page.setViewportSize({ width: 507, height: 834 });
+          const labels = await details.evaluate(async node => {
+            await document.fonts.ready;
+            const fields = [...node.querySelectorAll(".inquiry-additional-fields > .field > span:first-child")]
+              .filter(label => label.offsetWidth);
+            return fields.map(label => {
+              const box = label.getBoundingClientRect();
+              const range = document.createRange();
+              range.selectNodeContents(label);
+              return {
+                name: label.parentElement.querySelector("[name]").name,
+                top: Math.round(box.top),
+                fits: [...range.getClientRects()].every(r => !r.width || (r.left >= box.left - 1 && r.right <= box.right + 1))
+              };
+            });
+          });
+          assert(labels.length >= 5 && new Set(labels.map(v => v.top)).size === labels.length, scope + "：507px 分屏展开选填项应为单列");
+          assert.deepEqual(labels.filter(v => !v.fits), [], scope + "：分屏字段说明超出本栏");
+          await page.setViewportSize({ width, height: 800 });
+        }
+
         // 更早的必填字段无效时，后面的折叠字段不得抢焦点。
         // 独立载入，避免上一场景的浏览器原生校验气泡截获下一次点击。
         await page.goto(`${BASE_URL}${path}`, { waitUntil: "networkidle" });
