@@ -292,13 +292,18 @@ for(let locale=1;locale<=10;locale++){
     }
     assert.equal(shelf.items[0].memo,"North");
     assert.equal(shelf.items[3].product,t.checkout);
-    assert.equal(shelf.items[4].product,t.endAccessory+" · 900×360 mm");
+    assert.equal(shelf.items[4].product,t.endAccessory+" · "+(t.endAccessory==="ملحقات الأطراف"?"W×D: ":"")+"900×360 mm");
   }
   const badSpec=parse(["Jabbar Sourcing  /  "+t.stockFixtures],[],[],fixtures[0],fixtures[1],
     ["CAD-MIXED-WALL","Wall","?",1,4]);
   assert(badSpec.pending.quantityValue);
   assert.equal(badSpec.remap({},{excludeStockIssues:true}).metrics.quantity,32);
   const imported=(...lines)=>parse(["Jabbar Sourcing  /  "+t.stockFixtures],[],[],...lines);
+  const translated=imported(fixtures[0],["A","وحدة حائط","1000 × 375 × 2180",1,2],["A","Wall","1000 × 375 × 2180",1,4]);
+  assert.equal(translated.items[0].product,"وحدة حائط · W×D×H: 1000×375×2180 mm");
+  assert.equal(translated.items[0].fixtureSize,"1000×375×2180 mm");
+  assert.equal(translated.metrics.uniqueProducts,1,"只是品名语言不同，规格与编号相同仍为同一款");
+  assert.equal(translated.metrics.quantity,6);
   for(const [code,title,dims] of [["A","Wall","0×375×2180"],["B","Wall","1000×375"],["—",t.endAccessory,"—"]]){
     assert(imported(fixtures[0],fixtures[1],[code,title,dims,1,4]).pending.quantityValue);
   }

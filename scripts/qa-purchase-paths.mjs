@@ -17,9 +17,10 @@ const [studioLangs,...studioWords]=(await readFile(new URL("./store-planner/mess
 async function checkFixtureBridge(p,lang) {
   const t=Object.fromEntries(studioWords.map(row=>[row[0],row[studioLangs.indexOf(lang)]]));
   const sections=[[1000,32],[1200,4],[800,1]];
+  const title=lang==="ar"?t.hookWall:"Wall";
   const rows=[["Jabbar Sourcing  /  "+t.stockFixtures],["QA"],[t.stockComment],
     [t.modelCode,t.modelType,t.dimensions+" (mm)",t.plannedQty,t.stockReview,t.stockOrder,t.stockNotes],
-    ...sections.map(([size,n])=>["CAD-MIXED-WALL","Wall",size+" × 375 × 2180",n,"",n]),
+    ...sections.map(([size,n])=>["CAD-MIXED-WALL",title,size+" × 375 × 2180",n,"",n]),
     ["—",t.reserveTill,"—",1,"",1],["RESERVED-CHECKOUT","Reserved","—",1,"",1],
     ["—","Total",null,null,null,37]];
   const wb=XLSX.utils.book_new();
@@ -39,8 +40,22 @@ async function checkFixtureBridge(p,lang) {
   const selected=p.locator(".order-item-line:has(input:checked)");
   assert.equal(await selected.count(),3);
   assert((await p.locator("body").innerText()).includes("F8, F9"),"必须提醒已排除的预留格");
-  const expected=sections.map(([size,n])=>["Wall · "+size+"×375×2180 mm · CAD-MIXED-WALL",String(n)]);
+  const expected=sections.map(([size,n])=>[title+" · "+(lang==="ar"?"W×D×H: ":"")+size+"×375×2180 mm · CAD-MIXED-WALL",String(n)]);
   for(const [i,[name]] of expected.entries())assert((await selected.nth(i).innerText()).includes(name));
+  if(lang==="ar") {
+    // 仅验证字符串无法发现阿语货架名把宽、高的屏幕位置对调。
+    const positions=await selected.first().locator("span > bdi").first().evaluate(node=>{
+      const text=node.firstChild,range=document.createRange();
+      return ["1000","375","2180"].map(value=>{
+        const offset=text.data.indexOf(value);
+        range.setStart(text,offset);range.setEnd(text,offset+value.length);
+        const r=range.getBoundingClientRect();
+        return {x:r.x,y:r.y,w:r.width};
+      });
+    });
+    assert(positions.every((r,i)=>r.w>0&&(!i||r.y>positions[i-1].y+1||
+      (Math.abs(r.y-positions[i-1].y)<=1&&r.x>positions[i-1].x))),"阿语尺寸按宽深高显示");
+  }
   await p.click("[data-order-import]");
   for(const step of ["进入询价","恢复草稿"]){
     await p.waitForSelector("[data-direct-inquiry-ready]");

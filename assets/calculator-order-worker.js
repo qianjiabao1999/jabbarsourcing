@@ -6,7 +6,7 @@
 (function (scope) {
   "use strict";
 
-  var VERSION = "order-20261228a";
+  var VERSION = "order-20261228b";
   var MAX_ROWS = 10000;
   var MAX_COLUMNS = 100;
   var XLSX_URL = "/assets/vendor/xlsx.full.min.js?v=0.20.3";
@@ -1372,7 +1372,13 @@
         !rowEntry.dates[mapping.sku] && !rowEntry.percentages[mapping.sku] &&
         /0\d/.test(skuDisplay) && Number(skuDisplay.replace(/\D/g,"")) === skuValue ? skuDisplay : skuValue);
       if (table.stock && sku === "—") sku = "";
-      if (rowEntry.spec && (product || sku)) product = (product || sku) + " · " + rowEntry.spec;
+      if (rowEntry.spec && (product || sku)) {
+        // 阿语名称后直接跟数字和乘号会让宽高在浏览器中反向排列。
+        // 轴标记可随纯文本进入草稿和附件，不插入不可见方向符，也不改变规格去重键。
+        var axes = /[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(product || sku)
+          ? (rowEntry.spec.split("×").length === 3 ? "W×D×H: " : "W×D: ") : "";
+        product = (product || sku) + " · " + axes + rowEntry.spec;
+      }
       var rawUnitPrice = valueAt(row, mapping, "unitPrice");
       var priceUnit = headerBasis;
       var inline = inlinePrice(rawUnitPrice);
