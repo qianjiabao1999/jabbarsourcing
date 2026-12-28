@@ -6,7 +6,7 @@ import { build } from "esbuild";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const read = (file) => readFileSync(root + file, "utf8");
-const version = "locations-20261228b";
+const version = "locations-20261228c";
 const template = read("scripts/store-map/section.html").trim();
 const locations = JSON.parse(read("scripts/store-map/locations.json"));
 const [header, ...rows] = read("scripts/store-map/labels.tsv")
@@ -17,6 +17,7 @@ const languages = header.slice(1);
 assert.deepEqual(languages, ["zh", "en", "es", "ar", "fr", "pt", "ru", "de", "it", "tr"]);
 assert.equal(new Set(rows.map((row) => row[0])).size, rows.length);
 assert.equal(new Set(locations.map((row) => row.id)).size, locations.length);
+for (const {id, group} of locations) assert(/^[a-z-]+$/.test(id) && /^(?:cn-[a-z]{2}|ao|ng|ge)$/.test(group));
 for (const row of rows) {
   assert.equal(row.length, header.length, row[0]);
   assert(row.every(Boolean), row[0]);
@@ -59,8 +60,38 @@ function section(language, t) {
       ].join("\n");
     })
     .join("\n");
+  const views = lists.map((rows, scope) => {
+    // 先生成不联网的模板，切换区域时才实例化对应按钮和旗帜。
+    const local = key => escape(label(key));
+    const stores = n => local(n === 1 ? "single" : n === 2 ? "pair" : "stores").replace("{n}", n);
+    const flag = id => scope ? "" :
+      `<img class="loc-flag" width="24" height="18" alt="" loading="lazy" decoding="async" fetchpriority="low" src="${asset(id + ".svg")}">`;
+    const grouped = Object.groupBy(rows, row => row.group);
+    const entries = Object.entries(grouped);
+    const title = local(scope ? "groupRegion" : "groupCountry");
+    const count = local(scope ? "regions" : "countries").replace("{n}", entries.length);
+    const groups = entries.map(([id, items], i) => {
+      const key = "locations-" + scope + "-" + i;
+      const text = local(id), size = stores(items.length);
+      const leaves = items.map(row => {
+        const name = local(row.id);
+        const sub = row.sub ? `<span>${escape(row.sub)}</span>` : "";
+        const title = row.branch ? name + " · " + escape(row.branch) : name;
+        const roman = row.name === t[row.id] ? "" : `<em dir="ltr">${escape(row.name)}</em>`;
+        return `<button type="button" class="locator-leaf" data-leaf="${rows.indexOf(row)}" data-store="${row.id}" aria-description="${escape(row.path.join(" · "))}"><div>${sub}<b>${title}</b></div>${roman}</button>`;
+      }).join("");
+      return `<div class="locator-group"><button type="button" class="locator-head" data-group="${id}" aria-controls="${key}" aria-description="${text} · ${size}">${flag(id)}${text}<small>${items.length > 1 ? size : local(items[0].id)}</small><i></i></button><div class="locator-children" id="${key}" role="group" aria-label="${text}">${leaves}</div></div>`;
+    }).join("");
+    const pins = rows.map(row =>
+      `<div class="locator-pin" data-store="${row.id}"><span class="locator-ray"></span><span class="locator-spot" aria-hidden="true"></span><button type="button" class="locator-tag" title="${local("detail")}" aria-description="${escape(row.path.join(" · "))}"><small>${flag(row.group)}${local(row.group)}</small><span>${local(row.id)}</span></button></div>`,
+    ).join("");
+    const cluster = scope ? `<button type="button" class="locator-cluster" hidden aria-description="${local("zoomIn")} · ${local("china")}"><span>${stores(rows.length)}</span><i>+</i></button>` : "";
+    return `<template class="locator-list"><div class="locator-groups"><strong>${title}</strong><span>${count} · ${stores(rows.length)}</span></div><div class="locator-rows">${groups}</div></template>
+   <template class="locator-markers">${cluster}${pins}</template>`;
+  }).join("\n   ");
   const config = JSON.stringify({ language, version, t, lists }).replaceAll("<", "\\u003c");
   return template.replace(/@@([\w-]+)@@/g, (_, key) => {
+    if (key === "views") return views;
     if (key === "directory") return directory;
     if (key === "config") return config;
     return escape(label(key));

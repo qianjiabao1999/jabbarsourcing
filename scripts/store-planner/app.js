@@ -33,10 +33,11 @@ import {zoneGuide,largeStore} from './zone-guide.js';
 import {modelFile,saveBlob} from './library.js';
 import {exportSet} from './export-kit.js';
 import {rackNumber,racksOf} from './rack-label.js';
-import {navigation} from './navigation.js';
+import {navigation,revealSpot} from './navigation.js';
 import {showLayouts} from './layout-compare.js';
 import {writeProject,readProject,sectionSnapshot} from './project.js';
 import {recovery} from './recovery.js';
+import {rememberView,takeView} from './view-session.js';
 import {modelStudio,frontView} from './lab.js';
 
 icons();
@@ -61,7 +62,12 @@ function retainInput(){
 window.addEventListener('beforeunload',e=>{
  if(state.source?.pendingZones?.size||changed&&!drafts.saved||pendingInput()&&!retainInput()){e.preventDefault();e.returnValue=true}
 });
-window.addEventListener('pagehide',()=>{if(state.config)retainInput()});
+window.addEventListener('pagehide',()=>{
+ if(!state.config)return;
+ retainInput();
+ const snapshot=!exporting&&!reading&&!$('screening').open?drafts.snapshot:null;
+ rememberView(snapshot,state,activeRack(),view,chart.view,planFit?.scale,selectedSpot);
+});
 const language=document.documentElement.lang.split('-')[0];
 const picker=quotePicks(language);
 for(const select of document.querySelectorAll('.locale')){
@@ -318,16 +324,15 @@ function markSpot(i){
  items.forEach((t,j)=>pressing(t,j===i));
  if(items[i])requestAnimationFrame(()=>{
   if(rail.hidden||!items[i].isConnected||selectedSpot!==i)return;
-  const b=items[i].getBoundingClientRect(),r=rail.getBoundingClientRect();
-  if(b.left<r.left+1||b.right>r.right-1)rail.scrollLeft+=(b.left+b.right-r.left-r.right)/2;
+  revealSpot(items[i]);
  });
 }
-function selectSpot(i){
+function selectSpot(i,from=view.eye){
  const {tour,units}=state.model;
  let spot=tour.spots[i];if(!spot)return;
  if(spot.close){
   const id=units.includes(frontRack)?frontRack.id:chart.view.selection;
-  const next=tour.closeUp(id,view.eye);
+  const next=tour.closeUp(id,from);
   if(next)tour.spots[i]=spot=next;
   const b=$('spots').querySelector('[data-spot="'+i+'"]');
   if(b)b.textContent=spot.name+' #'+rackNumber(state.model,spot.unit);
@@ -1376,7 +1381,9 @@ document.addEventListener('keydown',e=>{
  if(!document.body.classList.contains('wide')||document.querySelector('dialog[open]'))return;
  if(e.key==='Escape'){e.preventDefault();expand();return}
  if(e.key!=='Tab'||e.altKey||e.ctrlKey||e.metaKey)return;
- const items=[...$('preview').querySelectorAll('button:enabled,[tabindex="0"]')].filter(b=>b.getClientRects().length&&!b.closest('[inert]'));
+ // 重叠的分区仍参与测量，但 visibility:hidden 不能接收焦点。
+ const items=[...$('preview').querySelectorAll('button:enabled,[tabindex="0"]')].filter(b=>
+  b.tabIndex>=0&&!b.disabled&&b.getClientRects().length&&getComputedStyle(b).visibility==='visible'&&!b.closest('[inert]'));
  const i=items.indexOf(document.activeElement);
  if(items.length){
   // iOS / WebKit 默认跳过部分按钮；全屏时显式循环，避免焦点落到浏览器或背景。
@@ -1601,6 +1608,22 @@ const drafts=recovery(()=>state,({source,opts,model},auto,tag)=>{
  apply(source,opts,model,false,!auto,tag);
  changed=false;if(!auto)fileAlert();return true;
 },notify,message=>fileAlert('project-file',message),()=>picker.forget());
+function resumePreview(){
+ const saved=takeView(drafts.snapshot,state);
+ if(!saved||editRequest&&!editRequest.started||saved.mode!=='plan'&&(failed||!view))return;
+ state.zones=saved.zones;state.path=saved.path;
+ frontRack=saved.rack;
+ mode(saved.mode,true);
+ cameras.clear(); // 启动时的默认全景不属于恢复的平面图或漫游柜位。
+ if(saved.mode==='plan')chart.resume(saved.rack,saved.zoom,saved.pan);
+ else{
+  if(saved.mode==='inside'){
+   if(state.model.tour.spots[saved.spot]?.close)selectSpot(saved.spot,saved.pose.eye);
+   else markSpot(saved.spot);
+  }
+  view.place(saved.pose,false);
+ }
+}
 async function boot(){
  const {realPack:realData,specialPack}=await loadPacks();
  const progress=$('building-progress');
@@ -1694,6 +1717,7 @@ async function boot(){
  $('open-project').disabled=false;
  updateActions();
  document.querySelector('main').inert=false;
+ resumePreview();
  if(failedFile)$('file-alert').focus();
 }
 boot().catch(()=>{

@@ -267,6 +267,45 @@ assert.equal(linked.items[2].referenceUrl,"");
 const [, ...catalog] = readFileSync(new URL("./store-planner/messages.tsv",import.meta.url),"utf8").trim().split("\n").map(line=>line.split("\t"));
 for(let locale=1;locale<=10;locale++){
   const t=Object.fromEntries(catalog.map(([key,...values])=>[key,values[locale-1]]));
+  // 同一型号多种宽度：不能将规格混为一款，也不能把货架规格当装箱尺寸。
+  const fixtures = [
+    [t.modelCode,t.modelType,t.dimensions+" (mm)",t.plannedQty,t.stockOrder,t.stockNotes],
+    ["CAD-MIXED-WALL","Wall","1000 × 375 × 2180",32,32,"North"],
+    ["CAD-MIXED-WALL","Wall","1200 × 375 × 2180",4,4],
+    ["CAD-MIXED-WALL","Wall","800 × 375 × 2180",1,1],
+    ["—",t.reserveTill,"—",1,90],
+    ["RESERVED-CHECKOUT","Renamed","—",1,80],
+    ["—",t.checkout,"—",1,2],
+    ["—",t.endAccessory,"900 × 360 mm",3,3]
+  ];
+  for (const reverse of [false,true]) {
+    const lines=fixtures.map(line=>reverse ? [...line,...Array(6-line.length).fill(null)].reverse() : line);
+    const shelf=parse(["Jabbar Sourcing  /  "+t.stockFixtures],["36"],[t.stockComment],...lines);
+    assert.equal(shelf.metrics.quantity,42);
+    assert.equal(shelf.metrics.uniqueProducts,5);
+    assert.equal(shelf.metrics.volume,null);
+    assert.equal(shelf.items.length,5);
+    assert.deepEqual(Array.from(shelf.items,x=>x.quantity),[32,4,1,2,3]);
+    for(const [i,width] of [1000,1200,800].entries()){
+      assert.equal(shelf.items[i].product,"Wall · "+width+"×375×2180 mm");
+      assert.equal(shelf.items[i].sku,"CAD-MIXED-WALL");
+    }
+    assert.equal(shelf.items[0].memo,"North");
+    assert.equal(shelf.items[3].product,t.checkout);
+    assert.equal(shelf.items[4].product,t.endAccessory+" · 900×360 mm");
+  }
+  const badSpec=parse(["Jabbar Sourcing  /  "+t.stockFixtures],[],[],fixtures[0],fixtures[1],
+    ["CAD-MIXED-WALL","Wall","?",1,4]);
+  assert(badSpec.pending.quantityValue);
+  assert.equal(badSpec.remap({},{excludeStockIssues:true}).metrics.quantity,32);
+  const imported=(...lines)=>parse(["Jabbar Sourcing  /  "+t.stockFixtures],[],[],...lines);
+  for(const [code,title,dims] of [["A","Wall","0×375×2180"],["B","Wall","1000×375"],["—",t.endAccessory,"—"]]){
+    assert(imported(fixtures[0],fixtures[1],[code,title,dims,1,4]).pending.quantityValue);
+  }
+  assert.equal(imported(fixtures[0],["POS-02",t.checkout,"—",1,2]).metrics.quantity,2);
+  assert.equal(imported(fixtures[0],fixtures[1],["CAD-MIXED-WALL","Wall","０１０００ × ٣٧٥ × 2180 mm",1,3]).metrics.uniqueProducts,1);
+  assert.equal(imported([...fixtures[0],t.modelCode],fixtures[1]).metrics.quantity,null);
+  assert.equal(imported(fixtures[0].map((v,i)=>i===2?t.stockReview:v),fixtures[1]).metrics.quantity,null);
   for(const goods of [false,true]){
     const name=goods?t.stockSummary:t.stockFixtures;
     const header=[t.modelCode,goods?t.stockGoods:t.modelType,goods?t.stockRackCount:t.plannedQty,t.stockOrder,t.stockNotes];
@@ -276,6 +315,17 @@ for(let locale=1;locale<=10;locale++){
       return parse(["Jabbar Sourcing  /  "+name],["36"],[t.stockComment],cols.map(i=>header[i]),make("X",first),make("Y",second));
     };
     const cols=header.map((_,i)=>i);
+    const extra=line=>parse(["Jabbar Sourcing  /  "+name],[],[],header,["X","Bottle",8,32,"合计"],line);
+    for(const title of ["合计","Grand Total","Итого","المجموع"]){
+      const subtotal=extra(["—",title,null,{t:"n",f:"SUM(D5:D5)",v:32}]);
+      assert.equal(subtotal.metrics.quantity,32);
+      assert.equal(subtotal.items.length,1);
+    }
+    const blankLine=extra([null,null,null,32]);
+    assert(blankLine.pending.quantityValue);
+    assert.equal(blankLine.remap({},{excludeStockIssues:true}).metrics.quantity,32);
+    assert(test(cols,"2件未确认",3).pending.quantityValue);
+    assert.equal(test(cols,"2 pcs",3).metrics.quantity,5);
     // 带隐藏行的原生工作簿必须明确选范围；备注只跟随所在行，工作表间不能混合数量。
     const wb=XLSX.utils.book_new();
     const makeSheet=(title,head,...lines)=>XLSX.utils.aoa_to_sheet([["Jabbar Sourcing  /  "+title],["36"],[t.stockComment],head,...lines]);

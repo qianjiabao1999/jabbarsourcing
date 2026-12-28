@@ -3,40 +3,20 @@
   const root = document.getElementById("store-network"),
     all = (s) => Array.from(root.querySelectorAll(s)),
     get = (s) => root.querySelector(s);
-  if (!root) return;
+  if (!root || !get(".locator-list")) return;
   const { language, version, t, lists } = JSON.parse(get(".locator-data").textContent);
   const file = (name) => "/assets/store-map/" + name + "?v=" + version;
-  const count = (key, n) => t[key].replace("{n}", n);
-  const stores = (n) => (n === 1 ? t.single : n === 2 ? t.pair : count("stores", n));
-  const content = (tag, classes, text) => {
-    const el = document.createElement(tag);
-    el.className = classes;
-    if (text) el.textContent = text;
-    return el;
-  };
-  const button = (cls, description) => {
-    const el = content("button", cls);
-    el.type = "button";
-    // 可见文字即按钮名称，完整的行政区路径作为补充说明。
-    if (description) el.setAttribute("aria-description", description);
-    return el;
-  };
+  const stores = n => n === 1 ? t.single : n === 2 ? t.pair : t.stores.replace("{n}", n);
   const box = get(".locator-viewport"),
     route = get(".locator-route span"),
-    index = get(".locator-rows"),
+    index = get(".locator-tree"),
     layer = get(".locator-pins"),
-    loader = get(".locator-loading");
-  const cluster = button("locator-cluster", t.zoomIn);
-  cluster.hidden = true;
-  cluster.onclick = () => {
-    const moveFocus = cluster.matches(":focus-visible");
-    reset();
-    if (moveFocus) (pins[selected]?.tag || pins[0]?.tag)?.focus({ preventScroll: true });
-  };
+    loader = get(".locator-loading"),
+    retry = get(".locator-loading button"),
+    empty = get(".locator-empty");
+  let cluster;
   const reduced = matchMedia("(prefers-reduced-motion:reduce)");
 
-  const place = (r) => t[r.id];
-  const path = (r) => r.path.join(" · ");
   let map,
     scope = 0,
     selected = -1,
@@ -48,31 +28,15 @@
     available = false;
   const overview = get(".locator-overview"),
     canvas = get(".locator-map");
-  const flags = new Set(["ao", "ng", "ge"]);
-  function addFlag(node, name) {
-    if (!flags.has(name)) return;
-    const flag = content("img", "loc-flag");
-    flag.alt = "";
-    flag.setAttribute("aria-hidden", "true");
-    flag.width = 24;
-    flag.height = 18;
-    flag.loading = "lazy";
-    flag.decoding = "async";
-    flag.fetchPriority = "low";
-    flag.src = file(name + ".svg");
-    node.prepend(flag);
-  }
   const screens = all("[data-view]");
   const describe = (parts, summary = t.cityOnly) => {
     route.replaceChildren();
     for (const t of parts) {
-      if (route.firstChild) route.append(content("i", "", language === "ar" ? "‹" : "›"));
+      if (route.firstChild) route.appendChild(document.createElement("i")).textContent = language === "ar" ? "‹" : "›";
       route.append(document.createTextNode(t));
     }
     get(".locator-route small").textContent = summary;
   };
-
-
 
   function drawState() {
     for (const [i, pin] of pins.entries()) {
@@ -108,11 +72,12 @@
     return top <= line && bottom >= line;
   };
   const zoomLevel = () => zoomGoal != null && map.isZooming() ? zoomGoal : map.getZoom();
+  const currentCamera = () => ({ center: map.getCenter().toArray(), zoom: zoomLevel() });
   function snapshot() {
     // 引擎加载中保存未执行的级差，动画中保存目标级别，不能保存中间帧。
     const view = { id: rows[selected]?.id, group: expanded, mode: geoState, pendingZoom };
     if (geoState === "moving") {
-      const { center, zoom } = map ? { center: map.getCenter().toArray(), zoom: zoomLevel() } : viewParams();
+      const { center, zoom } = map ? currentCamera() : viewParams();
       view.camera = [...center, zoom];
     }
     views[scope] = view;
@@ -183,71 +148,26 @@
     }
     root.dataset.scope = scope ? "cn" : "world";
     screens.forEach((a, i) => a.setAttribute("aria-pressed", i === scope));
-    get(".locator-groups").replaceChildren(
-      content("strong", "", scope ? t.groupRegion : t.groupCountry),
-      content("span", "", count(scope ? "regions" : "countries", groups.size) + " · " + stores(rows.length)),
-    );
-    index.replaceChildren();
-    for (const [name, ids] of groups) {
-      const section = content("div", "locator-group"),
-        head = button("locator-head", t[name] + " · " + stores(ids.length)),
-        children = content("div", "locator-children");
-      children.id = "locations-" + scope + "-" + ids[0];
-      head.dataset.group = name;
-      head.setAttribute("aria-controls", children.id);
-      children.setAttribute("role", "group");
-      children.setAttribute("aria-label", t[name]);
-      head.append(
-        document.createTextNode(t[name]),
-        content("small", "", ids.length > 1 ? stores(ids.length) : place(rows[ids[0]])),
-        content("i", ""),
-      );
-      if (!scope) addFlag(head, name);
+    index.replaceChildren(all(".locator-list")[scope].content.cloneNode(true));
+    for (const head of all("[data-group]")) {
+      const name = head.dataset.group;
       head.onclick = () => expanded === name ? reset() : choose(-1, name);
-      for (const j of ids) {
-        const row = rows[j],
-          leaf = button("locator-leaf", path(row));
-        leaf.dataset.leaf = j;
-        leaf.dataset.store = row.id;
-        const words = content("div", ""),
-          sub = row.sub;
-        if (sub) words.append(content("span", "", sub));
-        words.append(content("b", "", [place(row), row.branch].filter(Boolean).join(" · ")));
-        leaf.append(words);
-        if (row.name !== place(row)) {
-          const roman = content("em", "", row.name);
-          roman.dir = "ltr";
-          leaf.append(roman);
-        }
-        leaf.onclick = () => {
-          choose(j);
-          reveal(leaf);
-        };
-        children.append(leaf);
-      }
-      section.append(head, children);
-      index.append(section);
     }
-    cluster.hidden = true;
-    if (scope) {
-      cluster.setAttribute("aria-description", t.zoomIn + " · " + t.china);
-      cluster.replaceChildren(content("span", "", stores(rows.length)), content("i", "", "+"));
-    }
-    layer.replaceChildren(cluster);
-    pins = rows.map((row, j) => {
-      const el = content("div", "locator-pin"),
-        dot = content("span", "locator-spot"),
-        tag = button("locator-tag", path(row)),
-        line = content("span", "locator-ray");
-      dot.setAttribute("aria-hidden", "true");
-      el.dataset.store = row.id;
-      tag.title = t.detail;
-      tag.append(content("small", "", t[row.group]), content("span", "", place(row)));
-      if (!scope) addFlag(tag.firstElementChild, row.group);
+    for (const leaf of all("[data-leaf]")) leaf.onclick = () => {
+      choose(+leaf.dataset.leaf);
+      reveal(leaf);
+    };
+    layer.replaceChildren(all(".locator-markers")[scope].content.cloneNode(true));
+    cluster = get(".locator-cluster");
+    if (cluster) cluster.onclick = () => {
+      const moveFocus = cluster.matches(":focus-visible");
+      reset();
+      if (moveFocus) pins[0].tag.focus({ preventScroll: true });
+    };
+    pins = all(".locator-pin").map((el, j) => {
+      const [line, dot, tag] = el.children;
       dot.onclick = tag.onclick = () => choose(j);
-      el.append(line, dot, tag);
-      layer.append(el);
-      return { el, dot, tag, line, row, j };
+      return { el, dot, tag, line, row: rows[j], j };
     });
     // 先收起非活动目录，再测量地图；切换前后最终高度相同不会触发 ResizeObserver。
     drawState();
@@ -301,22 +221,45 @@
     pan = [0, 0];
 
   // 概览与交互图使用相同的 Web Mercator 投影。图片可以按视口裁剪，坐标不随标签移动。
-  function overviewLayout() {
+  const retryOverview = empty.lastElementChild;
+  let attempts = 0;
+  function showPicture() {
+    const broken = !available && overview.firstElementChild?.hidden;
+    empty.hidden = !broken;
+    layer.hidden = broken;
+    overview.hidden = available || broken;
+  }
+  retryOverview.onclick = () => {
+    if (empty.hidden || retryOverview.disabled) return;
+    if (retryOverview.matches(":focus-visible")) resetControl.focus({ preventScroll: true });
+    overviewLayout(true);
+  };
+  function overviewLayout(retrying = false) {
     const W = box.clientWidth,
       H = canvas.clientHeight;
     if (!W || !H) return;
     const id = (scope ? "cn" : "world") + (small.matches ? "-s" : "") + "-" + language;
     let img = overview.firstElementChild;
-    if (!img || img.dataset.view !== id) {
-      img = content("img", "");
+    if (retrying || img?.dataset.view !== id) {
+      img = new Image();
       img.alt = "";
       img.decoding = "async";
-      img.loading = "lazy";
+      img.loading = retrying ? "eager" : "lazy";
+      img.hidden = retryOverview.disabled = retrying;
+      img.onload = img.onerror = event => {
+        // 旧区域或旧尺寸的响应不能覆盖新图。
+        if (overview.firstElementChild !== img) return;
+        img.hidden = event.type === "error";
+        retryOverview.disabled = false;
+        showPicture();
+        paint();
+      };
       img.fetchPriority = "low";
       img.dataset.view = id;
       overview.replaceChildren(img);
+      showPicture();
     }
-    if (nearMap && !img.hasAttribute("src")) img.src = file("overviews/" + id + ".webp");
+    if (nearMap && !img.hasAttribute("src")) img.src = file("overviews/" + id + ".webp") + (retrying ? "&retry=" + ++attempts : "");
     let size,
       width,
       height,
@@ -399,7 +342,7 @@
     if (!projection || !pins.length) return;
     if (projection.W !== box.clientWidth || projection.H !== canvas.clientHeight) overviewLayout();
     const W = box.clientWidth,
-      H = box.clientHeight,
+      H = layer.parentElement.clientHeight,
       compact = W < 535,
       floor = Math.max(source.offsetHeight, 20);
     const left = resetControl.offsetLeft + resetControl.offsetWidth + 5,
@@ -427,7 +370,7 @@
       hits.length === rows.length &&
       hits.length > 1 &&
       Math.max(maxX - minX, maxY - minY) < (compact ? 76 : 104);
-    cluster.hidden = !grouped;
+    if (cluster) cluster.hidden = !grouped;
     if (grouped) {
       for (const hit of hits) hit.el.hidden = true;
       const w = cluster.offsetWidth / 2 + 8,
@@ -560,7 +503,7 @@
     old?.remove();
     canvas.replaceChildren();
     loader.hidden = true;
-    overview.hidden = false;
+    showPicture();
     if (!keep) {
       pan = [0, 0];
       step = 0;
@@ -568,17 +511,19 @@
   }
   function fail(ticket) {
     if (ticket !== request) return;
+    // 销毁交互图之前保留最终镜头，避免重试时所选门店仍在、视角却回到全球。
+    if (map && geoState === "moving") camera = currentCamera();
     closeDetail(true);
-    const retry = button("");
-    retry.textContent = t.retry;
-    retry.onclick = () => {
-      if (retry.matches(":focus-visible")) resetControl.focus({ preventScroll: true });
-      details();
-    };
-    loader.replaceChildren(document.createTextNode(t.offline), retry);
+    retry.hidden = false;
+    loader.firstElementChild.textContent = t.brief;
     loader.hidden = false;
     paint();
   }
+  retry.onclick = () => {
+    if (loader.hidden || retry.hidden) return;
+    if (retry.matches(":focus-visible")) resetControl.focus({ preventScroll: true });
+    details();
+  };
   function watch(ticket) {
     clearTimeout(timer);
     timer = setTimeout(() => fail(ticket), 15000);
@@ -592,7 +537,8 @@
     if (loading) return;
     const ticket = ++request;
     loading = true;
-    loader.textContent = t.loading;
+    loader.firstElementChild.textContent = t.loading;
+    retry.hidden = true;
     loader.hidden = false;
     watch(ticket);
     try {
@@ -608,7 +554,7 @@
         canvas.dataset.ready = "";
         canvas.removeAttribute("aria-hidden");
         instance.getCanvas().tabIndex = 0;
-        overview.hidden = true;
+        showPicture();
         paint();
       }, () => fail(ticket));
       map.on("move", paint);
@@ -719,9 +665,17 @@
   const spread = matchMedia("(horizontal-viewport-segments:2)");
   const layoutId = () => innerWidth + "/" + spread.matches + "/" + tabletop.matches;
   let layout = layoutId(), anchor = null, adjusting = 0;
+  // 仅跟随切屏前仍可见的键盘焦点。手动离开后以用户当前阅读位置为准。
+  let focused;
+  index.addEventListener("focusin", trackReading);
   function trackReading() {
     if (adjusting || layout !== layoutId()) return;
     const rect = box.getBoundingClientRect(), top = safeTop();
+    focused = index.contains(document.activeElement) && document.activeElement.matches(":focus-visible") ? document.activeElement : null;
+    if (focused) {
+      const row = focused.getBoundingClientRect();
+      if (row.bottom <= top || row.top >= innerHeight) focused = null;
+    }
     const middle = rect.top + rect.height / 2;
     anchor = middle >= top && middle < innerHeight && readingMap() && !readingMap.pending?.()
       ? (middle - top) / Math.max(1, innerHeight - top) : null;
@@ -729,7 +683,8 @@
     if (anchor !== null && mapHash() && !history.state?.[mapKey]) remember();
   }
   let manual = false;
-  function stopAligning() {
+  function stopAligning(event) {
+    if (event && event.type !== "keydown") focused = null;
     if (manual) { history.scrollRestoration = "auto"; manual = false; }
     cancelAnimationFrame(adjusting);
     adjusting = 0;
@@ -738,14 +693,19 @@
     if (layout === layoutId()) return;
     layout = layoutId();
     stopAligning();
-    if (anchor === null) return;
+    const row = focused === document.activeElement && focused;
+    if (!row && anchor === null) return;
     const until = performance.now() + 360;
     function align() {
       const rect = box.getBoundingClientRect(), top = safeTop();
       const room = safeBottom() - top - rect.height;
       const ideal = (innerHeight - top) * anchor - rect.height / 2;
       const y = top + (tabletop.matches ? room : room < 0 ? room / 2 : clamp(ideal, 0, room));
-      scrollMap(rect.top - y);
+      if (row) {
+        if (row !== document.activeElement) return stopAligning();
+        const r = row.getBoundingClientRect();
+        scrollMap(Math.min(r.top - top, Math.max(0, r.bottom - innerHeight + 8)));
+      } else scrollMap(rect.top - y);
       if (performance.now() < until) adjusting = requestAnimationFrame(align);
       else { adjusting = 0; trackReading(); }
     }
@@ -836,7 +796,7 @@
         fitControls();
       });
     });
-    for (const el of [box, source, zoomControl, resetControl]) resize.observe(el);
+    for (const el of [box, canvas, source, zoomControl, resetControl]) resize.observe(el);
   } else window.addEventListener("resize", fitControls);
   small.addEventListener?.("change", fitControls);
   document.fonts?.ready.then(fitControls);

@@ -6,7 +6,7 @@
 (function (scope) {
   "use strict";
 
-  var VERSION = "order-20261226a";
+  var VERSION = "order-20261228a";
   var MAX_ROWS = 10000;
   var MAX_COLUMNS = 100;
   var XLSX_URL = "/assets/vendor/xlsx.full.min.js?v=0.20.3";
@@ -643,6 +643,66 @@
       "Notizen",
       "Note",
       "Notlar"
+    ],
+    "reserveTill": [
+      "收银区预留 · 不采购",
+      "Reserved checkout · not for purchase",
+      "Caja reservada · sin compra",
+      "مساحة محجوزة للمحاسبة · دون شراء",
+      "Caisse réservée · hors achat",
+      "Caixa reservado · sem compra",
+      "Зона кассы · без закупки",
+      "Kassenfläche · kein Kauf",
+      "Spazio cassa · escluso dall’ordine",
+      "Kasa yeri · satın alma yok"
+    ],
+    "checkout": [
+      "收银台",
+      "Checkout",
+      "Caja",
+      "المحاسبة",
+      "Caisse",
+      "Caixa",
+      "Касса",
+      "Kasse",
+      "Cassa",
+      "Kasa"
+    ],
+    "endAccessory": [
+      "端头配件",
+      "End accessories",
+      "Accesorios de cabecera",
+      "ملحقات الأطراف",
+      "Accessoires de bout",
+      "Acessórios de ponta",
+      "Торцевые элементы",
+      "Stirnseitenzubehör",
+      "Accessori terminali",
+      "Uç aksesuarları"
+    ],
+    "stockReview": [
+      "需复核",
+      "To review",
+      "Por revisar",
+      "للمراجعة",
+      "À vérifier",
+      "A rever",
+      "Проверить",
+      "Zu prüfen",
+      "Da verificare",
+      "İncelenecek"
+    ],
+    "fixtureSize": [
+      "宽 × 深 × 高 (mm)",
+      "W × D × H (mm)",
+      "An. × F. × Al. (mm)",
+      "عرض × عمق × ارتفاع (mm)",
+      "L × P × H (mm)",
+      "L × P × A (mm)",
+      "Ш × Г × В (mm)",
+      "B × T × H (mm)",
+      "L × P × H (mm)",
+      "En × D × Y (mm)"
     ]
   }; // stock-labels
 
@@ -669,9 +729,13 @@
       if (product.length === 1) mapping.product = product[0];
       if (ids.length === 1) mapping.sku = ids[0];
       if (order.length === 1) mapping.qty = order[0];
-      var valid = product.length === 1 && order.length === 1;
+      var sizes = fixtures.length ? indices("fixtureSize") : [];
+      // 保留无尺寸和复核栏的旧精简表；新版删掉或改名尺寸列不能当作旧表静默导入。
+      var valid = product.length === 1 && order.length === 1 && ids.length <= 1 && sizes.length <= 1 &&
+        !(fixtures.length && !sizes.length && indices("stockReview").length);
       var notes = indices("stockNotes");
       return { kind:valid ? (fixtures.length ? "fixtures" : "goods") : "ambiguous", row:i,
+        fixtureSize:valid ? sizes[0] : null,
         notes:valid && notes.length === 1 ? notes[0] : null, mapping:valid ? mapping : {} };
     }
     return known ? {kind:"ambiguous",row:3,mapping:{}} : null;
@@ -683,8 +747,8 @@
     if (cell?.t === "e") kind = "error";
     else if (cell?.f && (cell.t === "z" || cell.v == null || isBlank(raw))) kind = "uncalculated";
     else if (!isBlank(raw)) {
-      var parsed = numericDetails(raw, true);
-      value = pieceCount(raw, "piece", parsed.value, null);
+      var parsed = packingDetails(raw, false);
+      value = parsed.value;
       if (badFormat || parsed.ambiguous || !Number.isSafeInteger(value) || value < 0 || value > 999999 ||
           !Number.isSafeInteger(parsed.value) || parsed.value !== value) kind = "integer";
     }
@@ -828,6 +892,7 @@
     for (var column = 0; column <= lastColumn; column += 1) {
       if (!ignoredImageColumns[column]) headers.push({ index: column, column: columnName(column), label: textValue(headerValues[column]) || ("Column " + columnName(column)) });
     }
+    var reservedCells = [];
     var rows = matrix.slice(headerRow + 1, headerRow + 1 + MAX_ROWS).map(function (row, rowOffset) {
       var cells = (row || []).slice(0, lastColumn + 1);
       var sheetRowIndex = range.s.r + headerRow + rowOffset + 1;
@@ -850,8 +915,34 @@
       var purchase = stock?.mapping.qty;
       var order = purchase == null ? null : stockCell(worksheetCell(sheet, XLSX, sheetRowIndex, range.s.c + purchase),
         cells[purchase],columnName(range.s.c + purchase) + (sheetRowIndex + 1),dates[purchase] || percentages[purchase]);
+      // 排除预留区，旧表没有类型码，须按十语完整名称识别。不能仅按空货号排除端头和可购收银台。
+      var spec = "";
+      if (order) {
+        var code = textValue(cells[stock.mapping.sku]);
+        var title = textValue(cells[stock.mapping.product]);
+        if (stock.kind === "fixtures" && (code === "RESERVED-CHECKOUT" || STOCK_LABELS.reserveTill.includes(title))) {
+          if (order.kind || order.quantity > 0) reservedCells.push(order.address);
+          return null;
+        }
+        // 用户手加的汇总不能再算一份。只看名称与编号，备注中允许出现“合计”。
+        var identity = [code,title].filter(function (v) { return v && v !== "—"; });
+        if (identity.length && identity.every(isSummaryValue)) return null;
+        if (!identity.length && order.quantity > 0) order = {kind:"missingId",address:order.address,quantity:null};
+        // 仅识别备货表专用的毫米列，不混入通用订单的外箱尺寸或体积计算。
+        if (stock.fixtureSize != null) {
+          var size = nativeDigits(textValue(cells[stock.fixtureSize]));
+          var dims = size.replace(/\s*mm$/i,"").split(/\s*[×xX*]\s*/);
+          var axes = STOCK_LABELS.endAccessory.includes(title) ? 2 : 3;
+          if (dims.length === axes && dims.every(function (n) { return /^\d{1,6}$/.test(n) && Number(n) > 0; })) {
+            spec = dims.map(Number).join("×") + " mm";
+          } else if (order.quantity > 0 && !(STOCK_LABELS.checkout.includes(title) && (!size || size === "—"))) {
+            order = {kind:"dimension",address:columnName(range.s.c + stock.fixtureSize)+(sheetRowIndex+1),quantity:null};
+          }
+        }
+      }
       return {
         order: order,
+        spec: spec,
         hidden: !!(stock && sheet["!rows"]?.[sheetRowIndex]?.hidden),
         sourceRow: range.s.r + headerRow + rowOffset + 2,
         cells: cells,
@@ -863,10 +954,11 @@
         formulaColumns: formulaColumns
       };
     }).filter(function (entry) {
-      return entry.order?.kind || entry.cells.some(function (cell) { return !isBlank(cell); });
+      return entry && (entry.order?.kind || entry.cells.some(function (cell) { return !isBlank(cell); }));
     });
     return {
       stock: stock,
+      reservedCells: reservedCells,
       headerRow: range.s.r + headerRow + 1,
       headers: headers,
       rows: rows,
@@ -1280,6 +1372,7 @@
         !rowEntry.dates[mapping.sku] && !rowEntry.percentages[mapping.sku] &&
         /0\d/.test(skuDisplay) && Number(skuDisplay.replace(/\D/g,"")) === skuValue ? skuDisplay : skuValue);
       if (table.stock && sku === "—") sku = "";
+      if (rowEntry.spec && (product || sku)) product = (product || sku) + " · " + rowEntry.spec;
       var rawUnitPrice = valueAt(row, mapping, "unitPrice");
       var priceUnit = headerBasis;
       var inline = inlinePrice(rawUnitPrice);
@@ -1663,9 +1756,11 @@
       var target = linkColumn && rowEntry.links?.[linkColumn.index];
       var differentLink = target && target !== caption && /^(?:https?:\/\/|www\.|[^\s/]+\.[^\s/]+(?:\/|$))/i.test(caption);
       var uniqueKey = normalizeProductKey(sku || product);
+      if (rowEntry.spec && uniqueKey) uniqueKey += ":" + rowEntry.spec;
       if (uniqueKey) unique[uniqueKey] = true;
       items.push({
         row: sourceRow,
+        ...(rowEntry.spec ? {fixtureSize:rowEntry.spec} : {}),
         ...(rowEntry.hidden ? {hidden:true} : {}),
         ...(table.stock?.notes != null && !isBlank(row[table.stock.notes]) ?
           {memo:textValue(row[table.stock.notes]).replace(/\r\n?/g,"\n").slice(0,1501)} : {}),
@@ -1819,6 +1914,7 @@
       stockKind: stock && stock.kind,
       stockTotal: stock ? session.table.rows.reduce(function (sum,row) { return sum + (row.order?.quantity || 0); },0) : null,
       stockIssues: stockIssues,
+      reservedCells: table.reservedCells,
       stockHidden: stockHidden,
       stockSheets: session.stockSheets,
       sheetName: session.sheetName,

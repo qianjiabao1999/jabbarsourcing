@@ -64,7 +64,9 @@ export function stockWorkbook(list,image){
  const review=[quantity+': '+total,t.stockHooks+': '+hanging,t.stockLimit].join('   ·   ');
  const fixtures=bill(m).map(({name,code,qty,dims,rack})=>
   [code,name,dims.join(' × '),qty,[rack.estimated&&t.heightEstimate,rack.mount&&format(t.mixedEstimate,rack.levels,rack.mount.count)].filter(Boolean).join(' · '),null,null]);
- if(m.info.cash)fixtures.push(['—',m.pendingTill?t.reserveTill:t.checkout,'—',m.info.cash,'',null,null]);
+ // 预留区不是商品。稳定标记供跨语言导回识别；实采收银台和端头仍可填。
+ const readOnlyRow=m.info.cash&&m.pendingTill?fixtures.length:-1;
+ if(m.info.cash)fixtures.push([m.pendingTill?'RESERVED-CHECKOUT':'—',m.pendingTill?t.reserveTill:t.checkout,'—',m.info.cash,'',null,null]);
  for(const item of endList(m))fixtures.push(['—',t.endAccessory,item.size,item.qty,t[item.basis],null,null]);
  const shelves=[],levels=[];
  for(const r of rows){
@@ -78,7 +80,7 @@ export function stockWorkbook(list,image){
  const goods=list.products.map(({item,racks,qty})=>
   [item.id,item.name,CATS[item.cat].name,item.w,item.d,item.h,qty,racks.size,rackRanges(racks),null,null]);
  return workbook([
-  {name:t.stockFixtures,hint:t.stockComment,widths:[22,32,30,16,28,22,28],input:2,
+  {name:t.stockFixtures,hint:t.stockComment,widths:[22,32,30,16,28,22,28],input:2,readOnlyRow,
    headers:[t.modelCode,t.modelType,t.dimensions+' (mm)',t.plannedQty,t.stockReview,t.stockOrder,t.stockNotes],rows:fixtures},
   {name:t.stockMap,hint:t.verifySite,widths:Array(10).fill(16),image},
   {name:t.stockByRack,hint:review,widths:[17,15,20,30,27,16,16,16,20,19,19,48,26],input:1,alert:11,

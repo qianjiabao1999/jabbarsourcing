@@ -48,10 +48,12 @@
     const id = location.hash.slice(1);
     if (seeking?.id === id && side * distance() > 4) return id;
     if (window.jabbarMapReading?.()) return "store-network";
-    if (!media.matches && !fold) return id === "store-network" ? "" : id;
+    const target = document.getElementById(id);
+    if (id && !target && !media.matches && !fold) return "";
     const top = header.getBoundingClientRect().bottom, line = top + Math.min(90, innerHeight / 5);
-    const title = id && id !== "team" && document.getElementById(id)?.getBoundingClientRect().top;
-    if (title >= top && title <= (id === "contact" ? innerHeight - 24 : innerHeight * .45)) return id;
+    const box = target?.getBoundingClientRect();
+    if (id !== "team" && (target?.open ? box.bottom : box?.top) >= top &&
+        box.top <= (id === "contact" ? innerHeight - 24 : innerHeight * .45)) return id;
     if (footer?.getBoundingClientRect().top <= (top + innerHeight) / 2) return "contact";
     const section = scrollY > 1 && reading.find(el => el.getBoundingClientRect().top <= line);
     return section ? section.id || "contact" : id === "team" ? id : "";

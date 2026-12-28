@@ -171,6 +171,11 @@ async function run(browser, engine, phone, lang) {
           else await marker.click();
           await root.locator(".locator-loading button").waitFor();
           assert.equal(await root.locator(".locator-loading button").textContent(), t.retry, id);
+          if (phone) {
+            await page.setViewportSize({width: 320, height: 568});
+            await geometry(page, scope, id + " 详图失败提示不能挤住标记");
+            await page.setViewportSize({width, height: 844});
+          }
         } else await marker.evaluate((el) => el.click());
         await verify();
         await reset.evaluate((el) => el.click());
@@ -332,7 +337,8 @@ async function delayedZoom(browser,phone) {
     });
     await page.addInitScript(()=>{
       window.maplibregl={Map:class {
-        on(){} resize(){} remove(){}
+        on(type, fn){if(type === "error") window.failMap = () => fn({error:new Error("模拟详图中断")})}
+        resize(){} remove(){}
         touchZoomRotate={disableRotation(){}};
         getCanvas(){return document.createElement("canvas")}
         getCenter(){return {toArray:()=>window.camera.center}}
@@ -359,6 +365,11 @@ async function delayedZoom(browser,phone) {
     const camera=await page.evaluate(()=>window.camera);
     assert.deepEqual(camera.center,lists.flat().find(r=>r.id===city).at,city+" 提前放大不应落在总览");
     assert.equal(camera.zoom,phone?10.05:11,city+" 两次缩放均须生效");
+    await page.evaluate(() => { window.failMap(); window.camera = null; });
+    await root.locator(".locator-loading button").click();
+    await page.waitForFunction(() => !!window.camera);
+    assert.deepEqual(await page.evaluate(() => window.camera), camera, city + " 重试须保留中心及已应用的缩放");
+    assert.equal(await marker.getAttribute("aria-pressed"), "true", city + " 重试须保持标记选中");
     await page.waitForFunction(()=>history.state?.jabbarStoreMapV1?.reading);
     await page.evaluate(()=>scrollTo({top:0,behavior:"instant"}));
     await settle(page);
@@ -429,6 +440,136 @@ async function anchoredReload(browser,phone) {
   } finally {await page.close()}
 }
 
+// 真实概览、目录和重试交互，不向外网加载瓦片。模拟首图失败、过期回调和交互引擎失败。
+async function mapRecovery(browser, phone) {
+  const page = await browser.newPage({
+    viewport: phone ? {width: 360, height: 640} : {width: 1366, height: 768},
+    isMobile: phone, hasTouch: phone, reducedMotion: "reduce", serviceWorkers: "block",
+  });
+  page.setDefaultTimeout(8500);
+  const errors = [], images = [];
+  let attempts = 0, release;
+  const gate = new Promise(resolve => { release = resolve; });
+  page.on("pageerror", e => errors.push(e.message));
+  try {
+    await page.route("**/*", async route => {
+      const req = route.request(), url = new URL(req.url());
+      if (req.method() !== "GET" || url.origin !== base) return route.abort();
+      if (url.pathname === "/api/consent-region")
+        return route.fulfill({json: {policy: "quiet-denied", gpc: true}});
+      if (url.pathname.startsWith("/assets/store-map/overviews/")) {
+        images.push(url.href);
+        if (images.length === 1 || images.length === 3) return route.abort();
+      }
+      if (url.pathname.includes("maplibre-gl-")) {
+        if (++attempts === 3) await gate;
+        return route.abort();
+      }
+      return route.continue();
+    });
+    await page.goto(base + "/#store-network");
+    const root = page.locator("#store-network");
+    const empty = root.locator(".locator-empty button");
+    const detail = root.locator(".locator-loading button");
+    const ready = () => page.waitForFunction(() => {
+      const img = document.querySelector(".locator-overview img");
+      return img?.naturalWidth && !img.hidden && !img.parentElement.hidden;
+    });
+    await empty.waitFor();
+    assert.equal(await root.locator(".locator-tag:visible").count(), 0, "概览失败时不可留下悬空标记");
+    assert.equal(attempts, 0, "概览失败不能自动下载详图");
+    await empty.click();
+    await ready();
+    assert.equal(images.length, 2);
+    assert.notEqual(images[0], images[1], "概览失败后须绕过旧的失败缓存");
+    assert.equal(attempts, 0, "重试概览不能触发交互引擎");
+    await root.evaluate(el => { window.oldMapImage = el.querySelector(".locator-overview img"); });
+    await root.locator('[data-view="cn"]').click();
+    await empty.waitFor();
+    await page.evaluate(() => window.oldMapImage.dispatchEvent(new Event("load")));
+    assert(await empty.isVisible(), "旧图加载完成不能掩盖当前图的失败");
+    const selected = root.locator('.locator-leaf[data-store="qichun"]');
+    await root.locator('[data-group="cn-hb"]').click();
+    await detail.waitFor();
+    await selected.click();
+    await detail.waitFor();
+    assert.equal(await selected.getAttribute("aria-pressed"), "true", "底图失败仍可用目录选择门店");
+    await empty.click();
+    await ready();
+    await page.evaluate(() => window.oldMapImage.dispatchEvent(new Event("error")));
+    assert.equal(await empty.isVisible(), false, "旧图的迟到错误不能遮住当前图");
+    assert.equal(attempts, 2, "概览重试不得再次请求详图");
+    assert.equal(images.length, 4);
+    await geometry(page, 1, "详图降级后标记与控件");
+    assert.equal(await selected.getAttribute("aria-pressed"), "true");
+    assert(await detail.evaluate(button => {
+      const r = button.getBoundingClientRect(), box = button.closest(".locator-viewport")?.getBoundingClientRect();
+      return box && r.top >= box.top && r.bottom <= box.bottom && r.height >= 44 &&
+        r.top >= document.querySelector("header.site-nav").getBoundingClientRect().bottom &&
+        r.bottom <= innerHeight && button.contains(document.elementFromPoint((r.left + r.right)/2, (r.top + r.bottom)/2));
+    }), "详图失败重试须位于屏内地图中且可点");
+    await detail.evaluate(button => { button.click(); button.click(); });
+    await root.locator(".locator-loading button").waitFor({state: "hidden"});
+    release();
+    await detail.waitFor();
+    assert.equal(attempts, 3, "连按重试不重复加载引擎");
+    assert.equal(await selected.getAttribute("aria-pressed"), "true", "重试不能重置所选城市");
+    assert.deepEqual(errors, []);
+  } finally {
+    release();
+    await page.close();
+  }
+}
+
+// 只跟随键盘可见焦点；切屏时手动滚走后不得抢回目录。
+async function foldDirectory(browser) {
+  const spread = {width: 788, height: 835}, cover = {width: 318, height: 720};
+  const page = await browser.newPage({
+    viewport: spread, isMobile: true, hasTouch: true, reducedMotion: "reduce", serviceWorkers: "block",
+  });
+  page.setDefaultTimeout(6500);
+  try {
+    await page.route("**/*", route => {
+      const req = route.request(), url = new URL(req.url());
+      if (req.method() !== "GET" || url.origin !== base || url.pathname.includes("maplibre-gl-")) return route.abort();
+      if (url.pathname === "/api/consent-region")
+        return route.fulfill({json: {policy: "quiet-denied", gpc: true}});
+      return route.continue();
+    });
+    await page.goto(base + "/");
+    const root = page.locator("#store-network");
+    await root.locator(".locator-card").evaluate(el => el.scrollIntoView({block: "center", behavior: "instant"}));
+    await root.locator('[data-view="cn"]').tap();
+    const row = root.locator('[data-group="cn-sh"]');
+    await root.locator('[data-group="cn-jx"]').focus();
+    await page.keyboard.press(browser.browserType() === webkit && process.platform === "darwin" ? "Alt+Tab" : "Tab");
+    const visibleFocus = () => row.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return el.matches(":focus-visible") && r.top >= document.querySelector("header.site-nav").getBoundingClientRect().bottom &&
+        r.bottom <= innerHeight && el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    });
+    await settle(page);
+    assert(await visibleFocus(), "展开状态下 Tab 应命中上海目录按钮");
+    await page.setViewportSize(cover);
+    await page.waitForTimeout(430);
+    assert(await visibleFocus(), "折回后同一个键盘焦点必须可见");
+    await page.setViewportSize(spread);
+    await settle(page);
+    // 切屏对齐窗口内主动滚到下一节，再反向折回。
+    await page.evaluate(() => {
+      window.dispatchEvent(new WheelEvent("wheel", {deltaY: 700}));
+      document.querySelector("#how-it-works").scrollIntoView({block: "start", behavior: "instant"});
+    });
+    await page.waitForTimeout(420);
+    await page.setViewportSize(cover);
+    await page.waitForTimeout(420);
+    assert.equal(await page.evaluate(() => window.jabbarHomeReading()), "how-it-works");
+    assert.equal(await visibleFocus(), false, "已手动离开目录时不得抢回焦点");
+  } finally {
+    await page.close();
+  }
+}
+
 const group = process.env.MAP_VIEW || "all";
 assert(["phone", "desktop", "all"].includes(group));
 const devices = group === "all" ? [true, false] : [group === "phone"];
@@ -436,6 +577,8 @@ for (const type of [chromium, webkit]) {
   const browser = await type.launch();
   try {
     await retryModules(browser);
+    for (const phone of devices) await mapRecovery(browser, phone);
+    if (devices.includes(true)) await foldDirectory(browser);
     for(const phone of devices)await delayedZoom(browser,phone);
     for(const phone of devices)await anchoredReload(browser,phone);
     for (const lang of locales) {

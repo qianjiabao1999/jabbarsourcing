@@ -1,5 +1,5 @@
 key	zh	en	es	ar	fr	pt	ru	de	it	tr
-designStore	3D 设计门店	3D store design	Diseño 3D	تصميم متجر ثلاثي الأبعاد	Conception 3D	Loja em 3D	Магазин в 3D	3D-Ladenplanung	Negozio in 3D	3D mağaza tasarımı
+designStore	3D 门店设计	3D store design	Diseño 3D	تصميم متجر ثلاثي الأبعاد	Conception 3D	Loja em 3D	Магазин в 3D	3D-Ladenplanung	Negozio in 3D	3D mağaza tasarımı
 findStores	查找门店	Find stores	Buscar tiendas	البحث عن متجر	Nos magasins	Ver lojas	Найти магазин	Filialen finden	Trova negozi	Mağaza bul
 code	门店	Stores	Tiendas	المتاجر	Magasins	Lojas	Магазины	Filialen	Negozi	Mağazalar
 title	全球门店	Our stores worldwide	Nuestras tiendas en el mundo	متاجرنا حول العالم	Nos magasins dans le monde	Nossas lojas pelo mundo	Наши магазины в мире	Unsere Filialen weltweit	I nostri negozi nel mondo	Dünyadaki mağazalarımız
@@ -22,6 +22,9 @@ map	门店互动地图	Interactive store map	Mapa interactivo de tiendas	خري�
 cityOnly	仅标注所在城市	City locations only	Ubicación aproximada por ciudad	المواقع على مستوى المدينة فقط	Villes uniquement	Localização por cidade	Показаны только города	Nur Stadtangaben	Solo città, non indirizzi	Yalnızca şehir konumları
 loading	正在加载详细地图…	Loading map details…	Cargando detalles…	جارٍ تحميل التفاصيل…	Chargement des détails…	Carregando detalhes…	Загрузка карты…	Kartendetails werden geladen…	Caricamento dettagli…	Harita ayrıntıları yükleniyor…
 retry	重新加载	Retry	Reintentar	إعادة المحاولة	Réessayer	Tentar de novo	Повторить	Erneut laden	Riprova	Tekrar dene
+retryOverview	重试概览	Retry overview	Reintentar mapa	إعادة تحميل الخريطة	Recharger la carte	Recarregar mapa	Загрузить карту	Karte neu laden	Ricarica la mappa	Haritayı yenile
+missing	概览暂不可用，可按目录选择门店。	Map unavailable. Choose a store from the list.	Mapa no disponible. Elige una tienda de la lista.	الخريطة غير متاحة. اختر متجرًا من القائمة.	Carte indisponible. Choisissez un magasin dans la liste.	Mapa indisponível. Escolha uma loja na lista.	Карта недоступна. Выберите магазин из списка.	Karte nicht verfügbar. Wählen Sie eine Filiale aus der Liste.	Mappa non disponibile. Scegli un negozio dall’elenco.	Harita kullanılamıyor. Listeden bir mağaza seçin.
+brief	详图暂不可用	Details unavailable	Sin mapa detallado	التفاصيل غير متاحة	Détails indisponibles	Sem detalhes	Нет детальной карты	Details nicht verfügbar	Dettagli non disponibili	Ayrıntılar kullanılamıyor
 offline	详细地图暂不可用，仍可按目录查看门店。	Map details are unavailable. Use the store list below.	Mapa detallado no disponible. Consulta la lista de tiendas.	تعذّر تحميل التفاصيل. يمكنك تصفح قائمة المتاجر.	Carte détaillée indisponible. Consultez la liste des magasins.	Mapa detalhado indisponível. Consulte a lista de lojas.	Карта недоступна. Выберите магазин из списка.	Kartendetails nicht verfügbar. Nutzen Sie die Filialliste.	Dettagli non disponibili. Usa l’elenco dei negozi.	Ayrıntılı harita açılamadı. Mağaza listesini kullanabilirsiniz.
 moveHint	双指移动地图	Use two fingers to move the map	Mueve el mapa con dos dedos	حرّك الخريطة بإصبعين	Déplacez la carte avec deux doigts	Use dois dedos para mover o mapa	Перемещайте карту двумя пальцами	Karte mit zwei Fingern bewegen	Sposta la mappa con due dita	Haritayı iki parmakla kaydırın
 detail	查看城市地图	View city map	Ver mapa de la ciudad	عرض خريطة المدينة	Voir le plan de la ville	Ver mapa da cidade	Показать город на карте	Stadtplan anzeigen	Vedi la mappa della città	Şehir haritasını aç

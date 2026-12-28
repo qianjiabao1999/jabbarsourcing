@@ -11,6 +11,47 @@ const langs = ["zh", "en", "es", "ar", "fr", "pt", "ru", "de", "it", "tr"];
 const pathFor = code => origin + (code === "zh" ? "" : "/" + code);
 const first = "https://example.org/item?target=https://example.org/2";
 const second = "https://www.example.com/b";
+const [studioLangs,...studioWords]=(await readFile(new URL("./store-planner/messages.tsv",import.meta.url),"utf8"))
+  .trim().split("\n").map(line=>line.split("\t"));
+
+async function checkFixtureBridge(p,lang) {
+  const t=Object.fromEntries(studioWords.map(row=>[row[0],row[studioLangs.indexOf(lang)]]));
+  const sections=[[1000,32],[1200,4],[800,1]];
+  const rows=[["Jabbar Sourcing  /  "+t.stockFixtures],["QA"],[t.stockComment],
+    [t.modelCode,t.modelType,t.dimensions+" (mm)",t.plannedQty,t.stockReview,t.stockOrder,t.stockNotes],
+    ...sections.map(([size,n])=>["CAD-MIXED-WALL","Wall",size+" × 375 × 2180",n,"",n]),
+    ["—",t.reserveTill,"—",1,"",1],["RESERVED-CHECKOUT","Reserved","—",1,"",1],
+    ["—","Total",null,null,null,37]];
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),"Fixtures");
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([
+    ["Jabbar Sourcing  /  "+t.stockSummary],["QA"],[t.stockComment],
+    [t.modelCode,t.stockGoods,t.stockRackCount,t.stockSample,t.stockOrder,t.stockNotes],
+    ["MUG","Mug",8,100,null,null]
+  ]),"Goods");
+  await p.goto(pathFor(lang)+"/calculator/");
+  await p.click("[data-calculator-mode=excel]");
+  if(await p.locator("[data-order-load]").count())await p.click("[data-order-load]");
+  await p.setInputFiles("[data-order-file]",{name:"fixtures.xlsx",mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer:Buffer.from(XLSX.write(wb,{type:"base64",bookType:"xlsx"}),"base64")});
+  await p.locator(".stock-sheets button").first().waitFor();
+  await p.click("[data-order-apply]");await p.click("[data-order-items]");
+  const selected=p.locator(".order-item-line:has(input:checked)");
+  assert.equal(await selected.count(),3);
+  assert((await p.locator("body").innerText()).includes("F8, F9"),"必须提醒已排除的预留格");
+  const expected=sections.map(([size,n])=>["Wall · "+size+"×375×2180 mm · CAD-MIXED-WALL",String(n)]);
+  for(const [i,[name]] of expected.entries())assert((await selected.nth(i).innerText()).includes(name));
+  await p.click("[data-order-import]");
+  for(const step of ["进入询价","恢复草稿"]){
+    await p.waitForSelector("[data-direct-inquiry-ready]");
+    const fields=await p.locator("[name=product],[name=quantity],[data-item-field=product],[data-item-field=quantity]").evaluateAll(list=>list.map(el=>el.value));
+    assert.deepEqual(fields,expected.flat(),lang+" "+step);
+    if(step==="进入询价"){await p.fill("[name=contact]","qa@example.org");await p.reload()}
+  }
+  await p.click(".js-inquiry-direct");await p.waitForSelector(".inquiry-status.is-success");
+  const [payload]=await p.evaluate(()=>window.localRequests.map(x=>x.body));
+  assert.deepEqual([payload,...payload.additionalProducts].map(x=>[x.product,x.quantity]),expected,"模拟请求保留各款规格和数量");
+}
 
 async function paste(locator, text) {
   await locator.evaluate((input, value) => {
@@ -38,6 +79,7 @@ async function checkForm(p, lang, id) {
   const add = form.locator(".inquiry-product-add");
   const rows = form.locator(".inquiry-product-row");
   const rowInput = (n, key) => rows.nth(n).locator("[data-item-field=" + key + "]");
+  const undo = form.locator(".inquiry-item-undo");
   const send = form.locator(".js-inquiry-direct");
   await field("product").fill("Cup");
   await field("contact").fill("Buyer (buyer@example.com)");
@@ -52,8 +94,11 @@ async function checkForm(p, lang, id) {
   await rowInput(0,"quantity").fill("36 pcs");
   await rows.last().locator("button").click();
   assert.equal(await rows.count(), 1);
+  assert(await undo.isVisible(),lang+" 有内容的行可撤销删除");
   await p.reload();
   await form.waitFor();
+  assert.equal(await undo.count(),0,lang+" 删除记录不跨刷新");
+  assert.equal(await rows.count(),1);
   assert.equal(await field("quantity").inputValue(), "4 boxes");
   assert.equal(await rowInput(0,"quantity").inputValue(), "36 pcs");
   const next = langs[(langs.indexOf(lang) + 1) % langs.length];
@@ -82,6 +127,26 @@ async function checkForm(p, lang, id) {
   assert.equal(await rowInput(1,"referenceUrl").inputValue(), "");
   await paste(rowInput(1,"referenceUrl"), links.slice(0,8).join("\n"));
   assert.equal(await rows.count(), 9);
+  assert(await add.isDisabled());
+  // 删去第一条追加行，插入空行填满上限。腾出空位后恢复，但不覆盖其他商品。
+  const originalLabel = await rows.first().locator(".inquiry-item-label").innerText();
+  await rows.first().locator(".inquiry-item-remove").click();
+  assert.equal(await rows.count(),8);
+  assert((await undo.innerText()).endsWith(" · "+originalLabel));
+  assert(await undo.evaluate(b=>b.type==="button" && b.getBoundingClientRect().height>=43 && b.scrollWidth<=b.clientWidth+1));
+  assert(!(await p.evaluate(()=>sessionStorage.getItem("jabbarInquiryDraftV1"))).includes("Bottle"),lang+" 删除内容不可留在草稿");
+  await add.click();
+  assert(await add.isDisabled());
+  assert(await undo.isHidden(),lang+" 满额不可超限恢复");
+  await rows.last().locator(".inquiry-item-remove").click();
+  assert(await undo.isVisible());
+  if (p.viewportSize().width<600) await undo.tap();
+  else await undo.press("Enter");
+  assert.equal(await rows.count(),9);
+  assert(await rowInput(0,"product").evaluate(el=>document.activeElement===el && el.value==="Bottle"));
+  assert.equal(await rowInput(0,"quantity").inputValue(),"36 pcs");
+  assert.equal(await rowInput(0,"referenceUrl").inputValue(),second);
+  assert.equal(await undo.count(),0);
   assert(await add.isDisabled());
   await fits(p, lang);
   // 点击发生在刚编辑完链接的失焦过程中，WebKit 不应吞掉第一次轻触。
@@ -133,9 +198,15 @@ async function checkForm(p, lang, id) {
   await send.click();
   assert.equal(await p.evaluate(() => window.localRequests.length),0);
   await rowInput(0,"referenceUrl").fill("");
+  await add.click();
+  await rowInput(1,"product").fill("Do not send");
+  await rows.last().locator(".inquiry-item-remove").click();
+  assert(await undo.isVisible());
   await send.click();
   await supplement.waitFor();
+  assert.equal(await undo.count(),0,lang+" 成功后不得撤销上一单删除");
   const [split] = await p.evaluate(() => window.localRequests);
+  assert.equal(split.body.additionalProducts.length,1);
   assert.equal(split.body.overallQuantity,"1000 pcs");
   assert.equal(split.body.quantity,"");
   assert.equal(split.body.additionalProducts[0].quantity,"400 pcs");
@@ -170,6 +241,67 @@ async function checkEmptyRow(p,lang) {
     assert.equal(await row.locator("[data-item-field="+key+"]").inputValue(),value);
     assert(await rows.last().locator("[data-item-field=product]").evaluate(n=>document.activeElement===n));
   }
+  // 清空第 2 款后，第 3 款在核对清单中排第二，但不能被改称第 2 款。
+  await rows.first().locator("[data-item-field=quantity]").fill("");
+  const third = rows.nth(1);
+  const label = await third.locator(".inquiry-item-label").innerText();
+  const review = p.locator(".inquiry-review");
+  if (!await review.evaluate(el => el.open)) await review.locator("summary").first().click();
+  const entries = review.locator("ol > li:not(.inquiry-review-total)");
+  const edit = entries.last().locator(".inquiry-review-edit");
+  for (const [key, value] of [["quantity","250"], ["referenceUrl",second]]) {
+    await third.locator("[data-item-field=referenceUrl]").fill("");
+    await third.locator("[data-item-field=quantity]").fill("");
+    await third.locator("[data-item-field="+key+"]").fill(value);
+    assert.equal(await entries.count(),2,lang+" 空白商品不应显示在核对清单中");
+    assert.equal(await entries.last().locator(":scope > bdi").innerText(),label,lang+" 未命名商品应显示表单行号");
+    assert((await edit.getAttribute("aria-label")).endsWith(" · "+label),lang+" 编辑按钮应朗读表单行号");
+    if (key==="referenceUrl") assert.equal(await entries.last().locator(".inquiry-review-url > bdi").textContent(),second);
+    await edit.click();
+    assert(await third.locator("[data-item-field=product]").evaluate(el=>document.activeElement===el),lang+" 编辑应聚焦真实的第 3 款");
+  }
+  const undo = form.locator(".inquiry-item-undo");
+  await rows.last().locator(".inquiry-item-remove").click();
+  assert.equal(await undo.count(),0,lang+" 删除空白占位不产生撤销");
+  await third.locator(".inquiry-item-remove").click();
+  assert(await undo.isVisible());
+  assert((await undo.innerText()).endsWith(label));
+  const earlier=await rows.first().locator(".inquiry-item-label").innerText();
+  await rows.first().locator(".inquiry-item-remove").click();
+  assert((await undo.innerText()).endsWith(earlier),lang+" 删掉前面的空行后应提示实际恢复位置");
+  await form.locator(".inquiry-draft-clear").click();
+  await form.locator(".inquiry-clear-confirm").click();
+  assert.equal(await undo.count(),0,lang+" 清空草稿后不恢复已删除商品");
+}
+
+async function checkUndoPlan(p,lang) {
+  // 本机模拟已调整过的 3D 选柜行，原柜号和模型来源不能由用户改过的商品名称推断。
+  await p.clock.install();
+  await p.evaluate(() => {
+    const pick={key:"mug",product:"Mug · #1, #3",quantity:"18",racks:[1,3]};
+    const basic={product:"QA plan",quantity:"3",note:"QA plan"};
+    const tokens={product:[basic.product],quantity:[basic.quantity],note:[basic.note]};
+    sessionStorage.setItem("jabbarInquiryDraftV1",JSON.stringify({
+      version:1,savedAt:Date.now(),storePlan:{...basic,tokens,count:3,picks:[pick]},
+      fields:{...basic,additionalProducts:[{product:"Edited",quantity:"22",referenceUrl:"https://example.org/1",originPick:pick}]}
+    }));
+  });
+  await p.reload();
+  const row=p.locator(".inquiry-product-row"), undo=p.locator(".inquiry-item-undo");
+  await row.waitFor();
+  if (!await row.evaluate(el=>el.open)) await row.locator("summary").click();
+  await row.locator(".inquiry-item-remove").click();
+  assert.equal(await row.count(),0);
+  await undo.click();
+  const restored=await p.evaluate(()=>JSON.parse(sessionStorage.getItem("jabbarInquiryDraftV1")).fields.additionalProducts[0]);
+  assert.deepEqual([restored.product,restored.quantity,restored.referenceUrl],["Edited","22","https://example.org/1"]);
+  assert.deepEqual([restored.originPick.key,restored.originPick.quantity,restored.originPick.racks],["mug","18",[1,3]],lang+" 保留 3D 来源");
+  await row.locator(".inquiry-item-remove").click();
+  assert(await undo.isVisible());
+  await p.clock.fastForward(31000);
+  assert.equal(await undo.count(),0,lang+" 撤销时限到期后移除入口");
+  assert.equal(await row.count(),0);
+  assert.equal(await p.evaluate(()=>window.localRequests.length),0);
 }
 
 async function checkNumbers(p,lang) {
@@ -472,6 +604,11 @@ for (const [engine, width, height] of [[webkit,375,667],[chromium,1366,768]]) {
         const fresh = await context.newPage();
         fresh.on("pageerror",err=>errors.push(err.message));
         await checkEmptyRow(fresh,lang);
+        if (lang==="zh" || lang==="ar") await checkUndoPlan(fresh,lang);
+        const fixtures=await context.newPage();
+        fixtures.on("pageerror",err=>errors.push(err.message));
+        fixtures.setDefaultTimeout(15000);
+        await checkFixtureBridge(fixtures,lang);
         assert.deepEqual(errors, []);
         console.log("%s %d %s：整单总量、超限粘贴、回执、两类模板和跨页勾选明细导入通过",engine.name(),width,lang);
       } finally {

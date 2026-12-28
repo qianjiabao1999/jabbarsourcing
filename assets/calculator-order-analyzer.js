@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "order-20261226a";
+  var VERSION = "order-20261228a";
   var MAX_FILE_BYTES = 50 * 1024 * 1024;
   // Main-thread parsing is an emergency compatibility path. Keep its memory
   // ceiling well below the Worker limit so older mobile browsers stay usable.
@@ -1100,6 +1100,8 @@
     memo: ["备注","Notes","Notas","ملاحظات","Remarques","Notas","Примечания","Hinweise","Note","Notlar"],
     attach: ["附上所选行备注至询价留言","Include selected notes in the inquiry message","Incluir las notas seleccionadas en la consulta","إرفاق ملاحظات الصفوف المختارة برسالة الاستفسار","Joindre les remarques sélectionnées à la demande","Incluir as notas selecionadas na mensagem","Добавить примечания выбранных строк в сообщение","Notizen ausgewählter Zeilen in die Anfrage übernehmen","Includi le note selezionate nel messaggio","Seçili satırların notlarını talep mesajına ekle"],
     tooLong: ["备注超出 1500 字符，请缩短或取消附上。","Notes exceed 1500 characters. Shorten them or deselect notes.","Las notas superan los 1500 caracteres. Acórtalas o desmárcalas.","تتجاوز الملاحظات 1500 حرف. اختصرها أو ألغِ إرفاقها.","Plus de 1500 caractères. Raccourcissez ou décochez les remarques.","As notas excedem 1500 caracteres. Reduza-as ou desmarque a opção.","Более 1500 знаков. Сократите примечания или снимите флажок.","Mehr als 1500 Zeichen. Notizen kürzen oder abwählen.","Note oltre 1500 caratteri. Abbreviale o deselezionale.","Notlar 1500 karakteri aşıyor. Kısaltın veya seçimi kaldırın."],
+    reserved: ["已排除收银预留区，不采购","Reserved checkout excluded from the order","Caja reservada excluida del pedido","تم استبعاد مساحة المحاسبة المحجوزة من الطلب","Caisse réservée exclue de la commande","Caixa reservada excluída do pedido","Резерв кассы исключён из заказа","Reservierte Kassenfläche nicht mitbestellt","Spazio cassa riservato escluso dall’ordine","Ayrılan kasa yeri siparişe dahil edilmedi"],
+    dimension: ["请核对货架尺寸（毫米）","Check fixture dimensions (mm)","Revisa las medidas del mueble (mm)","تحقق من أبعاد الرف (مم)","Vérifier les dimensions du meuble (mm)","Verifique as medidas do expositor (mm)","Проверьте размеры стеллажа (мм)","Regalmaße prüfen (mm)","Verifica le dimensioni della struttura (mm)","Raf ölçülerini kontrol edin (mm)"],
     hidden: ["隐藏行","Hidden rows","Filas ocultas","الصفوف المخفية","Lignes masquées","Linhas ocultas","Скрытые строки","Ausgeblendete Zeilen","Righe nascoste","Gizli satırlar"],
     visible: ["仅可见行","Visible rows only","Solo filas visibles","الصفوف الظاهرة فقط","Lignes visibles uniquement","Apenas linhas visíveis","Только видимые строки","Nur sichtbare Zeilen","Solo righe visibili","Yalnızca görünür satırlar"],
     all: ["含隐藏行","Include hidden rows","Incluir filas ocultas","تضمين الصفوف المخفية","Inclure les lignes masquées","Incluir linhas ocultas","Включить скрытые строки","Ausgeblendete Zeilen einbeziehen","Includi righe nascoste","Gizli satırları dahil et"],
@@ -1119,7 +1121,9 @@
     if (!file.stockKind) return "";
     var index = file.stockKind === "reference" || file.stockKind === "ambiguous" ? 2 :
       file.result.items.some(function (row) { return row.quantity > 0; }) ? 0 : 1;
-    return (STOCK_COPY[lang] || STOCK_COPY.en)[index];
+    var message = (STOCK_COPY[lang] || STOCK_COPY.en)[index];
+    if (file.reservedCells?.length) message += " " + stockWords(lang).reserved + ": " + file.reservedCells.join(", ");
+    return message;
   }
 
   var IMPORT_COPY = {
@@ -1936,6 +1940,7 @@
       });
       (result.items || []).forEach(function (item) {
         var key = normalizeProductKey(item.sku || item.product || "");
+        if (item.fixtureSize && key) key += ":" + item.fixtureSize;
         if (key) uniqueProducts[key] = true;
       });
       (result.warnings || []).forEach(function (code) { warningSet[code] = true; });
@@ -2469,8 +2474,9 @@
         if (problem.raw) line.append(" · ",isolatedText(problem.raw));
         problems.append(line);
       });
-      warning.append(problems,element("p","",words.integer));
-      if (payload.stockIssues.some(function (p) { return p.kind !== "integer"; })) warning.append(element("p","",words.retry));
+      warning.append(problems);
+      if (payload.stockIssues.some(function (p) { return p.kind === "integer"; })) warning.append(element("p","",words.integer));
+      if (payload.stockIssues.some(function (p) { return p.kind === "error" || p.kind === "uncalculated"; })) warning.append(element("p","",words.retry));
       var acknowledge = element("label","stock-choice"), skip = element("input","");
       skip.type = "checkbox";
       skip.dataset.stockChoice = "exclude";

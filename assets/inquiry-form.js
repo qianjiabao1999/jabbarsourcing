@@ -569,7 +569,7 @@
     return number.toLocaleString(locale === "ar" ? "ar-u-nu-arab" : locale, { useGrouping: false });
   }
 
-  function arrangeNarrowInquiry(form, details, locale) {
+  function arrangeNarrowInquiry(form, details, locale, referenceLayout) {
     var media = window.matchMedia && window.matchMedia("(max-width: 767px)");
     var group = details && details.querySelector(".inquiry-additional-fields");
     var summaryLabel = details && details.querySelector("summary > span");
@@ -593,6 +593,12 @@
     var attachment = info.querySelector(".inquiry-attachment-note") || form.querySelector(".inquiry-attachment-note");
     var compactItems = [info.querySelector(".inquiry-guide-tip") || form.querySelector(".inquiry-guide-tip")].filter(Boolean);
     var isCompact = false;
+    function moveReference(parent, before) {
+      // Chromium 在移动已聚焦的输入框时同步触发 change/blur，不是买家确认网址。
+      referenceLayout.moving = true;
+      try { parent.insertBefore(referenceLabel, before || null); }
+      finally { referenceLayout.moving = false; }
+    }
     function refreshLabels() {
       // 折叠标题只反映是否已填；不把网址、公司名或备注原文放到公开可见的摘要里。
       var optionalFields = group.querySelectorAll("input[name],select[name],textarea[name]");
@@ -622,14 +628,15 @@
       var movingFocus = compactItems.some(function (item) { return item.contains(active); });
       if (isCompact && movingFocus) details.open = true;
       var editingReference = active === reference || (attachment && attachment.contains(active));
+      var selection = active === reference ? [reference.selectionStart, reference.selectionEnd, reference.selectionDirection] : null;
       if (isCompact) {
         referenceLabel.parentNode.insertBefore(linkDetails, referenceLabel);
-        linkDetails.appendChild(referenceLabel);
+        moveReference(linkDetails);
         if (attachment) linkDetails.appendChild(attachment);
         summaryError.textContent = reference.hasAttribute("aria-invalid") ? reference.validationMessage : "";
         if (editingReference || (reference.value && !reference.validity.valid)) linkDetails.open = true;
       } else {
-        linkDetails.parentNode.insertBefore(referenceLabel, linkDetails);
+        moveReference(linkDetails.parentNode, linkDetails);
         if (attachment) info.appendChild(attachment);
         linkDetails.remove();
         if (active === linkSummary) { active = reference; editingReference = true; }
@@ -642,6 +649,7 @@
       refreshLabels();
       // 跨断点移动的是原字段，不拷贝值，不换控件；保留正在编辑的焦点。
       if ((movingFocus || editingReference) && document.activeElement !== active) active.focus({ preventScroll: true });
+      if (selection && document.activeElement === reference) reference.setSelectionRange(selection[0], selection[1], selection[2]);
     }
     update();
     refreshLabels();
@@ -736,6 +744,12 @@
     it:["Espositori previsti: {n} · Articoli: {m}","Vai all’invio","Torna alla lista"],
     tr:["Plandaki üniteler: {n} · Ürünler: {m}","Gönderim bölümüne git","Listeye dön"]
   };
+  var UNDO_ITEM = {
+    zh:"撤销删除", en:"Undo removal", es:"Deshacer eliminación", ar:"التراجع عن الحذف",
+    fr:"Annuler la suppression", pt:"Desfazer remoção", ru:"Отменить удаление",
+    de:"Entfernen rückgängig machen", it:"Annulla rimozione", tr:"Silmeyi geri al"
+  };
+  var ITEM_UNDO_MS = 30000;
   // 空的编辑占位行不是商品。数量单独填写也必须保留，留给买家补全。
   function hasProductData(row) {
     return [row?.product,row?.referenceUrl,row?.quantity].some(value => typeof value === "string" && value.trim());
@@ -944,10 +958,12 @@
       var opened = new Set(Array.from(reviewBody.querySelectorAll(".inquiry-review-url[open] > bdi"),function (x) { return x.textContent; }));
       reviewBody.replaceChildren();
       if (review.hidden) return;
-      all.forEach(function (row,i) {
+      all.forEach(function (row) {
         var summary = el("li","");
         if (row.box && row.box.contains(document.activeElement)) summary.classList.add("is-editing");
-        var name = row.product.value.trim() || t[1] + " " + localCount(i+1,locale);
+        // 清单会跳过空行，编号仍须对应表单中的首款和各追加行。
+        summary.value = row.box ? rows.indexOf(row) + 2 : 1;
+        var name = row.product.value.trim() || t[1] + " " + localCount(summary.value,locale);
         var edit = el("button","inquiry-review-edit",controls[2]);
         edit.setAttribute("aria-label",controls[2] + " · " + name);
         edit.addEventListener("click",function () {
@@ -1033,11 +1049,12 @@
       qty.focus();
     });
 
+    function rowValues(row) {
+      return { product:row.product.value, referenceUrl:row.referenceUrl.value, quantity:row.quantity.value,
+        ...(row.originPick ? { originPick:row.originPick } : {}) };
+    }
     function values() {
-      return rows.map(function (row) {
-        return { product:row.product.value, referenceUrl:row.referenceUrl.value, quantity:row.quantity.value,
-          ...(row.originPick ? { originPick:row.originPick } : {}) };
-      }).filter(hasProductData);
+      return rows.map(rowValues).filter(hasProductData);
     }
     function payload() {
       return values().map(function (v) {
@@ -1045,6 +1062,38 @@
       }).filter(function (v) { return v.product || v.referenceUrl || v.quantity; });
     }
     function labelFor(index) { return t[1] + " " + localCount(index + 2, locale); }
+    // 只在本页内存短暂保留上一条非空行。原节点已离开表单，不参与校验、草稿和发单。
+    var undo = el("button","field-wide inquiry-keep-list inquiry-item-undo");
+    undo.setAttribute("aria-controls",list.id);
+    var removed, undoTimer;
+    function clearUndo() {
+      window.clearTimeout(undoTimer);
+      removed = null;
+      undo.remove();
+    }
+    function placeUndo() {
+      if (!removed) return;
+      // 满额时不挤掉新填内容，若腾出空位仍可在期限内恢复。
+      if (add.disabled) { undo.remove(); return; }
+      undo.textContent = (UNDO_ITEM[locale] || UNDO_ITEM.en) + " · " + labelFor(removed.index);
+      if (rows.length) (rows[removed.index]?.box || add).before(undo);
+      else tools.after(undo);
+    }
+    undo.addEventListener("click",function () {
+      if (!removed || rows.length >= 9) return;
+      if (Date.now() >= removed.expires) { clearUndo(); return; }
+      var row = removed.row, index = removed.index;
+      clearUndo();
+      list.insertBefore(row.box, rows[index]?.box || null);
+      rows.splice(index,0,row);
+      row.box.open = true;
+      validate(row,true);
+      sync();
+      changed();
+      row.product.focus();
+    });
+    form.addEventListener("reset",clearUndo);
+    window.addEventListener("pagehide",clearUndo);
     function sync(restored) {
       list.hidden = !rows.length;
       add.disabled = rows.length >= 9;
@@ -1053,6 +1102,7 @@
       // 添加入口随商品队列下移，连续添加时不用反复滚回首行。
       if (rows.length) list.appendChild(add);
       else if (add.parentNode !== tools) tools.appendChild(add);
+      placeUndo();
       // 单款页面提示客户填写总量。新增商品不代表客户已把总量分配给第一款。
       // 门店方案的节数始终属于第一项，不能和后来添加的商品共用整单单位。
       if (rows.length && !restored && counts.hidden && !firstIsItem && !getPlan() && qty.value.trim()) {
@@ -1170,11 +1220,18 @@
       row.remove.addEventListener("click",function () {
         if (row.referenceUrl === blockedInput) clearPaste();
         var i = rows.indexOf(row);
+        if (i < 0) return;
+        if (hasProductData(rowValues(row))) {
+          clearUndo();
+          removed = {row:row, index:i, expires:Date.now()+ITEM_UNDO_MS};
+          undoTimer = window.setTimeout(clearUndo,ITEM_UNDO_MS);
+        } else if (removed && i < removed.index) removed.index--;
         rows.splice(i,1);
         fieldset.remove();
         sync();
         changed();
-        (rows[i] ? (rows[i].box.open ? rows[i].product : rows[i].summary) : add).focus();
+        if (removed?.row === row) undo.focus();
+        else (rows[i] ? (rows[i].box.open ? rows[i].product : rows[i].summary) : add).focus();
       });
       fields.append(row.remove,row.feedback);
       rows.push(row);
@@ -1195,6 +1252,7 @@
       row.box.scrollIntoView({block:"nearest"});
     });
     function restore(data, overallValue, singleIsItem) {
+      clearUndo();
       clearPaste();
       rows.forEach(function (r) { r.box.remove(); });
       rows = [];
@@ -1247,7 +1305,7 @@
     url.before(hint);
     url.setAttribute("aria-describedby", [url.getAttribute("aria-describedby"), hint.id].filter(Boolean).join(" "));
     return {
-      values:values, payload:payload, restore:restore, reviewEstimate:reviewEstimate,
+      values:values, payload:payload, restore:restore, reviewEstimate:reviewEstimate, clearUndo:clearUndo,
       clearFirstDetails:function () {
         if (blockedInput === url) clearPaste();
         url.value = qty.value = total.value = "";
@@ -2001,7 +2059,8 @@
     var waitingButtonLabel = directButton.dataset.readyLabel ? directButton.textContent : messages.turnstileChecking;
     var verificationFailed = false;
     var interactiveCheck = false;
-    var refreshDisclosureLabels = arrangeNarrowInquiry(form, additionalDetails, locale);
+    var referenceLayout = { moving:false };
+    var refreshDisclosureLabels = arrangeNarrowInquiry(form, additionalDetails, locale, referenceLayout);
     function hasStorePlan() { return Boolean(storePlan && !storePlan.detached); }
     var items = productList(form, locale, referenceError, completedReference, textCopy[0], function () {
       validateTextFields();
@@ -2208,6 +2267,7 @@
         }
         form.elements.note.value = personal;
       }
+      items.clearUndo();
       storePlan = null;
       draftLastSignature = "";
       return true;
@@ -2598,6 +2658,7 @@
           var current = JSON.parse(window.sessionStorage.getItem(DRAFT_KEY));
           if (!current || Number(current.savedAt) !== savedAt) return;
         } catch (error) { draftStorageUnavailable(); return; }
+        items.clearUndo();
         removeDraft();
         draftLastSavedAt = 0;
         // 只删除过期的存储副本，不突然擦除用户正在编辑的表单。
@@ -3516,6 +3577,7 @@
     }
 
     function completeSubmission(message, submittedContentKey, statusCode, startedAt, requestId, submissionId) {
+      items.clearUndo();
       var hasNewEdits = Boolean(submittedContentKey && contentKey() !== submittedContentKey);
       if (!hasNewEdits) {
         storePlan = null;
@@ -3651,6 +3713,7 @@
       if (summaryError && summaryError.textContent !== feedback) summaryError.textContent = feedback;
     }
     function completeReferenceLink() {
+      if (referenceLayout.moving) return;
       var value = referenceField.value;
       var completed = completedReference(value);
       if (completed !== value && !referenceError(completed)) {
@@ -4041,6 +4104,7 @@
         next.detached = !!storePlan.detached;
         if (storePlan.parked) next.parked = storePlan.parked;
         if (omittedProducts.has(storePlan)) omittedProducts.set(next,omittedProducts.get(storePlan));
+        items.clearUndo();
         storePlan = next;
         if (selection) items.restore(pickLines(next).concat(selection.other),items.overall(),true);
         form.elements.note.value = text;
@@ -4156,6 +4220,7 @@
           var source = localizedPlan(plan);
           storePlan = source && source.product === plan.product && source.note === plan.note && source.quantity === plan.quantity ? source : null;
           if (plan.picks !== undefined && !storePlan) { finish(false); return; }
+          items.clearUndo();
           form.elements.product.value = plan.product;
           form.elements.quantity.value = plan.quantity;
           form.elements.note.value = plan.note;

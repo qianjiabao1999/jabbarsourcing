@@ -12,7 +12,7 @@ const output=join(root,'assets/store-planner');
 const read=p=>readFile(join(src,p),'utf8');
 const pkg=JSON.parse(await read('../../package.json'));
 const origin='https://www.jabbarsourcing.com';
-const version='studio-20261228a';
+const version='studio-20261228b';
 const codes=['zh','en','es','ar','fr','pt','ru','de','it','tr'];
 const languages=['中文','English','Español','العربية','Français','Português','Русский','Deutsch','Italiano','Türkçe'];
 const home=l=>l==='zh'?'/':'/'+l+'/';
@@ -42,8 +42,9 @@ for(const [key,...row] of rows){
 const workerPath=join(root,'assets/calculator-order-worker.js');
 const worker=await readFile(workerPath,'utf8');
 const stockKeys=['modelCode','modelType','stockGoods','plannedQty','stockOrder','stockSample','stockRackCount',
- 'stockSummary','stockFixtures','stockByRack','stockLevelsList','stockMap','stockNotes'];
+ 'stockSummary','stockFixtures','stockByRack','stockLevelsList','stockMap','stockNotes','reserveTill','checkout','endAccessory','stockReview'];
 const columns=Object.fromEntries(stockKeys.map(key=>[key,messages.map(t=>t[key])]));
+columns.fixtureSize=messages.map(t=>t.dimensions+' (mm)');
 const marker=/  var STOCK_LABELS = [\s\S]*?; \/\/ stock-labels/;
 assert(marker.test(worker));
 const updated=worker.replace(marker,()=> '  var STOCK_LABELS = '+JSON.stringify(columns,null,2).replaceAll('\n','\n  ')+'; // stock-labels');

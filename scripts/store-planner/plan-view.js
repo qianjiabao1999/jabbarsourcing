@@ -43,6 +43,16 @@ export function planView(canvas,getMap,getModel,paint,inspect,clearIssue=()=>{})
   adjust(center(),Math.max(3,54/getMap().s),getMap().to(r.c));
   canvas.setAttribute('aria-label',title(r));
  }
+ function resume(rack,zoom,offset){
+  reset();
+  const c=center(),scale=getMap()?.s;
+  if(!scale)return;
+  if(rack){
+   view.selection=rack.id;
+   canvas.setAttribute('aria-label',title(rack));
+  }
+  adjust(c,zoom,minus(c,mul(offset,scale/zoom)));
+ }
  const title=r=>r.type==='counter'?uiText.checkout:[
   '#'+rackNumber(getModel(),r.id),r.drawing?drawnName(r):r.fixture?fixtures[r.fixture].name:base(r.exhibit||r.type).name,CATS[r.cat].name
  ].join(' · ');
@@ -85,7 +95,7 @@ export function planView(canvas,getMap,getModel,paint,inspect,clearIssue=()=>{})
   }else return;
   e.preventDefault();
  };
- return {view,reset,locate,focusRack,zoom:factor=>adjust(center(),factor)};
+ return {view,reset,locate,focusRack,resume,zoom:factor=>adjust(center(),factor)};
 }
 
 // 两张平面图共用触点、双指缩放和滚轮逻辑，不共用缩放与选中状态。

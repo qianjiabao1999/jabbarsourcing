@@ -6,6 +6,14 @@ import {CATS} from './plan.js';
 import {base} from './models.js';
 import {drawnName} from './drawn-layout.js';
 
+// 键盘浏览不切换镜头，也不让浏览器把整个预览滚出视口。
+export function revealSpot(button){
+ const rail=button?.parentElement;
+ if(!rail||rail.hidden||!rail.clientWidth)return;
+ const b=button.getBoundingClientRect(),r=rail.getBoundingClientRect();
+ if(b.left<r.left-1||b.right>r.right+1)rail.scrollLeft+=(b.left+b.right-r.left-r.right)/2;
+}
+
 // 小地图与备货清单共用柜号、几何边界、原图坐标和投影，不重排柜位。
 export function navigation(get,jump){
  const $=id=>document.getElementById(id);
@@ -108,12 +116,10 @@ export function navigation(get,jump){
   more.dataset.end=String(end);
   more.firstElementChild.style.transform=end!==rtl?'rotate(180deg)':'';
  }
+ spots.addEventListener('focusin',e=>revealSpot(e.target));
  new ResizeObserver(()=>{
   position();
-  const active=spots.querySelector('button[aria-pressed=true]');
-  if(!active||spots.hidden)return;
-  const b=active.getBoundingClientRect(),r=spots.getBoundingClientRect();
-  if(b.left<r.left||b.right>r.right)spots.scrollLeft+=(b.left+b.right-r.left-r.right)/2;
+  revealSpot(spots.querySelector('button:focus-visible')||spots.querySelector('button[aria-pressed=true]'));
  }).observe(spots);
  spots.addEventListener('scroll',position,{passive:true});
  more.onclick=()=>{

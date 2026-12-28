@@ -33,7 +33,7 @@ function cell(row,i,value,style){
   '<c'+attr+' t="inlineStr"><is><t xml:space="preserve">'+esc(value)+'</t></is></c>';
 }
 
-function sheet({name,headers,widths,rows=[],input=0,alert=-1,hint,image},context){
+function sheet({name,headers,widths,rows=[],input=0,alert=-1,readOnlyRow=-1,hint,image},context){
  const last=col(widths.length-1),n=rows.length+4;
  const rtl=document.dir==='rtl'?' rightToLeft="1"':'';
  const row=(r,h,data)=>'<row r="'+r+'" ht="'+h+'" customHeight="1">'+data+'</row>';
@@ -45,7 +45,7 @@ function sheet({name,headers,widths,rows=[],input=0,alert=-1,hint,image},context
   const height=Math.min(330,Math.max(26,...values.map((v,i)=>typeof v==='string'?
    Math.ceil((v.replace(/[^\x00-\x7F]/g,'xx').length+1)/Math.max(8,widths[i]-3))*16+6:0)));
   return row(j+5,height,values.map((v,i)=>cell(j+5,i,v,
-   i>=widths.length-input?5:i===alert&&v?6:j%2?4:0)).join(''));
+   j===readOnlyRow?4:i>=widths.length-input?5:i===alert&&v?6:j%2?4:0)).join(''));
  }).join('');
  return xml('<worksheet xmlns="'+sheetNS+'" xmlns:r="'+rel+'"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>'+
   '<sheetViews><sheetView workbookViewId="0" showGridLines="0"'+rtl+'>'+freeze+'</sheetView></sheetViews>'+

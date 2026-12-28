@@ -13256,6 +13256,7 @@ main > #team.team {
   font-weight: 550;
   color: var(--ink-body);
 }
+.stamp-brief { display: none; }
 .sourcing-offer {
   display: block;
   margin-block: 24px 32px;
@@ -13288,15 +13289,27 @@ main > #team.team {
   margin: 18px 0 0;
   padding: 0;
   list-style: none;
-  color: var(--brand-teal);
+  color: var(--ink-body);
   font-size: 16px;
-  font-weight: 650;
+  font-weight: 550;
   line-height: 1.5;
 }
 .sourcing-categories li {
+  display: flex;
+  align-items: baseline;
+  gap: .6em;
   min-width: 0;
   padding-block: 8px;
-  border-bottom: 1px solid var(--line);
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
+.sourcing-categories li::before {
+  content: "";
+  flex: 0 0 .35em;
+  height: .35em;
+  border-radius: 50%;
+  background: var(--ink-muted-strong);
+  transform: translateY(-.14em);
 }
 .sourcing-deliverables {
   display: grid;
@@ -13683,6 +13696,20 @@ main > #team .section-heading h2 {
     font-size: 13px;
     font-weight: 500;
   }
+  .stamp-full { display: none; }
+  .stamp-brief { display: inline; }
+  .stamp-brief bdi { white-space: nowrap; }
+}
+@media (max-width: 379px) {
+  .home-hero-compact .stamp-row { display: grid; gap: 8px; }
+  .home-hero-compact .stamp-item {
+    grid-template-columns: minmax(100px, 38%) minmax(0, 1fr);
+    gap: 12px;
+    align-items: center;
+    text-align: start;
+  }
+  .home-hero-compact .stamp { width: 100%; padding-inline: 4px; font-size: 11px; }
+  .home-hero-compact .stamp-note { justify-self: start; }
 }
 @media (max-width: 430px) {
   .inquiry-form,

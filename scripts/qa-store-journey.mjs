@@ -215,7 +215,32 @@ export async function selectionCases(browser,base){
    await entry.waitFor();
    const total=await p.textContent('#count-total');
    assert.match(total,/3241/);
+   // 外屏重叠分区仍有布局尺寸，不能让 Tab 卡在隐藏的针脚前。
+   await p.setViewportSize({width:318,height:720});
+   await p.click('#expand');await p.waitForSelector('#zone-more');
+   await p.focus('#expand');
+   const reached=new Set();
+   for(let i=0;i<30;i++){
+    await p.keyboard.press('Tab');
+    const id=await p.evaluate(()=>document.activeElement.id);
+    reached.add(id);
+    if(id==='expand')break;
+   }
+   for(const id of ['zoom-in','jump-open','zone-more','expand'])assert(reached.has(id),'全屏必须能到达 '+id);
+   await p.focus('#zoom-in');await p.keyboard.press('Shift+Tab');
+   assert(await p.evaluate(()=>document.activeElement.matches('#zone-guide button')));
+   await p.keyboard.press('Tab');assert(await p.locator('#zoom-in:focus').count());
+   await p.setViewportSize({width:390,height:844});
    await entry.click();await p.waitForSelector('#preview[data-mode=inside]');
+   const spot=i=>p.locator('#spots [data-spot="'+i+'"]');
+   await spot(0).focus();await p.keyboard.press('Tab');
+   await p.waitForFunction(()=>{
+    const el=document.activeElement,r=el.getBoundingClientRect(),rail=document.querySelector('#spots').getBoundingClientRect();
+    return el.dataset.spot==='1'&&r.left>=rail.left-1&&r.right<=rail.right+1&&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+   });
+   assert.equal(await spot(0).getAttribute('aria-pressed'),'true','只浏览焦点不应切换机位');
+   await p.keyboard.press('Enter');assert.equal(await spot(1).getAttribute('aria-pressed'),'true');
+   await p.keyboard.press('Escape');
    await p.click('#whole-store');await entry.waitFor();
    const pin=p.locator('#zone-guide button:not([data-zone=entry]):visible').first();
    const number=(await pin.getAttribute('title')).split('#')[1],cat=await pin.getAttribute('data-zone');
@@ -251,8 +276,22 @@ export async function selectionCases(browser,base){
    await p.click('#shelf [data-close]');await p.click('#stock-map [data-close]');
    assert.equal(await p.textContent('#zone-current bdi'),'#'+number,'取消调整后不能偷换镜头柜号');
    await chooseOther();await p.click('#number-locate');
+   await p.waitForFunction(()=>document.querySelector('#draft-open').textContent===JSON.parse(document.querySelector('#messages').textContent).draftReady);
+   await p.reload();await p.waitForSelector('#preview[data-mode=plan] #flat');
+   assert((await p.getAttribute('#flat','aria-label')).startsWith('#'+other+' '),'刷新应保留平面柜号，切换后仍须定位对应近景');
    await p.click('[data-view=orbit]');await p.waitForSelector('#zone-current');
    await p.waitForFunction(no=>document.querySelector('#zone-current bdi').textContent==='#'+no,other);
+   const restored=async()=>{
+    await p.waitForFunction(()=>!document.querySelector('main').inert&&document.querySelector('#loading').hidden);
+    await p.waitForSelector('#zone-current');
+    assert.equal(await p.textContent('#zone-current bdi'),'#'+other,'仅同一草稿的原版本续接近景柜号');
+   };
+   await p.waitForFunction(()=>document.querySelector('#draft-open').textContent===JSON.parse(document.querySelector('#messages').textContent).draftReady);
+   await p.reload();await restored();
+   for(const [locale,path] of [['ar','/ar/'],['zh','/']]){
+    await Promise.all([p.waitForURL(base+path+'store-planner/'),p.selectOption('header .locale',locale)]);
+    await restored();
+   }
    await p.click('#whole-store');await entry.waitFor();
    assert(await p.isHidden('#zone-current'));
    assert.equal(await p.getAttribute('#overlay-btn','aria-pressed'),'true');

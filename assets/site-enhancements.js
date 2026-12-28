@@ -1037,6 +1037,14 @@
     var menus = [languageMenu, mobileMenu].filter(Boolean);
     if (!menus.length) return;
 
+    var panel = languageMenu?.querySelector(".language-options");
+    if (panel && window.ResizeObserver) new ResizeObserver(function () {
+      var option = panel.querySelector("a:focus");
+      if (!languageMenu.open || !option) return;
+      var item = option.getBoundingClientRect(), box = panel.getBoundingClientRect();
+      panel.scrollTop += Math.min(0, item.top - box.top - 4) || Math.max(0, item.bottom - box.bottom + 4);
+    }).observe(panel);
+
     function setMenuOpen(menu, open, restoreFocus) {
       var summary = menu.querySelector("summary");
       if (!summary) return;

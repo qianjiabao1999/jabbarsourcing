@@ -53,6 +53,30 @@ async function sectionPosition(page, id) {
   }, id);
 }
 
+async function checkLanguageFocusAfterResize(page, engine, scope, viewport) {
+  const menu = page.locator(".site-nav-language");
+  const trigger = menu.locator("summary");
+  const options = menu.locator(".language-options a");
+  await trigger.click();
+  await options.nth(-2).focus();
+  // WebKit 的普通 Tab 可能跳过链接并关闭菜单，Option+Tab 可显式访问链接。
+  await page.keyboard.press(engine === "WebKit" ? "Alt+Tab" : "Tab");
+  // 不让 Playwright 替页面滚动选项；直接验证原键盘焦点和命中位置。
+  const visible = () => options.last().evaluate(a => {
+    const item = a.getBoundingClientRect(), list = a.parentElement.getBoundingClientRect();
+    return a === document.activeElement && item.top >= list.top + 2 && item.bottom <= Math.min(list.bottom, innerHeight) - 2
+      && a.contains(document.elementFromPoint(item.left + item.width / 2, item.top + item.height / 2));
+  });
+  assert(await visible(), scope + ": 缩窗前最后一种语言应有键盘焦点");
+  const width = page.viewportSize().width, y = await page.evaluate(() => scrollY);
+  await page.setViewportSize(viewport);
+  await waitForScrollSettled(page, scope + "/language-resize");
+  assert(await visible(), scope + ": 可用高度缩短后，当前语言选项仍应完整可见且可点");
+  if (viewport.width === width) assert(Math.abs(await page.evaluate(() => scrollY) - y) <= 1, scope + ": 只滚动语言列表");
+  await page.keyboard.press("Escape");
+  assert(await trigger.evaluate(el => !el.parentElement.open && document.activeElement === el), scope + ": Esc 还原语言焦点");
+}
+
 async function mobileQuoteFocusChecks(browser, engine, locale, width) {
   const context = await contextFor(browser, width, {
     viewport: { width, height: width === 320 ? 568 : 844 },
@@ -108,6 +132,7 @@ async function mobileQuoteFocusChecks(browser, engine, locale, width) {
     assert(after.focused && after.focusVisible, `${scope}: 必须用键盘聚焦正文报价卡 ${JSON.stringify(after)}`);
     assert(after.top >= after.headerBottom + 8 && after.bottom <= after.viewport && after.hit,
       `${scope}: 聚焦的报价卡必须完整移到吸顶导航下方 ${JSON.stringify(after)}`);
+    if (width === 390) await checkLanguageFocusAfterResize(page, engine, scope, {width:844,height:390});
   } finally { await context.close(); }
 }
 
@@ -198,8 +223,22 @@ async function homeChecks(browser, engine, locale, width) {
     await page.goto(BASE_URL + homePath(locale), { waitUntil: "domcontentloaded" });
     await page.locator(".faq-quick-tag").first().waitFor({ state: "attached" });
     const photo = page.locator(".hero-site-photo img");
+    const services=await page.locator(".sourcing-categories").evaluate(list=>{
+      const link=document.querySelector(".sourcing-fee-note a");
+      return list.children.length===6&&[...list.children].every(item=>
+        getComputedStyle(item).color!==getComputedStyle(link).color&&item.scrollWidth<=item.clientWidth+1)&&
+        getComputedStyle(link).textDecorationLine.includes("underline");
+    });
+    assert(services,scope+": 品类说明不溢出且与收费入口有视觉区分");
     if (width <= 390) {
       await assertMobileNavigation(page, scope, width);
+      await page.evaluate(()=>document.fonts.ready);
+      const notes=await page.locator(".stamp-note").evaluateAll(list=>list.map(n=>{
+        const r=n.getBoundingClientRect(),line=parseFloat(getComputedStyle(n).lineHeight);
+        return n.querySelector(".stamp-brief").getClientRects().length>0&&
+          !n.querySelector(".stamp-full").getClientRects().length&&r.height<=line*3+1&&n.scrollWidth<=n.clientWidth+1;
+      }));
+      assert.deepEqual(notes,[true,true,true],scope+": 手机标章保留简短且完整的三条说明");
       if (locale === "ar" && width === 320) {
         const social = page.locator('.phone-chapters a[href="#social-accounts"]');
         // 模拟备用字形增高，横向栏不能溢出或遮挡同排报价。
@@ -470,6 +509,50 @@ async function languageChecks(browser, engine, width) {
       assert(position.top<=position.line && position.bottom>position.line,`${engine}/${width}: 换语前确实在评价正文 ${JSON.stringify(position)}`);
       await page.locator(".site-nav-language > summary").click();
       await follow(page, () => page.locator('.site-nav-language a[lang="ar"]').click(), width<=767?"/ar/#reviews":"/ar/", "同文档未知锚点换语");
+    });
+    if (width === 1440) await fresh("/#faq-item-8", async page => {
+      const scope = `${engine}/${width}/desktop-faq`;
+      await page.waitForFunction(() => {
+        const answer = document.querySelector("#faq-item-8[open]:not([hidden])");
+        const rect = answer?.getBoundingClientRect();
+        return rect && rect.bottom > document.querySelector(".site-nav").getBoundingClientRect().bottom && rect.top < innerHeight;
+      });
+      await waitForScrollSettled(page, scope);
+      await page.locator(".site-nav-language > summary").click();
+      await follow(page, () => page.locator('.site-nav-language a[lang="en"]').click(), "/en/#faq-item-8", "保留正在阅读的问答编号");
+      await page.locator("#faq-item-8[open]:not([hidden])").waitFor({state:"visible"});
+    });
+    if (width === 1440) await fresh("/en/?test_sensitive=sample", async page => {
+      const scope = `${engine}/${width}/desktop-language`;
+      await page.waitForLoadState("load");
+      await page.evaluate(() => document.fonts.ready);
+      await page.locator('.site-nav-links a[href="#how-it-works"]').click();
+      await page.waitForFunction(() => {
+        const heading = document.querySelector("#how-it-works h2").getBoundingClientRect();
+        return location.hash === "#how-it-works" && heading.top >= document.querySelector(".site-nav").getBoundingClientRect().bottom && heading.bottom <= innerHeight;
+      });
+      await waitForScrollSettled(page, scope + "/flow");
+      const delta = await page.evaluate(() => {
+        const reviews = document.querySelector("#reviews").getBoundingClientRect();
+        return Math.round(reviews.top - document.querySelector(".site-nav").getBoundingClientRect().bottom + 130);
+      });
+      await page.mouse.move(width / 2, 440);
+      await page.mouse.wheel(0, delta);
+      await page.waitForFunction(() => {
+        const y = document.querySelector(".site-nav").getBoundingClientRect().bottom;
+        return document.querySelector("#how-it-works").getBoundingClientRect().bottom < y &&
+          document.elementFromPoint(innerWidth / 2, y + 70)?.closest("#reviews");
+      });
+      await waitForScrollSettled(page, scope + "/reviews");
+      assert.equal(new URL(page.url()).hash, "#how-it-works", scope + ": 滚读评价仍留有旧章节");
+      await page.locator(".site-nav-language > summary").click();
+      const option = page.locator('.site-nav-language a[lang="ar"]');
+      assert.equal(await option.getAttribute("href"), "/ar/#reviews", scope + ": 桌面换语应取实读章节，不复制旧位置与参数");
+      await follow(page, () => option.click(), "/ar/#reviews", "桌面滚读评价后换语");
+      await waitForScrollSettled(page, scope + "/arrival");
+      const title = await sectionPosition(page, "reviews");
+      assert(title.top >= title.headerBottom && title.bottom <= title.viewport, scope + ": 换语后实际看到评价");
+      await checkLanguageFocusAfterResize(page, engine, scope, {width,height:388});
     });
   } finally {
     await context.close();

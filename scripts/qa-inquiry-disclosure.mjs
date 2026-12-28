@@ -190,6 +190,25 @@ async function verifyIn(engineName, engine) {
         if (width === 360) await page.emulateMedia({ reducedMotion: "reduce" });
         await reference.fill(bare);
         assert.equal(await reference.inputValue(), bare, `${scope}: typing must not move the caret by rewriting the URL`);
+        if (width === 360) {
+          // 折屏重排会移动原输入框；这不是买家完成编辑，不能补协议或把光标推到末尾。
+          const at = bare.indexOf("tea-cup");
+          const selection = () => reference.evaluate(el => [el.selectionStart, el.selectionEnd, el.selectionDirection]);
+          await reference.evaluate((el, pos) => el.setSelectionRange(pos, pos), at);
+          await page.setViewportSize({ width: 788, height: 800 });
+          await page.waitForFunction(() => document.activeElement?.name === "referenceUrl" && !document.activeElement.closest("details"));
+          assert.equal(await reference.inputValue(), bare, scope + ": 展开时保留未补协议的网址");
+          assert.deepEqual((await selection()).slice(0, 2), [at, at], scope + ": 展开时保留光标");
+          await page.keyboard.insertText("XX");
+          assert.equal(await reference.inputValue(), bare.replace("tea-cup", "XXtea-cup"));
+          await reference.evaluate((el, pos) => el.setSelectionRange(pos, pos + 2, "backward"), at);
+          const selected = await selection();
+          await page.setViewportSize({ width, height: 800 });
+          await page.waitForFunction(() => document.activeElement?.name === "referenceUrl" && document.activeElement.closest("details[open]"));
+          assert.deepEqual(await selection(), selected, scope + ": 折回时保留选区和选择方向");
+          await page.keyboard.press("Backspace");
+          assert.equal(await reference.inputValue(), bare, scope + ": 删除选区只移除刚插入的内容");
+        }
         await reference.press("Tab");
         assert.equal(await reference.inputValue(), completed, `${scope}: committed www address should gain HTTPS`);
         assert.equal(await reference.evaluate(field => field.validity.valid), true);
