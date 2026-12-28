@@ -14,8 +14,8 @@
   };
 
   memo.followHome = (pick) => {
-    let view = layout(), enabled = active(), anchor, frame, moving, fixed;
-    let entry;
+    let view = layout(), enabled = active(), anchor, frame, moving, fixed, entry;
+
     function record() {
       if (!entry) return;
       entry.view = view;
@@ -27,7 +27,14 @@
     }
     const pending = () => anchor?.until > performance.now();
     if (window.jabbarMapReading) window.jabbarMapReading.pending = () => pending() || current()?.id === "store-network";
-    const moved = () => fixed != null && Math.abs(scrollY - fixed) > 1;
+    function moved() {
+      if (fixed == null || Math.abs(scrollY - fixed) <= 1) return false;
+      // WebKit 回填旧坐标，标题被挡才继续对齐。
+      if (!moving || !anchor.el.matches(".faq-item[open]:not([hidden])")) return true;
+      const title = anchor.el.querySelector("summary").getBoundingClientRect();
+      const top = header.getBoundingClientRect().bottom;
+      return title.top >= top || title.bottom <= top;
+    }
     function choose(el) {
       stop();
       const panel = document.querySelector("#jabbar-analytics-consent[hidden]");
@@ -42,7 +49,6 @@
       if (window.jabbarMapReading?.()) {
         el = document.querySelector(".locator-viewport");
         const rect = el.getBoundingClientRect(), mid = rect.top + rect.height / 2;
-        // 地图自行对齐，列表按中线定位。
         if (mid >= header.getBoundingClientRect().bottom + 8 && mid < innerHeight) {
           if (entry) entry.anchor = {el, map:true};
           return;
@@ -105,7 +111,6 @@
     function refresh() {
       if (layout() !== view) return schedule();
       if (moved()) stop();
-      // 首访提示打断跳转时续接一次。
       if (pending() && anchor.panel && !anchor.panel.hidden) {
         anchor.panel = null;
         if (location.hash === "#" + anchor.el.id) anchor.el.scrollIntoView({behavior:"instant"});
@@ -123,7 +128,6 @@
       addEventListener(event, e => {
         if ((event === "pointerdown" || event === "touchstart") && e.target.closest?.(".phone-quote,.site-nav-language,a[href^='#']")) return;
         stop();
-        // 手动滚动只采样。
         if (event !== "pagehide") schedule();
       }, {passive:true, capture:true});
     }

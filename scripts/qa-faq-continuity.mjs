@@ -86,6 +86,10 @@ async function test(b, l) {
     };
     await p.goto(home+"#faq"); await ready(p); await readAt(p,"faq");
     await visitMap("qichun","faq");
+    // 旧页提示已展开，后退时新页仍未展开；WebKit 会在 pageshow 后回填旧滚动位置。
+    const delayed = b.browserType().name() === "webkit" && l === "zh" &&
+      ["localhost", "127.0.0.1", "[::1]"].includes(new URL(base).hostname);
+    if (delayed) await p.locator("#jabbar-analytics-consent").waitFor({state:"visible"});
     await p.locator('[aria-controls="'+target+'"]').tap(); await readAt(p,target);
     await menu.locator("summary").tap(); await lang.tap(); await p.waitForURL(base+root(next)+"#"+target);
     await ready(p); await readAt(p,target);
@@ -98,6 +102,16 @@ async function test(b, l) {
       await p[operation](); await p.waitForURL(url);
       if (id) { await ready(p); await readAt(p,id); }
       else assert.equal(await back.getAttribute("href"),"../#"+second);
+      if (delayed && id === target && url === home+"#faq") {
+        const card = p.locator("#"+target);
+        await waitForStableTarget(card, "首访提示展开后的问答后退");
+        await readAt(p,target);
+        assert(await card.evaluate(el => {
+          const title = el.querySelector("summary"), r = title.getBoundingClientRect();
+          return r.top >= document.querySelector(".site-nav").getBoundingClientRect().bottom - 1 &&
+            title.contains(document.elementFromPoint(r.left+r.width/2, r.top+r.height/2));
+        }), "后退后问答标题被挡住");
+      }
     }
 
     // 模拟深链定位期间尚在服务区的中间帧，没有用户滚动时应保留明确的 FAQ 目标。
