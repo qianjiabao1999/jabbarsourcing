@@ -2,6 +2,7 @@
   {"id":"luanda","group":"ao","name":"Luanda","at":[13.23432,-8.83682],"dir":[1,1],"region":"luandaProvince"},
   {"id":"kano","group":"ng","name":"Kano","at":[8.51672,12.00012],"dir":[-1,0],"region":"kanoState"},
   {"id":"tbilisi","group":"ge","name":"Tbilisi","at":[44.82628,41.68303],"dir":[1,-1],"branch":"capital"},
+  {"id":"antananarivo","group":"mg","name":"Antananarivo","at":[47.53343,-18.90124],"dir":[1,1],"region":"analamanga","branch":"capital"},
   {"id":"guangde","group":"cn-ah","name":"Guangde","at":[119.4154,30.8791],"dir":[-1,-1],"city":"xuancheng"},
   {"id":"yiwu","group":"cn-zj","name":"Yiwu","at":[120.07028,29.30306],"dir":[1,1],"city":"jinhua"},
   {"id":"hanchuan","group":"cn-hb","name":"Hanchuan","at":[113.76667,30.65],"dir":[-1,-1],"city":"xiaogan"},

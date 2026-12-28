@@ -10,6 +10,7 @@ XLSX.utils.book_append_sheet(
   XLSX.utils.aoa_to_sheet([
     ["商品名称", "数量", "总重量（kg）", "总体积（m³）"],
     ["Box A", 65, 1200, 65],
+    ...Array.from({length:9},(_,i)=>["Box "+(i+2),i+1,25,0.1]),
   ]),
   "Order",
 );
@@ -103,6 +104,16 @@ async function exercise(browser, lang) {
     }, selectors);
     assert.deepEqual(bad, [], lang + " 控件应完整显示在单个屏幕内");
   }
+  const visibleField = (selector) => page.waitForFunction((key) => {
+    const n = document.querySelector(key);
+    if (!n || n !== document.activeElement) return false;
+    const r = n.getBoundingClientRect(), nav = document.querySelector("header.site-nav");
+    const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return r.top >= Math.max(0,nav?.getBoundingClientRect().bottom || 0) - 1 && r.bottom <= innerHeight + 1 &&
+      (hit === n || n.matches("button") && n.contains(hit)) &&
+      (!window.viewport?.segments?.length || window.viewport.segments.some(p =>
+        r.top >= p.top-1 && r.bottom <= p.bottom+1 && r.left >= p.left-1 && r.right <= p.right+1));
+  }, selector);
   async function quoteRight() {
     const align = await page.evaluate(() => {
       const q = [...document.querySelectorAll(".phone-quote,.site-nav-quote-action")].find((n) => n.offsetWidth);
@@ -232,6 +243,17 @@ async function exercise(browser, lang) {
     await pose(open);
     assert.equal(await page.inputValue("#qty"), "25");
     assert.equal(await page.textContent("[data-total-cbm]"), total);
+    // 模拟小屏横放时键盘缩小布局视口；聚焦字段不能被吸顶栏夹在屏外。
+    await pose([568,320]);
+    await page.locator("#qty").evaluate(n => {
+      n.scrollIntoView({block:"center",behavior:"instant"});
+      n.focus({preventScroll:true});
+    });
+    await pose([568,154]);
+    await visibleField("#qty");
+    assert.equal(await page.inputValue("#qty"),"25");
+    await page.locator("#qty").blur();
+    assert.equal(await page.locator("header.site-nav[data-input-room]").count(),0);
     await pose(book);
     await page.click('[data-calculator-mode="excel"]');
     await separated(['[data-calculator-mode="quick"]', '[data-calculator-mode="excel"]']);
@@ -250,6 +272,17 @@ async function exercise(browser, lang) {
       await page.click("[data-order-apply]");
     }
     await page.click("[data-order-items]");
+    const boxes = page.locator(".order-item-line input");
+    assert.equal(await boxes.count(),10);
+    const lastBox = ".order-item-line:last-child input";
+    await boxes.last().check();
+    await boxes.last().focus();
+    for (const size of [cover,book,table,wide,cover]) {
+      await pose(size);
+      await visibleField(lastBox);
+      assert(await boxes.last().isChecked(), lang+" 换屏时第十款应保留勾选");
+    }
+    await page.locator(".order-item-line input:checked").evaluateAll(nodes => nodes.forEach(n=>n.click()));
     await page.locator(".order-item-line input").first().check();
     await pose(cover);
     await pose(book);
@@ -263,7 +296,28 @@ async function exercise(browser, lang) {
     await page.waitForURL(path + "inquiry/");
     await page.waitForSelector('[data-direct-inquiry-ready="true"]');
     assert.equal(await page.inputValue('input[name="product"]'), "Box A");
-    assert.equal(await page.inputValue('input[name="quantity"]'), "65");
+    const quantity = 'input[name="quantity"]';
+    assert.equal(await page.inputValue(quantity), "65");
+    await pose([568,320]);
+    await page.locator(quantity).evaluate(n => {
+      n.scrollIntoView({block:"center",behavior:"instant"});
+      n.focus({preventScroll:true});
+    });
+    await pose([568,154]);
+    await visibleField(quantity);
+    // 手动滚动后地址栏高度变化，不得把页面强行拉回仍有焦点的输入框。
+    const manualY = await page.evaluate(() => {
+      window.dispatchEvent(new Event("touchmove"));
+      window.scrollBy({top:-85,behavior:"instant"});
+      const y = scrollY;
+      visualViewport.dispatchEvent(new Event("resize"));
+      return y;
+    });
+    await settle(page);
+    await settle(page);
+    assert(Math.abs(await page.evaluate(() => scrollY) - manualY) <= 1, lang+" 询价应保留手动滚动");
+    assert(await page.locator(quantity).evaluate(n=>n===document.activeElement));
+    await page.locator(quantity).blur();
     await pose(cover);
     const product = 'input[name="product"]',
       contact = 'input[name="contact"]';
@@ -291,13 +345,6 @@ async function exercise(browser, lang) {
     assert(crosses, lang + " 避让前输入框需位于折痕");
     await settle(page);
     await separated([".inquiry-additional-fields textarea"]);
-    const visibleField = (selector) => page.waitForFunction((key) => {
-      const n = document.querySelector(key);
-      if (n !== document.activeElement) return false;
-      const r = n.getBoundingClientRect();
-      return r.top >= 0 && r.bottom <= innerHeight + 1 &&
-        document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === n;
-    }, selector);
     const note = "textarea[name=note]";
     await page.fill(note, "Sample ".repeat(32));
     for (const size of [[318, 756], [883, 644], cover]) {
@@ -315,6 +362,17 @@ async function exercise(browser, lang) {
     await pose(cover);
     assert.equal(await page.inputValue(product), "QA");
     assert.equal(await page.inputValue(contact), "qa@example.invalid");
+    await page.click(".inquiry-product-add");
+    await page.fill("[data-item-field=product]","Second fixture");
+    await page.click(".inquiry-item-remove");
+    const undo = ".inquiry-item-undo";
+    for (const size of [book,table,wide,cover]) {
+      await pose(size);
+      await visibleField(undo);
+      assert(await page.locator(undo+" .undo-countdown").innerText());
+    }
+    await page.keyboard.press("Enter");
+    assert.equal(await page.inputValue("[data-item-field=product]"),"Second fixture");
     // 重置仅限本用例的本机标签页，避免把合成联系人与下一份报价合并。
     await page.evaluate(() => sessionStorage.clear());
     await page.goto(path + "store-planner/");

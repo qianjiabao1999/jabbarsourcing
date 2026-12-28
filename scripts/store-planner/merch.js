@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {uiText} from './uiText.js';
 import {detailView} from './detail-view.js';
+import {distantGoods} from './distant-goods.js';
 import {realMeshes} from './fixtures.js';
 import {positions,showsHanging,hookRows,hooksPerRow} from './fixture-stock.js';
 import {classicSlots,decks,bay,adjacent as nextBay} from './classic-stock.js';
@@ -225,6 +226,7 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
  const detail=dense?(n<175&&liteFaces<8000000?1:0):n<100?2:n<240?1:0;
  const matrix=new T.Matrix4(),world=new T.Matrix4();
  const resources=new Set(),color=new T.Color();
+ const distant=software&&!archive&&!solo&&n>=900?distantGoods(resources):null;
  let parent=root,phase=0;
  const plane=(rot=0)=>new T.Matrix4().makeRotationY(-rot);
  function origin([x,z],U=[1,0],par=root){
@@ -238,8 +240,10 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
    if(mat!=='ao'&&mat!=='soft'&&mat!=='outdoor')archive({name:piece||mat,groupId,productId,phase,geometry:geo[g],material:mats[mat],matrix,c});
    return;
   }
-  const key=[parent.id,g,mat,phase,!!proxy].join('~');
-  if(!batches.has(key))batches.set(key,{parent,g,mat,phase,transforms:[],colors:[]});
+  const cell=distant&&phase===2&&['box','tube','orb'].includes(g)&&['matte','ceramic'].includes(mat)
+   ?distant.bin(parent,matrix.elements[12],matrix.elements[14]):null;
+  const key=[parent.id,g,mat,phase,!!proxy,cell?.key].join('~');
+  if(!batches.has(key))batches.set(key,{parent,g,mat,phase,cell,transforms:[],colors:[]});
   const b=batches.get(key);
   if(proxy)(b.items??=[]).push(proxy);
   const off=b.colors.length;
@@ -833,8 +837,10 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
   mesh.userData.step=b.phase;
   b.parent.add(mesh);
   if(b.items)level.register(mesh,b.items);
+  b.cell?.meshes.push(mesh);
  }
  batches.clear();
+ distant?.finish();
  return {
   root,pickables,counts,sampled,misses,ceiling,externalFaces,
   shortages:model.units.filter(r=>emptyLevels.has(r.id)).map(rack=>({rack,levels:[...emptyLevels.get(rack.id)]})),
@@ -848,8 +854,9 @@ export function decorate(scene,model,solo=null,archive=null,{compact=false,softw
      o.scale.y=Math.max(.001,f*f*(3-2*f));
     });
   },
-  cut(camera,interior){
+  cut(camera,interior,previewWidth){
    ceiling.visible=interior;
+   distant?.update(previewWidth&&buildProgress===1?camera:null,previewWidth);
    level?.refresh(camera,interior,buildProgress);
    const aim=new T.Vector3();camera.getWorldDirection(aim);
    for(const {group,V} of walls)group.visible=interior||dot(V,[aim.x,aim.z])<.0002;

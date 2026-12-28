@@ -474,7 +474,7 @@
     var narrow = window.matchMedia && window.matchMedia("(max-width: 767px)");
     if (!nav || !narrow) return;
 
-    var focusRevision = 0;
+    var focusRevision = 0, scrolledField;
     var viewport = window.visualViewport;
     var frame, settled, layout;
     function reviewList(field) {
@@ -482,7 +482,7 @@
     }
     // 换屏不一定触发 focusin。只对仍持有焦点的输入框或清单控件纠偏。
     function adjust(field) {
-      if (document.activeElement !== field || !field.isConnected || (viewport && viewport.scale !== 1)) return;
+      if (field === scrolledField || document.activeElement !== field || !field.isConnected || (viewport && viewport.scale !== 1)) return;
       var bounds = field.getBoundingClientRect();
       if (!bounds.width || !bounds.height) return;
       // 换栏后按钮可能仍在屏幕内，却被清单或侧栏裁掉。先做最小内滚动，再由下方逻辑避开导航和折缝。
@@ -498,7 +498,10 @@
           bounds = field.getBoundingClientRect();
         }
       }
-      var top = Math.max(nav.getBoundingClientRect().bottom, viewport ? viewport.offsetTop : 0) + 8;
+      var compact = matchMedia("(any-pointer:coarse)").matches && field.matches("input,textarea,select")
+        && (viewport?.height || innerHeight) < nav.offsetHeight + bounds.height + 16;
+      nav.toggleAttribute("data-input-room",compact);
+      var top = Math.max(compact ? 0 : nav.getBoundingClientRect().bottom, viewport ? viewport.offsetTop : 0) + 8;
       var bottom = (viewport ? viewport.offsetTop + viewport.height : window.innerHeight) - 8;
       var panes = window.viewport && window.viewport.segments;
       var bands = panes && panes.length === 2 && panes[1].top > 0
@@ -521,8 +524,9 @@
     function onResize() {
       cancel();
       var field = document.activeElement;
+      if (field === scrolledField) return;
       var list = reviewList(field);
-      if (!list && (!form.contains(field) || !field.matches("input,textarea,select"))) return;
+      if (!list && (!form.contains(field) || !field.matches("input,textarea,select,.inquiry-item-undo,.inquiry-item-remove,.inquiry-product-add,.inquiry-product-row > summary,[data-scope-action]"))) return;
       frame = window.requestAnimationFrame(function () {
         frame = window.requestAnimationFrame(function () { adjust(field); });
       });
@@ -538,13 +542,31 @@
     window.addEventListener("resize", onResize);
     if (viewport) viewport.addEventListener("resize", onResize);
     form.addEventListener("focusout", function (event) {
+      nav.removeAttribute("data-input-room");
       // 跨栏移动同一控件会短暂失焦；校正前仍须检查原控件确实持有焦点。
       if (!reviewList(event.target)) cancel();
     });
-    ["pointerdown", "touchmove", "wheel"].forEach(function (type) {
-      window.addEventListener(type, cancel, { passive:true });
+    // 手动滚动后，地址栏/键盘高度再变化也不能把人拉回；点回原字段或重新聚焦再跟随。
+    function releaseField() {
+      cancel();
+      var field = document.activeElement;
+      if (!form.contains(field) || !field.matches("input,textarea,select")) return;
+      ++focusRevision;
+      scrolledField = field;
+      nav.removeAttribute("data-input-room");
+    }
+    window.addEventListener("pointerdown", function (event) {
+      cancel();
+      if (event.target === scrolledField) scrolledField = null;
+    }, { passive:true });
+    ["touchmove", "wheel"].forEach(function (type) {
+      window.addEventListener(type, releaseField, { passive:true });
+    });
+    window.addEventListener("keydown", function (event) {
+      if (event.key === "PageUp" || event.key === "PageDown") releaseField();
     });
     form.addEventListener("focusin", function (event) {
+      scrolledField = null;
       var field = event.target;
       var revision = ++focusRevision;
       if (!narrow.matches) return;
@@ -750,14 +772,30 @@
     de:"Entfernen rückgängig machen", it:"Annulla rimozione", tr:"Silmeyi geri al"
   };
   var ITEM_UNDO_MS = 30000;
+  function validSheetNote(value) {
+    return typeof value === "string" && value.length <= 1500 && /^[^\r\n\0]+: [^\0\r]+$/.test(value) ? value : "";
+  }
+
   // 空的编辑占位行不是商品。数量单独填写也必须保留，留给买家补全。
   function hasProductData(row) {
     return [row?.product,row?.referenceUrl,row?.quantity].some(value => typeof value === "string" && value.trim());
   }
 
+  // 清空最后一个字段和点删除遵循同一备注归属规则。买家取消确认时保留刚才的字段。
+  function watchSheetRow(field, cleared) {
+    var previous = field.value;
+    function remember() { previous = field.value; }
+    field.addEventListener("focus",remember);
+    field.addEventListener("beforeinput",remember);
+    field.addEventListener("input",function () {
+      if (cleared() === false) field.value = previous;
+      remember();
+    });
+  }
+
   // 只在电脑和有足够空间的左右双页中共用侧栏，横向折缝继续用上下布局。
   var sideReviewQuery = "(min-width: 1024px), (horizontal-viewport-segments: 2) and (min-width: 640px) and (min-height: 620px)";
-  function productList(form, locale, urlError, completeUrl, tooLong, changed, getPlan) {
+  function productList(form, locale, urlError, completeUrl, tooLong, changed, getPlan, transferNotes) {
     var nav = REVIEW_NAV[locale] || REVIEW_NAV.en;
     var controls = ITEM_CONTROLS[locale] || ITEM_CONTROLS.en;
     var t = ITEM_LABELS[locale] || ITEM_LABELS.en;
@@ -1051,6 +1089,7 @@
 
     function rowValues(row) {
       return { product:row.product.value, referenceUrl:row.referenceUrl.value, quantity:row.quantity.value,
+        ...(row.sheetNote ? {sheetNote:row.sheetNote} : {}),
         ...(row.originPick ? { originPick:row.originPick } : {}) };
     }
     function values() {
@@ -1065,24 +1104,44 @@
     // 只在本页内存短暂保留上一条非空行。原节点已离开表单，不参与校验、草稿和发单。
     var undo = el("button","field-wide inquiry-keep-list inquiry-item-undo");
     undo.setAttribute("aria-controls",list.id);
-    var removed, undoTimer;
+    var removed, undoTimer, tick;
+    var countdown = el("span", "undo-countdown");
+    countdown.setAttribute("aria-hidden","true");
     function clearUndo() {
       window.clearTimeout(undoTimer);
+      window.clearInterval(tick);
       removed = null;
       undo.remove();
+    }
+    function updateCountdown() {
+      if (!removed) return;
+      var seconds = Math.max(0,Math.ceil((removed.expires-Date.now())/1000));
+      countdown.textContent = localCount(seconds,locale) + (locale === "zh" ? " 秒" : locale === "ar" ? " ث" : " s");
+    }
+    function expireUndo() {
+      if (!removed) return;
+      var focus = document.activeElement === undo;
+      var target = rows[removed.index] || rows[removed.index-1];
+      clearUndo();
+      if (focus) (target?.summary || add).focus();
     }
     function placeUndo() {
       if (!removed) return;
       // 满额时不挤掉新填内容，若腾出空位仍可在期限内恢复。
       if (add.disabled) { undo.remove(); return; }
-      undo.textContent = (UNDO_ITEM[locale] || UNDO_ITEM.en) + " · " + labelFor(removed.index);
+      undo.textContent = " " + (UNDO_ITEM[locale] || UNDO_ITEM.en) + " · " + labelFor(removed.index);
+      undo.prepend(countdown);
+      updateCountdown();
       if (rows.length) (rows[removed.index]?.box || add).before(undo);
       else tools.after(undo);
     }
     undo.addEventListener("click",function () {
       if (!removed || rows.length >= 9) return;
-      if (Date.now() >= removed.expires) { clearUndo(); return; }
+      if (Date.now() >= removed.expires) { expireUndo(); return; }
       var row = removed.row, index = removed.index;
+      // 撤销期间未修改的留言按原位置还原；若有新手写内容则保留并追加。
+      if (row.sheetNote && form.elements.note.value === removed.after) form.elements.note.value = removed.before;
+      else if (!transferNotes([row],true)) return;
       clearUndo();
       list.insertBefore(row.box, rows[index]?.box || null);
       rows.splice(index,0,row);
@@ -1160,7 +1219,7 @@
       var fieldset = el("details", "inquiry-product-row");
       fieldset.open = true;
       var row = {
-        originPick:value?.originPick,
+        originPick:value?.originPick, sheetNote:validSheetNote(value?.sheetNote),
         box:fieldset, legend:el("strong","inquiry-item-label"), remove:el("button","inquiry-item-remove", t[4]),
         feedback:el("small","inquiry-list-error"), summary:el("summary"),
         brief:el("bdi","inquiry-row-brief"), capacity:el("small","inquiry-capacity"),
@@ -1200,6 +1259,11 @@
         if (key === "quantity") input.placeholder = controls[5];
         caption.append(el("span","",t[{product:1,referenceUrl:2,quantity:3}[key]]),input);
         fields.appendChild(caption);
+        watchSheetRow(input,function () {
+          if (!row.sheetNote || hasProductData(rowValues(row))) return;
+          if (!transferNotes([row],false)) return false;
+          delete row.sheetNote;
+        });
         input.addEventListener("input",function () {
           validate(row, false);
           changed();
@@ -1219,12 +1283,13 @@
       });
       row.remove.addEventListener("click",function () {
         if (row.referenceUrl === blockedInput) clearPaste();
-        var i = rows.indexOf(row);
-        if (i < 0) return;
+        var i = rows.indexOf(row), before = form.elements.note.value;
+        if (i < 0 || !transferNotes([row],false)) return;
         if (hasProductData(rowValues(row))) {
           clearUndo();
-          removed = {row:row, index:i, expires:Date.now()+ITEM_UNDO_MS};
-          undoTimer = window.setTimeout(clearUndo,ITEM_UNDO_MS);
+          removed = {row:row, index:i, expires:Date.now()+ITEM_UNDO_MS, before:before, after:form.elements.note.value};
+          tick = window.setInterval(updateCountdown,1000);
+          undoTimer = window.setTimeout(expireUndo,ITEM_UNDO_MS);
         } else if (removed && i < removed.index) removed.index--;
         rows.splice(i,1);
         fieldset.remove();
@@ -1306,6 +1371,7 @@
     url.setAttribute("aria-describedby", [url.getAttribute("aria-describedby"), hint.id].filter(Boolean).join(" "));
     return {
       values:values, payload:payload, restore:restore, reviewEstimate:reviewEstimate, clearUndo:clearUndo,
+      noteRows:function () { return rows.filter(row => row.sheetNote); },
       clearFirstDetails:function () {
         if (blockedInput === url) clearPaste();
         url.value = qty.value = total.value = "";
@@ -1355,17 +1421,29 @@
     return photos;
   }
 
+  var SHEET_NOTE_COPY = {
+    zh:["替换时移除以下旧表备注，手写留言保留","新表明细和备注","也保留旧表备注","旧备注已修改或有重复。继续并保留这部分文字？取消可先编辑留言。"],
+    en:["Replacing removes these Excel notes, not personal text","New items and notes","Keep the old Excel notes too","A note was edited or duplicated. Continue and keep that text? Cancel to review the message."],
+    es:["Al sustituir se quitan estas notas de Excel, no tu mensaje","Nuevos artículos y notas","Conservar también las notas anteriores","Una nota se ha editado o duplicado. ¿Continuar y conservar ese texto? Cancela para revisar el mensaje."],
+    ar:["يزيل الاستبدال ملاحظات Excel هذه ويحفظ رسالتك","البنود والملاحظات الجديدة","الاحتفاظ بالملاحظات السابقة أيضًا","تم تعديل ملاحظة أو تكرارها. هل تريد المتابعة والاحتفاظ بهذا النص؟ ألغِ لمراجعة الرسالة."],
+    fr:["Le remplacement retire ces notes Excel, pas votre message","Nouveaux articles et notes","Conserver aussi les anciennes notes","Une note a été modifiée ou répétée. Continuer et garder ce texte ? Annulez pour vérifier le message."],
+    pt:["A substituição remove estas notas do Excel, não a sua mensagem","Novos artigos e notas","Manter também as notas anteriores","Uma nota foi alterada ou duplicada. Continuar e manter esse texto? Cancele para rever a mensagem."],
+    ru:["При замене удалятся эти заметки Excel, но не ваш текст","Новые товары и заметки","Также оставить старые заметки","Заметка изменена или повторяется. Продолжить и оставить этот текст? Отмените, чтобы проверить сообщение."],
+    de:["Beim Ersetzen entfallen diese Excel-Notizen, nicht Ihr eigener Text","Neue Artikel und Notizen","Alte Notizen ebenfalls behalten","Eine Notiz wurde geändert oder dupliziert. Fortfahren und diesen Text behalten? Zum Prüfen abbrechen."],
+    it:["La sostituzione elimina queste note Excel, non il tuo messaggio","Nuovi articoli e note","Conserva anche le vecchie note","Una nota è stata modificata o duplicata. Continuare mantenendo il testo? Annulla per verificare il messaggio."],
+    tr:["Değiştirirken bu Excel notları kaldırılır, kendi mesajınız korunur","Yeni ürünler ve notlar","Eski notları da koru","Bir not düzenlendi veya tekrarlandı. Metni koruyarak devam edilsin mi? Mesajı incelemek için iptal edin."]
+  };
   var IMPORT_OPTIONS = {
-    zh: ["从 Excel 导入 {n} 款商品？","已有询价草稿。追加或替换商品会移除原估算，联系方式和备注保留。请重新核对整单总量。","追加到清单","替换原商品","已导入 {n} 款商品，请核对后再提交。","未导入，请返回计算器核对商品和链接后重新选择。"],
-    en: ["Import {n} items from Excel?","You have a draft. Adding or replacing items removes its estimate but keeps contact details and notes. Check the overall quantity.","Add to list","Replace items","Imported {n} items. Check them before sending.","Nothing imported. Review the items and links in the calculator and select again."],
-    es: ["¿Importar {n} productos de Excel?","Hay un borrador. Añadir o sustituir productos quita la estimación, pero conserva el contacto y las notas. Revisa la cantidad total.","Añadir a la lista","Sustituir productos","Se importaron {n} productos. Revísalos antes de enviar.","No se importó nada. Revisa productos y enlaces en la calculadora y vuelve a elegir."],
-    ar: ["استيراد {n} من المنتجات من Excel؟","لديك مسودة. تؤدي الإضافة أو الاستبدال إلى إزالة التقدير مع الاحتفاظ ببيانات الاتصال والملاحظات. تحقق من الكمية الإجمالية.","إضافة إلى القائمة","استبدال المنتجات","تم استيراد {n} من المنتجات. راجعها قبل الإرسال.","لم يتم الاستيراد. راجع المنتجات والروابط في الحاسبة وأعد الاختيار."],
-    fr: ["Importer {n} articles depuis Excel ?","Un brouillon existe. Ajouter ou remplacer retire l’estimation, mais conserve les coordonnées et les notes. Vérifiez la quantité totale.","Ajouter à la liste","Remplacer les articles","{n} articles importés. Vérifiez-les avant l’envoi.","Aucun import. Vérifiez les articles et les liens dans le calculateur, puis réessayez."],
-    pt: ["Importar {n} produtos do Excel?","Já existe um rascunho. Adicionar ou substituir remove a estimativa, mas mantém contato e notas. Confira o total.","Adicionar à lista","Substituir produtos","{n} produtos importados. Confira antes de enviar.","Nada importado. Confira os produtos e links na calculadora e selecione novamente."],
-    ru: ["Импортировать из Excel: {n}?","Уже есть черновик. При добавлении или замене товаров расчёт удалится, контакты и заметки останутся. Проверьте общее количество.","Добавить в список","Заменить товары","Добавлено позиций: {n}. Проверьте перед отправкой.","Импорт не выполнен. Проверьте товары и ссылки в калькуляторе и выберите заново."],
-    de: ["{n} Artikel aus Excel übernehmen?","Ein Entwurf besteht. Hinzufügen oder Ersetzen entfernt die Berechnung. Kontakt und Notizen bleiben erhalten. Gesamtmenge prüfen.","Zur Liste hinzufügen","Artikel ersetzen","{n} Artikel übernommen. Vor dem Senden prüfen.","Nichts importiert. Artikel und Links im Rechner prüfen und neu auswählen."],
-    it: ["Importare {n} articoli da Excel?","Esiste una bozza. Aggiungere o sostituire elimina la stima, ma mantiene i contatti e le note. Verifica la quantità totale.","Aggiungi alla lista","Sostituisci articoli","Importati {n} articoli. Verifica prima di inviare.","Nessuna importazione. Verifica articoli e link nel calcolatore e riprova."],
-    tr: ["Excel’den {n} ürün aktarılsın mı?","Bir taslağınız var. Ürün eklemek veya değiştirmek hesaplamayı kaldırır. İletişim ve notlar korunur. Toplam miktarı kontrol edin.","Listeye ekle","Ürünleri değiştir","{n} ürün aktarıldı. Göndermeden önce kontrol edin.","Aktarılmadı. Hesaplayıcıda ürünleri ve bağlantıları kontrol edip tekrar seçin."]
+    zh: ["从 Excel 导入 {n} 款商品？","已有询价草稿。追加或替换商品会移除原估算，联系方式和手写留言保留。请重新核对整单总量。","追加到清单","替换原商品","已导入 {n} 款商品，请核对后再提交。","未导入，请返回计算器核对商品和链接后重新选择。"],
+    en: ["Import {n} items from Excel?","You have a draft. Adding or replacing items removes its estimate but keeps contact details and personal text. Check the overall quantity.","Add to list","Replace items","Imported {n} items. Check them before sending.","Nothing imported. Review the items and links in the calculator and select again."],
+    es: ["¿Importar {n} productos de Excel?","Hay un borrador. Añadir o sustituir productos quita la estimación, pero conserva el contacto y tu mensaje. Revisa la cantidad total.","Añadir a la lista","Sustituir productos","Se importaron {n} productos. Revísalos antes de enviar.","No se importó nada. Revisa productos y enlaces en la calculadora y vuelve a elegir."],
+    ar: ["استيراد {n} من المنتجات من Excel؟","لديك مسودة. تؤدي الإضافة أو الاستبدال إلى إزالة التقدير مع الاحتفاظ ببيانات الاتصال ورسالتك. تحقق من الكمية الإجمالية.","إضافة إلى القائمة","استبدال المنتجات","تم استيراد {n} من المنتجات. راجعها قبل الإرسال.","لم يتم الاستيراد. راجع المنتجات والروابط في الحاسبة وأعد الاختيار."],
+    fr: ["Importer {n} articles depuis Excel ?","Un brouillon existe. Ajouter ou remplacer retire l’estimation, mais conserve les coordonnées et votre message. Vérifiez la quantité totale.","Ajouter à la liste","Remplacer les articles","{n} articles importés. Vérifiez-les avant l’envoi.","Aucun import. Vérifiez les articles et les liens dans le calculateur, puis réessayez."],
+    pt: ["Importar {n} produtos do Excel?","Já existe um rascunho. Adicionar ou substituir remove a estimativa, mas mantém contato e sua mensagem. Confira o total.","Adicionar à lista","Substituir produtos","{n} produtos importados. Confira antes de enviar.","Nada importado. Confira os produtos e links na calculadora e selecione novamente."],
+    ru: ["Импортировать из Excel: {n}?","Уже есть черновик. При добавлении или замене товаров расчёт удалится, контакты и ваш текст останутся. Проверьте общее количество.","Добавить в список","Заменить товары","Добавлено позиций: {n}. Проверьте перед отправкой.","Импорт не выполнен. Проверьте товары и ссылки в калькуляторе и выберите заново."],
+    de: ["{n} Artikel aus Excel übernehmen?","Ein Entwurf besteht. Hinzufügen oder Ersetzen entfernt die Berechnung. Kontakt und eigener Text bleiben erhalten. Gesamtmenge prüfen.","Zur Liste hinzufügen","Artikel ersetzen","{n} Artikel übernommen. Vor dem Senden prüfen.","Nichts importiert. Artikel und Links im Rechner prüfen und neu auswählen."],
+    it: ["Importare {n} articoli da Excel?","Esiste una bozza. Aggiungere o sostituire elimina la stima, ma mantiene i contatti e il tuo messaggio. Verifica la quantità totale.","Aggiungi alla lista","Sostituisci articoli","Importati {n} articoli. Verifica prima di inviare.","Nessuna importazione. Verifica articoli e link nel calcolatore e riprova."],
+    tr: ["Excel’den {n} ürün aktarılsın mı?","Bir taslağınız var. Ürün eklemek veya değiştirmek hesaplamayı kaldırır. İletişim ve kendi mesajınız korunur. Toplam miktarı kontrol edin.","Listeye ekle","Ürünleri değiştir","{n} ürün aktarıldı. Göndermeden önce kontrol edin.","Aktarılmadı. Hesaplayıcıda ürünleri ve bağlantıları kontrol edip tekrar seçin."]
   };
 
   function initializeForm(form) {
@@ -1550,7 +1628,7 @@
         button.disabled = submitting || !!mergePanel || !!disabled;
         button.onclick = function () {
           if (submitting || mergePanel || !button.isConnected) return;
-          run();
+          if (run() === false) return;
           draftLastSignature = "";
           validateTextFields();
           saveDraft();
@@ -1568,10 +1646,12 @@
           if (plan) reviewRevision(plan);
         });
         action("rackPark",function () {
+          if (!transferSheetNotes(current,false)) return false;
           storePlan.parked = parked.concat(current);
           items.restore([],items.overall(),true);
         },!draftStorageReadable || parked.length + current.length > 9);
         action("rackSkip",function () {
+          if (!transferSheetNotes(current,false)) return false;
           omittedProducts.set(storePlan,skipped.concat(current));
           items.restore([],items.overall(),true);
         },skipped.length + current.length > 9);
@@ -1581,6 +1661,7 @@
         lineList(saved ? "rackParked" : "rackSkipped",lines);
         var full = current.length + lines.length > 9;
         action("rackRestore",function () {
+          if (!transferSheetNotes(lines,true)) return false;
           if (saved) delete storePlan.parked;
           else omittedProducts.delete(storePlan);
           items.restore(current.concat(lines),items.overall(),true);
@@ -2022,6 +2103,8 @@
     var pendingItems = null;
     var importPanel = null;
     var importCopy = IMPORT_OPTIONS[locale] || IMPORT_OPTIONS.en;
+    var sheetCopy = SHEET_NOTE_COPY[locale] || SHEET_NOTE_COPY.en;
+    var firstSheetNote = "";
     var decisionPanel = null;
     // 产品名称来自买家，始终用 textContent 和独立的双向文本节点展示。
     var decisionCopy = ({
@@ -2069,7 +2152,14 @@
       forgetEditedRetry();
       updateStatusForDraftEdit();
       refreshDisclosureLabels();
-    }, function () { return storePlan; });
+    }, function () { return storePlan; },transferSheetNotes);
+    ["product","quantity","referenceUrl"].forEach(function (key) {
+      watchSheetRow(form.elements[key],function () {
+        if (!firstSheetNote || readValue("product") || readValue("quantity") || readValue("referenceUrl")) return;
+        if (!transferSheetNotes([{sheetNote:firstSheetNote}],false)) return false;
+        firstSheetNote = "";
+      });
+    });
     keepInquiryFocusVisible(form);
 
     function analyticsParams(extra) {
@@ -2273,55 +2363,151 @@
       return true;
     }
 
-    function acceptLines(lines, append, keepPlan) {
+    // 来源仅随同标签页草稿保存；发单、附件、复制与备用联系均只读取最终留言和公开商品字段。
+    function currentNoteRows() {
+      return [{sheetNote:firstSheetNote}].concat(items.noteRows());
+    }
+    function sheetNotes(rows) {
+      return rows.map(row => validSheetNote(row.sheetNote)).filter(Boolean);
+    }
+    function reviewNote() {
+      if (additionalDetails) additionalDetails.open = true;
+      (storePlan && planWidgets && !planWidgets.memoBox.hidden ? planWidgets.memo : form.elements.note).focus();
+    }
+    function separateNotes(text, rows) {
+      var owned = sheetNotes(currentNoteRows()), changes = [], uncertain = new Set();
+      var requested = sheetNotes(rows);
+      new Set(requested).forEach(function (note) {
+        var found = [], from = 0, at;
+        while ((at = text.indexOf(note,from)) >= 0) {
+          var end = at + note.length;
+          if ((!at || text[at-1] === "\n") && (end === text.length || text[end] === "\n")) found.push({at,end,note});
+          from = at + 1;
+        }
+        // 手写了相同内容、改了部分文字或多行备注互相嵌套时，都不能猜测是哪一段。
+        if (found.length !== owned.filter(v => v === note).length) uncertain.add(note);
+        else changes.push(...found.slice(-requested.filter(v => v === note).length));
+      });
+      changes.sort((a,b) => b.at-a.at);
+      changes.forEach(function (v,i) {
+        if (i && v.end > changes[i-1].at) {
+          uncertain.add(v.note);
+          uncertain.add(changes[i-1].note);
+        }
+      });
+      if (uncertain.size && !window.confirm(sheetCopy[3])) { reviewNote(); return null; }
+      changes.forEach(function (v) {
+        if (uncertain.has(v.note)) return;
+        var before = text.slice(0,v.at), after = text.slice(v.end);
+        text = before ? before.slice(0,-1) + after : after.slice(1);
+      });
+      return {text,uncertain};
+    }
+    function transferSheetNotes(rows,restore) {
+      var notes = sheetNotes(rows);
+      if (!notes.length) return true;
+      var field = form.elements.note;
+      if (restore) {
+        var next = [field.value,...notes].filter(Boolean).join("\n");
+        if (next.length > textLimits.note) {
+          var help = document.getElementById("inquiry-sheet-limit");
+          if (!help) {
+            help = planNode("p","field-wide plan-review-warning");
+            help.id = "inquiry-sheet-limit";
+            help.setAttribute("role","alert");
+            field.closest("label").before(help);
+            field.addEventListener("input",function () { help.remove(); },{once:true});
+          }
+          help.textContent = planTerms.planExcess.replace("{0}",localCount(next.length-textLimits.note,locale));
+          reviewNote();
+          return false;
+        }
+        field.value = next;
+      } else {
+        var parts = separateNotes(field.value,rows);
+        if (!parts) return false;
+        rows.forEach(function (row) {
+          if (parts.uncertain.has(row.sheetNote)) delete row.sheetNote;
+        });
+        field.value = parts.text;
+      }
+      document.getElementById("inquiry-sheet-limit")?.remove();
+      return true;
+    }
+
+    function oldNoteChoice(panel,old) {
+      if (!old.length) return null;
+      var preview = document.createElement("ol");
+      preview.dataset.memoPreview = "";
+      old.forEach(function (note) {
+        var li = document.createElement("li");
+        li.dir = "auto";
+        li.textContent = note;
+        preview.append(li);
+      });
+      var choice = planNode("label","plan-replace-choice");
+      var keepNotes = document.createElement("input");
+      keepNotes.type = "checkbox";
+      keepNotes.dataset.keepSheetNotes = "";
+      choice.append(keepNotes,sheetCopy[2]);
+      panel.append(planNode("strong","",sheetCopy[0]),preview,choice);
+      return keepNotes;
+    }
+
+    function replacingNote(rows,keepPlan,keepNotes) {
+      var existing = keepPlan?.checked ? form.elements.note.value : planRemainder();
+      if (existing === null) { detachReplacedPlan(keepPlan); return null; }
+      if (keepNotes?.checked) return existing;
+      var parts = separateNotes(existing,rows);
+      return parts ? parts.text : null;
+    }
+
+    function acceptLines(lines, append, keepPlan, keepNotes) {
       var extra = items.values();
       var total = items.overall();
       if (append && extra.length + lines.length > 9) return;
       // 先核算本次最终留言长度，再修改任何表单字段。绝不覆盖买家原有留言。
       var memo = lineMemos(lines);
-      if (memo) {
-        var existing = append || keepPlan?.checked ? form.elements.note.value : planRemainder();
-        if (existing !== null) {
-          var merged = [existing,memo].filter(Boolean).join("\n");
-          var over = merged.length - textLimits.note;
-          if (over > 0) {
-            if (!pendingItems) offerImport(lines);
-            var warning = importPanel.querySelector("[data-memo-over]");
-            if (!warning) {
-              warning = planNode("div","order-item-error");
-              warning.dataset.memoOver = "";
-              warning.tabIndex = -1;
-              warning.setAttribute("role","alert");
-              importPanel.append(warning);
-            }
-            warning.textContent = planTerms.planExcess.replace("{0}",localCount(over,locale));
-            if (additionalDetails) additionalDetails.open = true;
-            saveDraft();
-            warning.focus();
-            return false;
-          }
+      var existing = append ? form.elements.note.value : replacingNote(currentNoteRows(),keepPlan,keepNotes);
+      if (existing === null) return false;
+      var merged = [existing,memo].filter(Boolean).join("\n");
+      var over = merged.length - textLimits.note;
+      if (over > 0) {
+        if (!pendingItems) offerImport(lines);
+        var warning = importPanel.querySelector("[data-memo-over]");
+        if (!warning) {
+          warning = planNode("div","order-item-error");
+          warning.dataset.memoOver = "";
+          warning.tabIndex = -1;
+          warning.setAttribute("role","alert");
+          importPanel.append(warning);
         }
+        warning.textContent = planTerms.planExcess.replace("{0}",localCount(over,locale));
+        if (additionalDetails) additionalDetails.open = true;
+        saveDraft();
+        warning.focus();
+        return false;
       }
+      var incoming = lines.map(line => ({...line,sheetNote:lineMemos([line])}));
       if (append) {
         if (!extra.length && !storePlan && !items.firstIsItem() && readValue("quantity") && !total) {
           total = readValue("quantity");
           form.elements.quantity.value = "";
         }
-        items.restore(extra.concat(lines),total,true);
+        items.restore(extra.concat(incoming),total,true);
       } else {
         if (!detachReplacedPlan(keepPlan)) return false;
         form.elements.product.value = lines[0].product;
         referenceField.value = lines[0].referenceUrl;
         form.elements.quantity.value = lines[0].quantity;
-        items.restore(lines.slice(1),"",true);
+        firstSheetNote = incoming[0].sheetNote;
+        items.restore(incoming.slice(1),"",true);
         var fold = form.querySelector(".inquiry-reference-details");
         if (fold) fold.open = Boolean(referenceField.value);
         if (lines.length === 1 && lines[0].quantity && additionalDetails) additionalDetails.open = true;
       }
-      if (memo) {
-        form.elements.note.value = merged;
-        if (additionalDetails) additionalDetails.open = true;
-      }
+      form.elements.note.value = merged;
+      if (memo && additionalDetails) additionalDetails.open = true;
       clearEstimate();
       importNotice(importCopy[4].replace("{n}",localCount(lines.length,locale)));
       validateReference(true);
@@ -2358,7 +2544,10 @@
         li.textContent = [line.product,line.quantity,line.referenceUrl,line.memo].filter(Boolean).join(" · ");
         list.appendChild(li);
       });
-      importPanel.append(guide,list);
+      importPanel.append(guide);
+      var keepNotes = oldNoteChoice(importPanel,sheetNotes(currentNoteRows()));
+      if (keepNotes) importPanel.append(planNode("strong","",sheetCopy[1]));
+      importPanel.append(list);
       var keepPlan = planChoice(importPanel);
       function action(name, label, choose) {
         var button = document.createElement("button");
@@ -2376,7 +2565,7 @@
       }
       action("keep",QUANTITY_LABELS[locale][5],function () { closeImport(); saveDraft(); refreshVerificationFallback(); });
       action("append",importCopy[2],function () { return acceptLines(lines,true); });
-      action("replace",importCopy[3],function () { return acceptLines(lines,false,keepPlan); });
+      action("replace",importCopy[3],function () { return acceptLines(lines,false,keepPlan,keepNotes); });
       var limit = document.createElement("small");
       limit.textContent = ITEM_LABELS[locale][6];
       importPanel.appendChild(limit);
@@ -2399,6 +2588,7 @@
         values[name] = draftFieldValue(field);
       });
       var extra = items.values();
+      if (firstSheetNote) values.firstSheetNote = firstSheetNote;
       if (extra.length) values.additionalProducts = extra;
       if (items.overall()) values.overallQuantity = items.overall();
       if (items.firstIsItem()) values.firstIsItem = true;
@@ -2541,6 +2731,7 @@
       }[locale]));
       option.appendChild(document.createElement("small"));
       decisionPanel.appendChild(option);
+      var keepNote = oldNoteChoice(decisionPanel,firstSheetNote ? [firstSheetNote] : []);
       var keepPlan = planChoice(decisionPanel);
       updateReuseChoice();
       [false, true].forEach(function (use) {
@@ -2565,7 +2756,10 @@
         button.addEventListener("click", function () {
           if (use) {
             var chosen = pendingEstimate || result;
-            if (!detachReplacedPlan(keepPlan)) return;
+            var note = replacingNote([{sheetNote:firstSheetNote}],keepPlan,keepNote);
+            if (note === null || !detachReplacedPlan(keepPlan)) return;
+            form.elements.note.value = note;
+            firstSheetNote = "";
             field.value = chosen.product;
             if (!reuse.checked) {
               items.clearFirstDetails();
@@ -2690,6 +2884,8 @@
           if (field && field.tagName === "SELECT" && !Array.prototype.some.call(field.options, function (option) { return option.getAttribute("data-draft-value") === value; })) value = "";
           fields[name] = value;
         });
+        var note = validSheetNote(record.fields.firstSheetNote);
+        if (note) fields.firstSheetNote = note;
         if (Array.isArray(record.fields.additionalProducts)) fields.additionalProducts = record.fields.additionalProducts.slice(0, 9);
         if (typeof record.fields.overallQuantity === "string") fields.overallQuantity = record.fields.overallQuantity;
         if (record.fields.firstIsItem === true) fields.firstIsItem = true;
@@ -2783,7 +2979,10 @@
             }
           }
         });
-        if (newerDraft || !items.values().length) items.restore(record.fields.additionalProducts, record.fields.overallQuantity, record.fields.firstIsItem);
+        if (newerDraft || !items.values().length) {
+          firstSheetNote = record.fields.firstSheetNote || "";
+          items.restore(record.fields.additionalProducts, record.fields.overallQuantity, record.fields.firstIsItem);
+        }
         if (record.fields.pendingItems && (newerDraft || !pendingItems)) offerImport(record.fields.pendingItems);
         else if (newerDraft && !record.fields.pendingItems) closeImport();
         if (additionalDetails) additionalDetails.open = record.detailsOpen;
@@ -2816,6 +3015,7 @@
             if (form.elements[name]) form.elements[name].value = "";
           });
           if (additionalDetails) additionalDetails.open = false;
+          firstSheetNote = "";
           items.restore([]);
           closeImport();
           var clearedReference = form.querySelector(".inquiry-reference-details");
@@ -2843,7 +3043,7 @@
         saveDraft();
       } else if (calculatorPrefilled) {
         var productField = form.elements.product;
-        if (!productField.value.trim() && calculatorPrefilled.product.length <= textLimits.product) productField.value = calculatorPrefilled.product;
+        if (!firstSheetNote && !productField.value.trim() && calculatorPrefilled.product.length <= textLimits.product) productField.value = calculatorPrefilled.product;
         if (calculatorPrefilled.product && calculatorPrefilled.product !== readValue("product")) holdEstimate(calculatorPrefilled);
         else showEstimate(calculatorPrefilled.text, calculatorPrefilled.product, calculatorPrefilled.report);
         // 新报告只替换旧报告：箱数不是采购件数，手填字段保持原样。
@@ -2921,6 +3121,7 @@
         closeClearPrompt(false);
         clearEstimate();
         closeImport();
+        firstSheetNote = "";
         items.restore([]);
         FIELD_NAMES.forEach(function (name) {
           if (form.elements[name]) form.elements[name].value = "";
@@ -3582,6 +3783,7 @@
       if (!hasNewEdits) {
         storePlan = null;
         form.reset();
+        firstSheetNote = "";
         items.restore([]);
         closeImport();
         validateTextFields(true);
@@ -4221,6 +4423,7 @@
           storePlan = source && source.product === plan.product && source.note === plan.note && source.quantity === plan.quantity ? source : null;
           if (plan.picks !== undefined && !storePlan) { finish(false); return; }
           items.clearUndo();
+          firstSheetNote = "";
           form.elements.product.value = plan.product;
           form.elements.quantity.value = plan.quantity;
           form.elements.note.value = plan.note;

@@ -57,8 +57,8 @@
   <input type="file" id="file" hidden accept="image/jpeg,image/png,image/webp,application/pdf,.pdf,.png,.jpg,.jpeg,.webp">
  </div>
  <div class="local-info"><span><svg aria-hidden="true" data-ic="lock"></svg> {{t.uploadHint}}</span>
-  <span id="draft-event" role="status" hidden></span>
-  <button id="draft-open" aria-haspopup="dialog" class="link">{{t.drafts}}</button>
+  <span id="draft-event" role="status" aria-atomic="true" hidden></span>
+  <button id="draft-open" aria-haspopup="dialog" aria-controls="draft-manager" aria-describedby="draft-event" class="link">{{t.drafts}}</button>
  </div>
  <div class="notices">
  <div id="return-design" class="plan-notice" hidden>

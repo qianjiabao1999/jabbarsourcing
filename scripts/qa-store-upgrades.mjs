@@ -36,6 +36,48 @@ function boundary(extra){
  }
  return model;
 }
+// 120 ㎡七款示例：用真实刷新和界面柜号区分主动查柜、普通浏览和净距复核。
+async function resumeRackViews(p,messages){
+ const reload=async mode=>{
+  await p.reload();
+  await p.waitForFunction(()=>!document.querySelector('main').inert);
+  assert.equal(await p.textContent('#draft-event'),messages.viewResumed);
+  assert.equal(await p.getAttribute('#preview','data-mode'),mode);
+ };
+ const checkRack=async number=>{
+  await p.click('#jump-open');
+  assert.equal(await p.inputValue('#jump-number'),String(number),'查柜和漫游的目标柜号须一致');
+  await p.click('#navigator [data-close]');
+ };
+ const selected=()=>p.locator('#spots [data-spot][aria-pressed=true]').allTextContents();
+ const walk=()=>p.click('[data-view=inside]');
+ await walk();
+ const entry=await selected();
+ assert.equal(entry.length,1);
+ for(const [number,mode] of [[28,'plan'],[31,'orbit']]){
+  await p.click('#jump-open');await p.fill('#jump-number',String(number));await p.click('#jump-'+mode);
+  await checkRack(number);await reload(mode);
+  await walk();await checkRack(number);
+  assert.notDeepEqual(await selected(),entry,'明确查柜后刷新再漫游不能回到入口');
+ }
+ const near=await selected();
+ await reload('inside');assert.deepEqual(await selected(),near);await checkRack(31);
+ // 同一个 #31，从漫游切回平面或由净距选中时，都不是新的查柜指令。
+ await p.click('[data-view=plan]');await reload('plan');
+ await walk();assert.deepEqual(await selected(),entry,'普通浏览不能自动跳到上次查柜');
+ for(const [id,number] of [['locate-aisle',35],['locate-gap',31]]){
+  await p.click('#'+id);const label=await p.textContent('#notes');
+  assert(label.startsWith('#'+number+' '));
+  await reload('plan');
+  assert.equal(await p.getAttribute('#'+id,'aria-current'),'location');
+  assert.equal(await p.getAttribute('#flat','aria-label'),label);
+  assert.equal(await p.textContent('#notes'),label);
+  await walk();assert.deepEqual(await selected(),entry,'净距定位不能触发查柜');
+  assert(await p.isHidden('#notice'),'净距复核不应误报无可达近景');
+ }
+ await p.click('[data-view=orbit]');
+}
+
 export async function plannerUpgrades(p,{via,messages,fit,has3d}){
  const upload=async model=>{
   await p.setInputFiles('#project-file',{name:'no-public-name.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(model))});
@@ -162,6 +204,7 @@ export async function plannerUpgrades(p,{via,messages,fit,has3d}){
   await p.locator('#draft-list strong').filter({hasText:'#'+prior.slice(-5).toUpperCase()}).waitFor();
   await p.keyboard.press('Escape');await p.click('#quote-plan');
   assert(!await p.isChecked('#only-racks'),'新示例不能沿用旧草稿报价范围');await p.keyboard.press('Escape');
+  if(has3d)await resumeRackViews(p,messages);
   await p.click('#locate-gap');await p.press('#flat','Enter');
   await p.click('#move-rack');await p.click('#place-rack');
   if(has3d){

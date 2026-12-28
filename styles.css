@@ -3162,7 +3162,9 @@ html.gallery-ready .gallery-track {
   font-size: 58px;
   line-height: 1.06;
   letter-spacing: 0;
+  overflow-wrap: anywhere;
 }
+:is(html[lang="de"], html[lang="ru"]) .legal-hero h1 { hyphens: auto; }
 
 .legal-hero h1 span {
   color: var(--muted);
@@ -3222,6 +3224,13 @@ html.gallery-ready .gallery-track {
   font-weight: 700;
 }
 
+.support-content,
+.support-content section,
+.support-grid > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .support-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -3230,7 +3239,7 @@ html.gallery-ready .gallery-track {
 }
 
 .support-grid > div {
-  padding: 22px;
+  padding: clamp(14px, 2vw, 22px);
   background: #f5f5f7;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -3314,9 +3323,7 @@ html.gallery-ready .gallery-track {
 
   .legal-hero h1 {
     font-size: 40px;
-    overflow-wrap: anywhere;
   }
-  :is(html[lang="de"], html[lang="ru"]) .legal-hero h1 { hyphens: auto; }
 
   .legal-content {
     padding: 38px 0 62px;
@@ -3326,9 +3333,10 @@ html.gallery-ready .gallery-track {
     font-size: 30px;
   }
 
-  .support-grid {
-    grid-template-columns: 1fr;
-  }
+}
+
+@media (max-width: 760px) {
+  .support-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* 2026-07 SEO/conversion refresh: keep content readable without JS, add nav/footer, and tighten mobile layouts. */
@@ -9282,6 +9290,25 @@ html[lang="ar"] .section-code {
 .order-item-line:has(:disabled) { cursor:default; color:#596475; }
 .order-item-line input[type=checkbox] { accent-color:#086753; width:22px; min-height:22px; height:22px; margin:0; cursor:inherit; }
 .order-item-line span > * { display:block; }
+.order-item-line .stock-name { font-weight:650; }
+.order-item-line .stock-measure {
+  display:flex; flex-wrap:wrap; align-items:baseline; column-gap:5px; font-variant-numeric:tabular-nums;
+}
+[dir=rtl] .order-item-line .stock-measure { justify-content:flex-end; }
+.order-item-line .stock-measure > .stock-dimensions {
+  min-width:0; max-width:100%; font-size:14px; color:#264a5e; font-weight:650; white-space:nowrap;
+}
+.order-item-line .stock-measure > .stock-dimensions:has(span) { white-space:normal; }
+.order-item-line .stock-dimensions > span { display:inline-block; white-space:nowrap; }
+.order-item-line .stock-sku { font-size:14px; color:#405969; text-align:match-parent; }
+.order-item-lines:has(.stock-measure) { container-type:inline-size; }
+@media (max-width:310px) {
+  .order-item-picker:has(.stock-measure) { padding-inline:4px; }
+}
+@container (max-inline-size:225px) {
+  .order-item-line:has(.stock-measure) > span { grid-column:1/-1; grid-row:2; }
+  .order-item-line:has(.stock-measure) > bdi { grid-row:1; grid-column:2; }
+}
 .order-item-line .stock-note { white-space: pre-wrap; max-height: 9em; overflow: auto; }
 .order-item-picker .stock-choice { margin: 8px 0; background: #fff; padding: 10px 12px; border-radius: 10px; }
 .order-item-picker .stock-choice input { min-height: 20px; padding: 0; }
@@ -9299,6 +9326,15 @@ html[lang="ar"] .section-code {
 .stock-counts bdi { font-size: 18px; color: #075955; font-weight: 750; font-variant-numeric: tabular-nums; }
 .stock-counts > div:last-child { border-inline-start: 2px solid #9acfc6; padding-inline-start: 10px; }
 .order-item-picker .stock-selected-only:not([hidden]) { min-height: 48px; margin-block: 8px; font-size: 16px; }
+.order-item-primary .stock-selection {
+  flex-basis:100%; min-width:0; background:#fff7eb; border:1px solid #efc89b; border-radius:12px;
+}
+.stock-selection summary { min-height:48px; padding:11px 12px; color:#782e0b; cursor:pointer; }
+.order-item-picker .stock-selection .order-item-count { display:inline; color:#143f44; }
+.stock-selection summary > span { text-decoration:underline; text-underline-offset:3px; }
+.stock-selection .stock-excluded { margin:0 12px 12px; }
+.stock-reasons { min-width:0; display:grid; gap:6px; }
+.stock-reasons > bdi { font-weight:650; }
 .stock-excluded:not(:empty) { color: #833308; display: grid; gap: 6px; max-height: 12rem; overflow: auto; }
 .order-item-picker .stock-excluded button { text-align: start; background: #fff3e6; color: #782e0b; min-height: 48px; padding: 10px; white-space: normal; overflow-wrap: anywhere; line-height: 1.4; border-color: #efc89b; }
 @media (max-width: 520px) {
@@ -13612,6 +13648,41 @@ html[lang="ar"] #services .company-metric-card strong {
 .site-footer-language-select {
   min-height: 44px !important;
 }
+/* 平板与手机横屏扩展已有控件热区，指针桌面的导航尺寸和结构保持不变。 */
+@media (any-pointer:coarse) {
+  /* 仅在软键盘和吸顶栏之间放不下当前输入框时，让导航随页面滚动。 */
+  body:is(.calculator-view,.inquiry-page-compact) header.site-nav[data-input-room] { position:relative !important; }
+}
+@media (hover:none) and (pointer:coarse) {
+  body header.site-nav > :is(.site-nav-brand,.site-nav-tool-pill,.site-nav-social-pill,.site-nav-quote-action),
+  body header.site-nav .site-nav-language > summary { min-height:44px !important; }
+  body header.site-nav > .site-nav-brand { min-width:44px; }
+}
+@media (min-width:1120px) and (hover:none) and (pointer:coarse) {
+  body header.site-nav .site-nav-links > a[href] { min-height:44px !important; min-width:44px !important; }
+}
+
+/* 触屏与平板分屏：保留原字体和页面缩放，让长语言名与下拉箭头各有空间。 */
+@media (any-pointer:coarse) {
+  .site-footer-language { max-width:100%; }
+  .site-footer-language-label { min-width:0; white-space:normal; overflow-wrap:anywhere; }
+  .site-footer-language-select {
+    font-size:16px;
+    flex:0 0 auto;
+    min-width:min(144px,100%);
+    max-width:100%;
+    width:auto;
+    padding-inline-start:10px;
+    padding-inline-end:34px !important;
+    background-position:right 10px center !important;
+  }
+  html[dir="rtl"] .site-footer-language-select {
+    background-position:left 10px center !important;
+    padding-inline-start:10px;
+    padding-inline-end:34px !important;
+  }
+}
+
 .testimonial-quote-cta,
 .faq-quote-cta {
   min-height: 48px;
@@ -14599,6 +14670,7 @@ main > #team .section-heading h2 {
 .inquiry-row-fields { display:grid; align-items:end; gap:10px; padding-block:2px 12px; grid-template-columns:minmax(0,1.1fr) minmax(0,.85fr) minmax(0,1.15fr) minmax(58px,auto); }
 .inquiry-paste-alert { flex-basis:100%; display:flex; align-items:center; flex-wrap:wrap; gap:8px; background:#fff6ee; color:#842908; font-size:16px; padding:10px; border-radius:12px; scroll-margin-block:92px 20px; }
 .inquiry-keep-list { color:#842908; border-color:#e2c4b9; background:white; }
+.inquiry-item-undo .undo-countdown { flex:none; min-width:3em; white-space:nowrap; font-variant-numeric:tabular-nums; }
 .inquiry-paste-hint { color:#405969; font-size:14px; line-height:1.4; font-weight:450; }
 .inquiry-products .inquiry-product-add { justify-self:end; min-height:44px; }
 .inquiry-product-row .inquiry-item-label {
@@ -15120,6 +15192,25 @@ main > #team .section-heading h2 {
   .calculator-view .calculator-results .calculator-inquiry-cta { white-space:normal; min-height:48px; }
   .calculator-view .calculator-panel .order-analyzer { padding:8px; }
   .calculator-view .calculator-panel .order-analyzer__actions { grid-template-columns: minmax(0,1fr); }
+}
+
+/* 竖屏平板与宽触屏：放大文字时允许换行，普通鼠标桌面导航不参与。 */
+@media (hover:none) and (pointer:coarse) and (min-width:768px) and (max-width:960px) and (aspect-ratio < 3/4) {
+  body:is(.home-page,.inquiry-page-compact,.calculator-view) header.site-nav {
+    display:flex !important;flex-wrap:wrap !important;justify-content:flex-end !important;
+  }
+  body:is(.home-page,.inquiry-page-compact,.calculator-view) header.site-nav > .site-nav-brand { flex:1 0 44px; }
+  /* 语言按钮始终与 44px 菜单和 10px 间距成组换行，防止展开的菜单覆盖下一行。 */
+  body:is(.home-page,.inquiry-page-compact,.calculator-view) header.site-nav > .site-nav-language { margin-inline-end:54px !important; }
+  body:is(.home-page,.inquiry-page-compact,.calculator-view) header.site-nav > .site-nav-mobile-menu {margin-inline-start:-54px !important;}
+}
+@media (hover:none) and (pointer:coarse) and (min-width:961px) and (max-width:1279px) and (min-height:540px) and ((aspect-ratio < 3/4) or (min-width:1025px)) {
+  body:is(.home-page,.inquiry-page-compact,.calculator-view) header.site-nav {
+    grid-template-columns:minmax(44px,1fr) repeat(4,auto) !important;
+  }
+  body:is(.home-page,.inquiry-page-compact,.calculator-view) header.site-nav > :is(.site-nav-social-pill,.site-nav-tool-pill,.site-nav-quote-action) { white-space:normal !important; overflow-wrap:anywhere; text-align:center; }
+  body:is(.home-page,.inquiry-page-compact,.calculator-view) header.site-nav > .site-nav-mobile-menu {position:static !important;}
+  body:is(.home-page,.inquiry-page-compact,.calculator-view) header.site-nav .site-nav-mobile-panel {left:auto !important;right:auto !important;inset-inline-start:12px !important;}
 }
 
 /* 展开后导航仍用原链接。菜单和语种靠内，报价始终位于物理右侧。 */

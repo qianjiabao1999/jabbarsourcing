@@ -31,9 +31,11 @@
   const screens = all("[data-view]");
   const describe = (parts, summary = t.cityOnly) => {
     route.replaceChildren();
-    for (const t of parts) {
-      if (route.firstChild) route.appendChild(document.createElement("i")).textContent = language === "ar" ? "‹" : "›";
-      route.append(document.createTextNode(t));
+    for (const label of parts) {
+      const part = document.createElement("bdi");
+      if (route.firstChild) part.appendChild(document.createElement("i")).textContent = language === "ar" ? "‹" : "›";
+      part.append(label);
+      route.append(part);
     }
     get(".locator-route small").textContent = summary;
   };
@@ -556,7 +558,7 @@
         instance.getCanvas().tabIndex = 0;
         showPicture();
         paint();
-      }, () => fail(ticket));
+      }, () => fail(ticket), () => rows[selected]?.at);
       map.on("move", paint);
       map.on("moveend", () => {
         if (ticket === request && geoState === "moving") scheduleSave();

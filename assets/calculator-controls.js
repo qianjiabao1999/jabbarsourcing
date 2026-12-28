@@ -3,6 +3,7 @@
   "use strict";
   var form = document.getElementById("cbm-calculator");
   if (!form) return;
+  if (matchMedia("(any-pointer:coarse)").matches) import("/assets/calculator-focus.js?v=calc-20261228a").catch(function () {});
   var unit = form.elements.unit;
   var dims = ["length", "width", "height"].map(function (id) { return document.getElementById(id); });
   var badges = form.querySelectorAll("[data-dimension-unit]");

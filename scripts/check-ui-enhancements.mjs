@@ -7,10 +7,10 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const CSS_VERSION = "apple-226";
-const UI_VERSION = "ui-20261228a";
-const ORDER_VERSION = "order-20261228b";
-const CONTAINER_VERSION = "container-20261220a";
+const CSS_VERSION = "apple-227";
+const UI_VERSION = "ui-20261228b";
+const ORDER_VERSION = "order-20261228c";
+const CONTAINER_VERSION = "container-20261228a";
 const LOCALES = ["zh", "en", "es", "ar", "fr", "pt", "ru", "de", "it", "tr"];
 const SOCIAL_ACCOUNT_NAV_LABELS = {
   zh: "社媒账号",
@@ -424,7 +424,7 @@ for (const { locale, file } of CALCULATOR_PAGES) {
   assert.match(html, /data-unit-retained role="status" hidden>[^<]*<bdi dir="ltr"><\/bdi>[^<]*<\/p>/, file + "：请隔离尺寸单位的书写方向");
   const quickScripts = [...html.matchAll(/src="\/assets\/calculator-(numbers|language|controls)\.js\?v=([^"]+)"/g)];
   assert.deepEqual(quickScripts.map(m => [m[1], m[2]]), [
-    ["numbers","numbers-20261220a"], ["language","calc-lang-20261220a"], ["controls","calc-20261222a"]
+    ["numbers","numbers-20261220a"], ["language","calc-lang-20261220a"], ["controls","calc-20261228a"]
   ], file + "：手算输入、换语、单位的版本和加载顺序必须同步");
   for (const fieldName of ["length", "width", "height", "unit", "qty", "product", "weight", "note"]) {
     assert.equal(count(html, new RegExp(`\\bname="${fieldName}"`, "g")), 1, `${file}: calculator field ${fieldName} count`);

@@ -30,7 +30,7 @@ export async function prepareMap(api, language, t, file) {
     // 工作线程重建时仍要访问插件，和页面共享对象地址的生命周期。
     await api.setRTLTextPlugin(URL.createObjectURL(await response.blob()), false);
   }
-  return (container, center, ready, fail) => {
+  return (container, center, ready, fail, target) => {
     const map = new api.Map({
       container,
       style: styleFor(language),
@@ -53,11 +53,38 @@ export async function prepareMap(api, language, t, file) {
     });
     map.touchZoomRotate.disableRotation();
     map.getCanvas().tabIndex = -1;
+    // 相邻图块能绘制道路，不代表所选城市已加载。以当前镜头的矢量图块为准，
+    // 忽略缩放过程的旧层、外围图块与背景图错误；稍后成功补齐的图块立即销账。
+    const failed = new Set();
+    const tileKey = ({ z, x, y }) => z + "/" + x + "/" + y;
+    function missing(point) {
+      const z = Math.max(0, Math.floor(map.getZoom()));
+      const coord = api.MercatorCoordinate.fromLngLat(point);
+      const x = Math.floor(coord.x * 2 ** z), y = Math.floor(coord.y * 2 ** z);
+      return failed.has(tileKey({ z, x, y }));
+    }
+    map.on("sourcedata", ({ sourceId, tile }) => {
+      if (sourceId === "openmaptiles" && tile?.state === "loaded" && tile.tileID?.canonical) {
+        failed.delete(tileKey(tile.tileID.canonical));
+      }
+    });
     map.on("idle", () => {
-      if (map.isSourceLoaded("openmaptiles") && map.queryRenderedFeatures().length) ready(map);
+      if (!map.isSourceLoaded("openmaptiles")) return;
+      if (failed.size) {
+        const point = target?.();
+        if (missing(map.getCenter()) || (point && map.getBounds().contains(point) && missing(point))) {
+          fail();
+          return;
+        }
+      }
+      if (map.queryRenderedFeatures().length) ready(map);
     });
     map.on("error", (event) => {
-      if (!event.tile || event.error?.message?.includes("WebGL")) fail();
+      if (event.error?.name === "AbortError") return;
+      if (!event.tile || event.error?.message?.includes("WebGL")) return fail();
+      if (event.sourceId === "openmaptiles" && event.tile.tileID?.canonical) {
+        failed.add(tileKey(event.tile.tileID.canonical));
+      }
     });
     map.on("webglcontextlost", fail);
     return map;

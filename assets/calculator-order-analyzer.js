@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "order-20261228b";
+  var VERSION = "order-20261228c";
   var MAX_FILE_BYTES = 50 * 1024 * 1024;
   // Main-thread parsing is an emergency compatibility path. Keep its memory
   // ceiling well below the Worker limit so older mobile browsers stay usable.
@@ -1085,10 +1085,22 @@
   };
   // 与备货表一致的十语顺序，键名同时用于解析结果中的异常类型。
   var STOCK_REVIEW = {
+    stockUnit: ["显示单位与采购单位不符","Displayed unit differs from the order unit","La unidad mostrada no coincide con la del pedido","الوحدة المعروضة تختلف عن وحدة الطلب","Unité affichée différente de celle de la commande","Unidade exibida diferente da unidade do pedido","Единица в ячейке отличается от единицы заказа","Anzeigeeinheit weicht von der Bestelleinheit ab","Unità visualizzata diversa da quella dell’ordine","Görünen birim sipariş biriminden farklı"],
+    currency: ["金额格式不是采购数量","Currency format, not a quantity","Formato de moneda, no cantidad","تنسيق عملة وليس كمية","Montant, pas une quantité","Valor monetário, não quantidade","Денежный формат, не количество","Geldbetrag, keine Stückzahl","Formato valuta, non quantità","Para biçimi, miktar değil"],
+    saved: ["公式 · 文件保存值","Formula · saved value","Fórmula · valor guardado","صيغة · قيمة محفوظة","Formule · valeur enregistrée","Fórmula · valor guardado","Формула · сохранённое значение","Formel · gespeicherter Wert","Formula · valore salvato","Formül · kayıtlı değer"],
+    verify: ["网站不重算公式。请在 Excel 中重算保存后重新导入，或核对后勾选要使用的保存值。","Formulas are not recalculated here. Recalculate and save in Excel, then reimport, or check each saved value before selecting it.","No recalculamos fórmulas. Recalcula y guarda en Excel e importa de nuevo, o verifica cada valor guardado antes de marcarlo.","لا نعيد حساب الصيغ. أعد الحساب والحفظ في Excel ثم استورد مجددًا، أو تحقق من كل قيمة محفوظة قبل تحديدها.","Les formules ne sont pas recalculées ici. Recalculez et enregistrez dans Excel avant de réimporter ou vérifiez chaque valeur avant de la cocher.","Não recalculamos fórmulas. Recalcule e guarde no Excel e importe de novo ou verifique cada valor antes de o marcar.","Сайт не пересчитывает формулы. Пересчитайте и сохраните файл в Excel и загрузите заново или проверьте сохранённые значения и отметьте нужные.","Hier werden Formeln nicht neu berechnet. In Excel neu berechnen, speichern und erneut importieren oder gespeicherte Werte prüfen und einzeln auswählen.","Le formule non vengono ricalcolate. Ricalcola e salva in Excel e reimporta, oppure verifica ogni valore salvato prima di selezionarlo.","Formüller burada yeniden hesaplanmaz. Excel’de hesaplayıp kaydedin ve yeniden aktarın veya kayıtlı değerleri doğruladıktan sonra işaretleyin."],
+    skipUnverified: ["排除异常行和未勾选的公式行","Exclude invalid rows and unchecked formulas","Excluir errores y fórmulas sin marcar","استبعاد الصفوف الخاطئة والصيغ غير المحددة","Exclure les erreurs et formules non cochées","Excluir erros e fórmulas não marcadas","Исключить ошибки и неотмеченные формулы","Fehlerhafte Zeilen und nicht gewählte Formeln ausschließen","Escludi errori e formule non selezionate","Hatalı satırları ve işaretlenmemiş formülleri hariç tut"],
+    possibleTotal: ["疑似合计，请核对明细","Possible total: check the line items","Posible total: revisa las filas","قد يكون مجموعًا، راجع البنود","Total possible : vérifiez les lignes","Possível total: confira as linhas","Возможный итог: проверьте строки","Mögliche Summe: Positionen prüfen","Possibile totale: verifica le righe","Olası toplam: satırları kontrol edin"],
     filled: ["已填采购行","Order rows filled","Filas con pedido","صفوف الطلب المدخلة","Lignes renseignées","Linhas preenchidas","Строк заказа","Ausgefüllte Bestellzeilen","Righe d’ordine compilate","Dolu sipariş satırı"],
     sheetSum: ["整表有效数量","Valid sheet total","Total válido de la hoja","إجمالي الكميات الصالحة بالورقة","Total valide de la feuille","Total válido da folha","Всего по листу","Gültige Blattmenge","Totale valido del foglio","Geçerli sayfa toplamı"],
     allowed: ["可导入","Eligible","Importable","قابل للاستيراد","Importable","Pode importar","Можно импортировать","Importierbar","Importabile","Aktarılabilir"],
     chosen: ["已选数量","Quantity selected","Cantidad elegida","الكمية المحددة","Quantité sélectionnée","Quantidade selecionada","Выбрано","Gewählte Menge","Quantità selezionata","Seçilen miktar"],
+    selected: ["已选 {n} 款","Items selected: {n}","Artículos seleccionados: {n}","العناصر المحددة: {n}","Articles sélectionnés : {n}","Itens selecionados: {n}","Выбрано позиций: {n}","Ausgewählte Artikel: {n}","Articoli selezionati: {n}","Seçilen ürün sayısı: {n}"],
+    otherItems: ["其他订单 {n} 款","Items from other orders: {n}","Artículos de otros pedidos: {n}","عناصر من طلبات أخرى: {n}","Articles d’autres commandes : {n}","Itens de outros pedidos: {n}","Позиций из других заказов: {n}","Artikel aus anderen Bestellungen: {n}","Articoli di altri ordini: {n}","Diğer siparişlerdeki ürünler: {n}"],
+    excluded: ["已排除 {n} 行","Rows excluded: {n}","Filas excluidas: {n}","الصفوف المستبعدة: {n}","Lignes exclues : {n}","Linhas excluídas: {n}","Исключено строк: {n}","Ausgeschlossene Zeilen: {n}","Righe escluse: {n}","Hariç tutulan satır sayısı: {n}"],
+    reasons: ["查看原因","View reasons","Ver motivos","عرض الأسباب","Voir les motifs","Ver motivos","Показать причины","Gründe anzeigen","Vedi motivi","Nedenleri gör"],
+    summaryOnly: ["仅带估算汇总，不含商品明细","Estimate only, no line items","Solo estimación, sin productos","ملخص التقدير فقط، دون تفاصيل المنتجات","Estimation seule, sans les articles","Só a estimativa, sem os itens","Только расчёт, без товаров","Nur Schätzung, ohne Artikel","Solo stima, senza articoli","Yalnızca tahmin, ürünler hariç"],
+    importSelected: ["导入勾选明细","Import selected items","Importar artículos seleccionados","استيراد العناصر المحددة","Importer les articles cochés","Importar itens selecionados","Перенести отмеченные позиции","Auswahl übernehmen","Importa articoli selezionati","Seçili ürünleri aktar"],
     onlySelected: ["只看已选","Selected only","Solo selección","المحدّد فقط","Sélection uniquement","Só selecionados","Только выбранные","Nur ausgewählte","Solo selezionati","Yalnızca seçilenler"],
     allRows: ["查看全部","Show all","Ver todo","عرض الكل","Tout afficher","Ver tudo","Показать все","Alle anzeigen","Mostra tutto","Tümünü göster"],
     missingId: ["缺少商品名称和编号，未导入","Missing name and code; excluded","Faltan nombre y código; no se importa","ينقص الاسم والرمز؛ لم يتم الاستيراد","Nom et code manquants, non importé","Sem nome nem código, não importado","Нет названия и кода, не импортировано","Name und Code fehlen, nicht importiert","Nome e codice mancanti, non importato","Ad ve kod eksik, aktarılmadı"],
@@ -1121,9 +1133,7 @@
     if (!file.stockKind) return "";
     var index = file.stockKind === "reference" || file.stockKind === "ambiguous" ? 2 :
       file.result.items.some(function (row) { return row.quantity > 0; }) ? 0 : 1;
-    var message = (STOCK_COPY[lang] || STOCK_COPY.en)[index];
-    if (file.reservedCells?.length) message += " " + stockWords(lang).reserved + ": " + file.reservedCells.join(", ");
-    return message;
+    return (STOCK_COPY[lang] || STOCK_COPY.en)[index];
   }
 
   var IMPORT_COPY = {
@@ -1459,6 +1469,7 @@
     this.overview.appendChild(actions);
     this.picker = element("section","order-item-picker");
     this.picker.id = "order-item-picker";
+    this.adjustPicker = keepPickerVisible(this.picker);
     this.picker.hidden = true;
     this.overview.after(this.picker);
     this.tableHeading = element("div","order-table-heading");
@@ -1510,7 +1521,12 @@
     this.tableHeading.append(this.tableTitle,this.tableSwitch,this.tableHint);
     this.results.append(this.tableHeading,this.tableWrap);
     if (window.ResizeObserver) {
-      this.tableObserver = new ResizeObserver(this.syncTableScroll.bind(this));
+      // 提示条显隐会改变整页高度，等本轮尺寸通知结束后再写入，避免 WebKit 观察器回环。
+      var tableFrame;
+      this.tableObserver = new ResizeObserver(function () {
+        cancelAnimationFrame(tableFrame);
+        tableFrame = requestAnimationFrame(function () { self.syncTableScroll(); });
+      });
       this.tableObserver.observe(this.tableWrap);
     }
     this.root.appendChild(this.results);
@@ -1566,6 +1582,7 @@
         var exclude = self.mappingGrid.querySelector("[data-stock-choice=exclude]");
         // 改变隐藏行范围后，原来的确认不包括新发现的异常行。
         if (exclude) exclude.checked = false;
+        self.mappingGrid.querySelectorAll("[data-stock-choice=saved]").forEach(function (input) { input.checked = false; });
       }
       if (event.target.matches("[data-order-column]") && event.target.value) self.mappingGrid.querySelectorAll("select[data-order-column]").forEach(function (select) {
         if (select !== event.target && select.value === event.target.value) select.value = "";
@@ -1912,6 +1929,7 @@
     metrics.knownVolume = null;
     metrics.volumeRows = 0;
     var completeVolume = true;
+    var quantities = {};
     var skippedSummaryRows = 0;
     var negativeValuesSkipped = 0;
     var subtotalMismatchCount = 0;
@@ -1927,7 +1945,11 @@
       });
       metrics.volumeRows += sourceMetrics.volumeRows;
       if (sourceMetrics.knownVolume != null) metrics.knownVolume = (metrics.knownVolume || 0) + sourceMetrics.knownVolume;
-      ["quantity", "cartons", "volume", "weight"].forEach(function (key) {
+      if (Number.isFinite(sourceMetrics.quantity)) {
+        var kind = ["fixtures","goods"].includes(payload.stockKind) ? payload.stockKind : "other";
+        quantities[kind] = (quantities[kind] || 0) + sourceMetrics.quantity;
+      }
+      ["cartons", "volume", "weight"].forEach(function (key) {
         if (sourceMetrics[key] == null || !Number.isFinite(Number(sourceMetrics[key]))) {
           if (key === "volume") completeVolume = false;
           return;
@@ -1952,6 +1974,9 @@
       subtotalMismatchCount += Number(result.subtotalMismatchCount) || 0;
     });
     if (!completeVolume) metrics.volume = null;
+    var units = Object.keys(quantities);
+    if (units.length === 1) metrics.quantity = quantities[units[0]];
+    if (units.some(function (key) { return key !== "other"; })) metrics.quantities = quantities;
     metrics.uniqueProducts = Object.keys(uniqueProducts).length || null;
     metrics.amounts = Object.keys(amountTotals).sort().map(function (currency) {
       return { currency: currency === "UNKNOWN" ? null : currency, value: amountTotals[currency] };
@@ -2229,6 +2254,7 @@
       volumeUnit: this.volumeUnitSelect.value,
       dimensionUnit: this.dimensionUnitSelect.value,
       confirmedSheet: this.sheetSelect.value,
+      savedCells: Array.from(this.mappingGrid.querySelectorAll("[data-stock-choice=saved]:checked"), input => input.value),
       excludeStockIssues: !!this.mappingGrid.querySelector("[data-stock-choice=exclude]:checked"),
       stockVisibility: this.mappingGrid.querySelector("[data-stock-choice=visibility]:checked")?.value || "",
       measures: Object.fromEntries(Array.from(this.mappingGrid.querySelectorAll("[data-measure-check]"), function (el) {
@@ -2355,6 +2381,8 @@
   Analyzer.prototype.updateDeliveryActions = function () {
     this.itemSelection = null;
     this.closePicker();
+    var stock = this.payload?.stockKind || this.payload?.files?.some(function (file) { return file.stockKind; });
+    this.summaryAction.firstChild.textContent = stock ? stockWords(this.lang).summaryOnly : (IMPORT_COPY[this.lang] || IMPORT_COPY.en)[0];
     this.importOpen.hidden = this.summaryAction.hidden = Boolean(this.deliveryBlocked);
     this.exportButton.disabled = Boolean(this.deliveryBlocked || this.busy);
     this.inquiryLink.hidden = Boolean(this.deliveryBlocked);
@@ -2407,9 +2435,10 @@
 
   Analyzer.prototype.renderSheetControl = function (payload) {
     var tip = stockTip(payload, this.lang);
+    var self = this, words = stockWords(this.lang);
+    if (payload.reservedCells?.length) tip += " " + words.reserved + ": " + payload.reservedCells.join(", ");
     this.sheetNotice.textContent = [payload.result.pending.sheet && this.copy.checkSheet,tip].filter(Boolean).join(" ");
     this.sheetNotice.hidden = !this.sheetNotice.textContent;
-    var self = this, words = stockWords(this.lang);
     this.stockOverview.hidden = !payload.stockSheets?.length;
     this.stockOverview.replaceChildren();
     (payload.stockSheets || []).forEach(function (sheet) {
@@ -2463,25 +2492,43 @@
       });
       this.mappingGrid.append(group);
     }
-    if (payload.stockIssues?.length) {
+    if (payload.stockIssues?.length || payload.stockFormulas?.length) {
       var words = stockWords(this.lang);
       var warning = element("section","order-analyzer__review-note stock-check");
-      warning.append(element("strong","",payload.sheetName + " · " + this.copy.needsReview + " (" + payload.stockIssues.length + ")"));
+      var unit = payload.stockKind === "goods" ? words.units : words.racks;
+      var formulas = payload.stockFormulas || [];
+      warning.append(element("strong","",payload.sheetName + " · " + this.copy.needsReview + " (" + (payload.stockIssues.length + formulas.length) + ")"));
       var problems = element("ul","stock-problems");
       payload.stockIssues.forEach(function (problem) {
         var line = element("li","");
         line.append(isolatedText(problem.address), " · ", problem.kind === "integer" ? self.copy.quantity : words[problem.kind]);
+        if (problem.field) line.append(" · ",isolatedText(problem.field));
         if (problem.raw) line.append(" · ",isolatedText(problem.raw));
+        if (problem.kind === "currency" || problem.kind === "stockUnit") line.append(" · ",self.copy.quantity + " (" + unit + ")");
         problems.append(line);
       });
-      warning.append(problems);
+      if (problems.childElementCount) warning.append(problems);
+      if (formulas.length) {
+        warning.append(element("p","",words.verify));
+        formulas.forEach(function (row) {
+          var choice = element("label","stock-choice"), check = element("input","");
+          check.type = "checkbox";
+          check.dataset.stockChoice = "saved";
+          check.value = row.address;
+          check.checked = !!payload.overrides.savedCells?.includes(row.address);
+          var caption = element("span","");
+          caption.append(isolatedText(row.address)," · ",words.saved," · ",isolatedText(self.formatNumber(row.quantity,0)+" "+unit));
+          choice.append(check,caption);
+          warning.append(choice);
+        });
+      }
       if (payload.stockIssues.some(function (p) { return p.kind === "integer"; })) warning.append(element("p","",words.integer));
       if (payload.stockIssues.some(function (p) { return p.kind === "error" || p.kind === "uncalculated"; })) warning.append(element("p","",words.retry));
       var acknowledge = element("label","stock-choice"), skip = element("input","");
       skip.type = "checkbox";
       skip.dataset.stockChoice = "exclude";
       skip.checked = payload.overrides.excludeStockIssues === true;
-      acknowledge.append(skip, words.exclude);
+      acknowledge.append(skip, formulas.length ? words.skipUnverified : words.exclude);
       warning.append(acknowledge);
       this.mappingGrid.append(warning);
     }
@@ -2729,7 +2776,7 @@
     });
     var checkQuantity = result.pending.quantityValue || result.pending.packing || uncertain.quantity ||
       uncertain.piecesPerCarton || uncertain.piecesPerPack;
-    this.metric(this.totalLabel(metrics, 4, this.copy.quantity), checkQuantity ? this.copy.needsReview : this.formatNumber(metrics.quantity, 2));
+    this.metric(this.totalLabel(metrics, 4, this.copy.quantity), checkQuantity ? this.copy.needsReview : this.quantityText(metrics));
     this.metric(this.totalLabel(metrics, 5, this.copy.cartons), uncertain.cartons ? this.copy.needsReview : this.formatNumber(metrics.cartons, 2));
     var policy = this.volumeState(metrics);
     var pending = result.pending;
@@ -2825,10 +2872,14 @@
     return (files.length > 5 ? text + " +" + (files.length - 5) : text) || this.payload.fileName || "";
   };
 
+  Analyzer.prototype.quantityText = function (metrics) {
+    return window.JabbarOrderSubtotals?.quantities?.(this.locale,metrics.quantities) || this.formatNumber(metrics.quantity,2);
+  };
   Analyzer.prototype.inquiryReport = function () {
     var metrics = this.payload.result.metrics;
     return { kind: "order", file: this.inquiryFileText(), count: this.volumeState(metrics).count, coveredRows: metrics.volumeRows,
       coverage: window.JabbarOrderSubtotals.partial(metrics),
+      ...(metrics.quantities ? {quantities:metrics.quantities} : {}),
       values: [metrics.productRows, metrics.uniqueProducts, metrics.quantity, metrics.cartons, metrics.knownVolume, metrics.weight],
       amounts: metrics.amounts.map(function (a) { return { currency: a.currency || "", value: a.value }; }) };
   };
@@ -2838,6 +2889,69 @@
     var scope = document.querySelector("[data-volume-scope]")?.textContent;
     return window.JabbarOrderVolume.format(this.locale, report || this.inquiryReport(), scope ? " · " + scope : "");
   };
+
+  // 每个复选框绑定当前文件、工作表和原行。切表、换页或重建清单后旧节点自动失效。
+  function keepPickerVisible(picker) {
+    var anchor, frame, timer, resize, view = window.visualViewport;
+    function stop() {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+      resize?.disconnect();
+    }
+    function forget() { stop(); anchor = null; }
+    function remember(event) {
+      if (!picker.contains(event.target)) return forget();
+      stop();
+      anchor = event.target.closest("input, button, a[href], summary");
+    }
+    document.addEventListener("focusin",remember);
+    picker.addEventListener("change",function (event) {
+      // 只看已选时，旧的复选框可能已被移除，不能覆盖新行的焦点。
+      if (picker.contains(event.target)) remember(event);
+    });
+    window.addEventListener("keydown",function (event) {
+      if (["PageUp","PageDown","Home","End","ArrowUp","ArrowDown"].includes(event.key)) forget();
+    });
+    ["pointerdown","touchmove","wheel"].forEach(function (type) {
+      window.addEventListener(type,forget,{passive:true});
+    });
+    function moved() {
+      stop();
+      var target = anchor;
+      if (!target || !picker.contains(target) || picker.hidden) return;
+      function adjust() {
+        if (anchor !== target || !target.isConnected || target.disabled || (view && view.scale !== 1)) return;
+        var rect = target.getBoundingClientRect();
+        if (!rect.height) return;
+        var top = Math.max(document.querySelector("header.site-nav")?.getBoundingClientRect().bottom || 0,view?.offsetTop || 0) + 10;
+        var bottom = (view ? view.offsetTop + view.height : innerHeight) - 10;
+        var panes = window.viewport?.segments;
+        var bands = panes?.length === 2 && panes[1].top > 0
+          ? [[top,Math.min(bottom,panes[0].bottom-10)],[Math.max(top,panes[1].top+10),bottom]] : [[top,bottom]];
+        var row = target.closest(".order-item-line")?.getBoundingClientRect();
+        var best;
+        bands.forEach(function (band) {
+          var room = band[1]-band[0];
+          if (rect.height > room) return;
+          var box = row && row.height <= room ? row : rect;
+          var dy = Math.min(box.top-band[0],Math.max(0,box.bottom-band[1]));
+          if (scrollY+dy < -1 || scrollY+dy+innerHeight > document.documentElement.scrollHeight+1) return;
+          if (best === undefined || Math.abs(dy)<Math.abs(best)) best = dy;
+        });
+        if (Math.abs(best)>=1) window.scrollBy({top:best,behavior:"instant"});
+      }
+      frame = requestAnimationFrame(function () { frame = requestAnimationFrame(adjust); });
+      if (window.ResizeObserver) {
+        resize = new ResizeObserver(adjust);
+        resize.observe(picker);
+        resize.observe(document.body);
+      }
+      timer = setTimeout(function () { adjust(); stop(); },450);
+    }
+    window.addEventListener("resize",moved);
+    view?.addEventListener("resize",moved);
+    return moved;
+  }
 
   Analyzer.prototype.closePicker = function () {
     this.picker.hidden = true;
@@ -2866,6 +2980,31 @@
       var quantity = row.quantity != null ? String(row.quantity) + (row.pieceUnit ? " " + t[7] : "") :
         row.cartons != null ? String(row.cartons) + " " + t[8] : "";
       return { product:product, referenceUrl:referenceUrl, quantity:quantity };
+    }
+    // 只拆分解析器生成的尺寸后缀。导入、备注和草稿仍使用完整的 productLine。
+    function previewName(name,entry,line) {
+      var row = entry.row, size = row.fixtureSize, title = row.product || "";
+      var split = title.lastIndexOf(" · ");
+      if (!size || split < 0 || !title.endsWith(size)) {
+        name.append(element("bdi","",line.product || "—"));
+        return;
+      }
+      var product = element("strong","stock-name",title.slice(0,split));
+      product.dir = "auto";
+      var measure = element("span","stock-measure",title.slice(split+3,-size.length));
+      measure.dir = "ltr";
+      var dimensions = isolatedText(size);
+      dimensions.className = "stock-dimensions";
+      // 超长尺寸只在轴之间换行，末轴与 mm 始终在一起。
+      if (size.length > 16) {
+        dimensions.replaceChildren();
+        size.split("×").forEach(function (axis,i) {
+          dimensions.append(element("span","",(i ? "×" : "") + axis));
+        });
+      }
+      measure.append(dimensions);
+      name.append(product,measure);
+      if (row.sku && row.sku !== row.product) name.append(element("bdi","stock-sku",row.sku));
     }
     var linkHelp = {
       zh: "每格只填一个完整商品链接，最多 500 个字符。",
@@ -2938,19 +3077,42 @@
     var nav = element("div","order-item-pages");
     var overview = element("div","stock-totals");
     var groups = new Map();
+    var exclusions = element("div","stock-excluded"), excludedCount = 0;
     files.forEach(function (file) {
       if (!file.stockKind) return;
       var block = element("section","stock-tally");
       var top = element("strong","",words.reconcile + " · " + (files.length > 1 ? file.fileName + " · " : "") + file.sheetName);
       var counts = element("div","stock-counts");
-      var reasons = element("div","stock-excluded");
+      // 同一行可能有多个错误格；跨文件同名格则是不同的行。
+      var reasons = element("section","stock-reasons"), omitted = new Set();
+      function explain(reason, addresses) {
+        if (!addresses?.length) return;
+        addresses.forEach(function (address) { omitted.add(address.replace(/^[A-Z]+/,"")); });
+        var note = element("div","");
+        note.append(isolatedText(addresses.join(", ")), " · ", reason);
+        reasons.append(note);
+      }
+      explain(words.reserved,file.reservedCells);
+      var byKind = new Map();
+      (file.stockExcluded || []).forEach(function (issue) {
+        if (!byKind.has(issue.kind)) byKind.set(issue.kind,[]);
+        byKind.get(issue.kind).push(issue.address);
+      });
+      byKind.forEach(function (addresses,kind) {
+        explain(words.omitted + " · " + (words[kind] || self.copy.needsReview),addresses);
+      });
       var unit = file.stockKind === "goods" ? words.units : words.racks;
       var label = function (v) { return self.formatNumber(v,0) + " " + unit; };
+      if (file.stockHidden?.length && file.overrides.stockVisibility !== "all") {
+        var hidden = file.stockHidden.reduce(function (s,r) { return s + (r.quantity || 0); },0);
+        explain(words.hidden + " · " + words.omitted + ": " + label(hidden),file.stockHidden.map(function (row) { return row.address; }));
+      }
       var allowed = 0;
       entries.forEach(function (entry,index) {
         if (entry.source !== file || !(entry.row.quantity > 0)) return;
         var line = productLine(entry);
         if (eligible(line)) { allowed += entry.row.quantity; return; }
+        omitted.add(String(entry.row.row));
         var why = !line.product ? words.missingId : validName(line) ? linkHelp : t[5];
         var jump = button("#" + entry.row.row + " · " + label(entry.row.quantity) + " · " + why,function () {
           state.only = false;
@@ -2963,10 +3125,10 @@
         });
         reasons.append(jump);
       });
-      if (file.stockIssues?.length) reasons.append(element("small","",words.omitted + ": " + file.stockIssues.map(function (row) { return row.address; }).join(", ")));
-      if (file.stockHidden?.length && file.overrides.stockVisibility !== "all") {
-        var hidden = file.stockHidden.reduce(function (s,r) { return s + (r.quantity || 0); },0);
-        reasons.append(element("small","",words.hidden + " · " + words.omitted + ": " + label(hidden)));
+      if (omitted.size) {
+        excludedCount += omitted.size;
+        if (files.length > 1) reasons.prepend(element("bdi","",file.fileName + " · " + file.sheetName));
+        exclusions.append(reasons);
       }
       var rest = element("small","");
       [words.sheetSum,words.allowed,words.chosen].forEach(function (text,i) {
@@ -2974,7 +3136,7 @@
         cell.append(element("small","",text),element("bdi","",label([file.stockTotal,allowed,0][i])));
         counts.append(cell);
       });
-      block.append(top,counts,rest,reasons);
+      block.append(top,counts,rest);
       overview.append(block);
       groups.set(file,function (n) {
         counts.lastChild.lastChild.textContent = label(n);
@@ -2999,13 +3161,27 @@
     var bottom = apply.cloneNode(true);
     bottom.removeAttribute("data-order-import");
     bottom.setAttribute("data-order-import-end","");
-    primary.append(counter,apply,message);
+    var selection = counter;
+    if (groups.size) {
+      counter.id = "stock-selection-count";
+      [apply,bottom].forEach(function (link) { link.setAttribute("aria-describedby",counter.id); });
+      if (excludedCount) {
+        selection = element("details","stock-selection");
+        var summary = element("summary","");
+        summary.append(counter," ",element("span","",words.reasons));
+        selection.append(summary,exclusions);
+      }
+    }
+    primary.append(selection,apply,message);
     actions.append(bottom,cancel);
     function sync() {
+      var quantities = new Map();
       groups.forEach(function (update,file) {
         var n = 0;
         chosen.forEach(function (index) { if (entries[index].source === file) n += entries[index].row.quantity; });
         update(n);
+        var unit = file.stockKind === "goods" ? words.units : words.racks;
+        quantities.set(unit,(quantities.get(unit) || 0) + n);
       });
       filter.textContent = state.only ? words.allRows : words.onlySelected;
       filter.setAttribute("aria-pressed",String(!!state.only));
@@ -3015,7 +3191,15 @@
       attach.disabled = !notes.length;
       if (!notes.length) state.attach = attach.checked = false;
       message.textContent = attach.checked && length > 1500 ? words.tooLong : "";
-      counter.textContent = replaceVars(t[3],{n:self.formatNumber(chosen.size,0),all:self.formatNumber(entries.length,0)});
+      var count = self.formatNumber(chosen.size,0);
+      if (groups.size) {
+        var parts = [replaceVars(words.selected,{n:count})];
+        quantities.forEach(function (n,unit) { parts.push(self.formatNumber(n,0) + " " + unit); });
+        var other = Array.from(chosen).filter(function (index) { return !entries[index].stock; }).length;
+        if (other) parts.push(replaceVars(words.otherItems,{n:self.formatNumber(other,0)}));
+        counter.textContent = parts.join(" · ") + (excludedCount ? (self.lang === "zh" ? "，" : " · ") +
+          replaceVars(words.excluded,{n:self.formatNumber(excludedCount,0)}) : "");
+      } else counter.textContent = replaceVars(t[3],{n:count,all:self.formatNumber(entries.length,0)});
       list.querySelectorAll("input").forEach(function (box) {
         box.disabled = box.dataset.invalid === "true" || !box.checked && chosen.size >= 10;
       });
@@ -3023,10 +3207,10 @@
         if (valid()) link.href = self.inquiryLink.href;
         else link.removeAttribute("href");
         link.setAttribute("aria-disabled",String(!valid()));
-        link.textContent = t[4] + " (" + self.formatNumber(chosen.size,0) + ")";
+        link.textContent = (groups.size ? words.importSelected : t[4]) + " (" + count + ")";
       });
     }
-    function render() {
+    function render(focusRow) {
       state.page = page;
       list.replaceChildren();
       back.disabled = page === 0;
@@ -3048,16 +3232,23 @@
           if (box.checked && selectable && chosen.size < 10) chosen.add(index);
           else { box.checked = false; chosen.delete(index); }
           if (state.only) {
-            if (!chosen.size) state.only = false;
-            render();
+            // 取消后就近续选；最后一项回到全部列表中同一份文件的原行。
+            var next = indexes.indexOf(index) - start;
+            if (!chosen.size) {
+              state.only = false;
+              page = Math.floor(index / pageSize);
+              next = index % pageSize;
+            }
+            render(next);
             return;
           }
           sync();
         });
         var name = element("span","");
         name.appendChild(element("small","",(files.length > 1 ? entry.file + " · " : "") + "#" + self.formatNumber(entry.row.row,0)));
-        name.appendChild(element("bdi","",line.product || "—"));
-        if (entry.row.hidden) name.appendChild(element("small","order-item-error",stockWords(self.lang).hidden));
+        previewName(name,entry,line);
+        if (entry.row.hidden) name.appendChild(element("small","order-item-error",words.hidden));
+        if (entry.row.savedAtCell) name.append(element("small","order-item-error",entry.row.savedAtCell+" · "+words.saved));
         if (entry.row.memo) name.appendChild(element("small","stock-note",words.memo + ": " + entry.row.memo));
         if (entry.row.differentLink) {
           var warning = element("small","order-item-error",self.copy.needsReview + ": ");
@@ -3070,6 +3261,12 @@
         list.appendChild(label);
       });
       sync();
+      if (focusRow != null && list.children.length) {
+        var nextBox = list.children[Math.min(focusRow,list.children.length-1)].querySelector("input");
+        nextBox.focus({preventScroll:true});
+        self.adjustPicker();
+        return;
+      }
       // 翻页后同屏留出关闭预览和导入两个操作；短横屏或长提示放不下时优先显示标题与选品区。
       var top = (document.querySelector(".site-nav")?.getBoundingClientRect().bottom || 0) + 12;
       var toggle = self.importOpen.getBoundingClientRect();
@@ -3323,7 +3520,7 @@
     var metricValues = [
       [this.copy.productRows, this.formatNumber(metrics.productRows, 0)],
       [this.copy.uniqueProducts, this.formatNumber(metrics.uniqueProducts, 0)],
-      [this.totalLabel(metrics, 4, this.copy.quantity), this.formatNumber(metrics.quantity, 2)],
+      [this.totalLabel(metrics, 4, this.copy.quantity), this.quantityText(metrics)],
       [this.totalLabel(metrics, 5, this.copy.cartons), this.formatNumber(metrics.cartons, 2)],
       [policy.complete ? this.copy.volume : policy.known, this.volumeDisplay(metrics)],
       [this.totalLabel(metrics, 7, this.copy.weight), metrics.weight == null ? this.copy.missing : this.formatNumber(metrics.weight, 2) + " kg"],

@@ -20,6 +20,13 @@ for (let i=0;i<langs.length;i++){
     assert(!migrated.includes("undefined"));assert.equal(legacy(l,saved),saved);
     if(data===excel) assert(migrated.includes(excel.file)); else {assert(migrated.includes(product));assert(migrated.endsWith(note));}
   }
+  const mixed={...excel,values:[3,3,null,null,null,null],quantities:{fixtures:37,goods:20,other:6}};
+  for(const code of [l,other]){
+    const quantity=format(code,mixed,product).split("\n")[4];
+    for(const n of [37,20,6])assert(quantity.includes(n.toLocaleString(code)),code+"：不同单位必须分别显示");
+    assert(!quantity.includes((63).toLocaleString(code)),code+"：不同单位不可相加");
+    assert.equal(format(code,{...mixed,quantities:{fixtures:-1,goods:20}},product),"");
+  }
   const policy = env.window.JabbarOrderVolume.assess(l, 1, 1, 65);
   const part={...excel,values:[2,2,15,1,null,10],amounts:[{currency:"USD",value:20}],coveredRows:0,coverage:{weightRows:1,amountRows:1,cartonRows:1}};
   for (const target of [l,other]){

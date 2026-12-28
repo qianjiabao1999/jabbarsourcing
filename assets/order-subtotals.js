@@ -30,5 +30,26 @@
       ? count.toLocaleString(locale)+"/"+rows.toLocaleString(locale) : "?";
     return t[i]+" ("+fraction+" "+t[4]+")";
   }
-  window.JabbarOrderSubtotals={fields, partial, label};
+  // 货架按节、商品按件；普通订单没有这两种单位的保证，不跨口径相加。
+  const units = {
+    zh:["节","件","其他订单"], en:["fixtures","pcs","other orders"], es:["muebles","uds.","otros pedidos"],
+    ar:["وحدة رفوف","قطعة","طلبات أخرى"], fr:["meubles","pièces","autres commandes"],
+    pt:["móveis","un.","outros pedidos"], ru:["секц.","шт.","другие заказы"],
+    de:["Regale","Stk.","andere Bestellungen"], it:["scaffali","pz","altri ordini"], tr:["raf","adet","diğer siparişler"]
+  };
+  function quantities(locale, values) {
+    if (!values || typeof values !== "object") return "";
+    const lang=locale.split("-")[0], names=units[lang]||units.en;
+    const list=[];
+    for (const [i,key] of ["fixtures","goods","other"].entries()) {
+      if (!Object.hasOwn(values,key)) continue;
+      const n=values[key];
+      if (!Number.isFinite(n)||n<0||(i!==2&&!Number.isSafeInteger(n))) return "";
+      const number=n.toLocaleString(locale,{maximumFractionDigits:2});
+      const text=i===2 ? names[i]+": "+number : number+" "+names[i];
+      list.push(lang==="ar" ? "\u2067"+text+"\u2069" : text);
+    }
+    return list.join(" · ");
+  }
+  window.JabbarOrderSubtotals={fields, partial, label, quantities};
 }());

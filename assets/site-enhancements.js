@@ -1270,10 +1270,7 @@
   function initFooterMapNavigation() {
     var links = Array.prototype.slice.call(document.querySelectorAll(".site-footer-location-link[data-apple-map-url]"));
     if (!links.length) return;
-    var userAgent = navigator.userAgent || "";
-    var isAppleTouchDevice = /iPhone|iPad|iPod/i.test(userAgent)
-      || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-    if (!isAppleTouchDevice) return;
+    if (!/iPhone|iPad|iPod|Macintosh/i.test(navigator.userAgent) && navigator.platform !== "MacIntel") return;
     links.forEach(function (link) {
       var appleMapUrl = link.getAttribute("data-apple-map-url");
       if (appleMapUrl) link.setAttribute("href", appleMapUrl);

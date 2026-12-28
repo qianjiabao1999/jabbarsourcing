@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -10,6 +11,7 @@ const files = [
   "LICENSES.txt",
   "ao.svg",
   "ge.svg",
+  "mg.svg",
   "ng.svg",
   "maplibre-gl-5.15.0.js",
   "rtl-0.3.0.js",
@@ -21,6 +23,7 @@ const groups = {
   ao: ["luanda"],
   ng: ["kano"],
   ge: ["tbilisi"],
+  mg: ["antananarivo"],
   "cn-ah": ["guangde"],
   "cn-zj": ["yiwu"],
   "cn-hb": ["hanchuan", "qichun"],
@@ -61,7 +64,7 @@ for (const locale of locales) {
   assert.equal(language, locale);
   assert.deepEqual(
     lists.map((list) => list.length),
-    [3, 7],
+    [4, 7],
   );
   assert.deepEqual(
     lists.flat().map((row) => row.id),
@@ -82,7 +85,8 @@ for (const locale of locales) {
       if (local) assert.equal(row.path[0], t.china);
       assert(row.at.every(Number.isFinite) && row.at.length === 2);
       const [lon, lat] = row.at;
-      assert(
+      if (key === "mg") assert.deepEqual(row.at, [47.53343, -18.90124], "塔那那利佛城市级坐标");
+      else assert(
         local ? lon > 113 && lon < 122 && lat > 26 && lat < 34 : lon > 8 && lon < 45 && lat > -9 && lat < 42,
       );
     }
@@ -91,6 +95,8 @@ for (const locale of locales) {
   assert.deepEqual(branches.qichun, [t.china, t["cn-hb"], t.huanggang, t.qichun]);
   assert.deepEqual(branches.hanchuan, [t.china, t["cn-hb"], t.xiaogan, t.hanchuan]);
   assert.deepEqual(branches.tbilisi, [t.ge, t.tbilisi, t.capital]);
+  assert.deepEqual(branches.antananarivo, [t.mg, t.analamanga, t.antananarivo, t.capital]);
+  assert.equal(part.split("/" + dir + "mg.svg?v=" + version).length, 3, "门店目录与图钉均显示马达加斯加国旗");
   for (const credit of credits)
     assert(part.includes('href="' + credit + '"') && part.match(/rel="noopener" target="_blank"/g).length === 3);
   for (const file of ["map.min.css", "locator.js"])
@@ -110,3 +116,72 @@ for (const locale of locales) {
   }
 }
 console.log("门店地图：十语首页位置、分级目录、国旗、署名、40 张概览和资源版本通过。");
+
+// 直接执行发布用的事件处理逻辑。邻区始终能画出道路，不能把它当成目标城市已加载的证据。
+const { prepareMap } = await import("data:text/javascript;base64," + Buffer.from(read(dir + "style.js")).toString("base64"));
+const city = [47.53343, -18.90124];
+const center = [47.45, -18.9];
+const cityTile = { z: 10, x: 647, y: 566 };
+const centerTile = { z: 10, x: 646, y: 566 };
+class TestMap extends EventEmitter {
+  touchZoomRotate = { disableRotation() {} };
+  zoom = 10.75;
+  visible = true;
+  loaded = true;
+  getCanvas() { return {}; }
+  getZoom() { return this.zoom; }
+  getCenter() { return center; }
+  getBounds() { return { contains: () => this.visible }; }
+  isSourceLoaded(id) { return id === "openmaptiles" && this.loaded; }
+  queryRenderedFeatures() { return [{ source: "openmaptiles", sourceLayer: "transportation" }]; }
+}
+const MercatorCoordinate = {
+  fromLngLat([lon, lat]) {
+    return { x: (lon + 180) / 360, y: (1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 };
+  },
+};
+const createMap = await prepareMap({ Map: TestMap, MercatorCoordinate }, "zh", { map: "地图", moveHint: "双指移动" });
+function checkTiles(label, simulate, expected) {
+  const results = [];
+  const map = createMap({}, center, () => results.push("ready"), () => results.push("fail"), () => city);
+  const error = (canonical, sourceId = "openmaptiles", name = "Error") =>
+    map.emit("error", { sourceId, error: { name }, tile: { state: "errored", tileID: { canonical } } });
+  const data = (canonical, state = "loaded", sourceId = "openmaptiles") =>
+    map.emit("sourcedata", { sourceId, tile: { state, tileID: { canonical: { ...canonical } } } });
+  simulate(map, error, data);
+  assert.deepEqual(results, [], label + "：图块仍在加载，不应提前判定");
+  map.emit("idle");
+  assert.deepEqual(results, [expected], label);
+}
+checkTiles("塔那那利佛门店图块缺失", (map, error, data) => {
+  error(cityTile);
+  data(centerTile);
+  data(cityTile, "loading");
+  data(cityTile, "loaded", "ne2_shaded");
+  map.loaded = false;
+  map.emit("idle");
+  map.loaded = true;
+}, "fail");
+checkTiles("视野中心图块缺失", (map, error) => error(centerTile), "fail");
+checkTiles("非目标的边缘图块缺失", (map, error) => error({ ...cityTile, y: 567 }), "ready");
+checkTiles("所选门店已移出视野", (map, error) => {
+  error(cityTile);
+  map.visible = false;
+}, "ready");
+checkTiles("背景图错误", (map, error) => error(cityTile, "ne2_shaded"), "ready");
+checkTiles("取消请求", (map, error) => {
+  error(cityTile, "openmaptiles", "AbortError");
+  map.emit("error", { error: { name: "AbortError" } });
+}, "ready");
+checkTiles("缩放前的旧图层", (map, error) => {
+  map.zoom = 9;
+  error({ z: 9, x: 323, y: 283 });
+  map.zoom = 10.75;
+}, "ready");
+checkTiles("门店和中心图块均已补齐", (map, error, data) => {
+  error(cityTile);
+  error(centerTile);
+  data(cityTile);
+  data(centerTile);
+}, "ready");
+console.log("门店地图：部分矢量图块失败、视野变化、取消、背景图和补载恢复通过。");

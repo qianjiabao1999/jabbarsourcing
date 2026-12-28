@@ -264,6 +264,9 @@
   font-size: 13px;
   color: #526675;
 }
+.locator-route bdi {
+  display: inline-block;
+}
 .locator-route span i {
   display: inline-block;
   margin: 0 0.6em;
@@ -780,6 +783,9 @@
 .locator-switch button b,
 .locator-route span {
   min-width: 0;
+}
+.locator-route span {
+  text-wrap: balance;
 }
 .locator-switch button b {
   font: inherit;

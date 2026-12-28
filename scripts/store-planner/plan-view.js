@@ -43,12 +43,12 @@ export function planView(canvas,getMap,getModel,paint,inspect,clearIssue=()=>{})
   adjust(center(),Math.max(3,54/getMap().s),getMap().to(r.c));
   canvas.setAttribute('aria-label',title(r));
  }
- function resume(rack,zoom,offset){
+ function resume(rack,zoom,offset,mark=false){
   reset();
   const c=center(),scale=getMap()?.s;
   if(!scale)return;
   if(rack){
-   view.selection=rack.id;
+   view.selection=rack.id;view.mark=mark;
    canvas.setAttribute('aria-label',title(rack));
   }
   adjust(c,zoom,minus(c,mul(offset,scale/zoom)));

@@ -50,14 +50,11 @@ function tile(row,active){
 
 export function recovery(get,accept,notify,fail,forgetCart){
  const manager=$('draft-manager'),toggle=$('draft-enabled'),label=$('draft-open'),panel=$('draft-notice');
- const choice=$('save-choice'),pausedHere='jabbar.planner.pauseHere';
+ const choice=$('save-choice'),event=$('draft-event'),pausedHere='jabbar.planner.pauseHere';
  let db,bundled,active,previous,assets,last=null,busy=false,seq=0,ready=false;
  let committed=false,fork=false,revision=null,generation=0,activeImage=null;
  let pendingArea=false,nextArea,lastText='';
  const display=text=>{
-  if(text!==uiText.draftReady&&text!==uiText.draftSaving){
-   $('draft-event').hidden=true;label.removeAttribute('title');
-  }
   lastText=text;
   const caption=pendingArea&&text===uiText.draftReady?
    format(Number.isFinite(nextArea)?uiText.savedPendingArea:uiText.savedArea,get().config.area,nextArea):text;
@@ -67,24 +64,27 @@ export function recovery(get,accept,notify,fail,forgetCart){
   pendingArea=value;nextArea=area;
   if(lastText)display(lastText);
  }
- function savedNotice(text){
-  const event=$('draft-event');
-  event.textContent=text;event.hidden=false;
-  label.title=text;
+ // 恢复结果与后台存储状态分开。异步另存只补充说明，不覆盖刚打开的工程。
+ function savedNotice(text=''){
+  event.textContent=text;event.hidden=!text;
+  if(text)label.title=text;
+  else label.removeAttribute('title');
  }
  const status=()=>display(!db?uiText.draftError:!toggle.checked?uiText.draftPaused:active?uiText.draftReady:uiText.drafts);
  const hide=()=>{panel.hidden=true;previous=null};
  const error=()=>display(uiText.draftError);
  function reset(){
+  savedNotice();
   forgetCart?.();
   seq++;generation++;active=assets=last=revision=activeImage=null;committed=fork=false;
   try{sessionStorage.removeItem(marker);sessionStorage.removeItem(copyMarker)}catch{}
   status();
  }
  function save(){
+  // 即使本机存储已停用，换到下一份方案也要撤掉旧提示。
+  savedNotice();
   if(!ready||!db||!toggle.checked||!get().model)return;
   const serial=++seq,epoch=generation;
-  $('draft-event').hidden=true;label.removeAttribute('title');
   committed=false;
   display(uiText.draftSaving);
   hide();
@@ -121,7 +121,7 @@ export function recovery(get,accept,notify,fail,forgetCart){
     if(!same())return false;
     sessionStorage.setItem(marker,row.id);
     sessionStorage.removeItem(copyMarker);
-    if(!written||separate)savedNotice(uiText.draftCopy);
+    if(!written||separate)savedNotice([event.textContent,uiText.draftCopy].filter(Boolean).join(' '));
     committed=true;status();return true;
    }).catch(()=>{if(serial===seq){assets=null;error()}return false});
   }catch{error();last=null}
@@ -282,7 +282,7 @@ export function recovery(get,accept,notify,fail,forgetCart){
   if(committed)mark();
   else if(last)last.then(mark);
  }
- return {init,save,carry,beforeReset,pending,keepQuoted,get busy(){return busy},get saved(){return committed&&!!db},
+ return {init,save,carry,beforeReset,pending,keepQuoted,savedNotice,get busy(){return busy},get saved(){return committed&&!!db},
   get enabled(){return !!db&&toggle.checked},
   async ensureSaved(){
    if(!db||!toggle.checked)return false;

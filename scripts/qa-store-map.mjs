@@ -41,7 +41,7 @@ async function geometry(page, scope, label) {
     if (document.documentElement.scrollWidth > innerWidth + 1) issues.push("page overflow");
     return { tags: tags.length, issues };
   });
-  assert.equal(result.tags, scope ? 7 : 3, label);
+  assert.equal(result.tags, scope ? 7 : 4, label);
   assert.deepEqual(result.issues, [], label);
 }
 
@@ -105,15 +105,15 @@ async function run(browser, engine, phone, lang) {
       if (phone) await tab.tap();
       else await tab.click();
       assert.equal(await tab.getAttribute("aria-pressed"), "true", id);
-      assert.equal(await root.locator(".locator-head").count(), scope ? 6 : 3, id);
-      assert.equal(await root.locator(".locator-leaf").count(), scope ? 7 : 3, id);
+      assert.equal(await root.locator(".locator-head").count(), scope ? 6 : 4, id);
+      assert.equal(await root.locator(".locator-leaf").count(), scope ? 7 : 4, id);
       await root
         .locator(".locator-viewport")
         .evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
       await overviewReady();
-      assert.equal(await root.locator(".loc-flag").count(), scope ? 0 : 6, id);
+      assert.equal(await root.locator(".loc-flag").count(), scope ? 0 : 8, id);
       if (!scope) {
-        for (const code of ["ao", "ng", "ge"]) {
+        for (const code of ["ao", "ng", "ge", "mg"]) {
           for (const area of [".locator-head", ".locator-tag"]) {
             const flag = root.locator(area + ' .loc-flag[src*="/' + code + '.svg"]');
             assert.equal(await flag.count(), 1, id);
@@ -176,8 +176,22 @@ async function run(browser, engine, phone, lang) {
             await geometry(page, scope, id + " 详图失败提示不能挤住标记");
             await page.setViewportSize({width, height: 844});
           }
+        } else if (row.id === "antananarivo") {
+          if (phone) await marker.tap();
+          else await marker.click();
         } else await marker.evaluate((el) => el.click());
         await verify();
+        if (row.id === "antananarivo" && phone) {
+          await page.setViewportSize({ width: 320, height: 568 });
+          await geometry(page, scope, id + " 塔那那利佛四级路径");
+          const city = root.locator(".locator-route bdi").nth(2);
+          assert.equal(await city.evaluate(el => {
+            const range = document.createRange();
+            range.selectNodeContents(el.lastChild);
+            return range.getClientRects().length;
+          }), 1, id + " 城市名不可从中间断行");
+          await page.setViewportSize({ width, height: 844 });
+        }
         await reset.evaluate((el) => el.click());
         assert.equal(await root.locator(".locator-leaf:visible").count(), 0, id);
         await group.evaluate((el) => el.click());
@@ -314,7 +328,7 @@ async function retryModules(browser) {
     assert.equal(plugin, 2);
     assert(await page.evaluate(() => window.rtlBytes > 100000));
     assert.equal(await root.locator(".locator-leaf[aria-pressed=true]").getAttribute("data-store"), "kano");
-    assert.equal(await root.locator(".locator-tag:visible").count(), 3);
+    assert.equal(await root.locator(".locator-tag:visible").count(), 4);
   } finally {
     await page.close();
   }

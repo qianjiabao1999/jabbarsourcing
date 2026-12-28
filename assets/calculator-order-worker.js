@@ -6,7 +6,7 @@
 (function (scope) {
   "use strict";
 
-  var VERSION = "order-20261228b";
+  var VERSION = "order-20261228c";
   var MAX_ROWS = 10000;
   var MAX_COLUMNS = 100;
   var XLSX_URL = "/assets/vendor/xlsx.full.min.js?v=0.20.3";
@@ -747,6 +747,18 @@
     if (cell?.t === "e") kind = "error";
     else if (cell?.f && (cell.t === "z" || cell.v == null || isBlank(raw))) kind = "uncalculated";
     else if (!isBlank(raw)) {
+      // Excel 的货币格式可保留数值 10，但显示 $10.00；绝不按件数处理或做汇率换算。
+      var format = String(cell?.z || "").replace(/\[\$-[\da-f]+\]/gi, "");
+      var display = textValue(cell?.w || raw);
+      var unit = normalize(countSuffix(display)).replace(/\.$/,"");
+      if (detectCurrency(format,"format") || detectCurrency(display,"format") ||
+          /^(?:руб(?:ль|ля|лей)?|р|долл|tl|lira|yu[aá]n|ريال|درهم|د\.?\s?ا[\u0654\u0655]?|ر\.?\s?س)$/iu.test(unit)) {
+        return {address:address,kind:"currency",quantity:null,raw:display.slice(0,64)};
+      }
+      // 自定义格式可把原始数字 50 显示为 50 箱、50 kg。核对单位，不从显示字符串重算数量。
+      if (typeof raw === "number" && unit && !/^(?:件|节|節|个|個|只|套|pcs?|pieces?|units?|items?|ea|fixtures?|uds?|piezas?|unidades?|قطعة|قطع|وحدة رفوف|meubles|un|moveis|шт|штук[аи]?|секц|stk|stuck|regale|pz|pezz[io]|scaffali|adet|raf)$/u.test(unit)) {
+        return {address:address,kind:"stockUnit",quantity:null,raw:display.slice(0,64)};
+      }
       var parsed = packingDetails(raw, false);
       value = parsed.value;
       if (badFormat || parsed.ambiguous || !Number.isSafeInteger(value) || value < 0 || value > 999999 ||
@@ -754,6 +766,24 @@
     }
     return {address:address,kind:kind,quantity:kind ? null : value,
       raw:kind ? textValue(cell?.t === "e" ? cell.w || "#ERROR" : kind === "uncalculated" ? "" : raw).slice(0,64) : ""};
+  }
+
+  // 只在本站备货表的名称和编号列识别带单位的小计；备注和含有 total 的商品不参与。
+  function stockSummaryLabel(value) {
+    var label = normalize(nativeDigits(value)).replace(/[\u064b-\u065f\u0640]/g,"").replace(/\.$/, "");
+    if (isSummaryValue(label)) return true;
+    var base = label.replace(/\s*(?:件|节|節|个|個|套|pcs?|pieces?|units?|fixtures?|ea|uds?|piezas|muebles|unidades|قطعة|قطع|وحدة رفوف|meubles|un|moveis|шт|штук|секц|stk|stuck|regale|pz|pezzi|scaffali|adet|raf)\.?$/, "");
+    base = base.replace(/\s+(?:(?:order|purchase|planned)\s+)?(?:qty|quantity)$/,"");
+    return isSummaryValue(base) || /^(?:qty total|combined total|suma|сумма|مجموع|الاجمالي(?: الكلي)?)$/.test(base) ||
+      /^(?:(?:货架|貨架|商品|计划|計劃|全部)?(?:采购|採購|订购|訂購)?(?:数量|數量|量)?(?:合计|合計|总计|總計|小计|小計)|(?:总|總)(?:采购|採購)?(?:数量|數量|件数|件數|量))$/.test(base.replace(/\s+/g,""));
+  }
+
+  // 不执行表内公式。对采购量列的求和范围用前缀和独立复核；范围不明、旧缓存不能静默跳过。
+  function matchesStockSum(formula, column, first, totals, value) {
+    var m = /^=?\s*(?:SUM\(|SUBTOTAL\(\s*(?:9|109)\s*[,;])\s*\$?([A-Z]+)\$?(\d+)\s*:\s*\$?([A-Z]+)\$?(\d+)\s*\)\s*$/i.exec(formula);
+    if (!m || m[1].toUpperCase() !== column || m[3].toUpperCase() !== column) return false;
+    var from = Number(m[2]) - first, end = Number(m[4]) - first + 1;
+    return from >= 0 && end > from && end < totals.length && value === totals[end] - totals[from];
   }
 
   function findHeaderRow(rows) {
@@ -892,7 +922,7 @@
     for (var column = 0; column <= lastColumn; column += 1) {
       if (!ignoredImageColumns[column]) headers.push({ index: column, column: columnName(column), label: textValue(headerValues[column]) || ("Column " + columnName(column)) });
     }
-    var reservedCells = [];
+    var reservedCells = [], stockSums = [0];
     var rows = matrix.slice(headerRow + 1, headerRow + 1 + MAX_ROWS).map(function (row, rowOffset) {
       var cells = (row || []).slice(0, lastColumn + 1);
       var sheetRowIndex = range.s.r + headerRow + rowOffset + 1;
@@ -918,15 +948,41 @@
       // 排除预留区，旧表没有类型码，须按十语完整名称识别。不能仅按空货号排除端头和可购收银台。
       var spec = "";
       if (order) {
+        var previousTotal = stockSums[rowOffset];
+        stockSums.push(previousTotal);
         var code = textValue(cells[stock.mapping.sku]);
         var title = textValue(cells[stock.mapping.product]);
         if (stock.kind === "fixtures" && (code === "RESERVED-CHECKOUT" || STOCK_LABELS.reserveTill.includes(title))) {
           if (order.kind || order.quantity > 0) reservedCells.push(order.address);
           return null;
         }
+        // sheet_to_json 将表格错误留空。只对参与采购的行检查底层单元格，真正留空的可选项不受影响。
+        if (order.kind || order.quantity > 0) {
+          var problems = order.kind ? [order] : [];
+          [stock.mapping.sku,stock.mapping.product,stock.notes,stock.fixtureSize].forEach(function (index) {
+            if (index == null) return;
+            var cell = worksheetCell(sheet,XLSX,sheetRowIndex,range.s.c+index);
+            var kind = cell?.t === "e" ? "error" : cell?.f && cell.v == null ? "uncalculated" : "";
+            if (!kind) return;
+            problems.push({kind:kind,address:columnName(range.s.c+index)+(sheetRowIndex+1),
+              field:headers[index]?.label,raw:cell.w || (kind === "error" ? "#ERROR" : "")});
+          });
+          if (problems.length) order = {...problems[0],quantity:null,problems:problems};
+        }
         // 用户手加的汇总不能再算一份。只看名称与编号，备注中允许出现“合计”。
-        var identity = [code,title].filter(function (v) { return v && v !== "—"; });
-        if (identity.length && identity.every(isSummaryValue)) return null;
+        var identity = [code,title].filter(function (v) { return v && !/^[-/–—#\s]+$/.test(v); });
+        var formula = formulaColumns[purchase];
+        var labelled = identity.length && identity.every(stockSummaryLabel);
+        // 非采购口径的合计不能视为商品，也不能因数字恰好一致而静默通过。
+        var otherTotal = identity.length === 1 && /^(?:.*(?:合计|合計|总计|總計|小计|小計)\s*(?:金额|金額|箱|箱数|公斤|kg|元|usd|ctns?)|(?:grand |sub)?total (?:price|weight|volume|amount|cartons?|kg|usd|ctns?))$/.test(normalize(identity[0]));
+        var aggregate = formula && isAggregateFormula(formula);
+        var matches = aggregate && matchesStockSum(formula, columnName(range.s.c + purchase),
+          range.s.r + headerRow + 2, stockSums, order.quantity);
+        if (labelled && !otherTotal && !order.kind && (formula ? matches :
+            order.quantity === previousTotal || order.quantity == null)) return null;
+        if (!order.kind && (labelled || otherTotal || aggregate && (!identity.length || matches))) {
+          order = {kind:"possibleTotal",address:order.address,quantity:null,raw:textValue(cells[purchase])};
+        }
         if (!identity.length && order.quantity > 0) order = {kind:"missingId",address:order.address,quantity:null};
         // 仅识别备货表专用的毫米列，不混入通用订单的外箱尺寸或体积计算。
         if (stock.fixtureSize != null) {
@@ -939,6 +995,8 @@
             order = {kind:"dimension",address:columnName(range.s.c + stock.fixtureSize)+(sheetRowIndex+1),quantity:null};
           }
         }
+        if (formula && !order.kind && order.quantity != null) order.saved = true;
+        stockSums[rowOffset + 1] += order.quantity || 0;
       }
       return {
         order: order,
@@ -1768,6 +1826,7 @@
         row: sourceRow,
         ...(rowEntry.spec ? {fixtureSize:rowEntry.spec} : {}),
         ...(rowEntry.hidden ? {hidden:true} : {}),
+        ...(rowEntry.order?.saved ? {savedAtCell:rowEntry.order.address} : {}),
         ...(table.stock?.notes != null && !isBlank(row[table.stock.notes]) ?
           {memo:textValue(row[table.stock.notes]).replace(/\r\n?/g,"\n").slice(0,1501)} : {}),
         uncertain: uncertain,
@@ -1906,19 +1965,44 @@
     if (stockHidden.length && overrides.stockVisibility !== "all") {
       table = Object.assign({},table,{rows:table.rows.filter(function (row) { return !row.hidden; })});
     }
-    var stockIssues = stock ? table.rows.filter(function (row) { return row.order?.kind; }).map(function (row) { return row.order; }) : [];
-    if (stockIssues.length && overrides.excludeStockIssues === true) {
-      table = Object.assign({},table,{rows:table.rows.filter(function (row) { return !row.order?.kind; })});
+    // 每个保存值必须在当前工作表逐格核对。排除未确认行与采用保存值是两个不同的决定。
+    var confirmed = new Set(overrides.confirmedSheet === session.sheetName && Array.isArray(overrides.savedCells)
+      ? overrides.savedCells : []);
+    var stockFormulas = [], stockIssues = [], stockExcluded = [];
+    if (stock) {
+      var accepted = table.rows.filter(function (row) {
+        var order = row.order;
+        if (!order) return true;
+        if (order.saved) {
+          stockFormulas.push(order);
+          if (confirmed.has(order.address)) return true;
+          stockExcluded.push({address:order.address,kind:"saved",raw:String(order.quantity)});
+          return false;
+        }
+        if (!order.kind) return true;
+        var issues = order.problems || [order];
+        stockIssues.push(...issues);
+        stockExcluded.push(...issues);
+        return overrides.excludeStockIssues !== true;
+      });
+      table = Object.assign({},table,{rows:accepted});
     }
     var result = aggregate(table, mapping, overrides || {});
     if (stockHidden.length && !["visible","all"].includes(overrides.stockVisibility)) result.pending.stockVisibility = true;
-    if (stockIssues.length && overrides.excludeStockIssues !== true) result.pending.quantityValue = true;
+    if (stockExcluded.length && overrides.excludeStockIssues !== true) {
+      result.pending.quantityValue = true;
+      result.metrics.quantity = null;
+    }
     if (session.reviewSheet && overrides.confirmedSheet !== session.sheetName) result.pending.sheet = true;
     return {
       version: VERSION,
       fileName: session.fileName,
       stockKind: stock && stock.kind,
-      stockTotal: stock ? session.table.rows.reduce(function (sum,row) { return sum + (row.order?.quantity || 0); },0) : null,
+      stockTotal: stock ? session.table.rows.reduce(function (sum,row) {
+        return sum + (row.order?.saved && !confirmed.has(row.order.address) ? 0 : row.order?.quantity || 0);
+      },0) : null,
+      stockFormulas: stockFormulas,
+      stockExcluded: stockExcluded,
       stockIssues: stockIssues,
       reservedCells: table.reservedCells,
       stockHidden: stockHidden,

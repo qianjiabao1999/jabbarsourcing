@@ -1,8 +1,7 @@
 import {uiText} from './uiText.js';
 import * as T from 'three';
 import {decorate} from './merch.js';
-import {nearby} from './nearby.js';
-import {clamp,plus,minus,mul,norm,dist,inside,nearest,touches,footprint} from './plan.js';
+import {clamp,plus,minus,mul,dist,inside,nearest} from './plan.js';
 export class ModelView{
  constructor(canvas,interaction,explain){
   this.canvas=canvas;
@@ -57,7 +56,6 @@ export class ModelView{
    throw Error(uiText.tooComplex);
   }
   this.shop?.dispose();this.model=m;this.shop=next;
-  this.obstacles=nearby(m.units.concat(m.blocks).map(r=>({...r,w:r.w+.29,d:r.d+.29})));
   this.marker.visible=false;this.aimRack=null;
   const [x,z]=m.box.c,b=Math.max(6,m.box.w,m.box.d)*.94;
   this.sun.target.position.set(x,0,z);
@@ -104,18 +102,20 @@ export class ModelView{
   if(r){this.marker.position.set(r.c[0],r.size*.5,r.c[1]);this.marker.rotation.y=-r.angle;this.marker.scale.set(r.w+.023,r.size+.075,r.d+.036)}
   this.schedule();
  }
- size(width,height){
+ size(width,height,observed=false){
   if(!width||!height)return;
   const dpr=Math.min(window.devicePixelRatio||1,this.software?1:this.compact?1.6:2.2,(this.software?900:2400)/Math.max(width,height));
   const w=Math.round(dpr*width),h=Math.round(dpr*height);
   if(w!==this.canvas.width||h!==this.canvas.height)this.renderer.setSize(w,h,false);
+  // 展开和切入漫游已主动调整画布，观察器随后报告相同尺寸时不用再绘制同一帧。
+  else if(observed&&this.software&&this.model.info.count>=900)return;
   this.schedule();
  }
  schedule(shadow=false){
   if(shadow)this.renderer.shadowMap.needsUpdate=true;
-  if(!this.pending&&this.active&&this.model)this.pending=requestAnimationFrame(()=>{this.pending=0;if(this.active)this.paint()});
+  if(!this.pending&&this.active&&this.model)this.pending=requestAnimationFrame(()=>{this.pending=0;if(this.active)this.paint(true)});
  }
- paint(){
+ paint(interactive=false){
   if(this.lost||!this.model||!this.canvas.width||!this.canvas.height)return;
   const indoor=this.mode==='inside';
   const c=this.camera=indoor?this.persp:this.ortho;
@@ -163,7 +163,7 @@ export class ModelView{
    Object.assign(c,{left:x0-mag*aspect,right:x0+mag*aspect,top:y0+mag,bottom:y0-mag});
   }
   c.updateProjectionMatrix();c.updateMatrixWorld();
-  this.shop.build(this.progress);this.shop.cut(c,indoor);
+  this.shop.build(this.progress);this.shop.cut(c,indoor,interactive?this.canvas.width:0);
   if(this.renderedProgress!==this.progress){this.renderedProgress=this.progress;this.renderer.shadowMap.needsUpdate=true}
   // 切换剖切面时同步刷新投影，不在静止画面空转。
   const visibility=this.shop.root.children.map(v=>Number(v.visible)).join('');
@@ -192,9 +192,9 @@ export class ModelView{
   if(this.mode!=='inside')return;
   const U=[Math.sin(this.yaw),-Math.cos(this.yaw)],V=[-U[1],U[0]];
   const shift=plus(mul(U,step),mul(V,strafe));
-  const move=mul(shift,1/8),model=this.model;
-  const allowed=p=>inside(model.outline,p)&&nearest(model.outline,p).d>.125&&
-    !this.obstacles.around({c:p,w:0,d:0}).some(r=>touches(p,r));
+  // 与机位选择和刷新续接共用较严格的墙边、柜体及附属陈列物净空。
+  const move=mul(shift,1/8),allowed=this.model.tour.canStand;
+  if(!allowed)return;
   let moved=false;
   for(let i=0;i<8;i++){
    let next=plus(this.eye,move);

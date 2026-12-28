@@ -864,7 +864,7 @@ async function mixedCabinets(p){
 }
 
 export async function geometryCases(browser){
- const files=['scan','plan','models','fixtures','fixture-stock','arrange','drawn-layout','recommend','limits','nearby','cabinet-marks','cad-details','classic-stock','clearance','peg-stock'];
+ const files=['scan','plan','models','fixtures','fixture-stock','arrange','drawn-layout','recommend','limits','nearby','cabinet-marks','cad-details','classic-stock','clearance','peg-stock','distant-goods'];
  const source=files.map(x=>"export * from './scripts/store-planner/"+x+".js';").join('\n');
  const built=await build({stdin:{contents:source,resolveDir:process.cwd()},platform:'browser',bundle:true,format:'iife',globalName:'plannerCheck',write:false});
  const p=await browser.newPage();
@@ -873,6 +873,35 @@ export async function geometryCases(browser){
   await p.setContent(markup.match(/<script id="messages" type="application\/json">[\s\S]*?<\/script>/)[0]);
   await p.addScriptTag({content:built.outputFiles[0].text});
   await detailChecks(p);
+  // 人造单格：软件预览只在全景和远处切换。原位置、精模矩阵和导出数据保持不变。
+  await p.evaluate(()=>{
+   const resources=new Set(),far=window.plannerCheck.distantGoods(resources);
+   const group={id:1,add(o){this.merged=o}};
+   const cell=far.bin(group,3,4),matrix=new Float32Array([.2,0,0,0,0,.3,0,0,0,0,.1,0,3,1,4,1]);
+   const original=matrix.slice();
+   const mesh={count:1,instanceMatrix:{array:matrix},instanceColor:{array:new Float32Array([1,.3,.6])}};
+   cell.meshes.push(mesh);far.finish();
+   const shape=group.merged.geometry,positions=shape.attributes.position;
+   if(positions.count!==4||shape.index.count!==12||Math.abs(positions.getX(0)-3.1)>1e-5||
+      Math.abs(positions.getY(0)-1.15)>1e-5||Math.abs(positions.getZ(0)-4.05)>1e-5||
+      shape.attributes.color.getX(0)!==1)throw Error('远景空间、朝向或颜色不符');
+   const expect=(camera,w,lite)=>{
+    mesh.visible=true; // 每帧先按陈列进度恢复原件，再按相机选择档位。
+    far.update(camera,w);
+    if(group.merged.visible!==lite||mesh.visible===lite||
+       !original.every((v,i)=>v===matrix[i]))throw Error('近景、远景或导出档位不符');
+   };
+   const orbit={right:50,left:-50};
+   const inside={isPerspectiveCamera:true,position:{x:4,z:64},projectionMatrix:{elements:[1]}};
+   expect(orbit,390,true);
+   expect({left:-8,right:8},390,false);
+   expect(inside,390,true);
+   expect({...inside,projectionMatrix:{elements:[5]}},390,false);
+   expect({...inside,position:{x:4,z:7}},390,false);
+   expect(orbit,390,true);
+   expect(null,0,false);
+   for(const item of resources)item.dispose();
+  });
   await areaCases(p);
   await mixedCabinets(p);
   await regressionPlans(p);

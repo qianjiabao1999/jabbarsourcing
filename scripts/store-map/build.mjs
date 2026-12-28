@@ -6,7 +6,7 @@ import { build } from "esbuild";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const read = (file) => readFileSync(root + file, "utf8");
-const version = "locations-20261228c";
+const version = "locations-20261228e";
 const template = read("scripts/store-map/section.html").trim();
 const locations = JSON.parse(read("scripts/store-map/locations.json"));
 const [header, ...rows] = read("scripts/store-map/labels.tsv")
@@ -17,7 +17,7 @@ const languages = header.slice(1);
 assert.deepEqual(languages, ["zh", "en", "es", "ar", "fr", "pt", "ru", "de", "it", "tr"]);
 assert.equal(new Set(rows.map((row) => row[0])).size, rows.length);
 assert.equal(new Set(locations.map((row) => row.id)).size, locations.length);
-for (const {id, group} of locations) assert(/^[a-z-]+$/.test(id) && /^(?:cn-[a-z]{2}|ao|ng|ge)$/.test(group));
+for (const {id, group} of locations) assert(/^[a-z-]+$/.test(id) && /^(?:cn-[a-z]{2}|ao|ng|ge|mg)$/.test(group));
 for (const row of rows) {
   assert.equal(row.length, header.length, row[0]);
   assert(row.every(Boolean), row[0]);

@@ -2,7 +2,7 @@
   var root = document.querySelector("[data-order-analyzer]");
   if (!root || root.getAttribute("data-order-loader-bound") === "true") return;
 
-  var VERSION = "order-20261228b";
+  var VERSION = "order-20261228c";
   var SCRIPT_URL = "/assets/calculator-order-analyzer.js?v=" + VERSION;
   var language = (document.documentElement.lang || "en").slice(0, 2).toLowerCase();
   var labels = {
@@ -171,7 +171,7 @@
       if (!window.JabbarOrderSubtotals) {
         var coverage = document.createElement("script");
         failedScript = coverage;
-        coverage.src = "/assets/order-subtotals.js?v=subtotals-20261212b";
+        coverage.src = "/assets/order-subtotals.js?v=subtotals-20261228a";
         coverage.onload = function () {
           if (window.JabbarOrderSubtotals) startRuntime();
           else showLoadError();
@@ -197,7 +197,7 @@
     }
     var dependency = document.createElement("script");
     failedScript = dependency;
-    dependency.src = "/assets/order-volume.js?v=volume-20261220a";
+    dependency.src = "/assets/order-volume.js?v=volume-20261228a";
     dependency.onload = function () {
       if (window.JabbarOrderVolume && window.JabbarOrderVolume.percentText) startRuntime();
       else showLoadError();

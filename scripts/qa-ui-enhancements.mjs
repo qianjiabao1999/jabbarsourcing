@@ -7,8 +7,8 @@ import { activateStableTarget } from "./qa-stable-target.mjs";
 
 const BASE_URL = process.env.BASE_URL || "http://127.0.0.1:4173";
 const OUTPUT_DIR = process.env.QA_UI_OUTPUT_DIR || "/tmp/jabbar-ui-enhancements-qa";
-const CSS_VERSION = "apple-226";
-const UI_VERSION = "ui-20261228a";
+const CSS_VERSION = "apple-227";
+const UI_VERSION = "ui-20261228b";
 const HOME_PAGES = [
   { locale: "zh", path: "/" }, { locale: "en", path: "/en/" }, { locale: "es", path: "/es/" },
   { locale: "ar", path: "/ar/", rtl: true }, { locale: "fr", path: "/fr/" }, { locale: "pt", path: "/pt/" },
@@ -321,6 +321,7 @@ async function pageState(page) {
           return {
             href: link?.getAttribute("href") || "",
             appleMapUrl: link?.getAttribute("data-apple-map-url") || "",
+            appleDevice: /iPhone|iPad|iPod|Macintosh/i.test(navigator.userAgent) || navigator.platform==="MacIntel",
             link: styleSnapshot(".site-footer-location-link"),
             linkRect: rect(".site-footer-location-link"),
             text: styleSnapshot(".site-footer-location-text"),
@@ -713,9 +714,13 @@ function assertMobileMenuTrimmed(state, scope) {
 
 function assertFooterLocationContract(state, scope, { mobile }) {
   const location = state.footer.location;
-  assert.match(location.href, /^geo:0,0\?q=/, `${scope}: footer location must use the system geo URI`);
-  const geoAddress = decodeURIComponent(location.href.slice(location.href.indexOf("?q=") + 3));
-  assert(geoAddress.includes("苏福路219号3号楼"), `${scope}: geo URI is missing the full address`);
+  if (location.appleDevice) {
+    assert.equal(location.href, location.appleMapUrl, scope+"：苹果窄窗口应沿用 Apple 地图链接");
+  } else {
+    assert.match(location.href, /^geo:0,0\?q=/, scope+"：非苹果设备应保留系统地图入口");
+    const geoAddress = decodeURIComponent(location.href.slice(location.href.indexOf("?q=") + 3));
+    assert(geoAddress.includes("苏福路219号3号楼"), scope+"：系统地图中须保留完整地址");
+  }
   const appleMapUrl = new URL(location.appleMapUrl);
   assert.equal(appleMapUrl.origin, "https://maps.apple.com", `${scope}: invalid Apple Maps fallback origin`);
   assert(appleMapUrl.searchParams.get("daddr")?.includes("苏福路219号3号楼"), `${scope}: Apple Maps fallback is missing the full address`);

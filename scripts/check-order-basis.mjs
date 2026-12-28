@@ -11,8 +11,8 @@ function parse(...rows) {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), "订单");
   const session = self.JabbarOrderWorkerCore.createSession();
-  const { result, mapping, overrides } = session.parse(XLSX.write(wb, { type: "array" }), XLSX, "order.xlsx");
-  return { ...result, mapping, remap: (changes, options) => session.remap({ ...mapping, ...changes }, { ...overrides, mappingConfirmed: true, ...options }).result };
+  const { result, mapping, overrides, stockIssues, stockFormulas } = session.parse(XLSX.write(wb, { type: "array" }), XLSX, "order.xlsx");
+  return { ...result, mapping, stockIssues, stockFormulas, remap: (changes, options) => session.remap({ ...mapping, ...changes }, { ...overrides, mappingConfirmed: true, ...options }).result };
 }
 function priced(result, amount) {
   assert.equal(result.metrics.amounts[0]?.value, amount);
@@ -281,7 +281,7 @@ for(let locale=1;locale<=10;locale++){
   for (const reverse of [false,true]) {
     const lines=fixtures.map(line=>reverse ? [...line,...Array(6-line.length).fill(null)].reverse() : line);
     const shelf=parse(["Jabbar Sourcing  /  "+t.stockFixtures],["36"],[t.stockComment],...lines);
-    assert.equal(shelf.metrics.quantity,42);
+    assert.equal(shelf.metrics.quantity,42,JSON.stringify(shelf.stockIssues));
     assert.equal(shelf.metrics.uniqueProducts,5);
     assert.equal(shelf.metrics.volume,null);
     assert.equal(shelf.items.length,5);
@@ -326,6 +326,31 @@ for(let locale=1;locale<=10;locale++){
       assert.equal(subtotal.metrics.quantity,32);
       assert.equal(subtotal.items.length,1);
     }
+    for(const title of ["总计（件）","采购合计","Total (pcs)","TOTAL QTY","Total (uds.)","المجموع (قطعة)","Total (pièces)","Total (un.)","Итого (шт.)","Gesamt (Stk.)","Totale (pz)","Toplam (adet)"]){
+      const sum=extra([null,title,null,{t:"n",f:"SUM($D$5:$D$5)",v:32}]);
+      assert.equal(sum.metrics.quantity,32,title);
+      assert.equal(sum.items.length,1,title);
+    }
+    assert.equal(extra(["ABC","Total (pcs)",null,4]).metrics.quantity,36);
+    assert.equal(extra(["X2","Total Care",null,14,"合计"]).metrics.quantity,46);
+    for (const [placeholder,title] of [[null,"采购总计（件）"],["-","合计（件）"],["--","总采购量（件）"],
+      ["–","计划采购量合计"],["/","Total Qty (pcs)"],["—","TOTAL ORDER QTY"],["","الإجمالي (قطعة)"],
+      ["#","货架合计（节）"],["","Combined Total"]]) {
+      const total=extra([placeholder,title,null,32]);
+      assert.equal(total.metrics.quantity,32,title);
+      assert.equal(total.items.length,1,title);
+    }
+    for (const title of ["合计","总采购量（件）","Grand Total Qty","Total","小计","合计（箱）","Total price"]) {
+      const mismatch=extra([null,title,null,42]);
+      assert.equal(mismatch.stockIssues[0]?.kind,"possibleTotal",title);
+      assert.equal(mismatch.metrics.quantity,null);
+      assert.equal(mismatch.remap({},{excludeStockIssues:true}).metrics.quantity,32);
+    }
+    for (const [f,v] of [["SUM(D5:D5)",12],["SUM(C5:C5)",32],["SUM(D4:D8)",32]]) {
+      const mismatch=extra(["—","Total (pcs)",null,{t:"n",f,v}]);
+      assert(mismatch.pending.quantityValue);
+      assert.equal(mismatch.remap({},{excludeStockIssues:true}).metrics.quantity,32);
+    }
     const blankLine=extra([null,null,null,32]);
     assert(blankLine.pending.quantityValue);
     assert.equal(blankLine.remap({},{excludeStockIssues:true}).metrics.quantity,32);
@@ -368,8 +393,38 @@ for(let locale=1;locale<=10;locale++){
         assert.equal(issue.metrics.quantity,null);
         assert.equal(issue.remap({},{excludeStockIssues:true}).metrics.quantity,24);
       }
-      assert.equal(test(order,999999,{t:"n",f:"3*2",v:6}).metrics.quantity,1000005);
+      const saved=test(order,999999,{t:"n",f:"3*2",v:6});
+      assert(saved.pending.quantityValue);
+      assert.equal(saved.metrics.quantity,null);
+      const address=String.fromCharCode(65+order.indexOf(3))+"6";
+      assert.equal(saved.stockFormulas[0].address,address);
+      assert.equal(saved.remap({},{confirmedSheet:"订单",savedCells:[address]}).metrics.quantity,1000005);
+      assert.equal(saved.remap({},{confirmedSheet:"其他",savedCells:[address]}).metrics.quantity,null);
+      assert.equal(saved.remap({},{excludeStockIssues:true}).metrics.quantity,999999);
+      const zero=test(order,32,{t:"n",f:"C6*2",v:0});
+      assert.equal(zero.stockFormulas[0]?.quantity,0);
+      assert.equal(zero.metrics.quantity,null);
+      assert.equal(zero.remap({},{confirmedSheet:"订单",savedCells:[address]}).metrics.quantity,32);
+      for (const z of ['"$"0.00','[$€-407]#,##0.00','"USD "0.00','0.00" руб."','0.00" د.إ"','0" ريال"','0.00 "TL"']){
+        const money=test(order,{t:"n",v:10,z},50);
+        assert.equal(money.stockIssues[0]?.kind,"currency",z);
+        assert(money.pending.quantityValue);
+        assert.equal(money.remap({},{excludeStockIssues:true}).metrics.quantity,50);
+      }
+      for (const z of ['0"箱"','0"打"','0" kg"','0" Cartons"','0" Dozen"']) {
+        const wrong=test(order,{t:"n",v:50,z},32);
+        assert.equal(wrong.stockIssues[0]?.kind,"stockUnit",z);
+        assert.equal(wrong.metrics.quantity,null);
+        assert.equal(wrong.remap({},{excludeStockIssues:true}).metrics.quantity,32);
+      }
+      for (const z of ['0" pcs"','0"件"','0"节"','#,##0','000000']) {
+        assert.equal(test(order,{t:"n",v:1000,z},50).metrics.quantity,1050,z);
+      }
     }
+    const badFields=extra([{t:"e",v:23},"Glass",8,50,{t:"e",v:7}]);
+    assert.equal(badFields.stockIssues.map(c=>c.address).join(),"A6,E6");
+    assert.equal(badFields.remap({},{excludeStockIssues:true}).metrics.quantity,32);
+    assert.equal(extra([null,"Glass",8,50,null]).metrics.quantity,82);
     assert.equal(test(cols.filter(i=>i!==3)).metrics.quantity,null);
     assert.equal(test([...cols,3]).metrics.quantity,null);
     assert.equal(parse(["Jabbar Sourcing  /  "+t.stockByRack],[],[],header,["X","Bottle",8,76]).metrics.quantity,null);

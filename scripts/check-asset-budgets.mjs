@@ -27,6 +27,7 @@ const BUDGETS = {
   "assets/calculator-language.js": 2 * 1024,
   "assets/container-visual.js": 4 * 1024,
   "assets/calculator-controls.js": 4 * 1024,
+  "assets/calculator-focus.js": 1024,
   "assets/calculator-quote-choice.js": 2 * 1024,
   "assets/calculator-handoff.js": 2 * 1024,
   "assets/site-home-enhancements.js": 4 * 1024,

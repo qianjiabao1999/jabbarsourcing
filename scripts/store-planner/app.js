@@ -37,7 +37,7 @@ import {navigation,revealSpot} from './navigation.js';
 import {showLayouts} from './layout-compare.js';
 import {writeProject,readProject,sectionSnapshot} from './project.js';
 import {recovery} from './recovery.js';
-import {rememberView,takeView} from './view-session.js';
+import {atSpot,rememberView,takeView} from './view-session.js';
 import {modelStudio,frontView} from './lab.js';
 
 icons();
@@ -66,7 +66,7 @@ window.addEventListener('pagehide',()=>{
  if(!state.config)return;
  retainInput();
  const snapshot=!exporting&&!reading&&!$('screening').open?drafts.snapshot:null;
- rememberView(snapshot,state,activeRack(),view,chart.view,planFit?.scale,selectedSpot);
+ rememberView(snapshot,state,activeRack(),view,chart.view,planFit?.scale,selectedSpot,visitRack);
 });
 const language=document.documentElement.lang.split('-')[0];
 const picker=quotePicks(language);
@@ -152,7 +152,7 @@ function notify(msg){
 function overlay(){
  if(view?.active&&state.mode==='inside'&&selectedSpot>=0&&!$('screening').open){
   const spot=state.model?.tour.spots[selectedSpot];
-  if(!spot||Math.hypot(view.eye[0]-spot.p[0],view.eye[1]-spot.p[1])>.6)markSpot(-1);
+  if(!atSpot(spot,view.eye))markSpot(-1);
  }
  if(!view?.active||$('screening').open)return;
  showWholeButton();
@@ -168,7 +168,7 @@ function overlay(){
 }
 $('plan-overview').onclick=()=>chart.reset();
 let stockLocation=null,planFit=null;
-function resize(){
+function resize(observed=false){
  if(!state.model||$('screening').open||!stage.clientWidth||!stage.clientHeight)return;
  const w=state.mode==='plan'?flat.clientWidth:stage.clientWidth,h=stage.clientHeight;
  if(state.mode==='plan'){
@@ -184,7 +184,7 @@ function resize(){
   if(stockLocation&&(stockLocation.model!==state.model||stockLocation.id!==chart.view.selection)){
    stockLocation=null;$('stock-selection').hidden=$('located-quote').hidden=true;
   }
- }else view.size(w,h);
+ }else view.size(w,h,observed===true);
 }
 let failed=false,exporting=false,edition=null,priorEdition=false;
 try{view=new ModelView($('view'),row=>inspectShelf(row,true),notify);view.afterPaint=overlay}
@@ -207,8 +207,8 @@ if(view)view.onContext=ready=>{
  if(state.model)mode('plan');
  else state.mode='plan';
 };
-new ResizeObserver(resize).observe(stage);
-new ResizeObserver(resize).observe(flat);
+const drawingSize=new ResizeObserver(()=>resize(true));
+drawingSize.observe(stage);drawingSize.observe(flat);
 // 宽屏用同一组按钮放进画布工具栏，窄屏回到原操作行。按实际占用量
 // 计算可用高度，兼顾草稿提示、较长的翻译和浏览器缩放，不随滚动缩小。
 const desktop=matchMedia('(min-width:861px) and (min-height:541px)');
@@ -235,6 +235,17 @@ for(const el of document.querySelectorAll('header,.intro,.local-info,.notices,#p
 desktop.addEventListener('change',moveRackTools);
 spread.addEventListener('change',fitWorkArea);
 window.addEventListener('resize',fitWorkArea);
+// 横屏极低视口切换到整窗滚动时，浏览器可能仍沿用原来内层的滚动位置。
+const shortPanel=matchMedia('(pointer:coarse) and (max-height:230px)');
+shortPanel.addEventListener('change',()=>{
+ const field=document.activeElement;
+ if(!shortPanel.matches||!field?.matches('#quick-panel[open] :is(input,select),#edit[open] :is(input,select)'))return;
+ requestAnimationFrame(()=>{
+  if(!shortPanel.matches||document.activeElement!==field)return;
+  const r=field.getBoundingClientRect(),box=field.closest('dialog').getBoundingClientRect();
+  if(r.top<box.top+4||r.bottom>box.bottom-4)field.scrollIntoView({block:'center',behavior:'instant'});
+ });
+});
 // WebKit 转屏会按旧滚动锚点重排。只在漫游画面可见时归位，避免抢走表单焦点或滚动。
 const shortWide=matchMedia('(orientation:landscape) and (max-height:540px)');
 let turning=0;
@@ -254,7 +265,7 @@ for(const k of ['theme','edit-theme'])THEMES.forEach((t,i)=>$(k).add(new Option(
 CATS.forEach((c,i)=>$('shelf-cat').add(new Option(c.name,i)));
 for(const p of FIXTURES.filter(v=>v.wall))$('same-id').add(new Option(p.name,p.id));
 const cameras=new Map();
-let selectedSpot=-1,frontRack=null;
+let selectedSpot=-1,frontRack=null,visitRack=null;
 function activeRack(){
  if(state.mode==='orbit')return frontRack;
  const id=state.mode==='plan'?chart.view.selection:state.model.tour.spots[selectedSpot]?.unit;
@@ -266,6 +277,7 @@ const showNavigation=navigation(()=>({
 }),(key,target,focused)=>{
  mode(key);
  if(focused)frontRack=focused;
+ visitRack=key==='inside'?null:target;
  if(key==='plan')chart.focusRack(target);
  else if(key==='inside')selectSpot(target);
  else view.focusRack(target);
@@ -278,6 +290,7 @@ function mode(key,keep=false,reset=false){
   cameras.set(state.mode,{pose:view.pose(),spot:selectedSpot,rack:frontRack?.id});
  }
  if(reset)cameras.delete(key);
+ if(reset||inside)visitRack=null;
  if(reset&&orbit)frontRack=null;
  if(key!=='orbit'||reset)view?.select(null);
  state.mode=key;$('preview').dataset.mode=key;
@@ -379,7 +392,7 @@ function commitPlacement(model,id){
 const place=placementTool(commitPlacement,inspectShelf);
 function locateRack(rack,caption,target){
  // 先用离开时的柜号保存 3D 镜头，再定位编号图中新选的柜位。
- mode('plan');frontRack=rack;chart.focusRack(rack);
+ mode('plan');visitRack=frontRack=rack;chart.focusRack(rack);
  if(typeof caption==='string'){
   stockLocation={model:state.model,id:rack.id,target};
   const ask=$('located-quote');
@@ -455,7 +468,7 @@ $('pack-rack').onclick=()=>{if(chosen)openPacking(chosen)};
 function inspectShelf(row,fromScene=false){
  if(!row)return;
  // 从清单查看另一柜不改变背后的镜头，取消后还原当前选框。
- if(fromScene&&row.type!=='counter')frontRack=row;
+ if(fromScene&&row.type!=='counter')visitRack=frontRack=row;
  if(row.type==='counter')return notify(format(uiText.counterSize,row.w.toFixed(2),row.d.toFixed(2)));
  chosen=row;view?.select(row);
  const fixture=row.fixture&&fixtures[row.fixture];
@@ -610,11 +623,15 @@ function locateIssue(key){
  if(!gap)return;
  const row=sideToAdjust(m,gap);
  if(!row)return;
- mode('plan');chart.locate(key,row.id);
+ mode('plan');visitRack=null;chart.locate(key,row.id);
+ describeGap(key,row,gap);
+ previewTop();flat.focus({preventScroll:true});
+}
+function describeGap(key,row,gap){
+ const m=state.model;
  chooseIssue(m,row.id,gapLabel(m,key)+' · '+gapValue(key,gap),gap);
  for(const b of document.querySelectorAll('.gap-link'))if(b.dataset.measure===key)b.setAttribute('aria-current','location');
  flat.setAttribute('aria-label',$('notes').textContent);
- previewTop();flat.focus({preventScroll:true});
 }
 $('locate-gap').onclick=()=>locateIssue(state.model.cashTight?'checkout':'closest');
 $('locate-obstacle').onclick=()=>locateIssue('closest');
@@ -936,7 +953,7 @@ function apply(source,config,model=null,keep=false,record=true,restoredTag=null)
  next.inventory.audit=auditProducts(next);
  const before=keep&&view?view.pose():null;
  if(view)view.setModel(next);
- if(!keep){cameras.clear();selectedSpot=-1}
+ if(!keep){cameras.clear();selectedSpot=-1;visitRack=null}
  else if(cameras.has('inside')&&!next.tour.canStand?.(cameras.get('inside').pose.eye))cameras.delete('inside');
  if(state.model&&record){
   // 撤销无需保存渲染缓存和漫游网格；不同图纸和自建资产只保留最近的上一套。
@@ -1255,7 +1272,10 @@ for(const id of ['file','project-file']){
     if(rev!==revision)return;
     if(document.querySelector('dialog[open]'))return notify(uiText.closeBeforeProject);
     if(changed&&(!state.source.isSample||placements(state.model)||state.model.units.some(r=>r.manual||r.fixedFixture))&&!replaceOK())return;
-    apply(source,opts,model);changed=false;fileAlert();previewTop();notify(uiText.projectRestored);
+    apply(source,opts,model);changed=false;fileAlert();notify('');
+    drafts.savedNotice(uiText.projectRestored);
+    previewTop();
+    if(!shortWide.matches)$('draft-event').scrollIntoView({block:'nearest'});
    }
   }catch(e){if(rev===revision){notify('');fileAlert(id,e.message)}}
   finally{button.disabled=false;if(rev===revision){reading=false;updateActions()}}
@@ -1348,7 +1368,19 @@ views.forEach(b=>b.onclick=()=>{
  if(state.mode!==key){
   // 仅手动切换视图联动；校验净距、选品等专用入口保留自己的定位。
   frontRack=activeRack();
+  // 明确查柜优先于旧的商品近景；未换柜时仍保留手动漫游的方向、缩放与站位。
+  const spots=state.model.tour.spots,previous=spots[cameras.get('inside')?.spot];
+  const follow=key==='inside'&&frontRack&&(visitRack===frontRack||previous?.close&&previous.unit!==frontRack.id);
   mode(key);
+  if(follow){
+   const close=spots.findIndex(s=>s.close);
+   if(close>=0)selectSpot(close);
+   if(spots[selectedSpot]?.unit!==frontRack.id){
+    const exact=spots.findIndex(s=>s.unit===frontRack.id);
+    if(exact>=0)selectSpot(exact);
+    else notify(format(uiText.noClose,rackNumber(state.model,frontRack.id)));
+   }
+  }
   if(key==='plan'&&frontRack&&(chart.view.selection!==frontRack.id||chart.view.mark))chart.focusRack(frontRack);
   if(key==='orbit'&&frontRack&&cameras.get('orbit')?.rack!==frontRack.id)view.focusRack(frontRack);
  }
@@ -1365,7 +1397,7 @@ $('zoom-out').onclick=()=>zoom(1/1.35);
 $('reset-camera').onclick=()=>state.mode==='plan'?chart.reset():mode(state.mode,false,true);
 $('whole-store').onclick=()=>{
  if(failed)return;
- frontRack=null;chart.reset(false);
+ visitRack=frontRack=null;chart.reset(false);
  mode('orbit',false,true);previewTop();
  $('view').focus({preventScroll:true});
 };
@@ -1613,9 +1645,13 @@ function resumePreview(){
  if(!saved||editRequest&&!editRequest.started||saved.mode!=='plan'&&(failed||!view))return;
  state.zones=saved.zones;state.path=saved.path;
  frontRack=saved.rack;
+ visitRack=saved.visit?saved.rack:null;
  mode(saved.mode,true);
  cameras.clear(); // 启动时的默认全景不属于恢复的平面图或漫游柜位。
- if(saved.mode==='plan')chart.resume(saved.rack,saved.zoom,saved.pan);
+ if(saved.mode==='plan'){
+  chart.resume(saved.rack,saved.zoom,saved.pan,saved.mark);
+  if(saved.mark)describeGap(saved.mark,saved.rack,state.model[saved.mark]);
+ }
  else{
   if(saved.mode==='inside'){
    if(state.model.tour.spots[saved.spot]?.close)selectSpot(saved.spot,saved.pose.eye);
@@ -1623,6 +1659,7 @@ function resumePreview(){
   }
   view.place(saved.pose,false);
  }
+ drafts.savedNotice(uiText.viewResumed);
 }
 async function boot(){
  const {realPack:realData,specialPack}=await loadPacks();
@@ -1687,7 +1724,7 @@ async function boot(){
    }
    quoteLabels(state.model.info.count);
    checkEditTime();
-   $('draft-event').hidden=true;
+   drafts.savedNotice();
   }
  }
  try{

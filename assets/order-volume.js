@@ -64,6 +64,10 @@
     const amount = d.amounts.map(a=>(a.currency ? a.currency+" " : "") + num(a.value,2) + (a.currency ? "" : " · "+t[11])).join(" / ");
     const container = !state.complete ? state.unavailable : state.buffer <= 8 ? t[12] : state.count === 1 ? t[13] : t[14].replace("{n}",state.count.toLocaleString(locale));
     if (d.coverage && !window.JabbarOrderSubtotals) return "";
+    if (d.quantities) {
+      values[2] = window.JabbarOrderSubtotals?.quantities?.(locale,d.quantities);
+      if (!values[2]) return "";
+    }
     const lines = [t[0],...[d.file || t[10],...values,amount || t[10],container + (scope || "")].map((v,i)=>{
       const title=i === 5 && !state.complete ? state.known : t[i+1];
       return (d.coverage ? window.JabbarOrderSubtotals.label(locale,i+1,d.values[0],d.coverage,title) : title)+": "+v;
