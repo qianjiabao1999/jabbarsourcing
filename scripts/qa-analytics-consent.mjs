@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import assert from "node:assert/strict";
+import { waitForAnalyticsRequests } from "./qa-analytics-requests.mjs";
 import { chromium } from "playwright";
 import { waitForStableTarget } from "./qa-stable-target.mjs";
 
@@ -281,6 +282,7 @@ async function showAutomaticPanelOnFirstScroll(page, label) {
   assert.equal(typeof mobileGrant?.at, "number", "acceptance timestamp was not stored");
   await assertNoFloatingSettings(page, "acceptance");
   await page.waitForFunction(() => document.querySelectorAll("#jabbar-google-analytics, #jabbar-microsoft-clarity").length === 2);
+  await waitForAnalyticsRequests(analyticsRequests, "首次授权");
   assert(analyticsRequests.some((url) => url.includes("googletagmanager.com")), "Google Analytics did not load after consent");
   assert(analyticsRequests.some((url) => url.includes("clarity.ms")), "Microsoft Clarity did not load after consent");
   assert.equal(await page.evaluate(() => {
@@ -357,6 +359,8 @@ async function showAutomaticPanelOnFirstScroll(page, label) {
   assert.equal(await page.locator("#jabbar-analytics-consent").isVisible(), false, "blocked analytics request kept the consent panel open");
   assert.equal((await storedConsent(page))?.state, "granted", "blocked analytics request prevented consent storage");
   await page.waitForFunction(() => document.querySelectorAll("#jabbar-google-analytics, #jabbar-microsoft-clarity").length === 2);
+  await waitForAnalyticsRequests(analyticsRequests, "模拟拦截失败");
+  // 保留原本的异步脚本异常观察期，不能只等到请求刚刚发出。
   await page.waitForTimeout(100);
   assert(analyticsRequests.some((url) => url.includes("googletagmanager.com")), "blocked-network QA did not attempt Google Analytics");
   assert(analyticsRequests.some((url) => url.includes("clarity.ms")), "blocked-network QA did not attempt Microsoft Clarity");
@@ -380,6 +384,7 @@ async function showAutomaticPanelOnFirstScroll(page, label) {
   assert.equal(await page.evaluate(() => window.jabbarAnalyticsConsent.getState()), "granted", "localStorage failure prevented in-memory consent");
   assert.equal(await page.evaluate((key) => localStorage.getItem(key), STORAGE_KEY), null, "localStorage failure simulation unexpectedly persisted consent");
   await page.waitForFunction(() => document.querySelectorAll("#jabbar-google-analytics, #jabbar-microsoft-clarity").length === 2);
+  await waitForAnalyticsRequests(analyticsRequests, "禁用存储");
   assert(analyticsRequests.some((url) => url.includes("googletagmanager.com")), "localStorage failure prevented Google Analytics loading");
   assert(analyticsRequests.some((url) => url.includes("clarity.ms")), "localStorage failure prevented Microsoft Clarity loading");
   assert.deepEqual(pageErrors, [], "localStorage failure caused a page exception");
@@ -412,7 +417,7 @@ async function showAutomaticPanelOnFirstScroll(page, label) {
   assert.equal((await storedConsent(page))?.state, "granted", "desktop consent was not stored");
   await assertNoFloatingSettings(page, "desktop acceptance");
   await page.waitForFunction(() => document.querySelectorAll("#jabbar-google-analytics, #jabbar-microsoft-clarity").length === 2);
-  await page.waitForTimeout(100);
+  await waitForAnalyticsRequests(analyticsRequests, "桌面授权");
   assert.equal(analyticsRequests.length >= 2, true, "desktop consent did not start analytics after closing");
 
   await page.reload({ waitUntil: "domcontentloaded" });
@@ -498,6 +503,7 @@ async function showAutomaticPanelOnFirstScroll(page, label) {
   await page.locator(".jabbar-consent-accept").tap();
   await page.waitForFunction(() => document.querySelectorAll("#jabbar-google-analytics, #jabbar-microsoft-clarity").length === 2);
   assert.equal((await storedConsent(page))?.state, "granted", "quiet-denied region did not store explicit consent");
+  await waitForAnalyticsRequests(analyticsRequests, "默认拒绝后明确授权");
   assert.equal(analyticsRequests.length >= 2, true, "quiet-denied explicit consent did not load analytics");
   await context.close();
 }

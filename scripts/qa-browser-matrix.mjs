@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import assert from "node:assert/strict";
+import { waitForAnalyticsRequests } from "./qa-analytics-requests.mjs";
 import { mkdir } from "node:fs/promises";
 import { chromium, devices, firefox, webkit } from "playwright";
 
@@ -81,14 +82,20 @@ async function strictConsentProof(page, networkState, label, useTap) {
     && window.jabbarAnalyticsConsent.getRegionPolicy() === "strict");
   assert.equal(networkState.analyticsAttempts.length, 0, `${label}: strict mode contacted analytics before consent`);
   await page.locator("#jabbar-analytics-consent").waitFor({ state: "visible", timeout: 3500 });
+  assert.equal(networkState.analyticsAttempts.length, 0, `${label}: strict mode contacted analytics before opt-in`);
+  assert.equal(await page.locator("#jabbar-google-analytics, #jabbar-microsoft-clarity").count(), 0, `${label}: scripts inserted before opt-in`);
   await activate(page.locator(".jabbar-consent-accept"), useTap);
   await page.waitForFunction(() => window.jabbarAnalyticsConsent?.getState?.() === "granted");
   await page.waitForFunction(() => document.querySelectorAll("#jabbar-google-analytics, #jabbar-microsoft-clarity").length === 2);
+  await waitForAnalyticsRequests(networkState.analyticsAttempts, label);
   assert(networkState.analyticsAttempts.length >= 2, `${label}: explicit opt-in did not start both analytics providers`);
 
+  const beforePolicy = networkState.analyticsAttempts.length;
   await page.goto(`${BASE_URL}/en/website-privacy-policy.html`, { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => window.jabbarAnalyticsConsent?.isRegionResolved?.());
   await page.waitForFunction(() => document.querySelectorAll("#jabbar-google-analytics, #jabbar-microsoft-clarity").length === 2);
+  await waitForAnalyticsRequests(networkState.analyticsAttempts, label + "：已保存授权", beforePolicy);
+  const beforeReject = networkState.analyticsAttempts.length;
   await activate(page.locator("[data-analytics-consent-open]"), useTap);
   const reload = page.waitForNavigation({ waitUntil: "domcontentloaded" });
   await activate(page.locator(".jabbar-consent-reject"), useTap);
@@ -96,6 +103,8 @@ async function strictConsentProof(page, networkState, label, useTap) {
   await page.waitForFunction(() => window.jabbarAnalyticsConsent?.isRegionResolved?.()
     && window.jabbarAnalyticsConsent.getState() === "denied");
   assert.equal(await page.locator("#jabbar-analytics-consent").isVisible(), false, `${label}: reject did not close the panel`);
+  assert.equal(networkState.analyticsAttempts.length, beforeReject, `${label}: analytics contacted after revocation`);
+  assert.equal(await page.locator("#jabbar-google-analytics, #jabbar-microsoft-clarity").count(), 0, `${label}: scripts inserted after revocation`);
 }
 
 async function gpcProof(page, networkState, label, useTap) {
