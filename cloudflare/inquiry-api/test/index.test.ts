@@ -369,6 +369,44 @@ describe("inquiry Worker security regressions", () => {
     }
   });
 
+  it("单独检查每项联系方式，支持中英文分隔符和邮箱地址中的斜线", async () => {
+    for (const contact of ["1234／","１２３４＋","buyer＠example","buyer@example.org；bad＠example",
+      "+1 202 555 0131 / buyer@","qa@example.org／1234","x"]) {
+      const ctx = createEnv();
+      const response = await handleRequest(inquiryRequest(validPayload({contact})),ctx.env);
+      expect(response.status).toBe(400);
+      await expect(response.json()).resolves.toMatchObject({error:"invalid_contact"});
+      expect(ctx.email.attempts).toBe(0);
+    }
+    for (const [contact,delivered] of [
+      ["sales/eu@example.org／+1 202 555 0131","sales/eu@example.org,+1 202 555 0131"],
+      ["buyer@example.org、sales/eu@example.org","buyer@example.org、sales/eu@example.org"],
+      ["buyer@example.org|sales/eu@example.org","buyer@example.org|sales/eu@example.org"],
+      ["buyer＠example.org；微信：buyer_zh","buyer@example.org；微信：buyer_zh"],
+      ["+12025550131/qa@example.org","+12025550131/qa@example.org"]
+    ]) {
+      const ctx = createEnv();
+      const response = await handleRequest(inquiryRequest(validPayload({contact,submissionId:crypto.randomUUID()})),ctx.env);
+      expect(response.status).toBe(201);
+      expect(ctx.email.sent[0]?.text).toContain(delivered);
+    }
+  });
+
+  it("跨版本重试沿用全角联系方式的原指纹，仅在投递时将全角符号转正", async () => {
+    const ctx = createEnv();
+    const raw = validPayload({ contact:"sales/eu＠example.org／+12025550131" });
+    const initial = await handleRequest(inquiryRequest(raw),ctx.env);
+    expect(initial.status).toBe(201);
+    const { requestId } = await initial.json() as { requestId:string };
+    const stub = testEnv.INQUIRY_IDEMPOTENCY.getByName(String(raw.submissionId));
+    expect(await stub.getStatus(await testPayloadFingerprint(raw))).toMatchObject({state:"sent",requestId});
+    const receipt = await handleRequest(inquiryRequest({...raw,turnstileToken:"refresh"}),ctx.env);
+    await expect(receipt.json()).resolves.toMatchObject({ok:true,duplicate:true,requestId});
+    expect(ctx.email.sent).toHaveLength(1);
+    const { fields } = readInquiryAttachment(ctx.email.sent[0]!,requestId);
+    expect(fields.get("联系方式")).toBe("sales/eu@example.org,+12025550131");
+  });
+
   it("runs the contact limiter only after successful Turnstile verification", async () => {
     const context = createEnv({ contactRateLimitSuccess: false });
     const response = await handleRequest(inquiryRequest(validPayload()), context.env);
@@ -933,16 +971,21 @@ describe("inquiry Worker security regressions", () => {
   });
 
   it("两条独立链接不合并；保留单个链接里的查询参数和文件名", async () => {
-    for (const url of ["https://example.org/item-a shop.example.com/item-b","https://example.org/a%20detail.1688.com/b","https://example.org/a shop.example.com"]) {
+    for (const url of ["https://example.org/item-a shop.example.com/item-b","https://example.org/a%20detail.1688.com/b","https://example.org/a shop.example.com",
+      "https://https://example.com/p","HTTP://https://example.org/","https://example.org/a。https://example.org/b",
+      "https://example.org/ahttps://example.org/b","https://example.org/a。www.example.org/b"]) {
       for (const value of [{referenceUrl:url},{additionalProducts:[{referenceUrl:url}]}]) {
         const ctx = createEnv();
         expect((await handleRequest(inquiryRequest(validPayload(value)),ctx.env)).status).toBe(400);
         expect(ctx.email.attempts).toBe(0);
       }
     }
-    for (const url of ["https://example.org/a?next=https://example.org/b","https://example.org/product%20image.jpg"]) {
-      const ctx = createEnv();
-      expect((await handleRequest(inquiryRequest(validPayload({referenceUrl:url,submissionId:crypto.randomUUID()})),ctx.env)).status).toBe(201);
+    for (const url of ["https://example.org/a?next=https://example.org/b","https://example.org/product%20image.jpg",
+      "https://example.com/q?s=washed%20dishes.co","https://example.com/q?next=https://example.org/q?s=washed%20dishes.co"]) {
+      for (const value of [{referenceUrl:url},{additionalProducts:[{referenceUrl:url}]}]) {
+        const ctx = createEnv();
+        expect((await handleRequest(inquiryRequest(validPayload({...value,submissionId:crypto.randomUUID()})),ctx.env)).status).toBe(201);
+      }
     }
   });
 

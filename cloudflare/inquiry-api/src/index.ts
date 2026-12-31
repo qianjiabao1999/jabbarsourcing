@@ -416,33 +416,54 @@ function readText(
 }
 
 // 仅拦截明显无法回复的内容；同时支持电话、微信号及多种联系方式并列。
-function usableContact(value: string): boolean {
+// 留下邮箱本身的斜线（如 sales/eu@…）；仅把域名之后的分隔符转成逗号。
+function contactForDelivery(value: string): string {
+  return value.replace(/＠/gu,"@").replace(/(@[^\s@/／,，;；、|｜]+)[/／](?=\s*\S)/gu,"$1,");
+}
+// 逐段检查，不能让另一条完整的电话或邮箱掩盖待修正的片段。
+function contactProblem(value: string): string {
   const text = value.trim()
-    .replace(/(?:^|[\s,，;；/])(?:whats\s*app|we\s*chat|telegram|e[- ]?mail|phone|tel(?:ephone)?|mobile|微信(?:号)?|邮箱|邮件|电话|手机|联系方式|correo(?: electrónico)?|teléfono|téléphone|téléphone portable|courriel|telefone|telefon|телефон|почта|بريد إلكتروني|واتساب|هاتف|e-posta|telefono)(?=$|[\s:：+（(])\s*[:：]?/giu, " ")
+    .replace(/(?:^|[\s,，;；、／/])(?:whats\s*app|we\s*chat|telegram|e[- ]?mail|phone|tel(?:ephone)?|mobile|微信(?:号)?|邮箱|邮件|电话|手机|联系方式|correo(?: electrónico)?|teléfono|téléphone|téléphone portable|courriel|telefone|telefon|телефон|почта|بريد إلكتروني|واتساب|هاتف|e-posta|telefono)(?=$|[\s:：+（(])\s*[:：]?/giu, " ")
     .trim();
-  if (!/[\p{L}\p{N}]/u.test(text) || /^(?:n[./]?a|none|null|无|暂无)$/i.test(text)) return false;
-  if (/^[\p{Nd}\s+()（）.,，;；:/–-]+$/u.test(text)) return text.replace(/\P{Nd}/gu, "").length >= 5;
-  if (!text.includes("@")) return true;
-  return text.split(/[\s,，;；<>()（）]+/).some(function (part) {
-    if (!part.includes("@")) return false;
-    if (/^@[\p{L}\p{N}_-]+$/u.test(part)) return true;
-    const parts = part.split("@");
-    return parts.length === 2 && !!parts[0] && !!parts[1] && /^[^.@]+(?:\.[^.@]+)*$/.test(parts[0]) &&
-      parts[1].includes(".") && parts[1].split(".").every(function (label) {
-        return /^[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}-]*[\p{L}\p{N}])?$/u.test(label);
-      });
-  });
+  const channels = text.split(/[,，;；、|｜]+|\s+[/／]|[/／]\s+|[/／](?=[+＋])/u).map(v=>v.trim()).filter(Boolean);
+  if (!channels.length) return value.trim();
+  for (const channel of channels) {
+    if (!/[\p{L}\p{N}]/u.test(channel) || /^(?:n[./]?a|none|null|无|暂无)$/i.test(channel)) return channel;
+    if (!channel.includes("@")) {
+      if (/^[\p{Nd}\p{P}\p{S}\s]+$/u.test(channel)) {
+        if (Array.from(channel.replace(/\P{Nd}/gu,"")).length < 5) return channel;
+      } else if (!/[\p{L}\p{N}].*[\p{L}\p{N}]/u.test(channel)) return channel;
+      continue;
+    }
+    for (const part of channel.split(/[\s<>()（）]+/)) {
+      if (!part.includes("@") || /^@[\p{L}\p{N}_-]+$/u.test(part)) continue;
+      const parts = part.split("@");
+      if (parts.length !== 2 || !parts[0] || !parts[1] || !/^[^.@]+(?:\.[^.@]+)*$/.test(parts[0]) ||
+          !parts[1].includes(".") || !parts[1].split(".").every(function (label) {
+            return /^[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}-]*[\p{L}\p{N}])?$/u.test(label);
+          })) return part;
+    }
+  }
+  return "";
 }
 
 function isLocale(value: string): value is Locale {
   return (LOCALES as readonly string[]).includes(value);
 }
 
+function malformedReference(value: string): boolean {
+  // 查询参数可以含嵌套 URL 或编码空格；只在路径中把 %20 当作粘贴边界。
+  const path = value.split(/[?#]/,1)[0] || "";
+  const boundary = /[\s,，;；、。](?:https?:\/\/|www\.|(?:[a-z\d-]+\.)+[a-z]{2,63}(?=[:/?#])|(?:[a-z\d-]+\.)+(?:com|cn|net|org|co|shop|store|io)(?=$|\s))/i;
+  return /^https?:\/\/(?:https?:\/\/|[/\\])/i.test(path) || /^https?:\/\/.*[a-z\d._~-]https?:\/\//i.test(path) ||
+    boundary.test(value) || boundary.test(path.replace(/%20/gi," "));
+}
+
 function readHttpUrl(input: Record<string, unknown>, key: string, maxLength: number): string {
   const value = readText(input, key, maxLength, false);
   if (!value) return "";
 
-  if (/(?:[\s,，;；、]|%20)(?:https?:\/\/|www\.|(?:[a-z\d-]+\.)+[a-z]{2,63}(?=[:/?#])|(?:[a-z\d-]+\.)+(?:com|cn|net|org|co|shop|store|io)(?=$|\s))|^https?:\/\/[^?#]*[a-z\d._~-]https?:\/\//i.test(value)) throw new HttpError(400, "invalid_reference_url");
+  if (!/^https?:\/\//i.test(value) || malformedReference(value)) throw new HttpError(400, "invalid_reference_url");
   let parsed: URL;
   try {
     parsed = new URL(value);
@@ -591,8 +612,9 @@ function validatePayload(input: unknown, env: Env): InquiryPayload {
   if (!UUID_V4_PATTERN.test(submissionId)) {
     throw new HttpError(400, "invalid_submission_id");
   }
+  // 旧标签页的跨版本重试依赖原始联系方式的指纹；只为检查与收件内容转换标点。
   const contact = readText(input, "contact", 200, true);
-  if (!usableContact(contact)) throw new HttpError(400, "invalid_contact");
+  if (contactProblem(contactForDelivery(contact))) throw new HttpError(400, "invalid_contact");
   return {
     product: readText(input, "product", 300, true),
     referenceUrl: readHttpUrl(input, "referenceUrl", 500),
@@ -1035,7 +1057,7 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
     const claimId = claim.claimId;
 
     try {
-      await sendInquiryEmail(payload, requestId, env);
+      await sendInquiryEmail({ ...payload, contact: contactForDelivery(payload.contact) }, requestId, env);
     } catch (error) {
       try {
         const recorded = await idempotency.markFailed(requestId, claimId);
