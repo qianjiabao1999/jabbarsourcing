@@ -30,26 +30,30 @@
       ? count.toLocaleString(locale)+"/"+rows.toLocaleString(locale) : "?";
     return t[i]+" ("+fraction+" "+t[4]+")";
   }
-  // 货架按节、商品按件；普通订单没有这两种单位的保证，不跨口径相加。
+  // 订单单位分组，不能将打、包、箱、件或节相加。
+  const keys=["fixtures","goods","other","dozen","pack","cartons"];
   const units = {
-    zh:["节","件","其他订单"], en:["fixtures","pcs","other orders"], es:["muebles","uds.","otros pedidos"],
-    ar:["وحدة رفوف","قطعة","طلبات أخرى"], fr:["meubles","pièces","autres commandes"],
-    pt:["móveis","un.","outros pedidos"], ru:["секц.","шт.","другие заказы"],
-    de:["Regale","Stk.","andere Bestellungen"], it:["scaffali","pz","altri ordini"], tr:["raf","adet","diğer siparişler"]
+    zh:"节|件|其他订单|打|包|箱", en:"fixtures|pcs|other orders|dozen|packs|cartons",
+    es:"muebles|uds.|otros pedidos|docenas|paquetes|cajas", ar:"وحدة رفوف|قطعة|طلبات أخرى|دستة|عبوة|كراتين",
+    fr:"meubles|pièces|autres commandes|douzaines|paquets|cartons", pt:"móveis|un.|outros pedidos|dúzias|pacotes|caixas",
+    ru:"секц.|шт.|другие заказы|дюж.|упак.|коробок", de:"Regale|Stk.|andere Bestellungen|Dutzend|Packungen|Kartons",
+    it:"scaffali|pz|altri ordini|dozzine|confezioni|cartoni", tr:"raf|adet|diğer siparişler|düzine|paket|koli"
   };
+  function unitName(locale,key) {
+    return (units[locale.split("-")[0]]||units.en).split("|")[keys.indexOf(key)]||"";
+  }
   function quantities(locale, values) {
     if (!values || typeof values !== "object") return "";
-    const lang=locale.split("-")[0], names=units[lang]||units.en;
     const list=[];
-    for (const [i,key] of ["fixtures","goods","other"].entries()) {
+    for (const key of keys) {
       if (!Object.hasOwn(values,key)) continue;
-      const n=values[key];
-      if (!Number.isFinite(n)||n<0||(i!==2&&!Number.isSafeInteger(n))) return "";
+      const n=values[key], name=unitName(locale,key), other=key==="other";
+      if (!Number.isFinite(n)||n<0||(!other&&!Number.isSafeInteger(n))) return "";
       const number=n.toLocaleString(locale,{maximumFractionDigits:2});
-      const text=i===2 ? names[i]+": "+number : number+" "+names[i];
-      list.push(lang==="ar" ? "\u2067"+text+"\u2069" : text);
+      const text=other ? name+": "+number : number+" "+name;
+      list.push(text);
     }
-    return list.join(" · ");
+    return (locale.startsWith("ar") && list.length>1 ? list.map(t=>"\u2067"+t+"\u2069") : list).join(" · ");
   }
-  window.JabbarOrderSubtotals={fields, partial, label, quantities};
+  window.JabbarOrderSubtotals={fields, partial, label, quantities, unitName};
 }());

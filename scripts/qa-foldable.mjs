@@ -104,6 +104,16 @@ async function exercise(browser, lang) {
     }, selectors);
     assert.deepEqual(bad, [], lang + " 控件应完整显示在单个屏幕内");
   }
+  const mapTouchable = (stores) => page.waitForFunction((n) => {
+    const top = document.querySelector("header.site-nav").getBoundingClientRect().bottom;
+    const bottom = window.viewport.segments[0].bottom;
+    const targets = document.querySelectorAll(".locator-spot,.locator-tag,.locator-reset,.locator-zoom button");
+    return targets.length === n * 2 + 3 && [...targets].every(target => {
+      const r = target.getBoundingClientRect();
+      return r.width > 0 && r.top >= top - 1 && r.bottom <= bottom + 1 &&
+        target.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    });
+  }, stores, {timeout: 3000});
   const visibleField = (selector) => page.waitForFunction((key) => {
     const n = document.querySelector(key);
     if (!n || n !== document.activeElement) return false;
@@ -131,7 +141,15 @@ async function exercise(browser, lang) {
   }
   try {
     await page.goto(path);
+    // 真正从首屏点进地图。先切换地图或居中滚动会掩盖首次点击的定位故障。
+    await pose([720, 720, "horizontal", 16, 335]);
+    await page.reload();
+    await settle(page);
+    await separated([".hero-brand-partnership", ".home-hero-compact h1", ".inquiry-entry-button", ".hero-store-links"]);
+    await page.tap('.hero-store-links a[href="#store-network"]');
+    await mapTouchable(4);
     await pose(cover);
+    await page.goto(path);
     await quoteRight();
     const quick = page.locator(".hero-store-links a");
     assert.deepEqual(await quick.evaluateAll(nodes=>nodes.map(n=>n.getAttribute("href"))),["store-planner/","#store-network"]);
@@ -180,14 +198,14 @@ async function exercise(browser, lang) {
       }, null, { timeout: 3000 });
     }
     assert.equal(await page.getAttribute('.locator-leaf[aria-pressed="true"]', "data-store"), "qichun");
-    // 短上屏下保证国内八个点齐全，南侧的吉安和顺昌不能被署名、折缝或重试条裁掉。
+    // 短上屏下保证国内十二个点齐全，南侧的吉安和顺昌不能被署名、折缝或重试条裁掉。
     await pose([720, 720, "horizontal", 16, 335]);
     await page.locator(".locator-loading button").waitFor();
     await page.waitForFunction(() => {
       const [upper, lower] = window.viewport.segments;
       const pins = document.querySelectorAll(".locator-pin:not([hidden])");
-      return pins.length === 8 && document.querySelector(".locator-loading button").getBoundingClientRect().top >= lower.top &&
-        ["jian", "shunchang"].every(id => {
+      return pins.length === 12 && document.querySelector(".locator-loading button").getBoundingClientRect().top >= lower.top &&
+        ["jian", "shunchang", "linyi", "dongying", "urumqi", "luoyang"].every(id => {
           const spot = document.querySelector('.locator-pin[data-store="' + id + '"] .locator-spot');
           const r = spot.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
           return r.width > 0 && y < upper.bottom && spot.contains(document.elementFromPoint(x, y));
@@ -195,6 +213,15 @@ async function exercise(browser, lang) {
     }, null, {timeout: 3000});
     await page.tap('.locator-pin[data-store="shunchang"] .locator-tag');
     assert.equal(await page.getAttribute('.locator-leaf[aria-pressed="true"]', "data-store"), "shunchang");
+    // 上屏只剩 300px，清空选择后从海外切回国内。不能依靠已选门店的滚动修正来露出标签。
+    await page.tap(".locator-reset");
+    await pose([720, 720, "horizontal", 16, 300]);
+    await page.tap('[data-view="world"]');
+    await mapTouchable(4);
+    await page.tap('[data-view="cn"]');
+    await mapTouchable(12);
+    await page.tap('.locator-pin[data-store="linyi"] .locator-tag');
+    assert.equal(await page.getAttribute('.locator-leaf[aria-pressed="true"]', "data-store"), "linyi");
     await pose(table);
     await page.tap('[data-view="world"]');
     await settle(page);

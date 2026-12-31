@@ -31,6 +31,14 @@ const groups = {
   "cn-jx": ["jian"],
   "cn-sh": ["songjiang"],
   "cn-fj": ["shunchang"],
+  "cn-sd": ["linyi", "dongying"],
+  "cn-xj": ["urumqi"],
+  "cn-ha": ["luoyang"],
+};
+// 城市级参考点（联合国地名专家组城市目录 2214、1997、2411、2233），不是门店详细地址。
+const additions = {
+  linyi: [118.35, 35.05], dongying: [118.65, 37.43],
+  urumqi: [87.6, 43.78], luoyang: [112.38, 34.67],
 };
 const expected = Object.values(groups).flat();
 const credits = [
@@ -61,11 +69,15 @@ for (const locale of locales) {
     !/<(?:link|script|img)[^>]+(?:src|href)="[^"]*(?:maplibre|openfreemap|overviews)/i.test(html),
     "不在页面初载预取地图引擎或详细地图",
   );
-  const { language, t, lists, version } = JSON.parse(part.match(/class="locator-data">([^<]*)<\/script>/)[1]);
+  const { language, t, lists, version, counts } = JSON.parse(part.match(/class="locator-data">([^<]*)<\/script>/)[1]);
   assert.equal(language, locale);
+  assert.deepEqual(counts, {
+    1: t.single, 2: t.pair, 4: t.stores.replace("{n}", 4),
+    12: locale === "ar" ? "12 متجرًا" : t.stores.replace("{n}", 12),
+  });
   assert.deepEqual(
     lists.map((list) => list.length),
-    [4, 8],
+    [4, 12],
   );
   assert.deepEqual(
     lists.flat().map((row) => row.id),
@@ -88,7 +100,10 @@ for (const locale of locales) {
       const [lon, lat] = row.at;
       if (key === "mg") assert.deepEqual(row.at, [47.53343, -18.90124], "塔那那利佛城市级坐标");
       else if (key === "cn-fj") assert.deepEqual(row.at, [117.805, 26.797], "顺昌县城级坐标");
-      else assert(
+      else if (additions[row.id]) {
+        assert.deepEqual(row.at, additions[row.id], row.id + " 城市级坐标");
+        assert.deepEqual(row.path, [t.china, t[key], t[row.id]]);
+      } else assert(
         local ? lon > 113 && lon < 122 && lat > 26 && lat < 34 : lon > 8 && lon < 45 && lat > -9 && lat < 42,
       );
     }
@@ -97,6 +112,12 @@ for (const locale of locales) {
   assert.deepEqual(branches.qichun, [t.china, t["cn-hb"], t.huanggang, t.qichun]);
   assert.deepEqual(branches.shunchang, [t.china, t["cn-fj"], t.nanping, t.shunchang]);
   if (locale === "zh") assert.deepEqual(branches.shunchang, ["中国", "福建省", "南平市", "顺昌县"]);
+  if (locale === "zh") {
+    assert.deepEqual(branches.linyi, ["中国", "山东省", "临沂市"]);
+    assert.deepEqual(branches.dongying, ["中国", "山东省", "东营市"]);
+    assert.deepEqual(branches.urumqi, ["中国", "新疆维吾尔自治区", "乌鲁木齐市"]);
+    assert.deepEqual(branches.luoyang, ["中国", "河南省", "洛阳市"]);
+  }
   assert.deepEqual(branches.hanchuan, [t.china, t["cn-hb"], t.xiaogan, t.hanchuan]);
   assert.deepEqual(branches.tbilisi, [t.ge, t.tbilisi, t.capital]);
   assert.deepEqual(branches.antananarivo, [t.mg, t.analamanga, t.antananarivo, t.capital]);
@@ -122,7 +143,19 @@ for (const locale of locales) {
 console.log("门店地图：十语首页位置、分级目录、国旗、署名、40 张概览和资源版本通过。");
 
 // 直接执行发布用的事件处理逻辑。邻区始终能画出道路，不能把它当成目标城市已加载的证据。
-const { prepareMap } = await import("data:text/javascript;base64," + Buffer.from(read(dir + "style.js")).toString("base64"));
+const { clearControls, prepareMap } = await import("data:text/javascript;base64," + Buffer.from(read(dir + "style.js")).toString("base64"));
+// 复现缩小后点中“查看全部”、放大、缩小。未受挡的镜头不应被主动拉回。
+const reset = { offsetLeft:8, offsetWidth:102, offsetTop:9, offsetHeight:44 };
+const zoom = { offsetLeft:221, offsetTop:282 };
+for (const [x, y] of [[95, 29], [232, 303], [242, 349]]) {
+  const points = [{x, y}, {x:136, y:200}];
+  const [dx, dy] = clearControls(points, 274, 380, reset, zoom);
+  const moved = points.map(p => ({x:p.x + dx, y:p.y + dy}));
+  assert(moved.every(p => p.x >= 0 && p.x < 274 && p.y >= 0 && p.y < 380));
+  assert.equal(clearControls(moved, 274, 380, reset, zoom), undefined);
+  assert.deepEqual(points[0], {x, y});
+}
+assert.equal(clearControls([{x:136, y:200}], 274, 380, reset, zoom), undefined);
 const city = [47.53343, -18.90124];
 const center = [47.45, -18.9];
 const cityTile = { z: 10, x: 647, y: 566 };

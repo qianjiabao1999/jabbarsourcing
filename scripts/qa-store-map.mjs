@@ -41,7 +41,7 @@ async function geometry(page, scope, label) {
     if (document.documentElement.scrollWidth > innerWidth + 1) issues.push("page overflow");
     return { tags: tags.length, issues };
   });
-  assert.equal(result.tags, scope ? 8 : 4, label);
+  assert.equal(result.tags, scope ? 12 : 4, label);
   assert.deepEqual(result.issues, [], label);
 }
 
@@ -56,7 +56,7 @@ async function pinTargets(root, label) {
     });
     return { count: targets.length, ids: missed.map(b => b.parentElement.dataset.store + " " + b.className) };
   });
-  assert.deepEqual(misses, { count: 16, ids: [] }, label + " 每个点位及标签中心必须命中本店");
+  assert.deepEqual(misses, { count: 24, ids: [] }, label + " 每个点位及标签中心必须命中本店");
 }
 
 async function run(browser, engine, phone, lang) {
@@ -101,7 +101,7 @@ async function run(browser, engine, phone, lang) {
     assert.equal(response.status(), 200, id);
     const root = page.locator("#store-network");
     await root.locator(".locator-card").waitFor();
-    const { language, t, lists } = await root
+    const { language, t, lists, counts } = await root
       .locator(".locator-data")
       .evaluate((el) => JSON.parse(el.textContent));
     assert.equal(language, lang, id);
@@ -119,9 +119,9 @@ async function run(browser, engine, phone, lang) {
       if (phone) await tab.tap();
       else await tab.click();
       assert.equal(await tab.getAttribute("aria-pressed"), "true", id);
-      assert.equal(await tab.locator("span").textContent(), scope ? "8" : "4", id);
-      assert.equal(await root.locator(".locator-head").count(), scope ? 7 : 4, id);
-      assert.equal(await root.locator(".locator-leaf").count(), scope ? 8 : 4, id);
+      assert.equal(await tab.locator("span").textContent(), scope ? "12" : "4", id);
+      assert.equal(await root.locator(".locator-head").count(), scope ? 10 : 4, id);
+      assert.equal(await root.locator(".locator-leaf").count(), scope ? 12 : 4, id);
       await root
         .locator(".locator-viewport")
         .evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
@@ -161,6 +161,14 @@ async function run(browser, engine, phone, lang) {
         await geometry(page, scope, id + " " + views[scope] + " " + w);
         if (phone && scope) await pinTargets(root, id + " " + w);
       }
+      // 检查大屏触摸、横屏以及首尾两城；在短横屏滚动至选中门店后的实际命中另测。
+      if (phone && scope) {
+        for (const [w, h] of [[667, 375], [844, 390], [768, 1024], [820, 1180]]) {
+          await page.setViewportSize({ width: w, height: h });
+          await geometry(page, scope, id + " " + w + "×" + h);
+          if (h > w) await pinTargets(root, id + " " + w);
+        }
+      }
       // Linux 与 macOS 的系统字宽不同。复现第八家店加入后蕲春、顺昌相撞的宽度，
       // 同时保留上方原站字体、全部语种和下方逐店点击的验收。
       if (phone && scope && lang === "en") {
@@ -188,7 +196,7 @@ async function run(browser, engine, phone, lang) {
           );
           assert.equal(
             await root.locator(".locator-leaf:visible").count(),
-            row.group === "cn-hb" ? 2 : 1,
+            ["cn-hb", "cn-sd"].includes(row.group) ? 2 : 1,
             id + row.id,
           );
         };
@@ -203,7 +211,7 @@ async function run(browser, engine, phone, lang) {
             await geometry(page, scope, id + " 详图失败提示不能挤住标记");
             await page.setViewportSize({width, height: 844});
           }
-        } else if (row.id === "antananarivo" || row.id === "shunchang") {
+        } else if (["antananarivo", "shunchang", "linyi", "dongying", "urumqi", "luoyang"].includes(row.id)) {
           if (phone) await marker.tap();
           else await marker.click();
         } else await marker.evaluate((el) => el.click());
@@ -221,8 +229,12 @@ async function run(browser, engine, phone, lang) {
         }
         await reset.evaluate((el) => el.click());
         assert.equal(await root.locator(".locator-leaf:visible").count(), 0, id);
+        const summary = root.locator(".locator-route small");
+        assert.equal(await summary.textContent(), counts[rows.length] + " · " + t.cityOnly, id);
         await group.evaluate((el) => el.click());
         assert(await leaf.isVisible(), id + row.id);
+        const size = rows.filter(r => r.group === row.group).length;
+        assert.equal(await summary.textContent(), counts[size] + " · " + t.cityOnly, id + row.group);
         if (phone && row.id === "shunchang") {
           // 从目录选择最南端的门店；详图不可用时，提示条不得挤掉概览上的目标。
           for (const [w, h] of [[568, 320], [812, 375]]) {

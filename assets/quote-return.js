@@ -32,7 +32,9 @@
     const list = (xs, n) => Array.isArray(xs) && xs.length === n && xs.every(x =>
       x === null || typeof x === "string" && x.length <= 320 && (x === "" || /^-?[\d.e+-]+$/i.test(x) && Number.isFinite(Number(x)) ||
         n === 5 && /^\+?[\d٠-٩۰-۹０-９]+[.,٫，。．][\d٠-٩۰-۹０-９]+$/.test(x.trim())));
-    if (!d || !Number.isFinite(at) || at > Date.now() || Date.now()-at >= 1800000 || !["cm","in"].includes(d.unit) ||
+    if (!d || !Number.isFinite(at) || at > Date.now() || Date.now()-at >= 1800000) return null;
+    if (d.excel === true) return {at, excel:true};
+    if (!["cm","in"].includes(d.unit) ||
         !list(d.values,5) || (d.originals && !list(d.originals,3))) return null;
     return {at,unit:d.unit,values:d.values,originals:d.originals};
   }
@@ -96,7 +98,7 @@
         if (nav?.currentEntry && nav.entries) {
           const previous = nav.entries()[nav.currentEntry.index - 1];
           const previousURL = previous?.url ? new URL(previous.url) : null;
-          safe = previousURL?.origin === location.origin && route(previousURL.pathname) === localeRoot + "calculator/";
+          safe = previousURL?.origin === location.origin && route(previousURL.pathname) === calc;
         }
         if (safe && (numeric(numbers,numbers?.at) || Date.now()<nativeUntil)) { event.preventDefault(); history.back(); }
         else remember(calc, "calculator", event);
@@ -107,8 +109,8 @@
     if (!places.includes(place)) return;
     try {
       const at=Date.now();
-      const n=form && !document.querySelector("#calculator-mode-quick")?.hidden
-        ? numeric(history.state?.jabbarQuickDimensionsV1,at) : numeric(numbers,numbers?.at);
+      const n=form ? document.querySelector("#calculator-mode-quick")?.hidden
+        ? {at,excel:true} : numeric(history.state?.jabbarQuickDimensionsV1,at) : numeric(numbers,numbers?.at);
       const p = armed = {from:page,to,place,depth:history.length,at,n,sender:stamp,withReport,anchor};
       const raw=JSON.stringify(p);
       sessionStorage.setItem(key,raw);

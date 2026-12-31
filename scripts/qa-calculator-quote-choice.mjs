@@ -155,6 +155,27 @@ for(const engine of [chromium,webkit]){
       await p.waitForURL(base+path(next)+"inquiry/");
       await p.locator("[data-direct-inquiry-ready]").waitFor();
       assert.equal(await p.locator(".inquiry-estimate-text").count(),0);
+      // 即使询价页被重建，站内返回也要保留 Excel 入口，但不能交回文件。
+      await p.reload({waitUntil:"domcontentloaded"});
+      await p.locator("[data-direct-inquiry-ready]").waitFor();
+      const source=await p.evaluate(()=>history.state?.jabbarQuoteNumbersV1);
+      assert.deepEqual(Object.keys(source).sort(),["at","excel"]);
+      assert.equal(source.excel,true);
+      await p.locator(".site-nav-mobile-return-home").click();
+      await p.waitForURL(base+path(next)+"calculator/");
+      const again=p.locator("[data-excel-reselect] button");
+      await again.waitFor();
+      await p.waitForFunction(()=>{
+        const button=document.querySelector("[data-excel-reselect] button");
+        const r=button.getBoundingClientRect(), head=document.querySelector("header.site-nav").getBoundingClientRect();
+        return r.top>=head.bottom-1 && r.bottom<=innerHeight+1 &&
+          button.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+      });
+      assert.equal(await p.locator('[data-calculator-mode="excel"]').getAttribute("aria-selected"),"true");
+      const [chooser]=await Promise.all([p.waitForEvent("filechooser"),again.tap()]);
+      await chooser.setFiles(file);
+      await p.locator("[data-order-inquiry][href]").waitFor();
+      assert.equal(await again.count(),0);
       assert.deepEqual(writes,[]);console.log("%s %s：无结果直达、键盘选择、手算、选表与换语隔离通过",engine.name(),lang);
     }finally{await c.close();}
   }}finally{await browser.close();}

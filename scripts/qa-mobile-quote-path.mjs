@@ -34,6 +34,16 @@ for (const [name, engine, width, height] of [["Chromium", chromium, 320, 640], [
         assert.equal(res.status(), 200, label);
         await page.evaluate(() => document.fonts.ready);
         await page.waitForFunction(() => document.body.style.getPropertyValue("--phone-home-anchor") !== "");
+        await page.waitForFunction(() => {
+          const rail=document.querySelector(".phone-chapters").getBoundingClientRect();
+          return [...document.querySelectorAll(".phone-chapters a")].slice(0,2).every(a=>{
+            const range=document.createRange();
+            range.selectNodeContents(a);
+            const b=a.getBoundingClientRect(), t=range.getBoundingClientRect();
+            return b.width>=44 && b.height>=44 && t.left>=rail.left-1 && t.right<=rail.right+1 &&
+              a.contains(document.elementFromPoint(b.left+b.width/2,b.top+b.height/2));
+          });
+        });
         await checkPhoneLanguagePanel(page,label);
         await checkReadingLanguage(page,base,home,locale,pathFor(next),next,label);
         const rail = page.locator(".phone-chapters");

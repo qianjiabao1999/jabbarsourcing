@@ -252,6 +252,16 @@ jobs:
         timeout-minutes: 10
         run: npm run qa:inquiry-feedback
 
+      - name: qa:order-quantity-units
+        if: matrix.group == 'purchase'
+        timeout-minutes: 12
+        run: npm run qa:order-quantity-units
+
+      - name: qa:quote-integrity
+        if: matrix.group == 'inquiry'
+        timeout-minutes: 12
+        run: npm run qa:quote-integrity
+
       - name: qa:inquiry-reset-recovery
         if: matrix.group == 'purchase'
         timeout-minutes: 10

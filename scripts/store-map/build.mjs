@@ -6,7 +6,7 @@ import { build } from "esbuild";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const read = (file) => readFileSync(root + file, "utf8");
-const version = "locations-20261231a";
+const version = "locations-20261231c";
 const template = read("scripts/store-map/section.html").trim();
 const locations = JSON.parse(read("scripts/store-map/locations.json"));
 const [header, ...rows] = read("scripts/store-map/labels.tsv")
@@ -60,10 +60,16 @@ function section(language, t) {
       ].join("\n");
     })
     .join("\n");
+  // 静态目录和选中后的路径共用同一组门店数译文（含阿语的双数与 11–99 单数）。
+  const counts = {};
+  const stores = n => {
+    counts[n] ??= language === "ar" && n >= 11 && n <= 99 ? n + " متجرًا"
+      : label(n === 1 ? "single" : n === 2 ? "pair" : "stores").replace("{n}", n);
+    return escape(counts[n]);
+  };
   const views = lists.map((rows, scope) => {
     // 先生成不联网的模板，切换区域时才实例化对应按钮和旗帜。
     const local = key => escape(label(key));
-    const stores = n => local(n === 1 ? "single" : n === 2 ? "pair" : "stores").replace("{n}", n);
     const flag = id => scope ? "" :
       `<img class="loc-flag" width="24" height="18" alt="" loading="lazy" decoding="async" fetchpriority="low" src="${asset(id + ".svg")}">`;
     const grouped = Object.groupBy(rows, row => row.group);
@@ -89,7 +95,7 @@ function section(language, t) {
     return `<template class="locator-list"><div class="locator-groups"><strong>${title}</strong><span>${count} · ${stores(rows.length)}</span></div><div class="locator-rows">${groups}</div></template>
    <template class="locator-markers">${cluster}${pins}</template>`;
   }).join("\n   ");
-  const config = JSON.stringify({ language, version, t, lists }).replaceAll("<", "\\u003c");
+  const config = JSON.stringify({ language, version, t, lists, counts }).replaceAll("<", "\\u003c");
   return template.replace(/@@([\w-]+)@@/g, (_, key) => {
     if (key === "views") return views;
     if (key === "directory") return directory;

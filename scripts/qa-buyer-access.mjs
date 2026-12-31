@@ -7,6 +7,42 @@ assert(["127.0.0.1","localhost","[::1]"].includes(new URL(base).hostname));
 const langs = ["zh","en","es","ar","fr","pt","ru","de","it","tr"];
 const home = lang=>base+(lang==="zh"?"/":"/"+lang+"/");
 const settle = p=>p.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+async function checkPages(p, lang) {
+  const rail=p.locator(".phone-chapters");
+  const current=async()=>{
+    await settle(p);
+    return rail.evaluate(row=>{
+      const bounds=row.getBoundingClientRect();
+      const range=document.createRange(), visible=[];
+      for(const [i,a] of Array.from(row.children).entries()){
+        const r=a.getBoundingClientRect();
+        range.selectNodeContents(a);
+        const text=range.getBoundingClientRect();
+        if(text.right<=bounds.left+1.5 || text.left>=bounds.right-1.5) continue;
+        if(r.left<bounds.left-1 || r.right>bounds.right+1 ||
+          text.left<bounds.left-1 || text.right>bounds.right+1 ||
+          !a.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))) return [];
+        visible.push(i);
+      }
+      return visible;
+    });
+  };
+  const first=await current();
+  assert(first.includes(0)&&first.includes(1),lang+"：窄屏首组须完整显示前两个栏目");
+  // 宽度含小数，向前向后逐页累加像素会把末端栏目切掉。
+  for(const forward of [true,false]){
+    const button=p.locator(".chapter-shift-"+(forward!==(lang==="ar")?"right":"left"));
+    const seen=new Set(await current());
+    for(let i=0;i<5 && await button.getAttribute("aria-disabled")==="false";i++){
+      await button.tap();
+      const visible=await current();
+      assert(visible.length,lang+"：翻页后栏目被截断");
+      for(const n of visible)seen.add(n);
+    }
+    assert.equal(seen.size,5,lang+"：须能双向翻到所有栏目");
+  }
+  assert.deepEqual(await current(),first,lang+"：返回第一组后不能累积偏移");
+}
 async function check(b,lang,mode,baseline) {
   const noJS=mode.startsWith("nojs"), desktop=mode==="nojs", writes=[], errors=[];
   const ctx=await b.newContext({viewport:desktop?{width:1280,height:800}:{width:320,height:568},
@@ -31,6 +67,8 @@ async function check(b,lang,mode,baseline) {
       assert(!await p.locator(".shipment-ticker").isVisible());
       const links=p.locator(".phone-chapters a");
       assert.equal(await links.count(),5);
+      await p.evaluate(()=>document.fonts.ready);
+      if(lang!=="zh")await checkPages(p,lang);
       // WebKit 在部分系统默认跳过链接，Chromium 必须真实按键前进与后退。
       const keyboard=b.browserType()===chromium;
       for(const [step,i] of [0,1,2,3,4,3,2,1,0].entries()){

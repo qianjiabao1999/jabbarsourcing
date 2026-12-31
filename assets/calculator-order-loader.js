@@ -2,7 +2,7 @@
   var root = document.querySelector("[data-order-analyzer]");
   if (!root || root.getAttribute("data-order-loader-bound") === "true") return;
 
-  var VERSION = "order-20261229a";
+  var VERSION = "order-20261231b";
   var SCRIPT_URL = "/assets/calculator-order-analyzer.js?v=" + VERSION;
   var language = (document.documentElement.lang || "en").slice(0, 2).toLowerCase();
   var labels = {
@@ -81,7 +81,7 @@
       try { event.dataTransfer.dropEffect = "copy"; } catch (error) {}
     }
     if (event.type === "drop" && event.dataTransfer && event.dataTransfer.files.length) {
-      pendingDropFiles = Array.prototype.slice.call(event.dataTransfer.files, 0, 10);
+      pendingDropFiles = Array.from(event.dataTransfer.files);
     }
     loadAnalyzer();
   }
@@ -171,7 +171,7 @@
       if (!window.JabbarOrderSubtotals) {
         var coverage = document.createElement("script");
         failedScript = coverage;
-        coverage.src = "/assets/order-subtotals.js?v=subtotals-20261228a";
+        coverage.src = "/assets/order-subtotals.js?v=subtotals-20261231b";
         coverage.onload = function () {
           if (window.JabbarOrderSubtotals) startRuntime();
           else showLoadError();
@@ -207,26 +207,108 @@
   }
 
   showLoadPrompt();
+  // 报价页仅交回页签和时间。不能把它交给手算表单当作箱规数据。
+  var form = document.getElementById("cbm-calculator");
+  var fromQuote = form?.cbmLanguageEntry?.excel === true;
+  if (fromQuote) delete form.cbmLanguageEntry;
+  var lastExcel = history.state?.jabbarExcelAt;
+  var elapsed = Date.now() - lastExcel;
+  var restoring = /^(?:back_forward|reload)$/.test(performance.getEntriesByType("navigation")[0]?.type);
+  if (fromQuote || (restoring && Number.isFinite(lastExcel) && elapsed >= 0 && elapsed < 1800000)) {
+    form?.restoreExcel?.();
+    fromQuote = true;
+  }
+  // 原生返回若命中往返缓存，沿用页面本身；重建文档时只回到正确的页签。
+  window.addEventListener("pagehide", function () {
+    try {
+      var state = { ...history.state };
+      if (document.querySelector("#calculator-mode-excel:not([hidden])")) state.jabbarExcelAt = Date.now();
+      else if (state.jabbarExcelAt) delete state.jabbarExcelAt;
+      else return;
+      history.replaceState(state, "");
+    } catch (_) {}
+  });
   document.addEventListener("DOMContentLoaded", function () {
-    var form = document.getElementById("cbm-calculator");
-    if (!form?.cbmLanguageEntry?.excel) return;
-    var notice = document.createElement("p");
+    if (!fromQuote && !form?.cbmLanguageEntry?.excel) return;
+    var notice = document.createElement("div");
     notice.className = "order-analyzer__status";
-    notice.setAttribute("role", "status");
     notice.setAttribute("data-excel-reselect", "");
-    notice.textContent = ({
-      zh: "切换语言后，请重新选择 Excel 文件。原文件只在本地处理，不会保存。",
-      en: "Select your Excel file again after switching languages. Files are processed locally and not saved.",
-      es: "Al cambiar de idioma, vuelve a elegir el Excel. El archivo se procesa localmente y no se guarda.",
-      ar: "بعد تغيير اللغة، اختر ملف Excel مرة أخرى. تتم معالجته محليًا ولا يُحفظ.",
-      fr: "Après le changement de langue, sélectionnez à nouveau le fichier Excel. Il est traité localement et non enregistré.",
-      pt: "Após mudar de idioma, selecione o Excel novamente. O arquivo é processado localmente e não é salvo.",
-      ru: "После смены языка выберите файл Excel заново. Файл обрабатывается локально и не сохраняется.",
-      de: "Bitte die Excel-Datei nach dem Sprachwechsel erneut auswählen. Sie wird nur lokal verarbeitet und nicht gespeichert.",
-      it: "Dopo il cambio di lingua seleziona di nuovo il file Excel. Viene elaborato in locale e non viene salvato.",
-      tr: "Dil değişti. Excel dosyasını tekrar seçin. Dosya yerel olarak işlenir ve kaydedilmez."
+    var text = document.createElement("span");
+    text.id = "excel-reselect-status";
+    text.textContent = ({
+      zh: "请重新选择本机文件。订单只在浏览器内处理，网站不保存原文件。",
+      en: "Please reselect your local file. The workbook is processed in your browser and not saved.",
+      es: "Vuelve a elegir el archivo local. Solo se procesa en este navegador y no se guarda.",
+      ar: "اختر الملف المحلي مجددًا. تتم معالجته في المتصفح فقط ولا يُحفظ.",
+      fr: "Choisissez à nouveau le fichier local. Il est traité dans le navigateur et n’est pas conservé.",
+      pt: "Selecione o arquivo local novamente. Ele é processado no navegador e não é salvo.",
+      ru: "Выберите файл на устройстве заново. Он обрабатывается в браузере и не сохраняется.",
+      de: "Bitte die lokale Datei erneut wählen. Sie wird nur im Browser verarbeitet und nicht gespeichert.",
+      it: "Seleziona di nuovo il file locale. Viene elaborato nel browser e non viene salvato.",
+      tr: "Yerel dosyayı tekrar seçin. Dosya yalnızca tarayıcıda işlenir ve kaydedilmez."
     })[language];
+    var reselect = document.createElement("button");
+    reselect.type = "button";
+    reselect.setAttribute("aria-describedby", text.id);
+    reselect.className = "order-analyzer__apply";
+    reselect.textContent = ({
+      zh:"重新选择 Excel 文件", en:"Choose Excel file again", es:"Volver a elegir Excel", ar:"اختيار ملف Excel مجددًا",
+      fr:"Resélectionner le fichier Excel", pt:"Escolher o Excel novamente", ru:"Выбрать Excel заново",
+      de:"Excel-Datei erneut wählen", it:"Seleziona di nuovo il file Excel", tr:"Excel dosyasını tekrar seç"
+    })[language];
+    // 文件选择必须来自本次点击，不能等待网络加载完再触发。
+    var picker = document.createElement("input");
+    picker.type = "file";
+    picker.multiple = true;
+    picker.hidden = true;
+    picker.accept = ".xlsx,.xls,.xlsm,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv";
+    reselect.addEventListener("click", function () {
+      if (root.getAttribute("aria-busy") === "true") return;
+      (root.querySelector("[data-order-file]") || picker).click();
+    });
+    picker.addEventListener("change", function () {
+      if (!picker.files.length) return;
+      pendingDropFiles = Array.from(picker.files);
+      picker.value = "";
+      if (loaded) replayPendingDrop();
+      else loadAnalyzer();
+    });
+    notice.append(text, reselect, picker);
     root.before(notice);
+    // 重选按钮在上传区上方；就地显示超量、文件错误和进度，保留分析器原有的朗读区。
+    var hint = text.textContent;
+    var feedback = new MutationObserver(function () {
+      if (!notice.isConnected) return feedback.disconnect();
+      var status = root.querySelector(".order-analyzer__status");
+      var busy = root.getAttribute("aria-busy") === "true";
+      var error = status?.classList.contains("is-error");
+      reselect.setAttribute("aria-disabled", String(busy));
+      notice.classList.toggle("is-error", !!error);
+      text.textContent = error ? status.textContent : busy ? status?.textContent || copy.loading : hint;
+    });
+    feedback.observe(root, {subtree:true, childList:true, attributes:true, attributeFilter:["aria-busy"]});
+    // 返回长表时，浏览器可能把原来明细区的滚动量还给空白页。仅在重建时校正一次。
+    var cancel = new AbortController();
+    var stop = function () { cancel.abort(); };
+    ["pointerdown", "touchstart", "wheel", "keydown"].forEach(function (type) {
+      window.addEventListener(type, stop, { capture: true, passive: true, signal: cancel.signal });
+    });
+    window.addEventListener("pageshow", function (event) {
+      if (event.persisted) return stop();
+      requestAnimationFrame(function () {
+        requestAnimationFrame(function () {
+          if (cancel.signal.aborted) return;
+          stop();
+          if (!reselect.isConnected || !reselect.offsetHeight || location.hash) return;
+          var r = reselect.getBoundingClientRect();
+          var top = Math.max(0, document.querySelector("header.site-nav")?.getBoundingClientRect().bottom || 0);
+          var bottom = window.viewport?.segments?.[0]?.bottom || innerHeight;
+          if (r.top < top || r.bottom > bottom) {
+            window.scrollBy({top: (r.top + r.bottom - top - bottom) / 2, behavior:"instant"});
+          }
+        });
+      });
+    }, { once: true, signal: cancel.signal });
   }, { once: true });
   intentEvents.forEach(function (name) {
     root.addEventListener(name, loadAnalyzer, name === "touchstart" ? { passive: true } : false);

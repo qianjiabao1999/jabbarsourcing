@@ -6,7 +6,7 @@
 (function (scope) {
   "use strict";
 
-  var VERSION = "order-20261229a";
+  var VERSION = "order-20261231b";
   var MAX_ROWS = 10000;
   var MAX_COLUMNS = 100;
   var XLSX_URL = "/assets/vendor/xlsx.full.min.js?v=0.20.3";
@@ -131,6 +131,9 @@
   function matchHeaderDetail(value) {
     var text = normalize(value);
     if (!text) return null;
+    // 单独的采购单位列不能被“数量”、“单价”、重量或尺寸单位抢占。
+    if (/^(?:(?:采购|采购数量|商品|计量|数量|订购|採購|數量|計量|訂購)?[单單]位|(?:qty|quantity|order|purchase|sales?) unit|unit(?: of measure(?:ment)?)?|u\.?o\.?m\.?|u m|unidad(?: de cantidad)?|unite(?: de quantite)?|unidade(?: de quantidade)?|ед\.?(?: изм\.?)?|единица(?: измерения| количества)?|(?:mengen)?einheit|unita(?: di quantita)?|(?:miktar )?birim[iı]?|(?:ال)?وحدة(?: الكمية)?)$/.test(text))
+      return { key:"qtyUnit", score:3000 };
     var axis = shortAxis(value);
     if (axis) return { key: axis, score: 950 };
     if (/^(?:ctns?|no\.? of cartons|箱數|(?:qty|quantity) (?:ctns?|cartons?|boxes))$/.test(text)) return { key: "cartons", score: 3000 };
@@ -402,7 +405,8 @@
     if (/(?:^|\s)(?:dozens?|doz|dz|douzaines?|dutzend|docenas?|duzias?|dozzin[ae]|duzine)(?:$|\s)|打|دستة|дюжин/u.test(text)) return "dozen";
     if (/(?:^|\s)(?:packs?|packets?|packages?|pkgs?|paquetes?|paquets?|pacotes?|packung(?:en)?|confezioni|paket)(?:$|\s)|包|упаков|عبوة/u.test(text)) return "pack";
     if (/(?:^|\s)(?:kgs?|kilograms?|g|lb[s]?|pairs?|sets?|bags?|rolls?|m|meters?|litres?|liters?|ctns?|cartons?|box(?:es)?)(?:$|\s)|公斤|千克|克|双|套|捆|箱|кг|كغ/u.test(text)) return "other";
-    if (/(?:^|\s)(?:pcs?\.?|pieces?|units?|items?|piezas?|unidades?|stuck|pezzi|adet)(?:$|\s)|件|个|只|шт|قطعة/u.test(text)) return "piece";
+    if (/(?:^|\s)(?:pcs?\.?|pieces?|units?|items?|piezas?|unidades?|stuck|pezzi|adet)(?:$|\s)|件|个|只|шт|قطعة/u.test(text) ||
+        orderUnit(text.split(" ").pop()) === "goods") return "piece";
     return "";
   }
 
@@ -410,14 +414,22 @@
     return typeof raw === "string" ? nativeDigits(raw).replace(/^[+\-\s\d.,٫٬，。]+(?:e[+-]?\d+)?/i,"").trim() : "";
   }
 
+  // 只认整个单位标签，不在未知单位或一串说明中猜测“件”。
+  function orderUnit(value) {
+    var unit = normalize(value).replace(/\.$/,"");
+    if (/^(?:件|个|個|只|pcs?|pieces?|units?|items?|ea|uds?|piezas?|unidades?|قطعة|قطع|un|шт|штук[аи]?|stk|stuck|pz|pezz[io]|adet)$/u.test(unit)) return "goods";
+    if (/^(?:节|節|fixtures?|muebles|وحدة رفوف|meubles|moveis|секц|regale|scaffali|raf)$/u.test(unit)) return "fixtures";
+    if (/^(?:打|dozens?|doz|dz|douzaines?|dutzend|docenas?|duzias?|dozzin[ae]|duzine|دستة|дюж(?:ин[аы]?)?)$/u.test(unit)) return "dozen";
+    if (/^(?:包|packs?|packets?|packages?|pkgs?|paquetes?|paquets?|pacotes?|packung(?:en)?|confezioni|paket|упак(?:ов(?:ка|ки|ок))?|عبوة)$/u.test(unit)) return "pack";
+    if (/^(?:箱|纸箱|紙箱|ctns?|cartons?|box(?:es)?|cajas?|cartones|كرتون|كراتين|colis|caixas?|короб(?:ка|ки|ок|ов)?|kartons?|carton[ei]|koli)$/u.test(unit)) return "cartons";
+    return "";
+  }
+
   // 数字提取本身无法区分 10 箱与 10 kg。只接受与该列计数口径一致的单位。
   function packingDetails(raw, cartons) {
     var parsed = numericDetails(raw, true);
     var suffix = normalize(countSuffix(raw)).replace(/\.$/, "");
-    var allowed = cartons
-      ? /^(?:箱|纸箱|紙箱|ctns?|cartons?|box(?:es)?|cajas?|cartones|كرتون|كراتين|colis|caixas?|короб(?:ка|ки|ок|ов)?|kartons?|carton[ei]|koli)$/u
-      : /^(?:件|个|個|只|pcs?|pieces?|units?|items?|piezas?|unidades?|قطعة|قطع|шт|штук[аи]?|stuck|pezz[io]|adet)$/u;
-    if (suffix && !allowed.test(suffix)) parsed.value = null;
+    if (suffix && orderUnit(suffix) !== (cartons ? "cartons" : "goods")) parsed.value = null;
     return parsed;
   }
 
@@ -425,7 +437,7 @@
     if (count == null) return null;
     // 明示在单元格里的单位比列默认更具体（例：数量列中写 "20 dozen"）。
     var suffix = countSuffix(raw);
-    var unit = suffix ? quantityKind(suffix) || "other" : kind;
+    var unit = suffix ? ({goods:"piece",dozen:"dozen",pack:"pack"})[orderUnit(suffix)] || "other" : kind;
     if (unit === "other" || suffix && kind && kind !== "piece" && kind !== unit) return null;
     if (unit === "piece" && !Number.isSafeInteger(count)) return null;
     if (!unit || unit === "piece") return count;
@@ -757,37 +769,40 @@
     return nativeDigits(shown).replace(/\D/g,"").includes(String(Math.abs(value))) ? shown : null;
   }
 
+  // 备货表和普通订单共用显示检查，不能用格式掩盖金额、单位冲突或数量缩放。
+  function countFormatIssue(cell, raw, address, badFormat, expectedUnit) {
+    // Excel 的货币格式可保留数值 10，但显示 $10.00；绝不按件数处理或做汇率换算。
+    var format = String(cell?.z || "").replace(/\[\$-[\da-f]+\]/gi, "");
+    var display = textValue(cell?.w ?? raw);
+    var suffix = countSuffix(display), unit = normalize(suffix).replace(/\.$/,"");
+    if (detectCurrency(format,"format") || detectCurrency(display,"format") ||
+        /^(?:руб(?:ль|ля|лей)?|р|долл|tl|lira|yu[aá]n|ريال|درهم|د\.?\s?ا[\u0654\u0655]?|ر\.?\s?س)$/iu.test(unit)) {
+      return {address:address,kind:"currency",quantity:null,raw:display.slice(0,64)};
+    }
+    // 自定义格式可把原始数字 50 显示为 50 箱、50 kg。核对单位，不从显示字符串重算数量。
+    if (unit && !badFormat && (typeof raw === "number" || /\d/.test(nativeDigits(display)))) {
+      if (orderUnit(unit) !== expectedUnit) return {address:address,kind:"stockUnit",quantity:null,raw:display.slice(0,64)};
+    }
+    if (typeof raw === "number" && !badFormat && format && format !== "General") {
+      if (cell.w == null) return {address:address,kind:"stockScale",quantity:null,raw:format.slice(0,40) + " · " + raw};
+      // 例如 0,"件" 把 10000 显示为 10 件。两个数都不能替用户选定。
+      var shown = nativeDigits(display).slice(0,display.length - suffix.length).trim().replace(/٬/g,",").replace(/٫/g,".");
+      if (raw === 0 && /^[-—–]?$/.test(shown)) shown = "0";
+      if (Number.isFinite(raw) && (!/^[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d*)?(?:e[+-]?\d+)?$/i.test(shown) ||
+          Number(shown.replace(/,/g,"")) !== raw)) {
+        return {address:address,kind:"stockScale",quantity:null,raw:display.slice(0,40) + " ≠ " + raw};
+      }
+    }
+  }
+
   // 本站备货表按整件、整节采购；通用订单仍按原单位解析，不执行表内公式。
   function stockCell(cell, raw, address, badFormat, stockKind) {
     var kind = "", value = null;
     if (cell?.t === "e") kind = "error";
     else if (cell?.f && (cell.t === "z" || cell.v == null || isBlank(raw))) kind = "uncalculated";
     else if (!isBlank(raw)) {
-      // Excel 的货币格式可保留数值 10，但显示 $10.00；绝不按件数处理或做汇率换算。
-      var format = String(cell?.z || "").replace(/\[\$-[\da-f]+\]/gi, "");
-      var display = textValue(cell?.w ?? raw);
-      var suffix = countSuffix(display), unit = normalize(suffix).replace(/\.$/,"");
-      if (detectCurrency(format,"format") || detectCurrency(display,"format") ||
-          /^(?:руб(?:ль|ля|лей)?|р|долл|tl|lira|yu[aá]n|ريال|درهم|د\.?\s?ا[\u0654\u0655]?|ر\.?\s?س)$/iu.test(unit)) {
-        return {address:address,kind:"currency",quantity:null,raw:display.slice(0,64)};
-      }
-      // 自定义格式可把原始数字 50 显示为 50 箱、50 kg。核对单位，不从显示字符串重算数量。
-      if (unit && !badFormat && (typeof raw === "number" || /\d/.test(nativeDigits(display)))) {
-        var allowed = stockKind === "fixtures"
-          ? /^(?:节|節|fixtures?|muebles|وحدة رفوف|meubles|moveis|секц|regale|scaffali|raf)$/u
-          : /^(?:件|个|個|只|pcs?|pieces?|units?|items?|ea|uds?|piezas?|unidades?|قطعة|قطع|un|шт|штук[аи]?|stk|stuck|pz|pezz[io]|adet)$/u;
-        if (!allowed.test(unit)) return {address:address,kind:"stockUnit",quantity:null,raw:display.slice(0,64)};
-      }
-      if (typeof raw === "number" && !badFormat && format && format !== "General") {
-        if (cell.w == null) return {address:address,kind:"stockScale",quantity:null,raw:format.slice(0,40) + " · " + raw};
-        // 例如 0,"件" 把 10000 显示为 10 件。两个数都不能替用户选定。
-        var shown = nativeDigits(display).slice(0,display.length - suffix.length).trim().replace(/٬/g,",").replace(/٫/g,".");
-        if (raw === 0 && /^[-—–]?$/.test(shown)) shown = "0";
-        if (Number.isSafeInteger(raw) && (!/^[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d*)?(?:e[+-]?\d+)?$/i.test(shown) ||
-            Number(shown.replace(/,/g,"")) !== raw)) {
-          return {address:address,kind:"stockScale",quantity:null,raw:display.slice(0,40) + " ≠ " + raw};
-        }
-      }
+      var issue = countFormatIssue(cell,raw,address,badFormat,stockKind);
+      if (issue) return issue;
       var parsed = numericDetails(raw, true);
       value = parsed.value;
       if (badFormat || parsed.ambiguous || !Number.isSafeInteger(value) || value < 0 || value > 999999 ||
@@ -797,13 +812,15 @@
       raw:kind ? textValue(cell?.t === "e" ? cell.w || "#ERROR" : kind === "uncalculated" ? "" : raw).slice(0,64) : ""};
   }
 
-  // 只在本站备货表的名称和编号列识别带单位的小计；备注和含有 total 的商品不参与。
+  // 只在名称和编号列识别带单位的小计；备注和含有 total 的商品不参与。
   function stockSummaryLabel(value) {
     var label = normalize(nativeDigits(value)).replace(/[\u064b-\u065f\u0640]/g,"").replace(/\.$/, "");
     if (isSummaryValue(label)) return true;
     var base = label.replace(/\s*(?:件|节|節|个|個|套|pcs?|pieces?|units?|fixtures?|ea|uds?|piezas|muebles|unidades|قطعة|قطع|وحدة رفوف|meubles|un|moveis|шт|штук|секц|stk|stuck|regale|pz|pezzi|scaffali|adet|raf)\.?$/, "");
     base = base.replace(/\s+(?:(?:order|purchase|planned)\s+)?(?:qty|quantity)$/,"");
     return isSummaryValue(base) || /^(?:qty total|combined total|suma|сумма|مجموع|الاجمالي(?: الكلي)?)$/.test(base) ||
+      /^(?:page (?:\d+ )?(?:sub ?)?total|sub total|totale? (?:de (?:la )?|da |di |della )?(?:page|pagina)|sous total|seitensumme|seiten gesamt|zwischensumme|итого (?:на |по )?страниц[аеыу]|(?:مجموع|الاجمالي|اجمالي) الصفحة|sayfa toplam[ıi])$/.test(base) ||
+      /^(?:本|当|當|此|分|第\d+)[页頁](?:数量|數量|采购|採購)?(?:合计|合計|总计|總計|小计|小計)$/.test(base.replace(/\s+/g,"")) ||
       /^(?:(?:货架|貨架|商品|计划|計劃|全部)?(?:采购|採購|订购|訂購)?(?:数量|數量|量)?(?:合计|合計|总计|總計|小计|小計)|(?:总|總)(?:采购|採購)?(?:数量|數量|件数|件數|量))$/.test(base.replace(/\s+/g,""));
   }
 
@@ -966,14 +983,14 @@
     if (digest) digest.add(JSON.stringify([stock?.kind || "",range.s.r+headerRow,range.s.c,lastColumn]));
     for (var column = 0; column <= lastColumn; column += 1) {
       if (digest) digest.cell(0,column,false,worksheetCell(sheet,XLSX,range.s.r+headerRow,range.s.c+column));
-      if (!ignoredImageColumns[column]) headers.push({ index: column, column: columnName(column), label: textValue(headerValues[column]) || ("Column " + columnName(column)) });
+      if (!ignoredImageColumns[column]) headers.push({ index: column, column: columnName(range.s.c + column), label: textValue(headerValues[column]) || ("Column " + columnName(range.s.c + column)) });
     }
     var reservedCells = [], stockSums = [0];
     var rows = matrix.slice(headerRow + 1, headerRow + 1 + MAX_ROWS).map(function (row, rowOffset) {
       var cells = (row || []).slice(0, lastColumn + 1);
       var sheetRowIndex = range.s.r + headerRow + rowOffset + 1;
       var hidden = !!sheet["!rows"]?.[sheetRowIndex]?.hidden;
-      var formulaColumns = {}, currencies = {}, percentages = {}, dates = {}, displays = {}, links = {};
+      var formulaColumns = {}, currencies = {}, percentages = {}, dates = {}, displays = {}, formats = {}, links = {};
       for (var formulaColumn = 0; formulaColumn <= lastColumn; formulaColumn += 1) {
         var formulaCell = worksheetCell(sheet, XLSX, sheetRowIndex, range.s.c + formulaColumn);
         if (digest) digest.cell(rowOffset+1,formulaColumn,hidden,formulaCell);
@@ -983,7 +1000,10 @@
         var currency = numericCurrency(formulaCell);
         if (currency) currencies[formulaColumn] = currency;
         if (formulaCell && formulaCell.t === "n") {
-          if (formulaCell.z && formulaCell.z !== "General") displays[formulaColumn] = formulaCell.w ?? "";
+          if (formulaCell.z && formulaCell.z !== "General") {
+            displays[formulaColumn] = formulaCell.w ?? "";
+            formats[formulaColumn] = formulaCell.z;
+          }
           if (/[%％٪‰]/.test(formulaCell.w || "")) percentages[formulaColumn] = true;
           if (formulaCell.z && formulaCell.z !== "General" && XLSX.SSF.is_date(formulaCell.z)) dates[formulaColumn] = true;
         }
@@ -1063,6 +1083,7 @@
         sourceRow: range.s.r + headerRow + rowOffset + 2,
         cells: cells,
         displays: displays,
+        formats: formats,
         links: links,
         currencies: currencies,
         percentages: percentages,
@@ -1083,6 +1104,7 @@
       noteColumns: noteColumns,
       reservedCells: reservedCells,
       headerRow: range.s.r + headerRow + 1,
+      firstColumn: range.s.c,
       headers: headers,
       rows: rows,
       // Excel often keeps a historically formatted UsedRange far beyond the
@@ -1166,6 +1188,12 @@
     return isBlank(valueAt(row, mapping, "product")) && isBlank(valueAt(row, mapping, "sku"));
   }
 
+  function hasPageTotal(row, mapping) {
+    var sku=textValue(valueAt(row,mapping,"sku")), title=textValue(valueAt(row,mapping,"product"));
+    if (sku && title && !/^[-/–—#\s]+$/.test(sku)) return false;
+    return !!(title || sku) && stockSummaryLabel(title || sku);
+  }
+
   function numericSummaryFieldCount(row, mapping) {
     return summaryNumericFields(mapping).reduce(function (count, field) {
       var value = numeric(valueAt(row, mapping, field));
@@ -1240,7 +1268,8 @@
       }
       var numericCount = numericSummaryFieldCount(row, mapping);
       if (!numericCount) continue;
-      if (!hasBlankMappedIdentity(row, mapping) || !isBlank(valueAt(row, mapping, "unitPrice")) || numericCount < 2) continue;
+      var labelled = hasPageTotal(row,mapping);
+      if (!labelled && (!hasBlankMappedIdentity(row, mapping) || !isBlank(valueAt(row, mapping, "unitPrice")) || numericCount < 2)) continue;
 
       var candidateEntry = table.rows[rowIndex];
       var candidate = row;
@@ -1272,7 +1301,9 @@
           } else result.mismatches += 1;
         });
         result.formulaBackedSingleDetail = result.detailRows >= 1 && result.aggregateFormulaMatches >= 2;
-        result.safe = !result.mismatches && result.matches >= 2 && result.keyMatches >= 1 && result.positiveMatches >= 1 && (result.detailRows >= 2 || result.formulaBackedSingleDetail);
+        result.safe = !result.mismatches && result.keyMatches >= 1 && result.positiveMatches >= 1 &&
+          (labelled ? result.detailRows > 0 && isBlank(valueAt(row,mapping,"unitPrice")) :
+            result.matches >= 2 && (result.detailRows >= 2 || result.formulaBackedSingleDetail));
         result.summaryLike = result.aggregateFormulaMatches || (result.matches >= 2 && result.keyMatches >= 1 && result.positiveMatches >= 1);
         return result;
       }
@@ -1291,7 +1322,7 @@
         reconciled[rowIndex] = true;
         segmentStart = rowIndex + 1;
         lastReconciledRow = candidate;
-      } else if (segmentResult.summaryLike || globalResult.summaryLike) {
+      } else if (labelled || segmentResult.summaryLike || globalResult.summaryLike) {
         // This row is summary-like but cannot be excluded without guessing
         // (for example, an exact one-detail continuation without formulas or
         // a subtotal with one mismatched field). Keep it provisional and make
@@ -1328,8 +1359,72 @@
     return false;
   }
 
+  // 同时出现计划量、成交量等多列时，按行比较而不只比较总数。空辅助列和重复副本不弹窗。
+  function competingQuantities(table, mapping) {
+    var columns = table.headers.filter(function (h) {
+      return h.index !== mapping.cartons && matchHeader(h.label) === "qty";
+    });
+    if (columns.length < 2) return [];
+    var data = table.rows.filter(function (row) { return !isMarkedSummaryRow(row.cells,mapping) && !hasPageTotal(row.cells,mapping); });
+    columns = columns.filter(function (h) {
+      return data.some(function (row) { return !isBlank(row.cells[h.index]); });
+    });
+    if (!columns.length) return [];
+    if (!columns.some(function (h) { return h.index === mapping.qty; })) mapping.qty = columns[0].index;
+    if (columns.length < 2) return [];
+    var first = columns[0].index;
+    var different = data.find(function (row) {
+      return columns.some(function (h) {
+        if (row.cells[h.index] !== row.cells[first]) return true;
+        if (row.formats[h.index] === row.formats[first]) return false;
+        // 10 与 10.00 是同一数量；新增单位、缩放和金额样式仍要选列。
+        return [first,h.index].some(function (col) {
+          var shown=row.displays[col], format=row.formats[col];
+          return format && (countSuffix(shown) || row.dates[col] || row.percentages[col] ||
+            countFormatIssue({w:shown,z:format},row.cells[col],"",false,"goods"));
+        });
+      });
+    });
+    if (!different && columns.every(function (h) {
+      return quantityKind(h.label) === quantityKind(columns[0].label);
+    })) return [];
+    // 样例仅在本机显示。存在不明单位、公式汇总或格式冲突时，不给出看似准确的小计。
+    return columns.map(function (h) {
+      var col=h.index, sum=0, kind=quantityKind(h.label);
+      var unit=kind==="piece" ? "goods" : kind, firstUnit=null;
+      var sample=different || data.find(function (row) { return !isBlank(row.cells[col]); });
+      var valid=data.every(function (row) {
+        var raw=row.cells[col];
+        if (isBlank(raw)) return true;
+        var count=numericDetails(raw,true), suffix=countSuffix(raw);
+        var separate=mapping.qtyUnit != null ? orderUnit(row.cells[mapping.qtyUnit]) : "";
+        var rowUnit=separate || (suffix ? orderUnit(suffix) : kind==="piece" ? "goods" : kind);
+        if (mapping.qtyUnit != null && !separate || suffix && (!rowUnit || orderUnit(suffix) !== rowUnit) ||
+            firstUnit != null && firstUnit !== rowUnit ||
+            (unit && rowUnit !== unit) || kind==="other" || count.ambiguous || !Number.isSafeInteger(count.value) ||
+            count.value < 0 || row.percentages[col] || row.dates[col] || isAggregateFormula(row.formulaColumns[col] || "")) return false;
+        if (row.formats[col] && countFormatIssue({w:row.displays[col],z:row.formats[col]},raw,"",false,rowUnit || "goods")) return false;
+        unit=rowUnit;
+        firstUnit=rowUnit;
+        sum+=count.value;
+        return Number.isSafeInteger(sum);
+      });
+      return {index:col,column:h.column,label:h.label,address:h.column+sample.sourceRow,
+        sample:textValue(sample.displays[col] ?? sample.cells[col]).slice(0,48),total:valid ? sum : null,unit:valid ? unit : ""};
+    });
+  }
+
   function refineMapping(table, mapping) {
     var refined = Object.assign({}, mapping);
+    // 部分语种的“计量单位”也用作尺寸单位。仅当列中确有采购单位时改用数量口径。
+    if (refined.qtyUnit == null && refined.dimensionUnit != null &&
+        /^(?:unidad de medida|unite de mesure|unidade de medida|unita di misura|olcu birimi|وحدة القياس)$/.test(normalize(headerFor(table,refined,"dimensionUnit"))) &&
+        table.rows.some(function (row) { return orderUnit(row.cells[refined.dimensionUnit]); })) {
+      refined.qtyUnit=refined.dimensionUnit;
+      delete refined.dimensionUnit;
+    }
+    table.quantityChoices = competingQuantities(table,refined);
+    if (table.quantityChoices.length) delete refined.qty;
     var reconciledSummaryRows = findReconciledSummaryRows(table, refined);
     inferLineTotalField(table, refined, "unitWeight", "totalWeight", reconciledSummaryRows);
     inferLineTotalField(table, refined, "unitVolume", "totalVolume", reconciledSummaryRows);
@@ -1422,6 +1517,27 @@
     var headerBasis = priceBasis(priceHeader);
     var genericPrice = headerBasis === 1 && !priceMarker.test(priceHeader) && !/(?:件|只|个|pcs?|piece|公斤|千克)/i.test(priceHeader);
     var quantityUnit = quantityKind(headerFor(table, mapping, "qty"));
+    var headerUnit = quantityUnit === "piece" ? "goods" : quantityUnit;
+    var quantityGroups = {}, quantityIssues = [], unitChecks = new Map();
+    function quantityAddress(column, sourceRow) {
+      return columnName((table.firstColumn || 0) + column) + sourceRow;
+    }
+    function separateUnit(row, sourceRow) {
+      var raw = textValue(valueAt(row,mapping,"qtyUnit"));
+      var key = orderUnit(raw);
+      if (key) return key;
+      if (!raw && headerUnit && headerUnit !== "other") return headerUnit;
+      // 陌生单位需要逐种确认，不能因为另一行写了 pcs 就把整列按件相加。
+      var check = unitChecks.get(raw);
+      if (!check && unitChecks.size < 20) {
+        var id = mapping.qty + ":" + mapping.qtyUnit + ":" + sourceRow;
+        var choice = overrides.orderUnits?.[id];
+        check = {id:id, sample:raw.slice(0,48), address:quantityAddress(mapping.qtyUnit,sourceRow),
+          unit:["goods","dozen","pack","cartons","fixtures"].includes(choice) ? choice : ""};
+        unitChecks.set(raw,check);
+      }
+      return check?.unit || "";
+    }
     // 只读取明确标注的参考网址列；不跟随工作簿链接，不读取图片地址。
     var linkColumn = table.headers.find(function (header) {
       return /^(?:url|link|product url|product link|reference url|链接|产品链接|商品链接|产品参考链接|enlace|enlace del producto|رابط المنتج|lien du produit|link do produto|ссылка|ссылка на товар|produktlink|link prodotto|urun baglantısı)$/.test(normalize(header.label));
@@ -1541,8 +1657,52 @@
         numericFields[key] = { value: null, percent: pricePercent, invalidFormat: true };
       });
       var rawQty = valueAt(row, mapping, "qty");
+      if ((!table.stock && isMarkedSummaryRow(row, mapping)) || reconciledSummaryRows[rowOffset] ||
+          (!product && !sku && isBlank(rawQty) && numericFields.cartons.value == null && !rowEntry.order?.kind)) {
+        skippedSummaryRows += 1;
+        return;
+      }
+      if (ambiguousSummaryRows[rowOffset] && hasPageTotal(row,mapping) && mapping.qty != null) {
+        var totalCell=quantityAddress(mapping.qty,sourceRow);
+        pending.quantityValue=true;
+        issues.quantity.push(totalCell);
+        if (quantityIssues.length<8) quantityIssues.push({kind:"possibleTotal",address:totalCell,
+          field:product || sku,raw:textValue(rawQty).slice(0,48)});
+        return;
+      }
+      var hasUnitCell = !table.stock && mapping.qtyUnit != null && !isBlank(rawQty);
+      var separate = hasUnitCell ? separateUnit(row,sourceRow) : "";
+      var suppliedUnit = countSuffix(rawQty);
+      var unitConflict = hasUnitCell && (!separate || (headerUnit && headerUnit !== separate) ||
+        (suppliedUnit && orderUnit(suppliedUnit) !== separate));
+      if (!table.stock) ["quantity","cartons","piecesPerCarton","piecesPerPack"].forEach(function (key) {
+        var column = mapping[fieldKeys[key] || key], format = rowEntry.formats?.[column];
+        if (column == null || !format || numericFields[key].invalidFormat) return;
+        var expected = key === "quantity" ? separate || headerUnit || "goods" : key === "cartons" ? "cartons" : "goods";
+        var problem = countFormatIssue({w:rowEntry.displays[column],z:format},row[column],quantityAddress(column,sourceRow),false,expected);
+        if (!problem) return;
+        if (quantityIssues.length < 8) {
+          problem.field = headerFor(table,mapping,fieldKeys[key] || key);
+          if (problem.kind !== "stockScale") problem.raw += " · " + row[column];
+          quantityIssues.push(problem);
+        }
+        numericFields[key] = {value:null,invalidFormat:true};
+      });
+      // 单位列保留采购口径；未知换算或与按件计算的字段混用时先复核，不自行折算。
+      var count = numericFields.quantity.value;
+      if (hasUnitCell && separate !== "goods" && (!isBlank(rawPacking) || numericFields.piecesPerPack.value != null ||
+          numericFields.unitWeight.value != null || numericFields.unitVolume.value != null ||
+          (numericFields.unitPrice.value != null && (inline || !genericPrice) && priceUnit !== "kg") ||
+          (numericFields.length.value != null && (chosenBasis === "quantity" || sizeBasis.includes("quantity"))))) unitConflict = true;
+      if (unitConflict && separate && quantityIssues.length < 8) {
+        quantityIssues.push({address:quantityAddress(mapping.qtyUnit,sourceRow),kind:"stockUnit",
+          raw:textValue(valueAt(row,mapping,"qtyUnit")).slice(0,40),field:headerFor(table,mapping,"qty")});
+      }
+      var displayPieces = !table.stock && !hasUnitCell && !quantityUnit &&
+        orderUnit(countSuffix(rowEntry.displays?.[mapping.qty])) === "goods";
       var quantity = rowEntry.order ? rowEntry.order.quantity :
-        pieceCount(rawQty, quantityUnit, numericFields.quantity.value, numericFields.piecesPerPack.value);
+        hasUnitCell ? (!unitConflict && Number.isSafeInteger(count) ? count : null) :
+        pieceCount(rawQty, displayPieces ? "piece" : quantityUnit, count, numericFields.piecesPerPack.value);
       var cartons = numericFields.cartons.value;
       var piecesPerCarton = numericFields.piecesPerCarton.value;
       var cartonPrice = numericFields.cartonPrice.value;
@@ -1557,12 +1717,6 @@
       var length = numericFields.length.value;
       var width = numericFields.width.value;
       var height = numericFields.height.value;
-
-      if ((!table.stock && isMarkedSummaryRow(row, mapping)) || reconciledSummaryRows[rowOffset] ||
-          (!product && !sku && isBlank(rawQty) && cartons == null && !rowEntry.order?.kind)) {
-        skippedSummaryRows += 1;
-        return;
-      }
 
       var uncertain = {};
       Object.keys(numericFields).forEach(function (key) {
@@ -1610,7 +1764,7 @@
       }
       var invalidQuantity = !!rowEntry.order?.kind || (mapping.qty != null && quantity == null && !isBlank(valueAt(row, mapping, "qty")));
       if (invalidQuantity) {
-        issues.quantity.push(rowEntry.order?.address || columnName(mapping.qty) + sourceRow);
+        issues.quantity.push(rowEntry.order?.address || quantityAddress(mapping.qty,sourceRow));
         pending.quantityValue = true;
       }
 
@@ -1865,7 +2019,13 @@
           byCartons != null ? mapping.cartonPrice : mapping.unitPrice) + sourceRow);
       }
 
-      if (quantity != null) { totals.quantity += quantity; present.quantity = true; quantityRows++; }
+      var pieceUnit = !table.stock && !!(quantityUnit || displayPieces || suppliedUnit || (isBlank(rawQty) && piecesPerCarton != null));
+      var group = table.stock?.kind || separate || (pieceUnit ? "goods" : "other");
+      if (quantity != null) {
+        quantityGroups[group] = (quantityGroups[group] || 0) + quantity;
+        if (group !== "other" && !Number.isSafeInteger(quantityGroups[group])) pending.quantityValue = true;
+        totals.quantity += quantity; present.quantity = true; quantityRows++;
+      }
       if (cartons != null) { totals.cartons += cartons; present.cartons = true; cartonRows++; }
       if (computedWeight != null) { totals.weight += computedWeight; present.weight = true; weightRows++; }
       // 明示的 0 与空白不同（合装行可记 0）；仅当整单净体积为正时才能估柜。
@@ -1897,7 +2057,8 @@
         sku: sku,
         referenceUrl: target || caption,
         differentLink: differentLink ? caption : "",
-        pieceUnit: !!(quantityUnit || countSuffix(rawQty) || (isBlank(rawQty) && piecesPerCarton != null)),
+        pieceUnit: group === "goods",
+        ...(separate ? {orderUnit:separate} : {}),
         quantity: quantity,
         cartons: cartons,
         piecesPerCarton: piecesPerCarton,
@@ -1965,11 +2126,14 @@
     if (assumptions.cartonVolumeTimesCartons) warnings.push("carton_volume_multiplied");
     if (!items.length) warnings.push("no_product_rows");
 
+    var grouped = present.quantity && !pending.quantityValue && !pending.packing &&
+      Object.keys(quantityGroups).some(function (unit) { return unit !== "other"; });
     return {
       metrics: {
         productRows: items.length,
         uniqueProducts: Object.keys(unique).length || null,
-        quantity: present.quantity && !pending.quantityValue && !pending.packing ? totals.quantity : null,
+        quantity: present.quantity && !pending.quantityValue && !pending.packing && Object.keys(quantityGroups).length === 1 ? totals.quantity : null,
+        ...(grouped ? {quantities:quantityGroups} : {}),
         cartons: present.cartons ? totals.cartons : null,
         volume: present.volume && volumeRows === items.length ? totals.volume : null,
         knownVolume: present.volume ? totals.volume : null,
@@ -1983,6 +2147,8 @@
           !pending.priceRange && !pending.priceConflict && !pending.percent ? amountGroups : []
       },
       pending: pending,
+      quantityIssues: quantityIssues,
+      unitChecks: Array.from(unitChecks.values()),
       needsDimensionBasis: needsDimensionBasis,
       basisChecks: Object.values(basisChecks),
       comparisons: comparisons,
@@ -2061,11 +2227,20 @@
       table = Object.assign({},table,{rows:accepted});
     }
     var result = aggregate(table, mapping, overrides || {});
+    if (table.quantityChoices?.length && mapping.qty == null) {
+      result.pending.quantityColumn = result.pending.quantityValue = true;
+      result.metrics.quantity = null;
+      delete result.metrics.quantities;
+      result.metrics.amounts = [];
+      result.issueCells.source_quantity_pending = table.quantityChoices.map(function (c) { return c.address; });
+      if (!result.warnings.includes("source_quantity_pending")) result.warnings.push("source_quantity_pending");
+    }
     if (stock?.noteChoices?.length && noteColumn == null) result.pending.stockNotes = true;
     if (stockHidden.length && !["visible","all"].includes(overrides.stockVisibility)) result.pending.stockVisibility = true;
     if (stockExcluded.length && overrides.excludeStockIssues !== true) {
       result.pending.quantityValue = true;
       result.metrics.quantity = null;
+      delete result.metrics.quantities;
     }
     if (session.reviewSheet && overrides.confirmedSheet !== session.sheetName) result.pending.sheet = true;
     return {
@@ -2074,6 +2249,7 @@
       contentKey: session.contentKey,
       sheetContentKey: session.sheetContentKey,
       stockKind: stock && stock.kind,
+      quantityChoices: table.quantityChoices || [],
       stockNoteColumns: table.noteColumns || [],
       stockNoteColumn: noteColumn,
       stockTotal: stock ? session.table.rows.reduce(function (sum,row) {

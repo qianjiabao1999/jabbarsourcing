@@ -14188,6 +14188,24 @@ main > #team .section-heading h2 {
   [dir=rtl] .phone-desk-strip .phone-quote::after {transform:rotate(-45deg);}
   .phone-desk-strip a:focus-visible { outline:2px solid #123c4e; outline-offset:-3px; }
 }
+/* 极窄外屏让栏目用足横向空间。报价仍在独立右列，字号、面积和居中方式不变。 */
+@media (max-width: 430px) {
+  html:not(:lang(zh)) body.home-page header.site-nav .phone-desk-strip[data-scroll-controls] {
+    --chapter-step: 24px;
+    width: calc(100% + 10px); margin-inline: -5px; padding-inline: 0;
+  }
+  html:not(:lang(zh)) .phone-desk-strip[data-scroll-controls] .phone-chapters a {
+    padding-inline: 2px;
+  }
+  .phone-desk-strip[data-paged] .phone-chapters[data-swipe] { scroll-snap-type: x mandatory; }
+  .phone-desk-strip[data-paged] .phone-chapters a[data-page-end] { scroll-snap-align: end; }
+  .phone-desk-strip[data-paged] .phone-chapters:not(:focus-within) {
+    -webkit-mask-image: none; mask-image: none;
+  }
+}
+@media (max-width: 364px) {
+  html:not(:lang(zh)) .phone-desk-strip[data-scroll-controls] .phone-chapters a { font-size: 13px; }
+}
 /* 短触屏横放后只用一行；阿语仍按本语方向阅读，报价保留在物理右侧。 */
 @media (min-width: 768px) and (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
   body.home-page header.site-nav {
@@ -14297,6 +14315,19 @@ main > #team .section-heading h2 {
 .inquiry-estimate summary, .inquiry-estimate-remove { min-height: 44px; }
 .inquiry-estimate summary { cursor: pointer; font-weight: 650; align-content: center; }
 .inquiry-estimate-text { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.calculator-mode-panel-excel [data-excel-reselect] {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+  padding: 12px; margin: 0 0 12px; background: #eef8f5; border-radius: 14px;
+}
+[data-excel-reselect] span { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+[data-excel-reselect] button {
+  min-height: 48px; max-width: 100%; padding: 10px 15px; border: 0; border-radius: 12px;
+  background: var(--brand-teal); color: #fff; font: inherit; font-size: 16px; font-weight: 650;
+  white-space: normal; overflow-wrap: anywhere; cursor: pointer;
+}
+[data-excel-reselect] button[aria-disabled=true] { cursor: wait; opacity: .7; }
+[data-excel-reselect] button:focus-visible { outline: 2px solid var(--brand-teal); outline-offset: 3px; }
+.calculator-mode-panel-excel [data-excel-reselect].is-error { background: #fff4f1; }
 .inquiry-estimate-choice { margin: 0; overflow-wrap: anywhere; }
 .inquiry-estimate-choice legend { padding-inline: 4px; font-weight: 700; max-width: 100%; }
 .inquiry-estimate-choice p { margin: 4px 0; }
@@ -14305,6 +14336,25 @@ main > #team .section-heading h2 {
   padding: 8px 12px; border: 1px solid var(--brand-teal); border-radius: 10px;
   color: var(--brand-teal); background: #fff; font: inherit; font-size: 16px; line-height: 1.4; cursor: pointer; }
 .inquiry-estimate-choice button:focus-visible { outline: 2px solid var(--brand-teal); outline-offset: 2px; }
+.inquiry-estimate-choice:is([data-review="quantity"],[data-review="total"],[data-review="summary"]) p {
+  padding: 8px 10px; line-height: 1.5; background: #f2f7f6; border-radius: 8px;
+}
+.inquiry-estimate-choice[data-review="quantity"] p bdi:last-child {
+  color: var(--brand-teal); font-variant-numeric: tabular-nums;
+}
+.inquiry-compare-estimate { min-width: 0; border-block-end: 1px solid var(--line); }
+.inquiry-compare-estimate summary { min-height: 44px; align-content: center; font-weight: 650; cursor: pointer; }
+.inquiry-compare-estimate pre {
+  overflow-wrap: anywhere; white-space: pre-wrap; font: inherit; margin: 0 0 10px;
+}
+.inquiry-link-fix {
+  min-height: 44px; max-width: 100%; padding: 8px 12px; border: 1px solid var(--brand-teal);
+  border-radius: 10px; background: white; color: var(--brand-teal); font: inherit;
+  white-space: normal; overflow-wrap: anywhere; cursor: pointer;
+}
+@media (max-width: 520px) {
+  .inquiry-estimate-choice[data-review] button { width: 100%; margin-inline: 0; }
+}
 .inquiry-required-error { color: #9c2f20; font-size: 14px; line-height: 1.45; font-weight: 600; }
 .inquiry-required-error:empty { display: none; }
 .inquiry-clear-prompt { flex: 1 0 100%; box-sizing: border-box; }
@@ -14489,6 +14539,12 @@ main > #team .section-heading h2 {
   body .calculator-panel { padding: 22px; }
 }
 #calculator-tool { scroll-margin-top: 145px; }
+/* 仅将体积工具图标约束在原链接内；不改变桌面导航列宽、按钮或字体。 */
+@media (min-width: 768px) and (max-width: 820px) and (pointer: fine) {
+  html:is(:lang(de),:lang(ru)) .calculator-view header.site-nav .site-nav-brand > img {
+    max-width: 100%; min-width: 0; object-fit: contain; border-radius: 0;
+  }
+}
 @media (max-width: 400px) {
   .calculator-view header.site-nav .site-nav-social-pill::before,
   .calculator-view header.site-nav .site-nav-tool-pill::before { display: none !important; }
@@ -15421,6 +15477,22 @@ main > #team .section-heading h2 {
     max-height:calc(100dvh - var(--lower-edge) - 12px);
   }
   .calculator-view .calculator-hero, .home-page .home-hero-compact { scroll-margin-top:var(--phone-home-anchor, 90px); }
+}
+/* 上下折叠时，品牌和标题留在上屏，报价、设计和门店入口同在下屏。 */
+@media (vertical-viewport-segments: 2) and (min-width:640px) and (max-width:1024px) {
+  .home-page .team-heading.home-hero-compact {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+    grid-template-rows:minmax(max(100px,calc(var(--lower-edge) - var(--phone-home-anchor,134px) - 10px)),auto) auto auto;
+    gap:12px 20px; align-items:center; justify-items:center;
+  }
+  .home-page .team-heading.home-hero-compact > :is(.hero-brand-partnership,h1,.hero-social,.quote-entry,.stamp-row) {
+    min-width:0; max-width:100%; margin-block:0 !important; overflow-wrap:anywhere; align-self:center;
+  }
+  .home-page .home-hero-compact .hero-brand-partnership { grid-area:1/1; }
+  .home-page .home-hero-compact h1 { grid-area:1/2; font-size:clamp(24px,3.8vw,32px) !important; line-height:1.16; }
+  .home-page .home-hero-compact .hero-social { grid-area:2/1; }
+  .home-page .home-hero-compact .quote-entry { grid-area:2/2; width:100%; }
+  .home-page .home-hero-compact .stamp-row { grid-area:3/1/4/3; width:100%; }
 }
 
 /* 极短的全局过渡也会使用一帧旧尺寸。折叠切换时布局必须随浏览器一次落位。 */

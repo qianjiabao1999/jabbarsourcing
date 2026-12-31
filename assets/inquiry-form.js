@@ -618,7 +618,11 @@
     function moveReference(parent, before) {
       // Chromium 在移动已聚焦的输入框时同步触发 change/blur，不是买家确认网址。
       referenceLayout.moving = true;
-      try { parent.insertBefore(referenceLabel, before || null); }
+      var fix = referenceLabel.nextElementSibling;
+      try {
+        parent.insertBefore(referenceLabel, before || null);
+        if (fix?.classList.contains("inquiry-link-fix")) referenceLabel.after(fix);
+      }
       finally { referenceLayout.moving = false; }
     }
     function refreshLabels() {
@@ -695,28 +699,52 @@
     tr: "E-posta adresini kontrol edin veya tam WhatsApp numarasını ya da WeChat kimliğini girin."
   };
 
-  // 留下邮箱本身的斜线（如 sales/eu@…）；仅把域名之后的分隔符转成收件服务识别的逗号。
+  // 保留旧版传输格式及重试指纹。邮箱本身的斜线（如 sales/eu@…）不改写。
   function contactForDelivery(value) {
-    return value.replace(/(@[^\s@/／,，;；]+)[/／](?=\s*\S)/gu,"$1,");
+    return value.replace(/(@[^\s@/／,，;；、|｜]+)[/／](?=\s*\S)/gu,"$1,");
   }
-  // 仅拦截明显无法回复的内容；同时支持电话、微信号及多种联系方式并列。
-  function usableContact(value) {
-    var text = contactForDelivery(value.trim())
-      .replace(/(?:^|[\s,，;；/])(?:whats\s*app|we\s*chat|telegram|e[- ]?mail|phone|tel(?:ephone)?|mobile|微信(?:号)?|邮箱|邮件|电话|手机|联系方式|correo(?: electrónico)?|teléfono|téléphone|téléphone portable|courriel|telefone|telefon|телефон|почта|بريد إلكتروني|واتساب|هاتف|e-posta|telefono)(?=$|[\s:：+（(])\s*[:：]?/giu, " ")
+  // 逐段检查，不能让另一条完整的电话或邮箱掩盖待修正的片段。
+  function contactProblem(value) {
+    var text = value.trim()
+      .replace(/(?:^|[\s,，;；、／/])(?:whats\s*app|we\s*chat|telegram|e[- ]?mail|phone|tel(?:ephone)?|mobile|微信(?:号)?|邮箱|邮件|电话|手机|联系方式|correo(?: electrónico)?|teléfono|téléphone|téléphone portable|courriel|telefone|telefon|телефон|почта|بريد إلكتروني|واتساب|هاتف|e-posta|telefono)(?=$|[\s:：+（(])\s*[:：]?/giu, " ")
       .trim();
-    if (!/[\p{L}\p{N}]/u.test(text) || /^(?:n[./]?a|none|null|无|暂无)$/i.test(text)) return false;
-    if (/^[\p{Nd}\s+()（）.,，;；:/–-]+$/u.test(text)) return text.replace(/\P{Nd}/gu, "").length >= 5;
-    if (!text.includes("@")) return /[\p{L}\p{N}].*[\p{L}\p{N}]/u.test(text);
-    return text.split(/[\s,，;；<>()（）]+/).some(function (part) {
-      if (!part.includes("@")) return false;
-      if (/^@[\p{L}\p{N}_-]+$/u.test(part)) return true;
-      var parts = part.split("@");
-      return parts.length === 2 && !!parts[0] && !!parts[1] && /^[^.@]+(?:\.[^.@]+)*$/.test(parts[0]) &&
-        parts[1].includes(".") && parts[1].split(".").every(function (label) {
-          return /^[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}-]*[\p{L}\p{N}])?$/u.test(label);
-        });
-    });
+    var channels = text.split(/[,，;；、|｜]+|\s+[/／]|[/／]\s+|[/／](?=[+＋])/u).map(v=>v.trim()).filter(Boolean);
+    if (!channels.length) return value.trim();
+    for (var channel of channels) {
+      if (!/[\p{L}\p{N}]/u.test(channel) || /^(?:n[./]?a|none|null|无|暂无)$/i.test(channel)) return channel;
+      if (!channel.includes("@")) {
+        if (/^[\p{Nd}\p{P}\p{S}\s]+$/u.test(channel)) {
+          if (Array.from(channel.replace(/\P{Nd}/gu,"")).length < 5) return channel;
+        } else if (!/[\p{L}\p{N}].*[\p{L}\p{N}]/u.test(channel)) return channel;
+        continue;
+      }
+      for (var part of channel.split(/[\s<>()（）]+/)) {
+        if (!part.includes("@") || /^@[\p{L}\p{N}_-]+$/u.test(part)) continue;
+        var parts = part.split("@");
+        if (parts.length !== 2 || !parts[0] || !parts[1] || !/^[^.@]+(?:\.[^.@]+)*$/.test(parts[0]) ||
+            !parts[1].includes(".") || !parts[1].split(".").every(function (label) {
+              return /^[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}-]*[\p{L}\p{N}])?$/u.test(label);
+            })) return part;
+      }
+    }
+    return "";
   }
+
+  function malformedReference(value) {
+    // 查询参数可以含嵌套 URL 或编码空格；只在路径中把 %20 当作粘贴边界。
+    var path = value.split(/[?#]/,1)[0];
+    var boundary = /[\s,，;；、。](?:https?:\/\/|www\.|(?:[a-z\d-]+\.)+[a-z]{2,63}(?=[:/?#])|(?:[a-z\d-]+\.)+(?:com|cn|net|org|co|shop|store|io)(?=$|\s))/i;
+    return /^https?:\/\/(?:https?:\/\/|[/\\])/i.test(path) || /^https?:\/\/.*[a-z\d._~-]https?:\/\//i.test(path) ||
+      boundary.test(value) || boundary.test(path.replace(/%20/gi," "));
+  }
+
+  var LINK_FIX = {
+    zh:["采用修正后的链接","拆为不同商品"], en:["Use corrected link","Split into separate items"],
+    es:["Usar el enlace corregido","Separar en artículos"], ar:["استخدام الرابط المصحح","تقسيم الروابط إلى أصناف"],
+    fr:["Utiliser le lien corrigé","Séparer les articles"], pt:["Usar link corrigido","Separar em itens"],
+    ru:["Использовать исправленную ссылку","Разделить на товары"], de:["Korrigierten Link übernehmen","In Artikel aufteilen"],
+    it:["Usa il link corretto","Dividi in articoli"], tr:["Düzeltilen bağlantıyı kullan","Ayrı ürünlere böl"]
+  };
 
   // 询价主项沿用原字段；新增的行只在用户按需展开时创建。
   var ITEM_LABELS = {
@@ -744,6 +772,55 @@
     it: ["Totale stimato","Indica la quantità per ciascun articolo o lascia in bianco per assegnarla in seguito.","Assegna all’articolo 1","{n} articoli superano il limite. Nessuna importazione. Rimuovine {x}.","Puoi aggiungerne altri {n}","Mantieni elenco attuale"],
     tr: ["Tahmini toplam miktar","Her ürünün miktarını ayrı girin veya sonra belirlemek için boş bırakın.","1. ürüne aktar","{n} ürün sınırı aşıyor. Aktarılmadı. {x} ürün çıkarın.","{n} ürün daha eklenebilir","Mevcut listeyi koru"]
   };
+
+  var AMOUNT_REVIEW = {
+    zh:["同款商品的采购数量不一致","单位或商品范围不同，不能直接替换数量。","改用新数量并附汇总","仅附汇总作参考","仅供参考，采购数量以询价明细为准。"],
+    en:["The quantities for this item differ","The units or item scope differ. The quantity cannot be replaced directly.","Use new quantity and attach summary","Attach for reference only","For reference only. Use the quantities in the inquiry items."],
+    es:["Las cantidades de este artículo no coinciden","Las unidades o los artículos no coinciden. No se puede sustituir la cantidad directamente.","Usar la nueva cantidad y adjuntar el resumen","Adjuntar solo como referencia","Solo como referencia. Usar las cantidades de los artículos de la consulta."],
+    ar:["كمية هذا المنتج مختلفة","الوحدات أو المنتجات غير متطابقة. لا يمكن استبدال الكمية مباشرةً.","استخدام الكمية الجديدة وإرفاق الملخص","إرفاق الملخص للمرجع فقط","للمرجع فقط. تُعتمد الكميات الواردة في بنود طلب السعر."],
+    fr:["Les quantités de cet article diffèrent","Les unités ou les articles diffèrent. La quantité ne peut pas être remplacée directement.","Utiliser la nouvelle quantité et joindre le récapitulatif","Joindre à titre indicatif","À titre indicatif uniquement. Utiliser les quantités des articles de la demande."],
+    pt:["As quantidades deste produto são diferentes","As unidades ou os produtos diferem. Não é possível substituir a quantidade diretamente.","Usar a nova quantidade e anexar o resumo","Anexar apenas como referência","Apenas para referência. Usar as quantidades dos itens da solicitação."],
+    ru:["Количество этого товара различается","Единицы или состав товаров различаются. Заменить количество напрямую нельзя.","Применить новое количество и приложить сводку","Приложить только для справки","Только для справки. Количество указано в позициях заявки."],
+    de:["Die Mengen für diesen Artikel weichen ab","Einheiten oder Artikelumfang unterscheiden sich. Die Menge kann nicht direkt ersetzt werden.","Neue Menge übernehmen und Übersicht anhängen","Nur zur Information anhängen","Nur zur Information. Es gelten die Mengen der einzelnen Anfragepositionen."],
+    it:["Le quantità di questo articolo non coincidono","Le unità o gli articoli sono diversi. La quantità non può essere sostituita direttamente.","Usa la nuova quantità e allega il riepilogo","Allega solo come riferimento","Solo per riferimento. Valgono le quantità degli articoli della richiesta."],
+    tr:["Bu ürünün miktarları farklı","Birimler veya ürün kapsamı farklı. Miktar doğrudan değiştirilemez.","Yeni miktarı kullan ve özeti ekle","Yalnızca bilgi için ekle","Yalnızca bilgi amaçlıdır. Talepteki ürün miktarları esas alınır."]
+  };
+
+  var TOTAL_REVIEW = {
+    zh:["整单预估量与明细合计不一致","明细合计","相差","保留整单预估量","按明细合计更新"],
+    en:["The planned total differs from the items","Item total","Difference","Keep planned total","Use item total"],
+    es:["La cantidad prevista no coincide con los artículos","Total de artículos","Diferencia","Mantener el total previsto","Usar el total de artículos"],
+    ar:["الكمية المخططة لا تطابق مجموع الأصناف","مجموع الأصناف","الفرق","إبقاء الكمية المخططة","استخدام مجموع الأصناف"],
+    fr:["Le total prévu diffère de celui des articles","Total des articles","Écart","Conserver le total prévu","Utiliser le total des articles"],
+    pt:["O total previsto difere da soma dos itens","Total dos itens","Diferença","Manter o total previsto","Usar o total dos itens"],
+    ru:["Плановое количество не совпадает с суммой позиций","Сумма позиций","Разница","Оставить плановое количество","Взять сумму позиций"],
+    de:["Geplante Menge und Artikelsumme unterscheiden sich","Artikelsumme","Differenz","Geplante Menge behalten","Artikelsumme übernehmen"],
+    it:["La quantità prevista non coincide con il totale degli articoli","Totale articoli","Differenza","Mantieni la quantità prevista","Usa il totale degli articoli"],
+    tr:["Planlanan toplam ile ürün toplamı farklı","Ürün toplamı","Fark","Planlanan toplamı koru","Ürün toplamını kullan"]
+  };
+
+  // 明细可能来自另一语种。只对明确的整数和采购单位作比较，不猜测千分位或换算箱、打、节。
+  function purchaseAmount(value) {
+    if (typeof value !== "string" || value.length > 120) return null;
+    var normalized = value.trim().normalize("NFKC").replace(/[٠-٩۰-۹]/g, c => c.charCodeAt(0) & 15);
+    var match = /^(\d+)\s*([^\d]*)$/u.exec(normalized);
+    if (!match || !Number.isSafeInteger(+match[1])) return null;
+    var suffix = match[2].trim();
+    var unit = "";
+    if (suffix) {
+      var known = {
+        goods:/^(?:件|个|pcs?\.?|pieces?|piezas?|قطعة|pièces?|unidades?|шт\.?|stück|pezzi|adet)$/iu,
+        fixtures:/^(?:节(?:货架)?|fixtures?|racks?)$/iu,
+        cartons:/^(?:箱|cartons?|ctns?\.?|boxes|box|cajas?|كرتون|caixas?|коробок|kartons?|cartoni|koli)$/iu,
+        dozen:/^(?:打|dozens?|dz)$/iu,
+        pack:/^(?:包|packs?)$/iu
+      };
+      unit = Object.keys(known).find(key => known[key].test(suffix) ||
+        Object.keys(AMOUNT_REVIEW).some(lang => window.JabbarOrderSubtotals?.unitName?.(lang,key) === suffix));
+      if (!unit) return null;
+    }
+    return { count:+match[1], unit:unit, suffix:suffix };
+  }
 
   var ITEM_CONTROLS = {
     zh: ["收起已填商品","展开全部","编辑","收起","核对商品清单","待分配"],
@@ -808,6 +885,8 @@
   // 只在电脑和有足够空间的左右双页中共用侧栏，横向折缝继续用上下布局。
   var sideReviewQuery = "(min-width: 1024px), (horizontal-viewport-segments: 2) and (min-width: 640px) and (min-height: 620px)";
   function productList(form, locale, urlError, completeUrl, tooLong, changed, getPlan, transferNotes) {
+    var fixes = new WeakMap();
+    var linkCopy = LINK_FIX[locale] || LINK_FIX.en;
     var nav = REVIEW_NAV[locale] || REVIEW_NAV.en;
     var controls = ITEM_CONTROLS[locale] || ITEM_CONTROLS.en;
     var t = ITEM_LABELS[locale] || ITEM_LABELS.en;
@@ -881,6 +960,51 @@
     total.setAttribute("aria-describedby", totalHint.id);
     overall.append(el("span","",q[0]), total, totalHint);
     var allocate = el("button","inquiry-total-allocate",q[2]);
+    var totalCopy = TOTAL_REVIEW[locale] || TOTAL_REVIEW.en;
+    var totalChoice = el("fieldset","inquiry-estimate-choice field-wide");
+    totalChoice.dataset.review = "total";
+    totalChoice.id = "inquiry-total-choice";
+    var totalComparison = el("p");
+    var keepTotal = el("button","inquiry-total-keep",totalCopy[3]);
+    var useTotal = el("button","inquiry-total-use",totalCopy[4]);
+    totalChoice.append(el("legend","",totalCopy[0]),totalComparison,keepTotal,useTotal);
+    var confirmedTotal = "";
+    var currentTotal = null;
+    function compareTotal() {
+      var planned = purchaseAmount(total.value);
+      if (!planned?.unit || !planned.count || !firstProduct.value.trim()) return;
+      var lines = values();
+      if (lines.some(row => !row.product.trim() && !row.referenceUrl.trim())) return;
+      var amounts = [qty.value].concat(lines.map(row=>row.quantity)).map(purchaseAmount);
+      if (!amounts.every(n=>n?.count && n.unit===planned.unit)) return;
+      var sum = amounts.reduce((value,n)=>value+n.count,0);
+      if (!Number.isSafeInteger(sum) || sum === planned.count) return;
+      var signature = JSON.stringify([planned.unit,planned.count,...amounts.map(n=>n.count)]);
+      return { signature, sum:sum+" "+planned.suffix, delta:Math.abs(planned.count-sum)+" "+planned.suffix };
+    }
+    function reviewTotal() {
+      var fresh = compareTotal();
+      if (!fresh || fresh.signature !== confirmedTotal) confirmedTotal = "";
+      currentTotal = fresh;
+      if (!fresh || confirmedTotal) {
+        totalChoice.remove();
+        return;
+      }
+      totalComparison.replaceChildren(q[0]+": ",el("bdi","",total.value.trim())," · "+totalCopy[1]+": ",
+        el("bdi","",fresh.sum)," · "+totalCopy[2]+": ",el("bdi","",fresh.delta));
+      if (!totalChoice.isConnected) list.after(totalChoice);
+      return totalChoice;
+    }
+    [keepTotal,useTotal].forEach(button => button.addEventListener("click",function () {
+      var fresh = compareTotal();
+      if (!fresh || fresh.signature !== currentTotal?.signature) { reviewTotal(); return; }
+      if (button === keepTotal) confirmedTotal = fresh.signature;
+      else total.value = fresh.sum;
+      updateTotal();
+      refreshReview();
+      changed();
+      total.focus();
+    }));
     var firstIsItem = false;
     counts.append(overall, allocate);
     counts.hidden = true;
@@ -1082,6 +1206,7 @@
       rows.forEach(function (row) { row.box.open = open || !canFold(row) || row.box.contains(document.activeElement); });
     });
     function updateTotal() {
+      reviewTotal();
       allocate.hidden = !total.value.trim() || !!qty.value.trim();
       var tooMuch = total.value.length > 120;
       total.setCustomValidity(tooMuch ? tooLong : "");
@@ -1090,6 +1215,7 @@
       else total.removeAttribute("aria-invalid");
     }
     total.addEventListener("input",function () { updateTotal(); changed(); });
+    firstProduct.addEventListener("input",reviewTotal);
     qty.addEventListener("input", function () { firstIsItem = !counts.hidden; updateTotal(); });
     allocate.addEventListener("click",function () {
       if (qty.value.trim() || !total.value.trim()) return;
@@ -1217,6 +1343,7 @@
         else if (announce) field.setAttribute("aria-invalid", "true");
       }
       var problem = urlError(completeUrl(row.referenceUrl.value.trim()));
+      suggestLink(row.referenceUrl);
       var limit = row.quantity.value.length > 120 ? tooLong : "";
       mark(row.product, error);
       mark(row.referenceUrl, problem);
@@ -1279,6 +1406,7 @@
         });
         input.addEventListener("input",function () {
           validate(row, false);
+          reviewTotal();
           changed();
         });
         input.addEventListener("blur",function () {
@@ -1329,12 +1457,13 @@
       row.product.focus();
       row.box.scrollIntoView({block:"nearest"});
     });
-    function restore(data, overallValue, singleIsItem) {
+    function restore(data, overallValue, singleIsItem, confirmation) {
       clearUndo();
       clearPaste();
       rows.forEach(function (r) { r.box.remove(); });
       rows = [];
       total.value = overallValue || "";
+      confirmedTotal = confirmation || "";
       firstIsItem = Boolean(singleIsItem);
       fromSheet = firstIsItem || Boolean(data?.length);
       placeReview();
@@ -1346,26 +1475,20 @@
       });
       sync(true);
     }
-    // 只在用户主动粘贴独立网址时拆行；链接查询参数内部的 URL 不拆分。
-    form.addEventListener("paste",function (e) {
-      var input = e.target;
-      if (input !== url && input.dataset.itemField !== "referenceUrl") return;
-      if (!e.clipboardData) return;
-      var pasted = e.clipboardData.getData("text/plain").trim();
-      var parts = pasted.split(/(?:[\s,，;；、]+)(?=https?:\/\/|www\.|(?:[a-z\d-]+\.)+[a-z]{2,63}[:/?#])|[\r\n]+/i);
-      if (parts.length < 2) return;
-      e.preventDefault();
-      var links = parts.map(function (part) {
+    function splitLinks(pasted) {
+      var parts = pasted.split(/[\s,，;；、。]+(?=https?:\/\/|www\.|(?:[a-z\d-]+\.)+[a-z]{2,63}[:/?#])|[\r\n]+/i);
+      return parts.map(function (part) {
         var value = part.trim();
         if (/^(?:[a-z\d-]+\.)+[a-z]{2,63}(?:[:/?#]|$)/i.test(value)) value = "https://" + value;
         return completeUrl(value);
       });
+    }
+    function applyLinks(input,links,keep) {
       if (links.some(function (link) { return !link || urlError(link); })) {
         rejectPaste(input, t[7]);
         return;
       }
       // 不覆盖没选中的原链接，不默默截断超出上限的商品。
-      var keep = input.value.trim() && (input.selectionStart !== 0 || input.selectionEnd !== input.value.length);
       var nextSize = rows.length + links.length + (keep ? 1 : 0);
       if (nextSize > 10) {
         rejectPaste(input, t[6] + " " + q[3].replace("{n}",localCount(nextSize,locale)).replace("{x}",localCount(nextSize-10,locale)));
@@ -1377,7 +1500,48 @@
       sync();
       input.dispatchEvent(new Event("input",{bubbles:true}));
       note.textContent = t[1] + " × " + localCount(rows.length + 1, locale);
+    }
+    // 粘贴时只拆分明确分隔的独立网址，疑似粘连须由买家确认。
+    form.addEventListener("paste",function (e) {
+      var input = e.target;
+      if (input !== url && input.dataset.itemField !== "referenceUrl") return;
+      if (!e.clipboardData) return;
+      var links = splitLinks(e.clipboardData.getData("text/plain").trim());
+      if (links.length < 2) return;
+      e.preventDefault();
+      var keep = input.value.trim() && (input.selectionStart !== 0 || input.selectionEnd !== input.value.length);
+      applyLinks(input,links,keep);
     });
+    function suggestLink(input) {
+      var value = input.value.trim(), prev = fixes.get(input);
+      if (prev?.value === value) return;
+      prev?.button.remove();
+      fixes.delete(input);
+      if (!value || value.length > 5000) return;
+      var cleaned = value.replace(/^https?:\/\/(?=https?:\/\/)/i,"").replace(/[。，；、！？》」』”’.,;]+$/u,"");
+      var links = splitLinks(cleaned);
+      if (links.length === 1 && malformedReference(cleaned)) {
+        var path = cleaned.split(/[?#]/,1)[0];
+        var joined = path.search(/[a-z\d._~-]https?:\/\//i);
+        if (joined > 0) links = [cleaned.slice(0,joined+1),cleaned.slice(joined+1)].map(completeUrl);
+      }
+      if ((links.length === 1 && cleaned === value) || links.some(link => !link || urlError(link))) return;
+      var button = el("button","inquiry-link-fix field-wide",linkCopy[links.length===1 ? 0 : 1]+": ");
+      var label = el("bdi","",links.length===1 ? links[0] : t[1]+" × "+localCount(links.length,locale));
+      if (links.length===1) label.dir = "ltr";
+      button.append(label);
+      button.addEventListener("click",function () {
+        if (input.value.trim() !== value) { suggestLink(input); return; }
+        if (links.length > 1) applyLinks(input,links.slice(),false);
+        else {
+          input.value = links[0];
+          input.dispatchEvent(new Event("input",{bubbles:true}));
+        }
+        input.focus();
+      });
+      input.closest("label").after(button);
+      fixes.set(input,{value,button});
+    }
     var hint = el("small","inquiry-paste-hint",t[7]);
     hint.id = "inquiry-paste-hint";
     url.before(hint);
@@ -1392,6 +1556,8 @@
         sync(true);
       },
       overall:function () { return total.value.trim(); },
+      confirmedTotal:function () { return confirmedTotal; },
+      reviewTotal:reviewTotal, suggestLink:suggestLink,
       firstIsItem:function () { return firstIsItem && !!qty.value.trim() && !values().length; },
       blocked:function () {
         if (!blockedInput) return false;
@@ -2118,6 +2284,19 @@
     var importNotes = null, estimateNotes = null;
     var importCopy = IMPORT_OPTIONS[locale] || IMPORT_OPTIONS.en;
     var sheetCopy = SHEET_NOTE_COPY[locale] || SHEET_NOTE_COPY.en;
+    var amountCopy = AMOUNT_REVIEW[locale] || AMOUNT_REVIEW.en;
+    var summaryCopy = ({
+      zh:["替换前请核对估算","新估算缺少","商品名称","估算备注","原估算","新估算","保留原估算","改用新估算"],
+      en:["Compare before replacing","Missing from the new estimate","Product name","Estimate notes","Previous estimate","New estimate","Keep previous estimate","Use new estimate"],
+      es:["Compara antes de sustituir","Falta en el nuevo cálculo","Producto","Notas del cálculo","Cálculo anterior","Nuevo cálculo","Mantener el anterior","Usar el nuevo"],
+      ar:["راجع التقدير قبل استبداله","المعلومات الناقصة في التقدير الجديد","اسم المنتج","ملاحظات التقدير","التقدير السابق","التقدير الجديد","إبقاء التقدير السابق","استخدام التقدير الجديد"],
+      fr:["Comparez avant de remplacer","Éléments absents du nouveau calcul","Nom du produit","Notes du calcul","Ancien calcul","Nouveau calcul","Garder l’ancien calcul","Utiliser le nouveau calcul"],
+      pt:["Compare antes de substituir","Falta no novo cálculo","Nome do produto","Notas do cálculo","Cálculo anterior","Novo cálculo","Manter o cálculo anterior","Usar o novo cálculo"],
+      ru:["Сравните перед заменой","В новом расчёте отсутствуют","Название товара","Примечания к расчёту","Предыдущий расчёт","Новый расчёт","Оставить предыдущий","Использовать новый"],
+      de:["Vor dem Ersetzen vergleichen","In der neuen Berechnung fehlt","Produktname","Notizen zur Berechnung","Bisherige Berechnung","Neue Berechnung","Bisherige behalten","Neue verwenden"],
+      it:["Confronta prima di sostituire","Dati mancanti nel nuovo calcolo","Nome del prodotto","Note del calcolo","Calcolo precedente","Nuovo calcolo","Mantieni il precedente","Usa il nuovo calcolo"],
+      tr:["Değiştirmeden önce karşılaştırın","Yeni hesaplamada eksik","Ürün adı","Hesaplama notları","Önceki hesaplama","Yeni hesaplama","Öncekini koru","Yeni hesaplamayı kullan"]
+    })[locale];
     var firstSheetNote = "";
     var firstSheetTitleLength = 0;
     var decisionPanel = null;
@@ -2261,6 +2440,7 @@
     function localEstimate(text, product, report) {
       var helper = window.jabbarEstimateReport;
       var localized = helper && helper.format(document.documentElement.lang, report, product);
+      if (localized && report.kind === "order" && report.referenceOnly === true) localized = amountCopy[4] + "\n" + localized;
       return { text: localized || (helper ? helper.legacy(locale, text) : text), product: product, report: localized ? report : null };
     }
 
@@ -2682,6 +2862,7 @@
       }
       if (extra.length) values.additionalProducts = extra;
       if (items.overall()) values.overallQuantity = items.overall();
+      if (items.confirmedTotal()) values.confirmedTotal = items.confirmedTotal();
       if (items.firstIsItem()) values.firstIsItem = true;
       if (pendingItems) values.pendingItems = pendingItems;
       return values;
@@ -2727,7 +2908,7 @@
       estimateSection = document.createElement("details");
       estimateSection.className = "inquiry-estimate field-wide";
       var heading = document.createElement("summary");
-      heading.textContent = estimateCopy[0];
+      heading.textContent = report?.referenceOnly ? amountCopy[4] : estimateCopy[0];
       var content = document.createElement("pre");
       content.className = "inquiry-estimate-text";
       content.dir = "auto";
@@ -2754,12 +2935,13 @@
       form.insertBefore(estimateSection, directButton.closest(".inquiry-direct-panel"));
       estimateSection.before(estimateWarning);
       form.setAttribute("data-calculator-prefill", "true");
-      items.reviewEstimate(estimateCopy[0],report);
+      items.reviewEstimate(heading.textContent,report);
     }
 
     function updateReuseChoice() {
       if (!decisionPanel) return;
       var option = decisionPanel.querySelector(".inquiry-reuse-product");
+      if (!option) return;
       var details = option.querySelector("small");
       var total = items.overall();
       var values = [readValue("quantity"),total && QUANTITY_LABELS[locale][0] + ": " + total, readValue("referenceUrl")].filter(Boolean);
@@ -2775,30 +2957,133 @@
     form.addEventListener("input",function (event) {
       if (decisionPanel && event.target.matches("[name=quantity],[name=referenceUrl],#inquiry-overall-quantity")) updateReuseChoice();
     });
+    // 只在同名、单行、有明确数量和相同单位时允许买家选择改量。汇总数不能直接写进明细。
+    function quantityReview(result) {
+      var report = result.report, current = readValue("quantity");
+      if (!current || report?.kind !== "order" || report.referenceOnly === true) return;
+      var line = report.quoteLine;
+      var next = purchaseAmount(line?.quantity), old = purchaseAmount(current);
+      var totals = report.quantities, n = report.values?.[2];
+      if (!next && !(n > 0) && !totals) return;
+      var amount = totals && window.JabbarOrderSubtotals?.quantities(locale,totals);
+      var single = next && next.unit && next.count > 0 && next.unit === line.unit && line.product === result.product &&
+        totals && Object.keys(totals).length === 1 && totals[next.unit] === next.count && n === next.count;
+      var same = single && old?.unit === next.unit && !items.values().some(row => row.product.trim() === result.product);
+      if (same && old.count === next.count) return;
+      return { current, incoming:single ? line.quantity : amount || String(n), replace:same && !hasStorePlan() };
+    }
+    function beginEstimateChoice(result, title, type) {
+      cancelCandidate();
+      pendingEstimate = result;
+      if (estimateSection) estimateSection.querySelector("button").disabled = true;
+      decisionPanel = planNode("fieldset","inquiry-estimate-choice field-wide");
+      decisionPanel.id = "inquiry-estimate-choice";
+      decisionPanel.dataset.review = type;
+      decisionPanel.tabIndex = -1;
+      decisionPanel.appendChild(planNode("legend","",title));
+    }
+    function decisionAction(name, label, action) {
+      var button = planNode("button","inquiry-estimate-" + name,label);
+      button.addEventListener("click",function () {
+        if (submitting || !pendingEstimate || !decisionPanel?.contains(button) || action() === false) return;
+        checkRequired(form.elements.product, false);
+        saveDraft();
+        forgetEditedRetry();
+        updateStatusForDraftEdit();
+        refreshVerificationFallback();
+        form.elements.product.focus();
+      });
+      decisionPanel.appendChild(button);
+      return button;
+    }
+    function offerQuantity(result, check) {
+      if (decisionPanel?.dataset.review === "quantity" && pendingEstimate.report === result.report && pendingEstimate.text === result.text &&
+          pendingEstimate.product === result.product && decisionPanel.querySelector("[data-current-amount]").textContent === check.current &&
+          Boolean(decisionPanel.querySelector(".inquiry-estimate-use")) === Boolean(check.replace)) return;
+      beginEstimateChoice(result,amountCopy[check.replace ? 0 : 1],"quantity");
+      [check.current,check.incoming].forEach(function (number,i) {
+        var row = planNode("p","",decisionCopy[i+1] + ": ");
+        var amount = planNode("bdi","",number);
+        if (!i) amount.dataset.currentAmount = "";
+        row.append(planNode("bdi","",result.product)," · ",amount);
+        decisionPanel.appendChild(row);
+      });
+      decisionAction("keep",QUANTITY_LABELS[locale][5],cancelCandidate);
+      if (check.replace) decisionAction("use",amountCopy[2],function () {
+        // 触发决定前再次核对当前输入，避免将后改的数量覆盖掉。
+        var fresh = quantityReview(result);
+        if (!fresh?.replace || fresh.current !== check.current || readValue("product") !== result.product) {
+          holdEstimate(result);
+          return false;
+        }
+        form.elements.quantity.value = fresh.incoming;
+        items.reviewTotal();
+        showEstimate(result.text,result.product,result.report);
+        validateTextFields();
+      });
+      decisionAction("reference",amountCopy[3],function () {
+        var report = { ...result.report, referenceOnly:true };
+        showEstimate(amountCopy[4] + "\n" + result.text,result.product,report);
+      });
+      form.elements.product.closest("label").after(decisionPanel);
+    }
+    // 返回工具时只恢复数字。新估算缺字段时，保留两份独立摘要，不能把旧备注并进新参数。
+    function offerReducedEstimate(result) {
+      if (!estimateText || result.text === estimateText || !result.report?.dims || estimateReport?.kind === "order" ||
+          (result.product && result.product !== readValue("product"))) return false;
+      var missing = [];
+      if (estimateProduct && !result.product) missing.push(summaryCopy[2]);
+      if (estimateReport?.note?.trim() && !result.report.note.trim()) missing.push(summaryCopy[3]);
+      if (!missing.length) return false;
+      if (decisionPanel?.dataset.review === "summary" && pendingEstimate.text === result.text) return true;
+      beginEstimateChoice(result,summaryCopy[0],"summary");
+      decisionPanel.appendChild(planNode("p","",summaryCopy[1]+": "+missing.join(" · ")));
+      [estimateText,result.text].forEach(function (value,i) {
+        var details = planNode("details","inquiry-compare-estimate");
+        var content = planNode("pre","",value);
+        content.dir = "auto";
+        details.append(planNode("summary","",summaryCopy[4+i]),content);
+        decisionPanel.appendChild(details);
+      });
+      decisionAction("keep",summaryCopy[6],function () {
+        cancelCandidate();
+        verifyEstimateProduct();
+      });
+      decisionAction("use",summaryCopy[7],function () {
+        showEstimate(result.text,result.product,result.report);
+      });
+      form.elements.product.closest("label").after(decisionPanel);
+      return true;
+    }
     function holdEstimate(result) {
       var field = form.elements.product;
+      if (offerReducedEstimate(result)) return;
+      if (!result.product) {
+        showEstimate(result.text,"",result.report);
+        return;
+      }
+      if (result.report?.kind === "order" && result.report.quoteLine?.product === readValue("product")) {
+        result = { ...result, product:readValue("product") };
+      }
       // 客户改回原商品（也包括恢复旧草稿）：只消解真正同名的冲突，不覆盖其手工输入。
       if (result.product && result.product === readValue("product") && result.product.length <= 300) {
+        var check = quantityReview(result);
+        if (check) {
+          if (estimateText === result.text || estimateProduct && estimateProduct !== result.product) clearEstimate();
+          offerQuantity(result,check);
+          return;
+        }
         showEstimate(result.text, result.product, result.report);
         return;
       }
       // 仅手工编辑到另一个商品时，原摘要才转为候选；新导入的 B 不动 A 的完整草稿。
       if (estimateText && estimateProduct && estimateProduct !== readValue("product")) clearEstimate();
-      if (decisionPanel && pendingEstimate.text === result.text && pendingEstimate.product === result.product) {
+      if (decisionPanel?.dataset.review === "product" && pendingEstimate.text === result.text && pendingEstimate.product === result.product) {
         pendingEstimate = result;
         decisionPanel.querySelector("bdi").textContent = field.value.trim() || "—";
         return;
       }
-      cancelCandidate();
-      pendingEstimate = result;
-      if (estimateSection) estimateSection.querySelector("button").disabled = true;
-      decisionPanel = document.createElement("fieldset");
-      decisionPanel.className = "inquiry-estimate-choice field-wide";
-      decisionPanel.id = "inquiry-estimate-choice";
-      decisionPanel.tabIndex = -1;
-      var legend = document.createElement("legend");
-      legend.textContent = decisionCopy[0];
-      decisionPanel.appendChild(legend);
+      beginEstimateChoice(result,decisionCopy[0],"product");
       [field.value.trim() || "—", result.product].forEach(function (value, i) {
         var row = document.createElement("p"), name = document.createElement("bdi");
         row.appendChild(document.createTextNode(decisionCopy[i + 1] + ": "));
@@ -2859,7 +3144,7 @@
               validateReference(false);
               validateTextFields();
             }
-            showEstimate(chosen.text, chosen.product, chosen.report);
+            holdEstimate(chosen);
           } else cancelCandidate();
           checkRequired(field, false);
           saveDraft();
@@ -2875,7 +3160,7 @@
 
     function verifyEstimateProduct() {
       if (pendingEstimate) holdEstimate(pendingEstimate);
-      else if (estimateProduct && estimateProduct !== readValue("product")) {
+      else if (estimateProduct && (estimateProduct !== readValue("product") || estimateReport?.kind === "order")) {
         holdEstimate({ text: estimateText, product: estimateProduct, report: estimateReport });
       }
     }
@@ -2990,12 +3275,14 @@
         }
         if (Array.isArray(record.fields.additionalProducts)) fields.additionalProducts = record.fields.additionalProducts.slice(0, 9);
         if (typeof record.fields.overallQuantity === "string") fields.overallQuantity = record.fields.overallQuantity;
+        if (typeof record.fields.confirmedTotal === "string" && record.fields.confirmedTotal.length < 256) fields.confirmedTotal = record.fields.confirmedTotal;
         if (record.fields.firstIsItem === true) fields.firstIsItem = true;
         if (record.fields.pendingItems) fields.pendingItems = checkedLines(record.fields.pendingItems);
         var savedEstimate = typeof record.estimate === "string" ? record.estimate : "";
         var pending = record.pendingEstimate;
-        pending = pending && typeof pending.text === "string" && pending.text && typeof pending.product === "string" && pending.product
+        pending = pending && typeof pending.text === "string" && pending.text && typeof pending.product === "string"
           ? localEstimate(pending.text, pending.product, pending.report) : null;
+        if (!pending?.product && (!savedEstimate || !pending?.report?.dims)) pending = null;
         // 旧版草稿只保存格式化摘要；从旧版计算器固定的第二行恢复命名的产品。
         var oldName = /^(?:产品|Product|Producto|المنتج|Produit|Produto|Товар|Produkt|Prodotto|Ürün): (.+)$/.exec(savedEstimate.split("\n")[1] || "");
         var product = typeof record.estimateProduct === "string" ? record.estimateProduct : oldName && oldName[1] !== "-" ? oldName[1].trim() : "";
@@ -3084,7 +3371,7 @@
         if (newerDraft || !items.values().length) {
           firstSheetNote = record.fields.firstSheetNote || "";
           firstSheetTitleLength = record.fields.firstSheetTitleLength || 0;
-          items.restore(record.fields.additionalProducts, record.fields.overallQuantity, record.fields.firstIsItem);
+          items.restore(record.fields.additionalProducts, record.fields.overallQuantity, record.fields.firstIsItem,record.fields.confirmedTotal);
           syncSheetTitles();
         }
         if (record.fields.pendingItems && (newerDraft || !pendingItems)) offerImport(record.fields.pendingItems);
@@ -3148,8 +3435,7 @@
       } else if (calculatorPrefilled) {
         var productField = form.elements.product;
         if (!firstSheetNote && !productField.value.trim() && calculatorPrefilled.product.length <= textLimits.product) productField.value = calculatorPrefilled.product;
-        if (calculatorPrefilled.product && calculatorPrefilled.product !== readValue("product")) holdEstimate(calculatorPrefilled);
-        else showEstimate(calculatorPrefilled.text, calculatorPrefilled.product, calculatorPrefilled.report);
+        holdEstimate(calculatorPrefilled);
         // 新报告只替换旧报告：箱数不是采购件数，手填字段保持原样。
         draftLastSignature = "";
         saveDraft();
@@ -3412,10 +3698,17 @@
         link.textContent = textCopy[1];
         return over;
       }
+      var mismatch = !pendingEstimate && items.reviewTotal();
+      if (mismatch) {
+        link.href = "#" + mismatch.id;
+        link.target = "_self";
+        link.textContent = mismatch.querySelector("legend").textContent;
+        return;
+      }
       var shorten = referenceError(readValue("referenceUrl")) === referenceErrors[1];
       link.href = pendingEstimate ? "#inquiry-estimate-choice" : shorten ? "#inquiry-reference-url" : buildWhatsAppSummary();
       link.target = pendingEstimate || shorten ? "_self" : "_blank";
-      link.textContent = pendingEstimate ? decisionCopy[0] : shorten ? (referenceField.dataset.fixLinkLabel || referenceErrors[1]) : messages.whatsappFallback;
+      link.textContent = pendingEstimate ? decisionPanel.querySelector("legend").textContent : shorten ? (referenceField.dataset.fixLinkLabel || referenceErrors[1]) : messages.whatsappFallback;
     }
 
     function updateStatusForDraftEdit() {
@@ -3579,6 +3872,9 @@
               event.preventDefault();
               saveDraft();
               decisionPanel.querySelector("button").focus();
+            } else if (items.reviewTotal()) {
+              event.preventDefault();
+              items.reviewTotal().querySelector("button").focus();
             } else if (whatsapp.target === "_self") {
               event.preventDefault();
               revealFieldDetails(referenceField);
@@ -3702,7 +3998,8 @@
       var label = state === "sending" ? messages.sendingLabel : remaining ?
         (WAIT_COPY[locale] || WAIT_COPY.en).replace("{n}", "\u2068" + localCount(remaining, locale) + "\u2069")
         : state === "ready" ? directButtonLabel : state === "failed" ? (directButton.dataset.unverifiedLabel || messages.verifyError)
-        : interactiveCheck ? messages.verifyError : waitingButtonLabel;
+        // 验证框旁只保留一条操作提示；未收到有效凭证时提交按钮仍禁用。
+        : interactiveCheck ? directButtonLabel : waitingButtonLabel;
       if (directButton.textContent !== label) directButton.textContent = label;
       window.clearTimeout(waitTimer);
       if (remaining) waitTimer = window.setTimeout(refreshDirectButton, Math.max(1, (waitRecord.until - Date.now()) - (remaining - 1) * 1000));
@@ -3941,8 +4238,11 @@
       }
       var error = !field.required || field.value.replace(/[\u0000-\u001f\u007f]/g, " ").trim() ? "" : decisionCopy[field.name === "product" ? 5 : 6];
       var limit = textLimits[field.name];
-      if (!error && field.name === "contact" && field.value.length <= limit && !usableContact(field.value)) {
-        error = CONTACT_HINT[locale] || CONTACT_HINT.en;
+      if (!error && field.name === "contact" && field.value.length <= limit) {
+        var contact = contactForDelivery(field.value.replace(/＠/gu,"@"));
+        var problem = contactProblem(contact);
+        if (problem) error = (CONTACT_HINT[locale] || CONTACT_HINT.en) +
+          (problem !== contact.trim() ? " · \u2068" + problem + "\u2069" : "");
       }
       var over = limit && field.value.length > limit;
       if (limit) {
@@ -3982,7 +4282,8 @@
     function referenceError(value) {
       if (!value || !referenceField) return "";
       var invalid = referenceField.title;
-      if (/(?:[\s,，;；、]|%20)(?:https?:\/\/|www\.|(?:[a-z\d-]+\.)+[a-z]{2,63}(?=[:/?#])|(?:[a-z\d-]+\.)+(?:com|cn|net|org|co|shop|store|io)(?=$|\s))|^https?:\/\/[^?#]*[a-z\d._~-]https?:\/\//i.test(value)) return (ITEM_LABELS[locale] || ITEM_LABELS.en)[7];
+      if (/^https?:\/\/(?:https?:\/\/|[/\\])/i.test(value)) return invalid;
+      if (malformedReference(value)) return (ITEM_LABELS[locale] || ITEM_LABELS.en)[7];
       var candidate = completedReference(value);
       if (candidate.length > referenceLimit) return referenceErrors[1] || invalid;
       if (!/^https?:\/\//i.test(candidate)) return invalid;
@@ -4007,6 +4308,7 @@
     }
     function validateReference(showError) {
       if (!referenceField) return;
+      items?.suggestLink(referenceField);
       var error = referenceError(referenceField.value);
       var message = referenceFeedbackText(error);
       referenceField.setCustomValidity(message);
@@ -4046,7 +4348,7 @@
       field.addEventListener("input", function () {
         if (name === "product") syncSheetTitles();
         checkRequired(field, false);
-        if (name === "product") verifyEstimateProduct();
+        if (name === "product" || (name === "quantity" && pendingEstimate?.report?.kind === "order")) verifyEstimateProduct();
         revealFieldDetails(field);
         saveDraft();
         markFormStart();
@@ -4056,7 +4358,7 @@
       field.addEventListener("change", function () {
         if (name === "product") syncSheetTitles();
         checkRequired(field, false);
-        if (name === "product") verifyEstimateProduct();
+        if (name === "product" || name === "quantity") verifyEstimateProduct();
         revealFieldDetails(field);
         saveDraft();
         markFormStart();
@@ -4100,6 +4402,12 @@
       if (pendingEstimate) {
         refreshVerificationFallback();
         decisionPanel.querySelector("button").focus();
+        return;
+      }
+      var mismatch = items.reviewTotal();
+      if (mismatch) {
+        refreshVerificationFallback();
+        mismatch.querySelector("button").focus();
         return;
       }
       validateTextFields();
@@ -4244,8 +4552,9 @@
         region.dataset.alternate = String(allowAlternate);
         region.dataset.notice = resetProblem;
         var verificationMessage = status.dataset.delivery === "unknown" ? messages.verifyError : resetProblem;
+        var needsInteraction = resetProblem === messages.verifyError && interactiveCheck && !verificationFailed;
         setStatus(verificationMessage, resetProblem === messages.turnstileUnavailable ? "error" : "pending", {
-          region:region, securityRelated:true, retryVerification:true, whatsappFallback:allowAlternate
+          region:region, securityRelated:true, retryVerification:!needsInteraction, whatsappFallback:!needsInteraction && allowAlternate
         });
       } else refreshVerificationFallback();
     }

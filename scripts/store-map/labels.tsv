@@ -9,7 +9,7 @@ domestic	国内门店	China	China	الصين	Chine	China	Китай	China	Cina	�
 china	中国	China	China	الصين	Chine	China	Китай	China	Cina	Çin
 overall	全球	Worldwide	Mundo	العالم	Monde	Mundo	Весь мир	Weltweit	Mondo	Dünya
 groupCountry	按国家	By country	Por país	حسب الدولة	Par pays	Por país	По странам	Nach Land	Per Paese	Ülkeye göre
-groupRegion	中国 · 按省市	By province	Por provincia	حسب المقاطعة	Par province	Por província	По провинциям	Nach Provinz	Per provincia	Eyalete göre
+groupRegion	中国 · 按地区	By region	Por región	حسب المنطقة	Par région	Por região	По регионам	Nach Region	Per regione	Bölgeye göre
 countries	{n} 个国家	{n} countries	{n} países	{n} دول	{n} pays	{n} países	Стран: {n}	{n} Länder	{n} Paesi	{n} ülke
 regions	{n} 个省级地区	{n} regions	{n} regiones	{n} مناطق	{n} régions	{n} regiões	Регионов: {n}	{n} Regionen	{n} regioni	{n} bölge
 stores	{n} 家门店	{n} stores	{n} tiendas	{n} متاجر	{n} magasins	{n} lojas	Магазинов: {n}	{n} Filialen	{n} negozi	{n} mağaza
@@ -48,6 +48,9 @@ cn-js	江苏省	Jiangsu	Jiangsu	جيانغسو	Jiangsu	Jiangsu	Цзянсу	Jian
 cn-jx	江西省	Jiangxi	Jiangxi	جيانغشي	Jiangxi	Jiangxi	Цзянси	Jiangxi	Jiangxi	Jiangxi
 cn-sh	上海市	Shanghai	Shanghái	شنغهاي	Shanghai	Xangai	Шанхай	Shanghai	Shanghai	Şanghay
 cn-fj	福建省	Fujian	Fujian	فوجيان	Fujian	Fujian	Фуцзянь	Fujian	Fujian	Fujian
+cn-sd	山东省	Shandong	Shandong	شاندونغ	Shandong	Shandong	Шаньдун	Shandong	Shandong	Shandong
+cn-xj	新疆维吾尔自治区	Xinjiang	Xinjiang	شينجيانغ	Xinjiang	Xinjiang	Синьцзян	Xinjiang	Xinjiang	Sincan
+cn-ha	河南省	Henan	Henan	خنان	Henan	Henan	Хэнань	Henan	Henan	Henan
 xuancheng	宣城市	Xuancheng	Xuancheng	شوانتشنغ	Xuancheng	Xuancheng	Сюаньчэн	Xuancheng	Xuancheng	Xuancheng
 jinhua	金华市	Jinhua	Jinhua	جينهوا	Jinhua	Jinhua	Цзиньхуа	Jinhua	Jinhua	Jinhua
 xiaogan	孝感市	Xiaogan	Xiaogan	شياوغان	Xiaogan	Xiaogan	Сяогань	Xiaogan	Xiaogan	Xiaogan
@@ -61,3 +64,7 @@ yancheng	盐城市	Yancheng	Yancheng	يانتشنغ	Yancheng	Yancheng	Яньчэ
 jian	吉安市	Ji’an	Ji’an	جيآن	Ji’an	Ji’an	Цзиань	Ji’an	Ji’an	Ji’an
 songjiang	松江区	Songjiang	Songjiang	سونغجيانغ	Songjiang	Songjiang	Сунцзян	Songjiang	Songjiang	Songjiang
 shunchang	顺昌县	Shunchang	Shunchang	شونتشانغ	Shunchang	Shunchang	Шуньчан	Shunchang	Shunchang	Shunchang
+linyi	临沂市	Linyi	Linyi	لينيي	Linyi	Linyi	Линьи	Linyi	Linyi	Linyi
+dongying	东营市	Dongying	Dongying	دونغيينغ	Dongying	Dongying	Дунъин	Dongying	Dongying	Dongying
+urumqi	乌鲁木齐市	Urumqi	Ürümqi	أورومتشي	Ürümqi	Ürümqi	Урумчи	Ürümqi	Ürümqi	Urumçi
+luoyang	洛阳市	Luoyang	Luoyang	لويانغ	Luoyang	Luoyang	Лоян	Luoyang	Luoyang	Luoyang

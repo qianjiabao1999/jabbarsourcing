@@ -4,9 +4,8 @@
     all = (s) => Array.from(root.querySelectorAll(s)),
     get = (s) => root.querySelector(s);
   if (!root || !get(".locator-list")) return;
-  const { language, version, t, lists } = JSON.parse(get(".locator-data").textContent);
+  const { language, version, t, lists, counts } = JSON.parse(get(".locator-data").textContent);
   const file = (name) => "/assets/store-map/" + name + "?v=" + version;
-  const stores = n => n === 1 ? t.single : n === 2 ? t.pair : t.stores.replace("{n}", n);
   const box = get(".locator-viewport"),
     route = get(".locator-route span"),
     index = get(".locator-tree"),
@@ -57,9 +56,9 @@
     else if (expanded)
       describe(
         scope ? [t.china, t[expanded]] : [t[expanded]],
-        stores(groups.get(expanded).length) + " · " + t.cityOnly,
+        counts[groups.get(expanded).length] + " · " + t.cityOnly,
       );
-    else describe(scope ? [t.china] : [t.overall, t.world], stores(rows.length) + " · " + t.cityOnly);
+    else describe(scope ? [t.china] : [t.overall, t.world], counts[rows.length] + " · " + t.cityOnly);
     paint();
   }
   // 只记公开地图的稳定 ID 和视角；客户资料与询价目的地不参与地图恢复。
@@ -286,17 +285,13 @@
       x = 0,
       y = north(18);
     if (scope) {
-      const [w, h, z] = small.matches ? [660, 650, 4.25] : [1112, 1060, 5];
-      const native = 512 * 2 ** z;
-      size = Math.max(
-        (native * W) / w,
-        (native * H) / h,
-        Math.min((W * 0.65 * 360) / 7.46, (H * 0.7 * 360) / 7.25),
-      );
-      width = (w * size) / native;
-      height = (h * size) / native;
-      x = 117.37;
-      y = north(30.26);
+      // 两档 OpenFreeMap 概览使用同一投影：960×1280 / 4096，600×800 / 2560。
+      // 保持经纬比例，兼顾西北的乌鲁木齐和东南的顺昌，四周为标签及控件留白。
+      size = Math.max(W * 64 / 15, H * 3.2, Math.min(W * 7.6, (H - 108) * 16));
+      width = size * 15 / 64;
+      height = size * 5 / 16;
+      x = 108.2;
+      y = north(35.72);
     } else {
       size = width = height = Math.max(W, H);
       y = clamp(y, H / 2 / size, 1 - H / 2 / size);
@@ -319,6 +314,9 @@
     box.style.setProperty("--source-height", floor + "px");
     canvas.style.bottom = overview.style.bottom = floor > 25 ? floor + "px" : "";
     box.style.minHeight = floor > 25 ? Math.max(440, Math.min(675, (scope ? 560 : 380) + floor)) + "px" : "";
+    // 折叠屏首次点“查找门店”也以图面为锚点。仅定义原生锚点留白，不追着手指滚动。
+    root.style.scrollMarginTop = tabletop.matches
+      ? pixel(safeBottom() + root.getBoundingClientRect().top - box.getBoundingClientRect().bottom) : "";
     overviewLayout();
     if (map) {
       map.resize();
@@ -408,9 +406,13 @@
       [right, top, W, H],
       [0, H - floor, W, H],
     ];
-    // 窄屏点按直径为 23px；紧排时含标签缓冲仍在圆点周围预留 12px。
-    const radius = compact && gap === 1 ? 11 : 12;
-    for (const { x, y } of hits) mask.push([x - radius, y - radius, x + radius, y + radius]);
+    // 仅收紧相邻圆点，避免选中的透明热区抢走旁边门店的点击。保留完整标签按钮。
+    for (const { x, y, dot } of hits) {
+      const k = scope ? Math.min(...hits.map(p => p.dot === dot ? 1 : Math.hypot(x - p.x, y - p.y) / 18)) : 1;
+      dot.style.transform = k < 1 ? "translate(-50%,-50%) scale(" + k + ")" : "";
+      const radius = (compact && gap === 1 ? 11 : 12) * k;
+      mask.push([x - radius, y - radius, x + radius, y + radius]);
+    }
     const overlap = (a, b) =>
       Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) *
       Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
@@ -582,7 +584,7 @@
         instance.getCanvas().tabIndex = 0;
         showPicture();
         paint();
-      }, () => fail(ticket), () => rows[selected]?.at);
+      }, () => fail(ticket), () => rows[selected]?.at, () => [rows, resetControl, zoomControl, source]);
       map.on("move", paint);
       map.on("moveend", () => {
         if (ticket === request && geoState === "moving") scheduleSave();

@@ -444,8 +444,11 @@ await retryTurnstilePage.evaluate(() => {
   window.__firstTurnstileOptions = window.__turnstileOptions;
   window.__firstTurnstileOptions["before-interactive-callback"]();
 });
-assert(await retrySubmit.innerText() === "Please complete the security check.", "需要客户操作时，按钮必须明确提示完成验证");
-assert((await retryStatus.textContent()).includes("Please complete the security check"), "Interactive verification must tell the user to complete the visible check");
+assert(await retrySubmit.isDisabled() && await retrySubmit.getAttribute("data-verification-state") === "waiting", "人工验证期间无凭证不得解锁提交");
+assert(await retrySubmit.innerText() === await retrySubmit.getAttribute("data-ready-label"), "人工验证期间保留提交按钮语义");
+assert((await retryStatus.innerText()).trim() === "Please complete the security check.", "人工验证必须有一条明确提示");
+assert((await retryTurnstilePage.locator(".js-inquiry-form").innerText()).split("Please complete the security check.").length === 2, "人工验证提示不可重复");
+assert(await retryCheck.count() === 0 && apiPayloads.length === 0, "人工验证尚未失败时不提示重试，不提交表单");
 await retryTurnstilePage.evaluate(() => window.__firstTurnstileOptions["timeout-callback"]());
 assert(await retrySubmit.getAttribute("data-verification-state") === "failed" && await retrySubmit.innerText() === "Not verified", "验证失败按钮文案不能伪装成就绪");
 await retryCheck.click();

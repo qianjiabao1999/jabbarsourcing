@@ -19,6 +19,33 @@ export function groupView(map, points, width) {
   });
 }
 
+// 缩放结束后，只在控件实际覆盖圆点时让镜头小幅平移。固定按钮和真实经纬度都不改。
+// 同时考虑刚好在视野外的门店，避免移开一个点又遮住另一个点。
+export function clearControls(points, width, height, reset, zoom) {
+  const left = reset.offsetLeft + reset.offsetWidth + 17;
+  const top = reset.offsetTop + reset.offsetHeight + 17;
+  const right = zoom.offsetLeft - 17, bottom = zoom.offsetTop - 17;
+  const visible = (x, y) => x >= 0 && x < width && y >= 0 && y < height;
+  const covered = (x, y) => (x < left && y < top) || (x > right && y > bottom);
+  if (!points.some(({x, y}) => visible(x, y) && covered(x, y))) return;
+  const xs = [0], ys = [0];
+  const pins = points.map(({x, y}) => {
+    xs.push(Math.ceil(left - x), Math.floor(right - x));
+    ys.push(Math.ceil(top - y), Math.floor(bottom - y));
+    return {x, y, keep: visible(x, y)};
+  });
+  let best, score = Infinity;
+  for (const dx of xs) for (const dy of ys) {
+    const cost = dx * dx + dy * dy;
+    if (cost >= score || Math.abs(dx) > width / 3 || Math.abs(dy) > height / 3) continue;
+    if (pins.some(({x, y, keep}) => visible(x + dx, y + dy)
+      ? covered(x + dx, y + dy) : keep)) continue;
+    best = [dx, dy];
+    score = cost;
+  }
+  return best;
+}
+
 // 详图的控件、语言插件与图层一起按需加载；初始概览不依赖地图引擎。
 export async function prepareMap(api, language, t, file) {
   if (language === "ar") {
@@ -30,7 +57,7 @@ export async function prepareMap(api, language, t, file) {
     // 工作线程重建时仍要访问插件，和页面共享对象地址的生命周期。
     await api.setRTLTextPlugin(URL.createObjectURL(await response.blob()), false);
   }
-  return (container, center, ready, fail, target) => {
+  return (container, center, ready, fail, target, controls) => {
     const map = new api.Map({
       container,
       style: styleFor(language),
@@ -53,6 +80,23 @@ export async function prepareMap(api, language, t, file) {
     });
     map.touchZoomRotate.disableRotation();
     map.getCanvas().tabIndex = -1;
+    if (controls) {
+      let shifting = false;
+      map.on("moveend", () => {
+        if (shifting || !container.clientWidth) return;
+        const [rows, reset, zoom, source] = controls();
+        const w = container.clientWidth, h = container.clientHeight;
+        const offset = clearControls(rows.map(row => map.project(row.at)), w,
+          Math.min(h, source.offsetTop), reset, zoom);
+        if (!offset) return;
+        shifting = true;
+        try {
+          map.jumpTo({center: map.unproject([w / 2 - offset[0], h / 2 - offset[1]])});
+        } finally {
+          shifting = false;
+        }
+      });
+    }
     // 相邻图块能绘制道路，不代表所选城市已加载。以当前镜头的矢量图块为准，
     // 忽略缩放过程的旧层、外围图块与背景图错误；稍后成功补齐的图块立即销账。
     const failed = new Set();

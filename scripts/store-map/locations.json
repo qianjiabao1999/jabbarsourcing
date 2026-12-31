@@ -10,5 +10,9 @@
   {"id":"yancheng","group":"cn-js","name":"Yancheng","at":[120.1573,33.3575],"dir":[-1,0]},
   {"id":"jian","group":"cn-jx","name":"Ji’an","at":[114.97927,27.11716],"dir":[-1,0]},
   {"id":"songjiang","group":"cn-sh","name":"Songjiang","at":[121.22326,31.03443],"dir":[1,-1]},
-  {"id":"shunchang","group":"cn-fj","name":"Shunchang","at":[117.805,26.797],"dir":[1,1],"city":"nanping"}
+  {"id":"shunchang","group":"cn-fj","name":"Shunchang","at":[117.805,26.797],"dir":[1,1],"city":"nanping"},
+  {"id":"linyi","group":"cn-sd","name":"Linyi","at":[118.35,35.05],"dir":[-1,0]},
+  {"id":"dongying","group":"cn-sd","name":"Dongying","at":[118.65,37.43],"dir":[1,-1]},
+  {"id":"urumqi","group":"cn-xj","name":"Urumqi","at":[87.6,43.78],"dir":[1,0]},
+  {"id":"luoyang","group":"cn-ha","name":"Luoyang","at":[112.38,34.67],"dir":[-1,0]}
 ]

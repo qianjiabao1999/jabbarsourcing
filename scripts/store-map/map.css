@@ -145,9 +145,6 @@
   font-weight: 650;
   font-size: 14px;
 }
-.locator-pins .locator-cluster[hidden] {
-  display: none;
-}
 .locator-cluster i {
   font: 500 18px/1 var(--font-latin);
   margin-inline-start: 3px;
@@ -325,9 +322,6 @@
 .locator-head {
   font-weight: 670 !important;
 }
-.locator-head small:empty {
-  display: none;
-}
 .locator-head small {
   white-space: normal;
   font-weight: 450;
@@ -348,6 +342,7 @@
 .locator-head[aria-expanded="true"] i {
   transform: rotate(45deg);
   border-color: currentColor;
+  margin-inline-start: auto;
 }
 .locator-head[aria-expanded="true"] {
   color: #005d67;
@@ -362,17 +357,8 @@
   display: grid;
   gap: 4px;
 }
-.locator-children[hidden] {
-  display: none;
-}
 .locator-head[aria-expanded="true"] small {
   display: none;
-}
-.locator-head[aria-expanded="true"] i {
-  margin-inline-start: auto;
-}
-.locator-children em {
-  overflow-wrap: anywhere;
 }
 .locator-children:before {
   content: "";
@@ -408,6 +394,7 @@
   color: #436372;
 }
 .locator-children em {
+  overflow-wrap: anywhere;
   font: 500 13px/1.4 var(--font-latin);
   opacity: 0.9;
 }
@@ -569,8 +556,8 @@
     --map-h: clamp(260px, 75vw, 340px);
   }
   .store-locator[data-scope="cn"] .locator-viewport {
-    /* 八个点位共用原手机图面的高度上限，窄屏和大字模式也留出南部标注行。 */
-    --map-h: 370px;
+    /* 国内十二个城市共用一张底图，南侧标签和右下角控件分别留位。 */
+    --map-h: 400px;
   }
   .locator-viewport .locator-reset {
     top: 9px;
@@ -637,7 +624,6 @@
 }
 @media (max-width: 360px) {
   .locator-groups {
-    flex-wrap: wrap;
     gap: 1px;
   }
   .locator-groups span {
@@ -645,9 +631,6 @@
   }
   .locator-groups strong {
     font-size: 15px;
-  }
-  .locator-switch button svg {
-    display: none;
   }
   .locator-pin .locator-tag {
     font-size: 13px;
@@ -747,15 +730,11 @@
 }
 .locator-leaf div,
 .locator-leaf em,
-.locator-switch button b,
 .locator-route span {
   min-width: 0;
 }
 .locator-route span {
   text-wrap: balance;
-}
-.locator-switch button b {
-  font: inherit;
 }
 .locator-source a:focus-visible {
   outline-offset: -2px;
@@ -860,9 +839,13 @@
 /* 横屏单栏留出门店路径；上下折屏只使用上半屏。图面过宽会把顺昌和吉安裁到署名下。 */
 @media (pointer: coarse) and (orientation: landscape) and (max-width: 980px) and (max-height: 500px), (vertical-viewport-segments: 2) {
   .locator-loading { min-height: 50px; }
-  .store-locator[data-scope="cn"] .locator-card .locator-viewport {
+  .store-locator[data-scope] .locator-reset {
+    width:44px; padding:0; gap:0; font-size:0;
+  }
+  .store-locator[data-scope] .locator-card .locator-viewport {
     --map-h: clamp(230px, 100dvh - var(--phone-home-anchor, 82px) - 70px, 420px);
-    width: min(100%, 2.2 * var(--map-h));
+    /* 矮上屏仍给十二个地名留够行宽，避免缩到相邻城市的点击区。 */
+    width: min(100%, max(440px, 2.2 * var(--map-h)));
     align-self: center;
   }
   .locator-card .locator-pin .locator-tag { padding:4px 6px; font-size:14px; }
@@ -875,10 +858,10 @@
     padding:10px; gap:0;
   }
   .store-locator[data-scope] .locator-card .locator-viewport {
-    --map-h:clamp(210px, var(--upper-edge) - var(--phone-home-anchor, 86px) - 20px, 485px);
+    --map-h:clamp(170px, var(--upper-edge) - var(--phone-home-anchor, 86px) - 20px, 485px);
     order:-1; margin-bottom:calc(var(--lower-edge) - var(--upper-edge) + 20px);
   }
-  .store-locator[data-scope="cn"] .locator-pin .locator-tag { min-width:0; line-height:1.15; padding:2px 4px; }
+  .store-locator[data-scope] .locator-pin .locator-tag { min-width:0; line-height:1.15; padding:2px 4px; }
   .locator-card .locator-switch { margin:0; align-self:stretch; }
   .locator-card .locator-tree { padding:0 4px; align-self:stretch; }
   .locator-card .locator-route { display:flex; flex-wrap:wrap; padding:10px 4px 2px; }

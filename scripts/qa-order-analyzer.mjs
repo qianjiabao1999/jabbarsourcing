@@ -1412,6 +1412,7 @@ try {
       buffer: boundary.buffer
     });
     assert(payload.result.warnings.includes(boundary.warning), `${boundary.name}: explicit limit warning missing`);
+    assert.equal(await page.getAttribute("[data-order-status]", "data-state"), "error", `${boundary.name}: truncated workbook must not appear successful`);
     assert.equal(await page.locator("[data-order-export]").isDisabled(), true, `${boundary.name}: export enabled despite truncated data`);
   }
 

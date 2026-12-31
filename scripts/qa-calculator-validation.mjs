@@ -169,6 +169,14 @@ async function checkExactConversions(page, browserName) {
   for (const line of ["CBM / carton: 0.023 m³", "Total CBM: 0.068 m³", "With 5% buffer: 0.071 m³"]) assert(copy.includes(line), line);
   await page.locator(".calculator-results .calculator-inquiry-cta").click();
   await page.waitForURL(BASE_URL + "/en/inquiry/");
+  // 前一份报价有品名和备注，换算后的纯数字估算须经比较确认才能取代它。
+  const panel = page.locator("[data-review=summary]");
+  await panel.waitFor();
+  const previous = await page.locator(".inquiry-estimate-text").textContent();
+  for (const field of ["QA private product", "QA private note", "1.180 m³"]) assert(previous.includes(field), field);
+  assert.deepEqual(await panel.locator(".inquiry-compare-estimate pre").allTextContents(), [previous, copy]);
+  await panel.locator(".inquiry-estimate-use").click();
+  assert.equal(await panel.count(), 0);
   assert.equal(await page.locator(".inquiry-estimate-text").textContent(), copy);
   await page.goBack();
   await page.waitForFunction(() => !document.querySelector("#unit").disabled

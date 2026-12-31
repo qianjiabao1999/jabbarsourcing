@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "order-20261229a";
+  var VERSION = "order-20261231b";
   var MAX_FILE_BYTES = 50 * 1024 * 1024;
   // Main-thread parsing is an emergency compatibility path. Keep its memory
   // ceiling well below the Worker limit so older mobile browsers stay usable.
@@ -15,7 +15,7 @@
   var WORKER_URL = "/assets/calculator-order-worker.js?v=" + VERSION;
   var CORE_URL = "/assets/calculator-order-worker.js?v=" + VERSION;
   var XLSX_URL = "/assets/vendor/xlsx.full.min.js?v=0.20.3";
-  var FIELD_KEYS = ["product", "sku", "qty", "cartons", "piecesPerCarton", "piecesPerPack", "unitWeight", "cartonWeight", "totalWeight", "unitVolume", "cartonVolume", "totalVolume", "unitPrice", "cartonPrice", "amount", "length", "width", "height", "currency", "weightUnit", "volumeUnit", "dimensionUnit"];
+  var FIELD_KEYS = ["product", "sku", "qty", "qtyUnit", "cartons", "piecesPerCarton", "piecesPerPack", "unitWeight", "cartonWeight", "totalWeight", "unitVolume", "cartonVolume", "totalVolume", "unitPrice", "cartonPrice", "amount", "length", "width", "height", "currency", "weightUnit", "volumeUnit", "dimensionUnit"];
   var scriptPromises = {};
 
   var EN = {
@@ -1016,6 +1016,17 @@
       tr:"Başlık ve hücreler uyuşmuyor. Bu değerlerin nasıl hesaplanacağını onaylayın."
     }[lang];
     t.basis = basis;
+    t.fields.qtyUnit = {
+      zh:"采购数量单位", en:"Quantity unit", es:"Unidad de cantidad", ar:"وحدة الكمية", fr:"Unité de quantité",
+      pt:"Unidade de quantidade", ru:"Единица количества", de:"Mengeneinheit", it:"Unità di quantità", tr:"Miktar birimi"
+    }[lang];
+    t.pickQuantity = {
+      zh:"多列数量不一致，请选择用于采购的一列", en:"Quantities differ. Choose the column to order from.",
+      es:"Las cantidades no coinciden. Elige la columna del pedido.", ar:"الكميات مختلفة. اختر عمود الطلب.",
+      fr:"Quantités différentes. Choisissez la colonne à commander.", pt:"As quantidades diferem. Escolha a coluna do pedido.",
+      ru:"Количество различается. Выберите столбец для заказа.", de:"Abweichende Mengen. Bestellspalte auswählen.",
+      it:"Le quantità differiscono. Scegli la colonna per l’ordine.", tr:"Miktarlar farklı. Sipariş sütununu seçin."
+    }[lang];
     t.needsReview = {
       zh: "待确认", en: "To confirm", es: "Por confirmar", ar: "بانتظار التأكيد", fr: "À confirmer",
       pt: "A confirmar", ru: "Уточните", de: "Zu prüfen", it: "Da confermare", tr: "Onay bekliyor"
@@ -1583,7 +1594,13 @@
     this.sheetSelect.addEventListener("change", function () { self.selectSheet(self.sheetSelect.value); });
     this.applyButton.addEventListener("click", function () { self.applyMapping(); });
     this.mappingGrid.addEventListener("change", function (event) {
-      if (!event.target.matches("select[data-order-column], select[data-order-basis], select[data-measure-check], [data-stock-choice]")) return;
+      if (!event.target.matches("select[data-order-column], select[data-order-basis], select[data-measure-check], select[data-order-unit], [data-stock-choice], [data-order-quantity-choice]")) return;
+      if (event.target.matches("[data-order-quantity-choice]")) {
+        self.mappingGrid.querySelectorAll("select[data-order-column]").forEach(function (select) {
+          if (select.dataset.columnIndex === event.target.value) select.value = "qty";
+          else if (select.value === "qty") select.value = "";
+        });
+      }
       if (event.target.matches("[data-stock-choice=visibility],[data-stock-choice=memo]")) {
         var exclude = self.mappingGrid.querySelector("[data-stock-choice=exclude]");
         // 改变隐藏行范围后，原来的确认不包括新发现的异常行。
@@ -1593,6 +1610,12 @@
       if (event.target.matches("[data-order-column]") && event.target.value) self.mappingGrid.querySelectorAll("select[data-order-column]").forEach(function (select) {
         if (select !== event.target && select.value === event.target.value) select.value = "";
       });
+      if (event.target.matches("[data-order-column]")) {
+        var current = self.currentMapping();
+        self.mappingGrid.querySelectorAll("[data-order-quantity-choice]").forEach(function (choice) {
+          choice.checked = Number(choice.value) === current.qty;
+        });
+      }
       // 选择“忽略”也是修改；重新计算前，旧结果不能再带入或导出。
       if (!self.payload || self.deliveryBlocked) return;
       self.deliveryBlocked = self.copy.confirmBeforeExport || self.copy.mappingHelp;
@@ -1625,7 +1648,16 @@
 
   Analyzer.prototype.setStatus = function (text, error) {
     if (text === this.copy.ready && this.deliveryBlocked) text = this.deliveryBlocked;
-    this.status.classList.toggle("has-failures", this.fileEntries.some(function (entry) { return !!entry.errorMessage; }));
+    var failures = this.fileEntries.filter(function (entry) { return !!entry.errorMessage; }).length;
+    if (text && !error && this.deliveryBlocked === this.copy.incompleteBlocked && text !== this.copy.parsing && text !== this.copy.loadingLib) {
+      // 解析完成不代表全部行列已经读入。混合导入还要保留失败的文件数。
+      text = this.deliveryBlocked;
+      if (failures) text += " " + replaceVars(this.copy.partialReady, {
+        success: this.fileResults.length, total: this.fileEntries.length, failed: failures
+      });
+      error = true;
+    }
+    this.status.classList.toggle("has-failures", failures > 0);
     this.status.textContent = text || "";
     this.status.classList.toggle("is-error", Boolean(error));
     this.status.dataset.state = error ? "error" : (text ? "success" : "");
@@ -1946,12 +1978,16 @@
       ["quantity","carton","weight","amount"].forEach(function (field) {
         var key = field + "Rows";
         var included = field === "amount" ? (sourceMetrics.amounts || []).length :
-          sourceMetrics[field === "carton" ? "cartons" : field] != null;
+          field === "quantity" && sourceMetrics.quantities || sourceMetrics[field === "carton" ? "cartons" : field] != null;
         metrics[key] = (metrics[key] || 0) + (included ? sourceMetrics[key] || 0 : 0);
       });
       metrics.volumeRows += sourceMetrics.volumeRows;
       if (sourceMetrics.knownVolume != null) metrics.knownVolume = (metrics.knownVolume || 0) + sourceMetrics.knownVolume;
-      if (Number.isFinite(sourceMetrics.quantity)) {
+      if (sourceMetrics.quantities) {
+        Object.keys(sourceMetrics.quantities).forEach(function (unit) {
+          quantities[unit] = (quantities[unit] || 0) + sourceMetrics.quantities[unit];
+        });
+      } else if (Number.isFinite(sourceMetrics.quantity)) {
         var kind = ["fixtures","goods"].includes(payload.stockKind) ? payload.stockKind : "other";
         quantities[kind] = (quantities[kind] || 0) + sourceMetrics.quantity;
       }
@@ -2081,7 +2117,7 @@
       else if (!entry.payload) button.appendChild(element("span", "", self.copy.parsing));
       else {
         var metrics = entry.payload.result.metrics;
-        button.appendChild(element("span", "", (self.payloadNeedsConfirmation(entry.payload) || !metrics.productRows ? self.copy.needsReview : self.copy.fileReady) + " · " + entry.payload.sheetName + (self.isBatchMode ? " · " + self.copy.productRows + " " + self.formatNumber(metrics.productRows, 0) + " · " + self.copy.quantity + " " + self.formatNumber(metrics.quantity, 2) : "")));
+        button.appendChild(element("span", "", (self.payloadNeedsConfirmation(entry.payload) || !metrics.productRows ? self.copy.needsReview : self.copy.fileReady) + " · " + entry.payload.sheetName + (self.isBatchMode ? " · " + self.copy.productRows + " " + self.formatNumber(metrics.productRows, 0) + " · " + self.copy.quantity + " " + self.quantityText(metrics) : "")));
       }
       button.addEventListener("click", function () {
         if (!entry.payload || self.busy) return;
@@ -2166,6 +2202,8 @@
         validationError = "unsupported_file";
       } else if (validationFile.size > MAX_FILE_BYTES) {
         validationError = "file_too_large";
+      } else if (!validationFile.size) {
+        validationError = "parse_failed";
       }
       if (validationError) {
         var validationMessage = this.messageForError(new Error(validationError));
@@ -2233,7 +2271,7 @@
         : this.isBatchMode
           ? (this.payloadNeedsConfirmation(combined) ? this.copy.confirmBeforeExport : replaceVars(this.copy.combinedReady, { total: files.length }))
           : combined.stockKind && this.deliveryBlocked || this.copy.ready, false);
-      if (!failedCount) this.revealResult();
+      if (!failedCount || this.deliveryBlocked === this.copy.incompleteBlocked) this.revealResult();
       trackEvent("order_parse_success", {
         file_count: files.length,
         successful_files: this.fileResults.length,
@@ -2310,6 +2348,9 @@
       savedCells: Array.from(this.mappingGrid.querySelectorAll("[data-stock-choice=saved]:checked"), input => input.value),
       excludeStockIssues: !!this.mappingGrid.querySelector("[data-stock-choice=exclude]:checked"),
       stockVisibility: this.mappingGrid.querySelector("[data-stock-choice=visibility]:checked")?.value || "",
+      orderUnits: Object.fromEntries(Array.from(this.mappingGrid.querySelectorAll("[data-order-unit]"), function (el) {
+        return [el.dataset.orderUnit, el.value];
+      })),
       measures: Object.fromEntries(Array.from(this.mappingGrid.querySelectorAll("[data-measure-check]"), function (el) {
         return [el.dataset.measureCheck, el.value];
       })),
@@ -2425,6 +2466,8 @@
 
   Analyzer.prototype.revealResult = function () {
     var target = this.mappingDetails.open ? this.mappingDetails : this.results;
+    // 行列被截断时先让买家看到拆表要求，不能直接跳到下方的列设置。
+    if (this.deliveryBlocked === this.copy.incompleteBlocked) target = this.status;
     if (!target.offsetHeight || this.results.hidden || !this.payload) return;
     var top = (document.querySelector(".site-nav")?.getBoundingClientRect().bottom || 0) + 10;
     var box = target.getBoundingClientRect();
@@ -2486,7 +2529,7 @@
   Analyzer.prototype.sheetMeta = function (payload) {
     var m = payload.result.metrics;
     return this.copy.headerRow + ": " + payload.headerRow + " · " + this.copy.productRows + ": " +
-      this.formatNumber(m.productRows, 0) + " · " + this.copy.quantity + ": " + this.formatNumber(m.quantity, 2);
+      this.formatNumber(m.productRows, 0) + " · " + this.copy.quantity + ": " + this.quantityText(m);
   };
 
   Analyzer.prototype.renderSheetControl = function (payload) {
@@ -2525,6 +2568,53 @@
     Object.keys(payload.mapping || {}).forEach(function (field) { reverse[payload.mapping[field]] = field; });
     this.mappingGrid.innerHTML = "";
     var checks = payload.result.basisChecks || [];
+    if (payload.quantityChoices?.length) {
+      var choices = element("fieldset","order-analyzer__review-note stock-check");
+      choices.append(element("legend","",this.copy.pickQuantity));
+      payload.quantityChoices.forEach(function (column) {
+        var label=element("label","stock-choice"), input=element("input","");
+        input.type="radio";
+        input.name="order-quantity-column";
+        input.dataset.orderQuantityChoice="";
+        input.value=column.index;
+        input.checked=payload.mapping.qty===column.index;
+        var description=element("span","");
+        var total=column.total==null ? self.copy.needsReview : self.formatNumber(column.total,0) +
+          (column.unit ? " " + window.JabbarOrderSubtotals.unitName(self.locale,column.unit) : "");
+        description.append(isolatedText(column.column)," · ",isolatedText(column.label),element("br",""),
+          isolatedText(column.address + ": " + (column.sample || "—"))," · ",self.copy.quantity,": ",isolatedText(total));
+        label.append(input,description);
+        choices.append(label);
+      });
+      this.mappingGrid.append(choices);
+    }
+    if (payload.result.quantityIssues?.length) {
+      var messages = stockWords(this.lang);
+      var review = element("section","order-analyzer__review-note stock-check");
+      review.append(element("strong","",payload.sheetName + " · " + this.copy.needsReview));
+      var list = element("ul","stock-problems");
+      payload.result.quantityIssues.forEach(function (problem) {
+        var item = element("li","");
+        item.append(isolatedText(problem.address)," · ",isolatedText(problem.field)," · ",
+          messages[problem.kind]," · ",isolatedText(problem.raw));
+        list.append(item);
+      });
+      review.append(list);
+      this.mappingGrid.append(review);
+    }
+    (payload.result.unitChecks || []).forEach(function (check) {
+      var label = element("label","order-analyzer__mapping-item");
+      label.append(self.copy.fields.qtyUnit + " · ",isolatedText(check.address)," · ",isolatedText(check.sample || "—"));
+      var select = element("select","");
+      select.dataset.orderUnit = check.id;
+      select.append(option("",self.copy.needsReview));
+      ["goods","dozen","pack","cartons","fixtures"].forEach(function (unit) {
+        select.append(option(unit,window.JabbarOrderSubtotals.unitName(self.locale,unit)));
+      });
+      select.value = check.unit;
+      label.append(select);
+      self.mappingGrid.append(label);
+    });
     if (payload.stockNoteColumns?.length) {
       var memoWords = stockWords(this.lang);
       var notes = element("fieldset","order-analyzer__review-note stock-check");
@@ -2921,12 +3011,42 @@
     this.renderTable(detailPayload.result.items, detailPayload.fileName);
   };
 
+  // 汇总与明细复用同一行描述，报价只提供商品、数量和可验证的单位，不复制工作簿或链接。
+  function purchaseLine(entry, lang) {
+    var t = IMPORT_COPY[lang] || IMPORT_COPY.en;
+    var row = entry.row;
+    var product = [row.product, row.sku && row.sku !== row.product ? (entry.stock ? "" : "SKU: ") + row.sku : ""].filter(Boolean).join(" · ");
+    var referenceUrl = row.referenceUrl || "";
+    if (/^www\./i.test(referenceUrl)) referenceUrl = "https://" + referenceUrl;
+    else referenceUrl = referenceUrl.replace(/^https?(?=:\/\/)/i, function (s) { return s.toLowerCase(); });
+    // 网站备货表的单位由工作表定义，不能依赖买家是否给数字设置了 Excel 显示格式。
+    var key = entry.stock || row.orderUnit;
+    var unit = key ? window.JabbarOrderSubtotals.unitName(lang,key) : row.pieceUnit ? t[7] : "";
+    var quantity = row.quantity != null ? String(row.quantity) + (unit ? " " + unit : "") :
+      row.cartons != null ? String(row.cartons) + " " + t[8] : "";
+    return { product:product, referenceUrl:referenceUrl, quantity:quantity };
+  }
+
+  Analyzer.prototype.singleQuoteLine = function (metrics) {
+    if (metrics.quantityRows !== 1 || !(metrics.quantity > 0) || this.payload.files?.length > 1) return;
+    var file = this.payload;
+    if (!file.stockKind && metrics.productRows !== 1) return;
+    var row = file.result.items.find(function (item) { return item.quantity > 0; });
+    if (!row || row.quantity !== metrics.quantity) return;
+    var unit = file.stockKind || row.orderUnit || (row.pieceUnit ? "goods" : "");
+    if (!unit || metrics.quantities?.[unit] !== row.quantity) return;
+    var line = purchaseLine({row:row,stock:file.stockKind},this.lang);
+    if (!line.product || line.product.length > 300 || /[\r\n]/.test(line.product)) return;
+    return {product:line.product, quantity:line.quantity, unit:unit};
+  };
+
   Analyzer.prototype.inquiryProductText = function () {
     var names = [];
     var seen = {};
     (this.fileResults.length ? this.fileResults : [this.payload]).forEach(function (payload) {
       ((payload && payload.result && payload.result.items) || []).forEach(function (item) {
-        var name = String(item.product || "").trim();
+        if (payload.stockKind && !(item.quantity > 0)) return;
+        var name = String(item.product || item.sku || "").trim();
         var key = normalizeProductKey(name);
         if (!name || seen[key]) return;
         seen[key] = true;
@@ -2949,7 +3069,9 @@
   };
   Analyzer.prototype.inquiryReport = function () {
     var metrics = this.payload.result.metrics;
+    var quoteLine = this.singleQuoteLine(metrics);
     return { kind: "order", file: this.inquiryFileText(), count: this.volumeState(metrics).count, coveredRows: metrics.volumeRows,
+      ...(quoteLine ? {quoteLine:quoteLine} : {}),
       coverage: window.JabbarOrderSubtotals.partial(metrics),
       ...(metrics.quantities ? {quantities:metrics.quantities} : {}),
       values: [metrics.productRows, metrics.uniqueProducts, metrics.quantity, metrics.cartons, metrics.knownVolume, metrics.weight],
@@ -3032,6 +3154,14 @@
     this.importOpen.textContent = this.copy.tools[1];
   };
 
+  function malformedReference(value) {
+    // 查询参数可以含嵌套 URL 或编码空格；只在路径中把 %20 当作粘贴边界。
+    var path = value.split(/[?#]/,1)[0];
+    var boundary = /[\s,，;；、。](?:https?:\/\/|www\.|(?:[a-z\d-]+\.)+[a-z]{2,63}(?=[:/?#])|(?:[a-z\d-]+\.)+(?:com|cn|net|org|co|shop|store|io)(?=$|\s))/i;
+    return /^https?:\/\/(?:https?:\/\/|[/\\])/i.test(path) || /^https?:\/\/.*[a-z\d._~-]https?:\/\//i.test(path) ||
+      boundary.test(value) || boundary.test(path.replace(/%20/gi," "));
+  }
+
   // 只传经逐行确认的商品。选择部分商品时，不带整张表的估算或文件内容。
   Analyzer.prototype.previewItems = function () {
     if (this.busy || this.deliveryBlocked || !this.payload) return;
@@ -3044,18 +3174,7 @@
     files.forEach(function (file) {
       file.result.items.forEach(function (row) { entries.push({file:file.fileName,row:row,stock:file.stockKind,source:file}); });
     });
-    function productLine(entry) {
-      var row = entry.row;
-      var product = [row.product, row.sku && row.sku !== row.product ? (entry.stock ? "" : "SKU: ") + row.sku : ""].filter(Boolean).join(" · ");
-      var referenceUrl = row.referenceUrl || "";
-      if (/^www\./i.test(referenceUrl)) referenceUrl = "https://" + referenceUrl;
-      else referenceUrl = referenceUrl.replace(/^https?(?=:\/\/)/i, function (s) { return s.toLowerCase(); });
-      // 网站备货表的单位由工作表定义，不能依赖买家是否给数字设置了 Excel 显示格式。
-      var unit = entry.stock === "fixtures" ? words.racks : entry.stock === "goods" ? words.units : row.pieceUnit ? t[7] : "";
-      var quantity = row.quantity != null ? String(row.quantity) + (unit ? " " + unit : "") :
-        row.cartons != null ? String(row.cartons) + " " + t[8] : "";
-      return { product:product, referenceUrl:referenceUrl, quantity:quantity };
-    }
+    function productLine(entry) { return purchaseLine(entry,self.lang); }
     // 只拆分解析器生成的尺寸后缀。导入、备注和草稿仍使用完整的 productLine。
     function previewName(name,entry,line) {
       var row = entry.row, size = row.fixtureSize, title = row.product || "";
@@ -3101,7 +3220,7 @@
       if (!line.referenceUrl) return true;
       // 与询价页 referenceError 保持一致；不能让一格多链接或过长原文作废整批选择。
       if (line.referenceUrl.length > 500 || !/^https?:\/\//i.test(line.referenceUrl) || /[\s\\]/.test(line.referenceUrl)) return false;
-      if (/(?:[\s,，;；、]|%20)(?:https?:\/\/|www\.|(?:[a-z\d-]+\.)+[a-z]{2,63}(?=[:/?#])|(?:[a-z\d-]+\.)+(?:com|cn|net|org|co|shop|store|io)(?=$|\s))|^https?:\/\/[^?#]*[a-z\d._~-]https?:\/\//i.test(line.referenceUrl)) return false;
+      if (malformedReference(line.referenceUrl)) return false;
       try {
         var link = new URL(line.referenceUrl);
         return link.hostname && !link.username && !link.password && link.href.length <= 500;
@@ -3397,7 +3516,7 @@
     var handoff = {
       savedAt: Date.now(), message: this.inquirySummary(report), report: report,
       product: this.inquiryProductText(),
-      quantity: metrics.quantity == null ? "" : this.formatNumber(metrics.quantity, 2),
+      quantity: metrics.quantity == null && !metrics.quantities ? "" : this.quantityText(metrics),
       totalCbm: metrics.volume, bufferedCbm: policy.buffer,
       container: this.containerEstimate(policy.buffer, this.payload.result.pending.volumeUnit).label
     };
@@ -3442,7 +3561,8 @@
         item.row,
         item.product || "—",
         item.sku || "—",
-        item.quantity == null ? "—" : this.formatNumber(item.quantity, 2),
+        item.quantity == null ? "—" : this.formatNumber(item.quantity, 2) +
+          (item.orderUnit ? " " + window.JabbarOrderSubtotals.unitName(this.locale,item.orderUnit) : ""),
         item.cartons == null ? "—" : this.formatNumber(item.cartons, 2),
         item.volume == null ? "—" : this.formatNumber(item.volume, 4) + " m³" + (!item.volumeUnit ? " ?" : ""),
         item.weight == null ? "—" : this.formatNumber(item.weight, 3) + " kg" + (!item.weightUnit ? " ?" : ""),
@@ -3555,7 +3675,7 @@
     ctx.fillText(String(index + 1).padStart(2, "0") + "  " + this.fitCanvasText(ctx, payload.fileName, width - 150), textX, y + 48);
     ctx.fillStyle = "#475569";
     ctx.font = '750 25px -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",sans-serif';
-    var firstLine = this.copy.productRows + " " + this.formatNumber(metrics.productRows, 0) + "  ·  " + this.copy.uniqueProducts + " " + this.formatNumber(metrics.uniqueProducts, 0) + "  ·  " + this.totalLabel(metrics, 4, this.copy.quantity) + " " + this.formatNumber(metrics.quantity, 2);
+    var firstLine = this.copy.productRows + " " + this.formatNumber(metrics.productRows, 0) + "  ·  " + this.copy.uniqueProducts + " " + this.formatNumber(metrics.uniqueProducts, 0) + "  ·  " + this.totalLabel(metrics, 4, this.copy.quantity) + " " + this.quantityText(metrics);
     ctx.fillText(this.fitCanvasText(ctx, firstLine, width - 68), textX, y + 96);
     ctx.fillStyle = "#0f172a";
     ctx.font = '800 26px ui-monospace,"SF Mono","Cascadia Mono",Consolas,monospace';
