@@ -569,7 +569,8 @@
     --map-h: clamp(260px, 75vw, 340px);
   }
   .store-locator[data-scope="cn"] .locator-viewport {
-    --map-h: clamp(295px, 86vw, 370px);
+    /* 八个点位共用原手机图面的高度上限，窄屏和大字模式也留出南部标注行。 */
+    --map-h: 370px;
   }
   .locator-viewport .locator-reset {
     top: 9px;

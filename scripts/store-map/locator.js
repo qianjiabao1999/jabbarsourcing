@@ -358,8 +358,10 @@
     paint();
   }
 
-  function paint() {
+  function paint(tight) {
     if (!projection || !pins.length) return;
+    // MapLibre 的 move 回调会传事件；只有主动紧排才收窄标签间的缓冲区。
+    const gap = tight === true ? 1 : 4;
     if (projection.W !== box.clientWidth || projection.H !== canvas.clientHeight) overviewLayout();
     const W = box.clientWidth,
       H = layer.parentElement.clientHeight,
@@ -406,7 +408,9 @@
       [right, top, W, H],
       [0, H - floor, W, H],
     ];
-    for (const { x, y } of hits) mask.push([x - 12, y - 12, x + 12, y + 12]);
+    // 窄屏点按直径为 23px；紧排时含标签缓冲仍在圆点周围预留 12px。
+    const radius = compact && gap === 1 ? 11 : 12;
+    for (const { x, y } of hits) mask.push([x - radius, y - radius, x + radius, y + radius]);
     const overlap = (a, b) =>
       Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) *
       Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
@@ -436,7 +440,7 @@
       ].entries()) {
         const cx = clamp(x + horizontal * sx, w + 6, W - w - 6),
           cy = clamp(y + vertical * sy, h + 6, H - floor - 4 - h);
-        const a = [cx - w - 4, cy - h - 4, cx + w + 4, cy + h + 4],
+        const a = [cx - w - gap, cy - h - gap, cx + w + gap, cy + h + gap],
           collision = mask.reduce((sum, b) => sum + overlap(a, b), 0);
         const penalty = collision * 50 + i * 5 + Math.hypot(cx - x, cy - y) * 0.05;
         if (!best || best.penalty > penalty) best = { cx, cy, a, penalty, collision };
@@ -446,22 +450,24 @@
         const xs = new Set([x, best.cx, w + 6, W - w - 6]),
           ys = new Set([y, best.cy, h + 6, H - floor - 4 - h]);
         for (const [left, top, right, bottom] of mask) {
-          xs.add(left - w - 5);
-          xs.add(right + w + 5);
-          ys.add(top - h - 5);
-          ys.add(bottom + h + 5);
+          xs.add(left - w - gap - 1);
+          xs.add(right + w + gap + 1);
+          ys.add(top - h - gap - 1);
+          ys.add(bottom + h + gap + 1);
         }
         let score = Infinity;
         for (const cx of xs)
           for (const cy of ys) {
             if (cx < w + 6 || cx > W - w - 6 || cy < h + 6 || cy > H - floor - 4 - h) continue;
-            const a = [cx - w - 4, cy - h - 4, cx + w + 4, cy + h + 4];
+            const a = [cx - w - gap, cy - h - gap, cx + w + gap, cy + h + gap];
             const pen = Math.hypot(cx - x, cy - y) + ((cx - x) * dx < 0 ? 20 : 0) + ((cy - y) * dy < 0 ? 20 : 0);
             if (pen >= score || mask.some((b) => overlap(a, b) > 0)) continue;
             best = { cx, cy, a };
             score = pen;
           }
       }
+      // 当前面几个标签占满默认留白，按实测字宽重新排一次；不改坐标、字号和点击区。
+      if (best.collision && gap === 4) return paint(true);
       const ax = best.cx - x,
         ay = best.cy - y;
       tag.style.left = ax + "px";
@@ -817,7 +823,9 @@
       });
     });
     for (const el of [box, canvas, source, zoomControl, resetControl]) resize.observe(el);
-  } else window.addEventListener("resize", fitControls);
+  }
+  // 横竖屏、窄窗切换时在首帧同步标签，容器内部变化仍由观察器兜底。
+  window.addEventListener("resize", fitControls);
   small.addEventListener?.("change", fitControls);
   document.fonts?.ready.then(fitControls);
 })();

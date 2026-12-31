@@ -45,6 +45,20 @@ async function geometry(page, scope, label) {
   assert.deepEqual(result.issues, [], label);
 }
 
+async function pinTargets(root, label) {
+  const misses = await root.locator(".locator-viewport").evaluate(view => {
+    view.scrollIntoView({ block: "center", behavior: "instant" });
+    const targets = [...view.querySelectorAll(".locator-spot,.locator-tag")];
+    const missed = targets.filter(button => {
+      const box = button.getBoundingClientRect();
+      const target = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      return !box.width || !box.height || !button.parentElement.contains(target);
+    });
+    return { count: targets.length, ids: missed.map(b => b.parentElement.dataset.store + " " + b.className) };
+  });
+  assert.deepEqual(misses, { count: 16, ids: [] }, label + " 每个点位及标签中心必须命中本店");
+}
+
 async function run(browser, engine, phone, lang) {
   const id = engine + " " + lang + (phone ? " 手机" : " 电脑");
   const width = phone ? 390 : 1440;
@@ -145,6 +159,18 @@ async function run(browser, engine, phone, lang) {
       for (const w of phone ? [320, 360, 390, 430] : [768, 1024, 1280, 1440]) {
         await page.setViewportSize({ width: w, height: phone ? 844 : 920 });
         await geometry(page, scope, id + " " + views[scope] + " " + w);
+        if (phone && scope) await pinTargets(root, id + " " + w);
+      }
+      // Linux 与 macOS 的系统字宽不同。复现第八家店加入后蕲春、顺昌相撞的宽度，
+      // 同时保留上方原站字体、全部语种和下方逐店点击的验收。
+      if (phone && scope && lang === "en") {
+        const font = await page.addStyleTag({ content: "#store-network *{font-family:Arial,sans-serif!important}" });
+        for (const w of [320, 359, 360, 361, 375]) {
+          await page.setViewportSize({ width: w, height: 844 });
+          await geometry(page, scope, id + " cn Arial " + w);
+          await pinTargets(root, id + " Arial " + w);
+        }
+        await font.evaluate(el => el.remove());
       }
       await page.setViewportSize({ width, height: phone ? 844 : 920 });
       for (const [i, row] of rows.entries()) {
