@@ -28,7 +28,17 @@ async function checkPages(p, lang) {
     });
   };
   const first=await current();
-  assert(first.includes(0)&&first.includes(1),lang+"：窄屏首组须完整显示前两个栏目");
+  // 新增的超窄外屏中，系统阿语字体可能更宽。能放下两项就不能只显示一项。
+  const pairFits=p.viewportSize().width>=320 || await rail.evaluate(row=>{
+    const range=document.createRange();
+    const width=Array.from(row.children).slice(0,2).reduce((sum,a)=>{
+      range.selectNodeContents(a);
+      return sum+Math.max(44,Math.ceil(range.getBoundingClientRect().width)+4);
+    },0);
+    return width<=row.getBoundingClientRect().width;
+  });
+  assert(first.includes(0),lang+"：首项必须完整可点");
+  if(pairFits)assert(first.includes(1),lang+"：窄屏首组须完整显示前两个栏目");
   // 宽度含小数，向前向后逐页累加像素会把末端栏目切掉。
   for(const forward of [true,false]){
     const button=p.locator(".chapter-shift-"+(forward!==(lang==="ar")?"right":"left"));
@@ -68,7 +78,16 @@ async function check(b,lang,mode,baseline) {
       const links=p.locator(".phone-chapters a");
       assert.equal(await links.count(),5);
       await p.evaluate(()=>document.fonts.ready);
-      if(lang!=="zh")await checkPages(p,lang);
+      if(lang==="ar"){
+        // 320px 以下导航边距会收窄；左键必须避开 WebKit 的原生浮动滚动条。
+        for(const width of [280,300,318,319,320]){
+          await p.setViewportSize({width,height:568});
+          await waitForStableTarget(p.locator(".phone-chapters"),"阿语外屏 "+width);
+          const left=await p.locator(".chapter-shift-left").boundingBox();
+          assert(left && left.x>=17 && left.width>=24,"阿语 "+width+"px 左键进入根滚动条触控区");
+          await checkPages(p,lang);
+        }
+      }else if(lang!=="zh")await checkPages(p,lang);
       // WebKit 在部分系统默认跳过链接，Chromium 必须真实按键前进与后退。
       const keyboard=b.browserType()===chromium;
       for(const [step,i] of [0,1,2,3,4,3,2,1,0].entries()){

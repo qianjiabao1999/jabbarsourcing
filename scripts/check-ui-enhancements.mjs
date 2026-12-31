@@ -7,7 +7,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const CSS_VERSION = "apple-230";
+const CSS_VERSION = "apple-231";
 const UI_VERSION = "ui-20261229a";
 const ORDER_VERSION = "order-20261231b";
 const CONTAINER_VERSION = "container-20261228a";

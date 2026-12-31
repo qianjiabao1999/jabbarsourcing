@@ -14194,6 +14194,8 @@ main > #team .section-heading h2 {
     --chapter-step: 24px;
     width: calc(100% + 10px); margin-inline: -5px; padding-inline: 0;
   }
+  /* WebKit 的 RTL 浮动滚动条会截走左侧 16px 内的触控。只让出左缘，报价仍在原右列。 */
+  html[dir="rtl"] body.home-page header.site-nav .phone-desk-strip[data-scroll-controls] { padding-left: 11px; }
   html:not(:lang(zh)) .phone-desk-strip[data-scroll-controls] .phone-chapters a {
     padding-inline: 2px;
   }
@@ -14205,6 +14207,11 @@ main > #team .section-heading h2 {
 }
 @media (max-width: 364px) {
   html:not(:lang(zh)) .phone-desk-strip[data-scroll-controls] .phone-chapters a { font-size: 13px; }
+}
+/* 窄外屏保留报价文字原有宽度，收回两侧各 7px 给较宽的阿语字体和放大后的栏目。 */
+@media (max-width: 339px) {
+  html[dir="rtl"] .phone-desk-strip .phone-quote { padding-inline: 12px; max-width: calc(42vw - 14px); }
+  html[dir="rtl"] .phone-desk-strip .phone-quote::after { width: 4px; height: 4px; inset-inline-end: 3px; }
 }
 /* 短触屏横放后只用一行；阿语仍按本语方向阅读，报价保留在物理右侧。 */
 @media (min-width: 768px) and (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
@@ -15173,6 +15180,7 @@ main > #team .section-heading h2 {
 /* 可折叠触屏：连续内屏按可用空间布局；双屏按浏览器报告的边界分栏。 */
 @media (max-width: 319px) {
   body.home-page header.site-nav { padding-inline: 5px !important; column-gap: 4px !important; }
+  html[dir="rtl"] body.home-page header.site-nav .phone-desk-strip[data-scroll-controls] { padding-left: 16px; }
   body.home-page header.site-nav .site-nav-tool-pill::before { display: none !important; }
   .inquiry-page-compact .inquiry-panel { padding-inline: 8px !important; }
   .calculator-view .calculator-panel, .calculator-view .calculator-results { padding-inline: 10px; }

@@ -192,7 +192,27 @@ async function test(b, l) {
       await tag.tap();
       await p.locator(".locator-viewport").evaluate(el => el.scrollIntoView({block:"center", behavior:"instant"}));
       await waitForStableTarget(tag, "离开前的蕲春");
-      await p.locator('.phone-chapters a[href="#contact"]').tap();
+      // 折回后横栏可能仍停在评价页。通过真实翻页键找联系，避免点屏外链接时自动横滚。
+      const contact = rail.locator('a[href="#contact"]');
+      const nextPage = p.locator(l === "ar" ? ".chapter-shift-left" : ".chapter-shift-right");
+      const inView = () => contact.evaluate(a => {
+        const r = a.getBoundingClientRect(), b = a.parentElement.getBoundingClientRect();
+        return r.left >= b.left - 1 && r.right <= b.right + 1 && r.width > 0 &&
+          a.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+      });
+      const mapY = await p.evaluate(() => scrollY);
+      await waitForStableTarget(rail, "查看地图时的章节栏");
+      for (let i = 0; i < 4 && !await inView(); i++) {
+        assert.equal(await nextPage.getAttribute("aria-disabled"), "false", l+" 联系尚未露出却无法翻页");
+        const before = await rail.evaluate(el => el.scrollLeft);
+        await nextPage.tap();
+        await waitForStableTarget(rail, "翻到联系");
+        const after = await rail.evaluate(el => el.scrollLeft);
+        assert(l === "ar" ? after < before : after > before, l+" 触摸箭头未向联系方向翻页");
+        assert(Math.abs(await p.evaluate(() => scrollY) - mapY) <= 1, l+" 翻页不能移动地图");
+      }
+      assert(await inView(), l+" 联系必须完整显示且能命中");
+      await contact.tap();
       await p.waitForURL(home+"#contact");
       await p.setViewportSize(book);
       await waitForStableTarget(p.locator("#contact"), "展开联系区");
