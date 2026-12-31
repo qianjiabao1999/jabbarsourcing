@@ -216,7 +216,8 @@ export function setupQuote(read,graphics,source,saveScope,version,revision,picke
  function keepFieldVisible(){
   const field=document.activeElement;
   if(!dialog.open||!dialog.contains(field)||!field.matches('input,.pick-alert .warn,.cart-product,.cart-remove'))return;
-  const pane=field.closest('.list-scroll,#cart-body')||field.closest('#quote-scope');
+  const pane=getComputedStyle(scroller).overflowY==='visible'?dialog:
+   field.closest('.list-scroll,#cart-body')||field.closest('#quote-scope');
   if(!pane||!field.getClientRects().length)return;
   const target=field.type==='radio'?field.closest('label'):field;
   const box=pane.getBoundingClientRect(),r=target.getBoundingClientRect();
@@ -406,7 +407,7 @@ export function setupQuote(read,graphics,source,saveScope,version,revision,picke
   dialog.showModal();
   expand();
   if(restore)(warning.hidden?only:warning).focus({preventScroll:true});
-  list.scrollTop=scroll;note.scrollTop=0;
+  dialog.scrollTop=0;list.scrollTop=scroll;note.scrollTop=0;
   if(target){
    if(only.checked){
     if(!confirm(uiText.pickScope))return;
@@ -429,7 +430,7 @@ export function setupQuote(read,graphics,source,saveScope,version,revision,picke
   const picks=picker.text();
   try{await navigator.clipboard.writeText(note.value+picks);msg.textContent=uiText.quoteCopied}
   catch{
-   if(picks){
+   if(picks||!note.getClientRects().length){
     $('read-quote').click();
     const range=document.createRange();range.selectNodeContents($('reading-content'));
     const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);

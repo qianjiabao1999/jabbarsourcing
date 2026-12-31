@@ -73,9 +73,9 @@ export function recovery(get,accept,notify,fail,forgetCart){
  const status=()=>display(!db?uiText.draftError:!toggle.checked?uiText.draftPaused:active?uiText.draftReady:uiText.drafts);
  const hide=()=>{panel.hidden=true;previous=null};
  const error=()=>display(uiText.draftError);
- function reset(){
+ function reset(keepLatestUndo=false){
   savedNotice();
-  forgetCart?.();
+  forgetCart?.(keepLatestUndo);
   seq++;generation++;active=assets=last=revision=activeImage=null;committed=fork=false;
   try{sessionStorage.removeItem(marker);sessionStorage.removeItem(copyMarker)}catch{}
   status();
@@ -129,6 +129,7 @@ export function recovery(get,accept,notify,fail,forgetCart){
  async function remove(id){
   await db.remove(id);
   if(id===active)reset();
+  else if(!toggle.checked)forgetCart?.();
   if(id===previous)hide();
   try{localStorage.setItem(deleted,id);localStorage.removeItem(deleted)}catch{}
  }
@@ -147,7 +148,10 @@ export function recovery(get,accept,notify,fail,forgetCart){
    const project=await readProject(data,meshes);
    // 导入外部 JSON 不经过此处，不能指定生成记录或伪造已导出批次。
    const tag=row.area===project.model.area&&row.count===project.model.info.count?row.exportTag:null;
-   if(!accept(project,auto,tag))return;
+   // 重读图纸会重建画布。只有本机记录、修订号和版号都没有变化时才保留原场景。
+   const unchanged=!auto&&committed&&id===active&&revisionOf(row)===revision&&!!tag&&tag===get().exportTag;
+   if(!accept(project,auto,tag,unchanged))return;
+   if(unchanged){manager.close();hide();savedNotice(uiText.draftRestored);return}
    seq++;generation++;
    fork=auto?sessionStorage.getItem(copyMarker)===id||!!window.opener:id!==active||fork;
    revision=revisionOf(row);
@@ -158,7 +162,10 @@ export function recovery(get,accept,notify,fail,forgetCart){
     sessionStorage.setItem(marker,id);
     if(fork)sessionStorage.setItem(copyMarker,id);
     else sessionStorage.removeItem(copyMarker);
-   }else reset();
+   }else{
+    // 暂停保存时的手动开稿仍可立即撤销；不续接草稿、版号或选品的存储引用。
+    reset(!auto);
+   }
    status();savedNotice(uiText.draftRestored);
   }catch{
    manager.close();error();fail(uiText.draftError);
@@ -212,7 +219,7 @@ export function recovery(get,accept,notify,fail,forgetCart){
     const pending=!committed;
     reset();display(uiText.draftDeleted);notify(uiText.draftDeleted);
     if(pending)save();
-   }
+   }else if(!toggle.checked)forgetCart?.();
    if(manager.open)list();
   }
  });

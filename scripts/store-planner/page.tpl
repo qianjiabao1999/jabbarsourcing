@@ -176,13 +176,15 @@
     <label>{{t.area}} <span class="input-unit"><input id="area" type="text" inputmode="decimal" required value="120" aria-describedby="area-basis area-info"><span>m²</span></span></label>
     <label>{{t.theme}}<select id="theme"></select></label>
    </div>
-   <div id="area-basis" dir="auto">{{t.areaRange}}</div>
    <div id="area-info" aria-live="polite"></div>
    <p id="area-change" class="warn" role="status" hidden></p>
+   <div id="area-actions" role="group" aria-label="{{t.area}}" hidden>
+    <button id="apply-area" class="main" hidden>{{t.applyArea}}</button>
+    <button id="restore-area" class="quiet" hidden>{{t.restoreArea}}</button>
+   </div>
+   <div id="area-basis" dir="auto">{{t.areaRange}}</div>
    <button id="reset-scale" class="action" hidden>{{t.resetScale}}</button>
    <button id="restore-initial" class="bare" hidden></button>
-   <button id="apply-area" class="main" hidden>{{t.applyArea}}</button>
-   <button id="restore-area" class="quiet" hidden>{{t.restoreArea}}</button>
    <label>{{t.series}}<select id="series">
     <option value="real">{{t.mixed}}</option>
     <option value="center">{{t.center}}</option>

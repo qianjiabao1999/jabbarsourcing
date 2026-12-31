@@ -220,7 +220,6 @@ button.film-recording{background:#9a3b2a}
  #gap{grid-column:2;grid-row:4;margin-top:-5px}.scale{grid-column:2;grid-row:4;align-self:end}
  #calibrate{grid-template-columns:95px minmax(0,1fr)}
  .switches{justify-content:start;gap:32px}
- #area-info{order:3}
  .inventory{gap:10px}
  .inventory-title h2{font-size:17px}
  #categories{column-gap:12px}
@@ -262,7 +261,6 @@ button.film-recording{background:#9a3b2a}
  #tools3d,.planbox .control{bottom:8px;right:8px}
  aside{display:flex;gap:11px;padding:10px 15px 15px}
  #calibrate{grid-template-columns:34% 1fr}
- #area-info{order:initial}
  .switches{justify-content:space-between}
  .inventory{display:grid;grid-template-columns:1fr auto;margin-top:12px;gap:8px 0}
  .inventory-title{display:flex;gap:8px}
@@ -671,12 +669,11 @@ noscript{display:block;padding:16px}
  .inventory-actions .main{width:100%}
  #quote-summary{max-height:34dvh}
 }
-#restore-area{grid-column:1/-1;color:var(--brand-teal);min-height:44px;white-space:normal;text-align:start;text-decoration:underline}
+#area-actions{display:flex;flex-wrap:wrap;gap:6px;grid-column:1/-1}
+#area-actions button{flex:1 1 auto;min-width:0;max-width:100%;min-height:46px;padding:8px 11px;white-space:normal;line-height:1.3;overflow-wrap:anywhere}
+#restore-area{color:var(--brand-teal);text-align:center;text-decoration:underline}
 #quote-manual{display:flex;align-items:center;justify-content:center;min-height:48px;text-align:center;white-space:normal;line-height:1.4}
 .input-unit{gap:6px}
-@media(min-width:601px) and (max-width:860px){
- #restore-area{order:3}
-}
 @media(max-width:860px) and (min-height:530px){
  .edit-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;align-content:start}
  .edit-grid .blueprint{grid-column:1/-1;grid-row:2}
@@ -840,7 +837,7 @@ body.wide .placement-row{display:none}
  .position-form label{font-size:14px;margin:0}
 }
 /* 未应用的面积和未能打开的方案不能静默进入报价。 */
-#apply-area{grid-column:1/-1;order:3;width:100%}
+.workspace aside #area-change{grid-column:1/-1}
 .plan-notice{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;background:#fff6e5;border:1px solid #ecd2a1;color:#713a12;padding:10px 14px;border-radius:14px;margin-bottom:14px;overflow-wrap:anywhere}
 .plan-notice>div{flex:1 1 330px}
 #return-design.editing{background:#eff9f6;border-color:#b8ded6;color:#154d48}
@@ -1076,7 +1073,7 @@ body.wide .placement-row{display:flex}
 #quick-panel[open]{display:flex;flex-direction:column;gap:10px}
 #quick-panel .modal-title{margin:0;flex:none}
 #quick-fields{display:grid;gap:12px;overflow:auto;overscroll-behavior:contain;padding:3px}
-#quick-fields :is(#apply-area,#restore-area,#area-info){order:0;margin:0}
+#quick-fields #area-info{margin:0}
 #quick-panel>button{flex:none;min-height:48px;line-height:1.35;white-space:normal}
 #glass-policy,#sill-box{grid-column:1/-1;min-width:0}
 #locate-block,#crop.suggested[aria-pressed="false"]{background:#fff4df;color:#79380d;border:1px solid #eac897;border-radius:9px;min-height:44px;padding:6px 10px;white-space:normal}
@@ -2044,6 +2041,24 @@ body.wide .placement-row{display:flex}
    top:var(--next-leaf);bottom:0;max-height:calc(var(--lower-room) - 12px) !important;
    padding-block:10px;
  }
+ /* 半屏只留一层滚动；标题、范围、隐私说明不能把选品列表压成 0 高。 */
+ #quote-review[open]:not(.quote-wide){
+   display:block;overflow:auto;scroll-padding-block:8px;padding:8px 12px;
+ }
+ #quote-review:not(.quote-wide) .list-scroll{overflow:visible;padding:0}
+ #quote-review:not(.quote-wide) #quote-privacy{overflow:visible;max-height:none;line-height:1.3}
+ #quote-review:not(.quote-wide) .modal-title{margin-bottom:6px;gap:6px}
+ #quote-review:not(.quote-wide) h2{font-size:18px;line-height:1.2}
+ #quote-review:not(.quote-wide) #read-quote{
+   display:inline-flex;min-height:44px;max-width:42%;font-size:14px;
+   white-space:normal;line-height:1.2;padding:5px 8px;
+ }
+ #quote-review:not(.quote-wide) #quote-summary{display:none}
+ #quote-review:not(.quote-wide) #quote-overview{margin-bottom:6px;line-height:1.3}
+ #quote-review:not(.quote-wide) #quote-options label{min-height:46px;padding:6px;line-height:1.2}
+ #quote-review:not(.quote-wide) #quote-picks{padding-inline:8px}
+ #quote-review:not(.quote-wide) .quote-actions{gap:6px;margin-top:8px}
+ #quote-review:not(.quote-wide) .quote-actions button{padding:6px;line-height:1.2;font-size:16px}
  #edit[open],#quote-review.quote-wide[open]{
    inset:0;width:calc(100% - 16px);height:calc(100dvh - 12px);
    max-height:calc(100dvh - 12px) !important;padding:8px 12px;

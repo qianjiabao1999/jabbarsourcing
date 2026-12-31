@@ -5,6 +5,7 @@ import { stockCases } from './qa-store-stock.mjs';
 import { plannerUpgrades, multiTabDrafts } from './qa-store-upgrades.mjs';
 import { quoteEntrances, repeatedQuotes, adjustJourney } from './qa-store-editor.mjs';
 import { quoteHandoff, openingCases, geometryCases, cropCase, rackCases, selectionCases } from './qa-store-journey.mjs';
+import { plannerCart, foldedCart, areaActions } from './qa-store-cart.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 const base=new URL(process.env.BASE_URL||'http://127.0.0.1:4173').origin;
@@ -187,6 +188,9 @@ try{
  const sizes=[];
  if(group!=='desktop'){
   await selectionCases(browser,base);
+  await plannerCart(browser,base);
+  await foldedCart(browser,base);
+  await areaActions(browser,base);
   await geometryCases(browser);
   sizes.push([390,844]);
  }

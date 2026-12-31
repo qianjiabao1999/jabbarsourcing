@@ -82,7 +82,7 @@ export function quotePicks(language){
  const cartKey='jabbar.planner.cart.v1';
  const forget=()=>{try{sessionStorage.removeItem(cartKey)}catch{}};
  let context;
- function resume(read){
+ function resume(read,seed){
   context=read;
   const {tag,enabled,edit}=read();
   // 切语途中若丢失草稿或退出了询价回改，已领取的一次性记录也不得跨方案沿用。
@@ -94,6 +94,10 @@ export function quotePicks(language){
    if(stored?.edition===tag&&stored.edit===edit&&age>=0&&age<30*60000)carried=readBasket(stored);
    if(!carried)forget();
   }catch{forget()}
+  // 在首次改图之前就关联同版回改选品，以便提示和撤销；不能在其他方案里重新播种。
+  if(!carried&&edit&&seed?.edition===tag&&Array.isArray(seed.picks)&&seed.picks.length){
+   carried={edition:tag,picks:seed.picks.slice(0,9).filter(validPick),unmatched:[]};
+  }
  }
  let attempt=0;
  function remember(fromPicker=false){
@@ -123,7 +127,7 @@ export function quotePicks(language){
   const state=basket();
   const copy=items=>items.filter(validPick).map(v=>{
    const n=qty(v.quantity);
-   return {key:v.key,racks:v.racks,quantity:/^[1-9]\d{0,5}$/.test(n)?n:'',waiting:v.waiting===true};
+   return {key:v.key,racks:v.racks.slice(),quantity:/^[1-9]\d{0,5}$/.test(n)?n:'',waiting:v.waiting===true};
   });
   return {edition:tag,time:Date.now(),picks:copy(state.picks),unmatched:copy(state.unmatched),
    needsReview:!!(needsReview||state.needsReview||state.unmatched.length||state.picks.length&&(edition||state.edition)!==tag)};
@@ -137,6 +141,28 @@ export function quotePicks(language){
   forget();
   carried=null;selected.clear();edition=null;needsReview=false;unmatched=[];
   choices.replaceChildren();options=[];panel.open=false;draw();
+ }
+ // 撤销快照与模型配对，仅在本页内存中存活；不写入工程、草稿或导出。
+ function checkpoint(){
+  const current=context?.();
+  return current?{...snapshot(current.tag),edit:current.edit}:null;
+ }
+ function availableRecord(record){
+  const age=Date.now()-record?.time;
+  return record&&record.edit===context?.().edit&&age>=0&&age<30*60000?record:null;
+ }
+ function replacesPicks(record){
+  const before=availableRecord(record),now=checkpoint();
+  return pending().length&&(!before||JSON.stringify([before.picks,before.unmatched])!==JSON.stringify([now.picks,now.unmatched]));
+ }
+ function restore(record){
+  reset();
+  const current=context?.(),prior=availableRecord(record);
+  if(!current)return;
+  // 仅从撤销栈恢复相同布局。换店时即使处于旧询价回改也不再沿用原柜号。
+  if(prior)carried={...prior,edition:current.tag};
+  else if(current.edit)carried=snapshot(current.tag);
+  remember();
  }
  function previewRow(x){
   const line=make('div',null,'cart-row'),name=make('button',null,'cart-product'),amount=make('bdi');
@@ -376,8 +402,9 @@ export function quotePicks(language){
   const initial=!edition;
   limit=Math.min(9,Math.max(0,Number.isInteger(seed?.limit)?seed.limit:9));
   retained=Number.isSafeInteger(seed?.retained)&&seed.retained>0&&seed.retained<=(9-limit)*999999?seed.retained:undefined;
-  const state=initial&&!carried&&Array.isArray(seed?.picks)?{edition:seed.edition,picks:seed.picks.slice(0,9),unmatched:[]}:basket();
-  if(initial&&carried)needsReview=!!carried.needsReview||tag!==carried.edition;
+  const state=basket();
+  // 空选品的回改方案可能仅调整装修风格；有商品时才在下方核对版号和柜号。
+  if(initial&&carried)needsReview=!!carried.needsReview;
   carried=null;
   unmatched=[];
   const available=new Map(rows.map(row=>[keyOf(row.item.id),row.racks]));
@@ -424,5 +451,5 @@ export function quotePicks(language){
   const lines=value().map(v=>t[v.key]+' · '+(selected.get(v.key)?.waiting?t.pickWaiting:racksText(v.racks))+' · '+t.pickQuantity+': '+(v.quantity||'—'));
   return lines.length?'\n\n'+lines.join('\n'):'';
  }
- return {start,advice:()=>!!intent,focusRack,transferQuantity,resume,remember,forget,scope(v){only=v;draw()},valid,value,text,pending,carry,reset,lock(v){panel.inert=preview.inert=v}};
+ return {start,advice:()=>!!intent,focusRack,transferQuantity,resume,remember,forget,scope(v){only=v;draw()},valid,value,text,pending,carry,reset,checkpoint,replacesPicks,restore,lock(v){panel.inert=preview.inert=v}};
 }
