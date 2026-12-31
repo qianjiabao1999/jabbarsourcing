@@ -246,19 +246,44 @@ shortPanel.addEventListener('change',()=>{
   if(r.top<box.top+4||r.bottom>box.bottom-4)field.scrollIntoView({block:'center',behavior:'instant'});
  });
 });
-// WebKit 转屏会按旧滚动锚点重排。只在漫游画面可见时归位，避免抢走表单焦点或滚动。
+// WebKit 转屏可能沿用旧滚动位置。只保持已贴顶的工作区，不把正在读清单的人拉回画布。
 const shortWide=matchMedia('(orientation:landscape) and (max-height:540px)');
-let turning=0;
+const touchLayout=matchMedia('(pointer:coarse)');
+let turning=0,previewWidth=innerWidth,atToolbar=false;
+function trackToolbar(){
+ if(!turning&&touchLayout.matches&&previewWidth===innerWidth)
+  atToolbar=Math.abs($('preview').getBoundingClientRect().top)<=16;
+}
+function cancelTurn(){
+ cancelAnimationFrame(turning);
+ turning=0;
+}
+function alignPreview(){
+ cancelTurn();
+ const mode=state.mode;
+ turning=requestAnimationFrame(()=>{
+  turning=requestAnimationFrame(()=>{
+   turning=0;
+   if(state.mode!==mode||document.body.classList.contains('wide')||
+      document.querySelector('dialog[open],input:focus,textarea:focus,select:focus'))return;
+   $('preview').scrollIntoView({block:'start',behavior:'instant'});
+   resize();
+   trackToolbar();
+  });
+ });
+}
+window.addEventListener('scroll',trackToolbar,{passive:true});
+for(const event of ['touchstart','pointerdown','wheel','keydown'])
+ window.addEventListener(event,cancelTurn,{passive:true,capture:true});
+window.addEventListener('resize',()=>{
+ if(previewWidth===innerWidth)return;
+ previewWidth=innerWidth;
+ if(touchLayout.matches&&atToolbar&&!shortWide.matches&&!document.querySelector('dialog[open]'))alignPreview();
+});
 shortWide.addEventListener('change',()=>{
  const visible=stage.getBoundingClientRect();
  if(state.mode!=='inside'||visible.bottom<=0||visible.top>=innerHeight||document.querySelector('dialog[open]'))return;
- const id=++turning;
- requestAnimationFrame(()=>requestAnimationFrame(()=>{
-  if(id!==turning||state.mode!=='inside'||document.body.classList.contains('wide')||
-     document.querySelector('dialog[open],input:focus,textarea:focus,select:focus'))return;
-  $('preview').scrollIntoView({block:'start',behavior:'instant'});
-  resize();
- }));
+ alignPreview();
 });
 moveRackTools();
 for(const k of ['theme','edit-theme'])THEMES.forEach((t,i)=>$(k).add(new Option(t.name,i)));

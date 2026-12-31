@@ -6,7 +6,7 @@
 (function (scope) {
   "use strict";
 
-  var VERSION = "order-20261228c";
+  var VERSION = "order-20261229a";
   var MAX_ROWS = 10000;
   var MAX_COLUMNS = 100;
   var XLSX_URL = "/assets/vendor/xlsx.full.min.js?v=0.20.3";
@@ -736,30 +736,59 @@
       var notes = indices("stockNotes");
       return { kind:valid ? (fixtures.length ? "fixtures" : "goods") : "ambiguous", row:i,
         fixtureSize:valid ? sizes[0] : null,
+        noteChoices:valid && notes.length > 1 ? notes : [],
         notes:valid && notes.length === 1 ? notes[0] : null, mapping:valid ? mapping : {} };
     }
     return known ? {kind:"ambiguous",row:3,mapping:{}} : null;
   }
 
+  // 字母前缀、分隔符和前导零均可能区分货号。掩码、缩放及超出 Excel 数值精度的货号须回查原表。
+  function displaySku(value, display, badFormat, format) {
+    if (typeof value !== "number") return textValue(value);
+    if (badFormat || !Number.isSafeInteger(value) || Math.abs(value) >= 1e15) return null;
+    if (format && format !== "General") {
+      // 引号内的数字可能恰好等于原值；只包含固定文字、缩放和科学计数的掩码不能证明货号无损。
+      var parts = format.replace(/"[^"]*"|\\.|\[[^\]]*\]/g,"").split(";");
+      var mask = parts[value === 0 ? 2 : value < 0 ? 1 : 0] ?? parts[0];
+      if (!/[0#?]/.test(mask) || /[0#?],+(?![0#?])|e[+-]?0/i.test(mask)) return null;
+    }
+    if (display == null) return textValue(value);
+    var shown = textValue(display);
+    return nativeDigits(shown).replace(/\D/g,"").includes(String(Math.abs(value))) ? shown : null;
+  }
+
   // 本站备货表按整件、整节采购；通用订单仍按原单位解析，不执行表内公式。
-  function stockCell(cell, raw, address, badFormat) {
+  function stockCell(cell, raw, address, badFormat, stockKind) {
     var kind = "", value = null;
     if (cell?.t === "e") kind = "error";
     else if (cell?.f && (cell.t === "z" || cell.v == null || isBlank(raw))) kind = "uncalculated";
     else if (!isBlank(raw)) {
       // Excel 的货币格式可保留数值 10，但显示 $10.00；绝不按件数处理或做汇率换算。
       var format = String(cell?.z || "").replace(/\[\$-[\da-f]+\]/gi, "");
-      var display = textValue(cell?.w || raw);
-      var unit = normalize(countSuffix(display)).replace(/\.$/,"");
+      var display = textValue(cell?.w ?? raw);
+      var suffix = countSuffix(display), unit = normalize(suffix).replace(/\.$/,"");
       if (detectCurrency(format,"format") || detectCurrency(display,"format") ||
           /^(?:руб(?:ль|ля|лей)?|р|долл|tl|lira|yu[aá]n|ريال|درهم|د\.?\s?ا[\u0654\u0655]?|ر\.?\s?س)$/iu.test(unit)) {
         return {address:address,kind:"currency",quantity:null,raw:display.slice(0,64)};
       }
       // 自定义格式可把原始数字 50 显示为 50 箱、50 kg。核对单位，不从显示字符串重算数量。
-      if (typeof raw === "number" && unit && !/^(?:件|节|節|个|個|只|套|pcs?|pieces?|units?|items?|ea|fixtures?|uds?|piezas?|unidades?|قطعة|قطع|وحدة رفوف|meubles|un|moveis|шт|штук[аи]?|секц|stk|stuck|regale|pz|pezz[io]|scaffali|adet|raf)$/u.test(unit)) {
-        return {address:address,kind:"stockUnit",quantity:null,raw:display.slice(0,64)};
+      if (unit && !badFormat && (typeof raw === "number" || /\d/.test(nativeDigits(display)))) {
+        var allowed = stockKind === "fixtures"
+          ? /^(?:节|節|fixtures?|muebles|وحدة رفوف|meubles|moveis|секц|regale|scaffali|raf)$/u
+          : /^(?:件|个|個|只|pcs?|pieces?|units?|items?|ea|uds?|piezas?|unidades?|قطعة|قطع|un|шт|штук[аи]?|stk|stuck|pz|pezz[io]|adet)$/u;
+        if (!allowed.test(unit)) return {address:address,kind:"stockUnit",quantity:null,raw:display.slice(0,64)};
       }
-      var parsed = packingDetails(raw, false);
+      if (typeof raw === "number" && !badFormat && format && format !== "General") {
+        if (cell.w == null) return {address:address,kind:"stockScale",quantity:null,raw:format.slice(0,40) + " · " + raw};
+        // 例如 0,"件" 把 10000 显示为 10 件。两个数都不能替用户选定。
+        var shown = nativeDigits(display).slice(0,display.length - suffix.length).trim().replace(/٬/g,",").replace(/٫/g,".");
+        if (raw === 0 && /^[-—–]?$/.test(shown)) shown = "0";
+        if (Number.isSafeInteger(raw) && (!/^[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d*)?(?:e[+-]?\d+)?$/i.test(shown) ||
+            Number(shown.replace(/,/g,"")) !== raw)) {
+          return {address:address,kind:"stockScale",quantity:null,raw:display.slice(0,40) + " ≠ " + raw};
+        }
+      }
+      var parsed = numericDetails(raw, true);
       value = parsed.value;
       if (badFormat || parsed.ambiguous || !Number.isSafeInteger(value) || value < 0 || value > 999999 ||
           !Number.isSafeInteger(parsed.value) || parsed.value !== value) kind = "integer";
@@ -885,7 +914,20 @@
     return rowEntry.currencies && rowEntry.currencies[mapping[key]];
   }
 
-  function buildTable(sheet, XLSX) {
+  function stockNotePreview(value) {
+    var text = textValue(value).replace(/[\s\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+/g," ");
+    if (text.length <= 32) return text;
+    // 样例按字形截断，旧浏览器退回按 Unicode 码点；原备注不经过此函数。
+    var glyphs = typeof Intl.Segmenter === "function" ? new Intl.Segmenter().segment(text) : text;
+    var prefix = [];
+    for (var part of glyphs) {
+      if (prefix.length === 32) return prefix.slice(0,31).join("") + "…";
+      prefix.push(part.segment ?? part);
+    }
+    return text;
+  }
+
+  function buildTable(sheet, XLSX, noteColumn, digest) {
     if (!sheet || !sheet["!ref"]) return { headerRow: 0, headers: [], rows: [], truncatedRows: false, truncatedColumns: false };
     var decoded = XLSX.utils.decode_range(sheet["!ref"]);
     var contentBounds = worksheetContentBounds(sheet, XLSX);
@@ -905,6 +947,7 @@
     });
     if (!matrix.length) return { headerRow: 0, headers: [], rows: [], truncatedRows: false, truncatedColumns: false };
     var stock = stockSheet(matrix);
+    if (stock?.noteChoices?.includes(noteColumn)) stock.notes = noteColumn;
     var headerRow = stock ? stock.row : findHeaderRow(matrix);
     var headerValues = matrix[headerRow] || [];
     var ignoredImageColumns = {};
@@ -919,23 +962,28 @@
       }
     });
     var headers = [];
+    // 只在选择当前表时随原有的有界扫描取样。工作簿概览、切换备注列不重复做这项工作。
+    if (digest) digest.add(JSON.stringify([stock?.kind || "",range.s.r+headerRow,range.s.c,lastColumn]));
     for (var column = 0; column <= lastColumn; column += 1) {
+      if (digest) digest.cell(0,column,false,worksheetCell(sheet,XLSX,range.s.r+headerRow,range.s.c+column));
       if (!ignoredImageColumns[column]) headers.push({ index: column, column: columnName(column), label: textValue(headerValues[column]) || ("Column " + columnName(column)) });
     }
     var reservedCells = [], stockSums = [0];
     var rows = matrix.slice(headerRow + 1, headerRow + 1 + MAX_ROWS).map(function (row, rowOffset) {
       var cells = (row || []).slice(0, lastColumn + 1);
       var sheetRowIndex = range.s.r + headerRow + rowOffset + 1;
+      var hidden = !!sheet["!rows"]?.[sheetRowIndex]?.hidden;
       var formulaColumns = {}, currencies = {}, percentages = {}, dates = {}, displays = {}, links = {};
       for (var formulaColumn = 0; formulaColumn <= lastColumn; formulaColumn += 1) {
         var formulaCell = worksheetCell(sheet, XLSX, sheetRowIndex, range.s.c + formulaColumn);
+        if (digest) digest.cell(rowOffset+1,formulaColumn,hidden,formulaCell);
         if (!ignoredImageColumns[formulaColumn] && !formulaCell?.f && typeof formulaCell?.l?.Target === "string") {
           links[formulaColumn] = formulaCell.l.Target.trim();
         }
         var currency = numericCurrency(formulaCell);
         if (currency) currencies[formulaColumn] = currency;
         if (formulaCell && formulaCell.t === "n") {
-          if (formulaCell.w && formulaCell.z && formulaCell.z !== "General") displays[formulaColumn] = formulaCell.w;
+          if (formulaCell.z && formulaCell.z !== "General") displays[formulaColumn] = formulaCell.w ?? "";
           if (/[%％٪‰]/.test(formulaCell.w || "")) percentages[formulaColumn] = true;
           if (formulaCell.z && formulaCell.z !== "General" && XLSX.SSF.is_date(formulaCell.z)) dates[formulaColumn] = true;
         }
@@ -944,13 +992,15 @@
       Object.keys(ignoredImageColumns).forEach(function (index) { cells[Number(index)] = null; });
       var purchase = stock?.mapping.qty;
       var order = purchase == null ? null : stockCell(worksheetCell(sheet, XLSX, sheetRowIndex, range.s.c + purchase),
-        cells[purchase],columnName(range.s.c + purchase) + (sheetRowIndex + 1),dates[purchase] || percentages[purchase]);
+        cells[purchase],columnName(range.s.c + purchase) + (sheetRowIndex + 1),dates[purchase] || percentages[purchase],stock.kind);
       // 排除预留区，旧表没有类型码，须按十语完整名称识别。不能仅按空货号排除端头和可购收银台。
       var spec = "";
       if (order) {
         var previousTotal = stockSums[rowOffset];
         stockSums.push(previousTotal);
-        var code = textValue(cells[stock.mapping.sku]);
+        var skuIndex = stock.mapping.sku;
+        var codeCell = skuIndex == null ? null : worksheetCell(sheet,XLSX,sheetRowIndex,range.s.c+skuIndex);
+        var code = displaySku(cells[skuIndex],displays[skuIndex],dates[skuIndex] || percentages[skuIndex],codeCell?.z);
         var title = textValue(cells[stock.mapping.product]);
         if (stock.kind === "fixtures" && (code === "RESERVED-CHECKOUT" || STOCK_LABELS.reserveTill.includes(title))) {
           if (order.kind || order.quantity > 0) reservedCells.push(order.address);
@@ -963,9 +1013,10 @@
             if (index == null) return;
             var cell = worksheetCell(sheet,XLSX,sheetRowIndex,range.s.c+index);
             var kind = cell?.t === "e" ? "error" : cell?.f && cell.v == null ? "uncalculated" : "";
+            if (!kind && index === skuIndex && code == null) kind = "skuFormat";
             if (!kind) return;
             problems.push({kind:kind,address:columnName(range.s.c+index)+(sheetRowIndex+1),
-              field:headers[index]?.label,raw:cell.w || (kind === "error" ? "#ERROR" : "")});
+              field:headers[index]?.label,raw:(cell.w || (kind === "error" ? "#ERROR" : textValue(cell.v))).slice(0,64)});
           });
           if (problems.length) order = {...problems[0],quantity:null,problems:problems};
         }
@@ -973,6 +1024,13 @@
         var identity = [code,title].filter(function (v) { return v && !/^[-/–—#\s]+$/.test(v); });
         var formula = formulaColumns[purchase];
         var labelled = identity.length && identity.every(stockSummaryLabel);
+        // 如“003 | 合计（件）”：既可能是自动编号，也可能是数字货号；即使数值吻合也要复核。
+        var numbered = identity.length === 2 && identity.some(stockSummaryLabel) &&
+          identity.some(function (v) { return /^(?:#|№|no\.?)?\s*\d+[.、)]?$/i.test(nativeDigits(v)); });
+        if (identity.length === 1) {
+          var serial = /^(?:#|№|no\.?)?\s*\d+[\s.、):：-]+(.+)$/i.exec(nativeDigits(identity[0]));
+          numbered = serial && stockSummaryLabel(serial[1]);
+        }
         // 非采购口径的合计不能视为商品，也不能因数字恰好一致而静默通过。
         var otherTotal = identity.length === 1 && /^(?:.*(?:合计|合計|总计|總計|小计|小計)\s*(?:金额|金額|箱|箱数|公斤|kg|元|usd|ctns?)|(?:grand |sub)?total (?:price|weight|volume|amount|cartons?|kg|usd|ctns?))$/.test(normalize(identity[0]));
         var aggregate = formula && isAggregateFormula(formula);
@@ -980,7 +1038,7 @@
           range.s.r + headerRow + 2, stockSums, order.quantity);
         if (labelled && !otherTotal && !order.kind && (formula ? matches :
             order.quantity === previousTotal || order.quantity == null)) return null;
-        if (!order.kind && (labelled || otherTotal || aggregate && (!identity.length || matches))) {
+        if (!order.kind && (labelled || numbered || otherTotal || aggregate && (!identity.length || matches))) {
           order = {kind:"possibleTotal",address:order.address,quantity:null,raw:textValue(cells[purchase])};
         }
         if (!identity.length && order.quantity > 0) order = {kind:"missingId",address:order.address,quantity:null};
@@ -1001,7 +1059,7 @@
       return {
         order: order,
         spec: spec,
-        hidden: !!(stock && sheet["!rows"]?.[sheetRowIndex]?.hidden),
+        hidden: !!stock && hidden,
         sourceRow: range.s.r + headerRow + rowOffset + 2,
         cells: cells,
         displays: displays,
@@ -1014,8 +1072,15 @@
     }).filter(function (entry) {
       return entry && (entry.order?.kind || entry.cells.some(function (cell) { return !isBlank(cell); }));
     });
+    // 同名备注只提供可见采购行中的短样例；用户选择前不带入任何一列，也不执行公式。
+    var noteColumns = (stock?.noteChoices || []).map(function (index) {
+      var row = rows.find(function (r) { return !r.hidden && r.order?.quantity > 0 &&
+        !r.formulaColumns[index] && !isBlank(r.cells[index]); });
+      return {index:index,column:columnName(range.s.c + index),label:headers[index].label,preview:row ? stockNotePreview(row.cells[index]) : ""};
+    });
     return {
       stock: stock,
+      noteColumns: noteColumns,
       reservedCells: reservedCells,
       headerRow: range.s.r + headerRow + 1,
       headers: headers,
@@ -1425,10 +1490,8 @@
       var product = textValue(valueAt(row, mapping, "product"));
       // 货号是标识符；只对这列保留 Excel 的补零等格式，避免影响数值计算。
       var skuValue = valueAt(row, mapping, "sku");
-      var skuDisplay = rowEntry.displays?.[mapping.sku];
-      var sku = textValue(skuDisplay && Number.isSafeInteger(skuValue) &&
-        !rowEntry.dates[mapping.sku] && !rowEntry.percentages[mapping.sku] &&
-        /0\d/.test(skuDisplay) && Number(skuDisplay.replace(/\D/g,"")) === skuValue ? skuDisplay : skuValue);
+      var sku = displaySku(skuValue,rowEntry.displays?.[mapping.sku],
+        rowEntry.dates?.[mapping.sku] || rowEntry.percentages?.[mapping.sku]) ?? textValue(skuValue);
       if (table.stock && sku === "—") sku = "";
       if (rowEntry.spec && (product || sku)) {
         // 阿语名称后直接跟数字和乘号会让宽高在浏览器中反向排列。
@@ -1957,6 +2020,16 @@
 
   function publicPayload(session, mapping, overrides) {
     var stock = session.table.stock;
+    var noteColumn = null;
+    if (stock?.noteChoices?.length) {
+      var choice = overrides.stockNoteColumn;
+      if (overrides.confirmedSheet === session.sheetName && (choice === -1 || stock.noteChoices.includes(choice))) noteColumn = choice;
+      // 只有实际换列才重新核对采购行及错误坐标。选“不带备注”或撤销选择须清空此前的备注。
+      if (stock.notes !== (noteColumn === -1 ? null : noteColumn)) {
+        session.table = buildTable(session.workbook.Sheets[session.sheetName],session.xlsx,noteColumn);
+        stock = session.table.stock;
+      }
+    }
     if (stock) mapping = Object.assign({}, stock.mapping);
     var table = session.table;
     var stockHidden = stock ? table.rows.filter(function (row) {
@@ -1988,6 +2061,7 @@
       table = Object.assign({},table,{rows:accepted});
     }
     var result = aggregate(table, mapping, overrides || {});
+    if (stock?.noteChoices?.length && noteColumn == null) result.pending.stockNotes = true;
     if (stockHidden.length && !["visible","all"].includes(overrides.stockVisibility)) result.pending.stockVisibility = true;
     if (stockExcluded.length && overrides.excludeStockIssues !== true) {
       result.pending.quantityValue = true;
@@ -1997,7 +2071,11 @@
     return {
       version: VERSION,
       fileName: session.fileName,
+      contentKey: session.contentKey,
+      sheetContentKey: session.sheetContentKey,
       stockKind: stock && stock.kind,
+      stockNoteColumns: table.noteColumns || [],
+      stockNoteColumn: noteColumn,
       stockTotal: stock ? session.table.rows.reduce(function (sum,row) {
         return sum + (row.order?.saved && !confirmed.has(row.order.address) ? 0 : row.order?.quantity || 0);
       },0) : null,
@@ -2034,6 +2112,33 @@
     return result;
   }
 
+  // 只用于本次本地导入提示可能重复的副本，不依赖文件名，也不据此自动删除任何行。
+  function contentDigest() {
+    var a = 2166136261, b = 5381, length = 0;
+    function add(source) {
+      var text = typeof source === "string";
+      length += source.length;
+      for (var i = 0; i < source.length; i++) {
+        var value = text ? source.charCodeAt(i) : source[i];
+        a = Math.imul(a ^ value,16777619);
+        b = Math.imul(b,33) ^ value;
+      }
+    }
+    function cell(row,column,hidden,c) {
+      if (!c || (c.v == null && !c.f && !c.l?.Target)) return;
+      // 坐标保留空格和顺序。逐格编码避免分隔符冲突；作者、时间戳和 ZIP 包装不参与。
+      var format = c.z && c.z !== "General" ? c.z : null;
+      add(JSON.stringify([row,column,hidden,c.t,c.v,format,format ? c.w : null,c.f,c.l?.Target]));
+    }
+    return {add:add,cell:cell,key:function () { return length ? [length,a >>> 0,b >>> 0].join(":") : null; }};
+  }
+
+  function workbookKey(buffer) {
+    var digest = contentDigest();
+    digest.add(ArrayBuffer.isView(buffer) ? new Uint8Array(buffer.buffer,buffer.byteOffset,buffer.byteLength) : new Uint8Array(buffer));
+    return digest.key();
+  }
+
   function createSession() {
     var session = { workbook: null, table: null, sheetName: "", fileName: "", mapping: {}, overrides: {} };
     function selectSheet(sheetName, XLSX) {
@@ -2044,7 +2149,10 @@
         return sheet && sheet["!ref"];
       }) || session.visibleSheets[0];
       session.sheetName = selected;
-      session.table = buildTable(session.workbook.Sheets[selected], XLSX);
+      session.xlsx = XLSX;
+      var digest = contentDigest();
+      session.table = buildTable(session.workbook.Sheets[selected], XLSX, null, digest);
+      session.sheetContentKey = digest.key();
       session.mapping = session.table.stock ? session.table.stock.mapping : refineMapping(session.table, createMapping(session.table.headers));
       session.overrides = deriveAutoOverrides(session.table, session.mapping);
       return publicPayload(session, session.mapping, session.overrides);
@@ -2052,6 +2160,7 @@
     return {
       parse: function (buffer, XLSX, fileName, sheetName) {
         session.fileName = fileName || "order.xlsx";
+        session.contentKey = workbookKey(buffer);
         var textWorkbook = /\.(?:csv|tsv|txt)$/i.test(session.fileName) ? decodeTextWorkbook(buffer) : null;
         session.workbook = XLSX.read(textWorkbook == null ? buffer : textWorkbook, {
           type: textWorkbook == null ? "array" : "string",

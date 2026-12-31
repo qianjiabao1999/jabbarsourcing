@@ -6,8 +6,9 @@ import {build} from 'esbuild';
 import {detailChecks} from './qa-store-detail.mjs';
 
 // 独立浏览器上下文：选品、修改、撤销与原报价的字段隔离。不允许真实提交。
-export async function selectionCases(browser,base){
- const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,serviceWorkers:'block',reducedMotion:'reduce'});
+async function selectionContext(browser,base,viewport={width:390,height:844},isMobile=false){
+ assert(['127.0.0.1','localhost','[::1]'].includes(new URL(base).hostname));
+ const context=await browser.newContext({viewport,isMobile,hasTouch:true,serviceWorkers:'block',reducedMotion:'reduce'});
  const errors=[];
  context.on('page',page=>page.on('pageerror',e=>errors.push(e.message)));
  await context.route('**/*',r=>{
@@ -19,6 +20,137 @@ export async function selectionCases(browser,base){
   if(u.pathname.startsWith('/api/'))return r.abort();
   return r.continue();
  });
+ return {context,errors};
+}
+
+// 改柜后先失效一款、再补满九款。选品上限和待复核清单不可共用同一个长度限制。
+export async function restoredCart(browser,base,viewport){
+ const {context,errors}=await selectionContext(browser,base,viewport);
+ try{
+  const p=await context.newPage();
+  const open=async()=>{
+   await p.waitForSelector('main:not([inert])');await p.click('#quote-plan');
+   if(!await p.isVisible('#pick-options'))await p.click('#quote-picks > summary');
+  };
+  const pick=async(id,n)=>{
+   await p.check('[data-pick-product="'+id+'"]');
+   await p.fill('[data-pick-qty="'+id+'"]',String(n));
+  };
+  const chosen=p.locator('[data-pick-product]:checked');
+  const verify=async()=>{
+   assert.equal(await chosen.count(),9);
+   assert.equal(await p.textContent('#cart-total'),'100');
+   assert.equal(await p.inputValue('[data-pick-qty=perfume]'),'20');
+   assert.equal(await p.isChecked('[data-pick-product=bowl]'),false);
+   assert(await p.isDisabled('[data-pick-product=bowl]'));
+   assert(await p.isVisible('#pick-feedback'));
+   assert.match(await p.textContent('#pick-feedback'),/#1 · 10/,'待复核商品的原柜号和原数量仍在');
+  };
+  await p.goto(base+'/store-planner/');await open();
+  for(const id of ['bowl','mug','flask','cleaner','pump','wash','lidded','basket','towel'])await pick(id,10);
+  await p.click('#pick-options section:has([data-pick-product=bowl]) summary');
+  await p.click('#pick-options [data-rack="1"]');
+  assert.equal(await p.textContent('#cart-total'),'90');
+  await p.click('#quote-review [data-close]');
+  await p.click('#jump-open');await p.fill('#jump-number','1');await p.click('#jump-plan');
+  await p.press('#flat','Enter');await p.selectOption('#shelf-cat','1');await p.click('#save-shelf');
+  await open();
+  assert.equal(await chosen.count(),8);
+  assert.equal(await p.textContent('#cart-total'),'80');
+  await pick('perfume',20);await verify();
+  await p.reload();await open();await verify();
+  await p.click('#quote-review [data-close]');
+  await p.locator('select.locale:visible').first().selectOption('en');
+  await p.waitForURL(base+'/en/store-planner/');await open();await verify();
+  // 模拟更新前同一版号中仍存在的临时购物篮，不依赖任何外部账号或存档。
+  const legacy=await p.evaluate(()=>{
+   const key='jabbar.planner.cart.v1',record=JSON.parse(sessionStorage.getItem(key));
+   record.picks.push(...record.unmatched);delete record.unmatched;
+   sessionStorage.setItem(key,JSON.stringify(record));
+   return record;
+  });
+  await p.reload();await open();await verify();
+  await p.uncheck('[data-pick-product=perfume]');
+  await p.reload();await open();
+  assert.equal(await chosen.count(),8,'有空位也不自动补回失效商品');
+  assert.equal(await p.textContent('#cart-total'),'80');
+  assert.match(await p.textContent('#pick-feedback'),/#1 · 10/);
+  const basket='jabbar.planner.cart.v1',once='jabbar.planner.picksOnce';
+  for(const [storage,record] of [
+   [basket,{...legacy,needsReview:false}],
+   [once,{...legacy,next:'en',edit:'different-session'}]
+  ]){
+   await p.evaluate(([basket,storage,record])=>{
+    sessionStorage.removeItem(basket);
+    sessionStorage.setItem(storage,JSON.stringify(record));
+   },[basket,storage,record]);
+   await p.reload();await open();
+   assert.equal(await chosen.count(),0,'拒绝无复核标志的超额旧记录及其他编辑会话');
+  }
+  // 切语时草稿丢失：即使同名商品和柜号在备用方案中存在，也不迁入原选品。
+  await pick('flask',77);await p.click('#quote-review [data-close]');
+  await p.addInitScript(()=>{
+   if(location.pathname==='/store-planner/')sessionStorage.removeItem('jabbar.planner.current');
+  });
+  await p.locator('select.locale:visible').first().selectOption('zh');
+  await p.waitForURL(base+'/store-planner/');await p.waitForSelector('main:not([inert])');
+  assert(await p.isDisabled('#quote-plan'));await p.click('#keep-plan');await open();
+  assert.equal(await chosen.count(),0,'保留当前方案不能带入丢失草稿的 77 件商品');
+  assert.deepEqual(errors,[]);
+ }finally{await context.close()}
+}
+
+// 与平板一致的触摸指针：从柜号进入画布后，往返分屏、横屏和竖屏。
+export async function tabletWorkspace(browser,base){
+ const {context,errors}=await selectionContext(browser,base,{width:834,height:1194},browser.browserType().name()!=='firefox');
+ try{
+  const p=await context.newPage();
+  await p.goto(base+'/store-planner/');
+  await p.waitForSelector('main:not([inert])');
+  await p.click('#jump-open');await p.fill('#jump-number','1');
+  await p.click(await p.isVisible('#jump-orbit')?'#jump-orbit':'#jump-plan');
+  for(const [width,height] of [[834,1194],[1194,834],[507,820],[1180,820],[834,1194]]){
+   await p.setViewportSize({width,height});
+   await p.waitForFunction(()=>{
+    const toolbar=document.querySelector('#preview .toolbar'),cta=document.querySelector('#quote-preview-cta');
+    return toolbar.getBoundingClientRect().top>=0&&cta.offsetWidth>0&&
+     [cta,...toolbar.querySelectorAll('button')].filter(el=>el.offsetWidth).every(el=>{
+      const r=el.getBoundingClientRect();
+      return r.top>=0&&r.bottom<=innerHeight&&el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+     });
+   });
+   if(width===1194){
+    await p.click('#quote-preview-cta');
+    await p.waitForSelector('#quote-review[open]');
+    await p.click('#quote-review [data-close]');
+   }
+  }
+  await p.click('#jump-open');assert.equal(await p.inputValue('#jump-number'),'1');
+  await p.click('#navigator [data-close]');
+  await p.evaluate(()=>window.addEventListener('resize',()=>{
+   window.dispatchEvent(new WheelEvent('wheel',{deltaY:210}));
+   window.scrollBy({top:210,behavior:'instant'});
+  },{once:true}));
+  await p.setViewportSize({width:1194,height:834});
+  await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))));
+  assert(await p.locator('#preview').evaluate(el=>el.getBoundingClientRect().top<-80),'转屏后手动滚动不被拉回');
+  await p.click('#pack-open');await p.selectOption('#pack-item','notebook');
+  assert.match(await p.textContent('#pack-item option:checked'),/仅摆放/);
+  assert(await p.isDisabled('#pack-mode')&&await p.isDisabled('#pack-apply'));
+  assert(await p.isHidden('#pack-hint')&&await p.isHidden('#pack-inputs'));
+  assert.match(await p.textContent('#pack-note'),/168 mm[\s\S]*层板/);
+  await p.selectOption('#pack-item','pocketCup');await p.selectOption('#pack-mode','both');
+  assert(await p.isVisible('#pack-hint')&&await p.isEnabled('#pack-apply'));
+  await p.fill('#pack-hole','6');
+  assert(await p.isDisabled('#pack-apply'),'可试挂商品也不能放宽挂孔限制');
+  assert.deepEqual(errors,[]);
+ }finally{await context.close()}
+}
+
+export async function selectionCases(browser,base){
+ await restoredCart(browser,base);
+ await tabletWorkspace(browser,base);
+ const {context,errors}=await selectionContext(browser,base);
  const p=await context.newPage(),qty='[data-pick-qty="flask"]';
  const launch=async()=>{
   const [q]=await Promise.all([context.waitForEvent('page'),p.click('#quote-next')]);
@@ -37,11 +169,13 @@ export async function selectionCases(browser,base){
   if(!await p.isVisible('#pick-options'))await p.click('#quote-picks > summary');
   await p.check('[data-pick-product=flask]');
   assert.equal(await p.inputValue(qty),'','陈列量不能预填采购量');
-  for(const value of ['','0','1.5','1000000']){
+  for(const value of ['','0','1.5','1000000','100¹','①','100①','10⁴','¹⁹','1️⃣']){
    await p.fill(qty,value);await p.click('#quote-next');
    assert(await p.isVisible('#pick-error-flask'));
    assert.equal(context.pages().length,1);
   }
+  await p.fill(qty,'۱2３');
+  assert.equal(await p.innerText('#cart-total'),'123','波斯、普通及全角十进制数字可混合输入');
   await p.fill(qty,'１２');
   const field=p.locator('#pick-options section:has([data-pick-product=flask])');
   await field.locator('summary').click();

@@ -1089,8 +1089,9 @@
     }
 
     document.addEventListener("click", function (event) {
-      var current = event.target.closest && event.target.closest(".site-nav-language a[aria-current]");
-      if (current && current.href === location.href && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+      var current = event.target.closest?.(".site-nav-language a[aria-current]");
+      if (current && current.origin === location.origin && current.pathname === location.pathname &&
+          !event.button && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
         event.preventDefault();
         setMenuOpen(languageMenu, false, true);
         return;
@@ -1207,7 +1208,7 @@
         toggle.focus({ preventScroll: true });
         setExpanded(expanded, document.activeElement === toggle);
         // 收起时保持按钮可见。
-        if (!expanded) toggle.scrollIntoView({ block: "nearest", behavior: "auto" });
+        if (!expanded) toggle.scrollIntoView({ block: "nearest", behavior: "instant" });
       });
       setExpanded(false, false);
     });

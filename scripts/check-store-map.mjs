@@ -30,6 +30,7 @@ const groups = {
   "cn-js": ["yancheng"],
   "cn-jx": ["jian"],
   "cn-sh": ["songjiang"],
+  "cn-fj": ["shunchang"],
 };
 const expected = Object.values(groups).flat();
 const credits = [
@@ -64,7 +65,7 @@ for (const locale of locales) {
   assert.equal(language, locale);
   assert.deepEqual(
     lists.map((list) => list.length),
-    [4, 7],
+    [4, 8],
   );
   assert.deepEqual(
     lists.flat().map((row) => row.id),
@@ -86,6 +87,7 @@ for (const locale of locales) {
       assert(row.at.every(Number.isFinite) && row.at.length === 2);
       const [lon, lat] = row.at;
       if (key === "mg") assert.deepEqual(row.at, [47.53343, -18.90124], "塔那那利佛城市级坐标");
+      else if (key === "cn-fj") assert.deepEqual(row.at, [117.805, 26.797], "顺昌县城级坐标");
       else assert(
         local ? lon > 113 && lon < 122 && lat > 26 && lat < 34 : lon > 8 && lon < 45 && lat > -9 && lat < 42,
       );
@@ -93,6 +95,8 @@ for (const locale of locales) {
   }
   const branches = Object.fromEntries(lists.flat().map((row) => [row.id, row.path]));
   assert.deepEqual(branches.qichun, [t.china, t["cn-hb"], t.huanggang, t.qichun]);
+  assert.deepEqual(branches.shunchang, [t.china, t["cn-fj"], t.nanping, t.shunchang]);
+  if (locale === "zh") assert.deepEqual(branches.shunchang, ["中国", "福建省", "南平市", "顺昌县"]);
   assert.deepEqual(branches.hanchuan, [t.china, t["cn-hb"], t.xiaogan, t.hanchuan]);
   assert.deepEqual(branches.tbilisi, [t.ge, t.tbilisi, t.capital]);
   assert.deepEqual(branches.antananarivo, [t.mg, t.analamanga, t.antananarivo, t.capital]);

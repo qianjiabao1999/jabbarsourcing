@@ -695,14 +695,18 @@
     tr: "E-posta adresini kontrol edin veya tam WhatsApp numarasını ya da WeChat kimliğini girin."
   };
 
+  // 留下邮箱本身的斜线（如 sales/eu@…）；仅把域名之后的分隔符转成收件服务识别的逗号。
+  function contactForDelivery(value) {
+    return value.replace(/(@[^\s@/／,，;；]+)[/／](?=\s*\S)/gu,"$1,");
+  }
   // 仅拦截明显无法回复的内容；同时支持电话、微信号及多种联系方式并列。
   function usableContact(value) {
-    var text = value.trim()
+    var text = contactForDelivery(value.trim())
       .replace(/(?:^|[\s,，;；/])(?:whats\s*app|we\s*chat|telegram|e[- ]?mail|phone|tel(?:ephone)?|mobile|微信(?:号)?|邮箱|邮件|电话|手机|联系方式|correo(?: electrónico)?|teléfono|téléphone|téléphone portable|courriel|telefone|telefon|телефон|почта|بريد إلكتروني|واتساب|هاتف|e-posta|telefono)(?=$|[\s:：+（(])\s*[:：]?/giu, " ")
       .trim();
     if (!/[\p{L}\p{N}]/u.test(text) || /^(?:n[./]?a|none|null|无|暂无)$/i.test(text)) return false;
     if (/^[\p{Nd}\s+()（）.,，;；:/–-]+$/u.test(text)) return text.replace(/\P{Nd}/gu, "").length >= 5;
-    if (!text.includes("@")) return true;
+    if (!text.includes("@")) return /[\p{L}\p{N}].*[\p{L}\p{N}]/u.test(text);
     return text.split(/[\s,，;；<>()（）]+/).some(function (part) {
       if (!part.includes("@")) return false;
       if (/^@[\p{L}\p{N}_-]+$/u.test(part)) return true;
@@ -774,6 +778,14 @@
   var ITEM_UNDO_MS = 30000;
   function validSheetNote(value) {
     return typeof value === "string" && value.length <= 1500 && /^[^\r\n\0]+: [^\0\r]+$/.test(value) ? value : "";
+  }
+  // 商品名本身可含冒号。只记下表格生成的分界，不解析买家自由输入的留言。
+  function sheetTitleLength(note, product, saved) {
+    if (!note) return 0;
+    if (Number.isInteger(saved) && saved > 0 && saved <= 300 && note.startsWith(": ",saved)) return saved;
+    if (product && note.startsWith(product + ": ")) return product.length;
+    var at = note.indexOf(": ");
+    return at > 0 && at <= 300 && at === note.lastIndexOf(": ") ? at : 0;
   }
 
   // 空的编辑占位行不是商品。数量单独填写也必须保留，留给买家补全。
@@ -1089,7 +1101,7 @@
 
     function rowValues(row) {
       return { product:row.product.value, referenceUrl:row.referenceUrl.value, quantity:row.quantity.value,
-        ...(row.sheetNote ? {sheetNote:row.sheetNote} : {}),
+        ...(row.sheetNote ? {sheetNote:row.sheetNote,sheetTitleLength:row.sheetTitleLength} : {}),
         ...(row.originPick ? { originPick:row.originPick } : {}) };
     }
     function values() {
@@ -1220,6 +1232,7 @@
       fieldset.open = true;
       var row = {
         originPick:value?.originPick, sheetNote:validSheetNote(value?.sheetNote),
+        sheetTitleLength:sheetTitleLength(validSheetNote(value?.sheetNote),value?.product,value?.sheetTitleLength),
         box:fieldset, legend:el("strong","inquiry-item-label"), remove:el("button","inquiry-item-remove", t[4]),
         feedback:el("small","inquiry-list-error"), summary:el("summary"),
         brief:el("bdi","inquiry-row-brief"), capacity:el("small","inquiry-capacity"),
@@ -2102,9 +2115,11 @@
     var pendingEstimate = null;
     var pendingItems = null;
     var importPanel = null;
+    var importNotes = null, estimateNotes = null;
     var importCopy = IMPORT_OPTIONS[locale] || IMPORT_OPTIONS.en;
     var sheetCopy = SHEET_NOTE_COPY[locale] || SHEET_NOTE_COPY.en;
     var firstSheetNote = "";
+    var firstSheetTitleLength = 0;
     var decisionPanel = null;
     // 产品名称来自买家，始终用 textContent 和独立的双向文本节点展示。
     var decisionCopy = ({
@@ -2146,6 +2161,7 @@
     var refreshDisclosureLabels = arrangeNarrowInquiry(form, additionalDetails, locale, referenceLayout);
     function hasStorePlan() { return Boolean(storePlan && !storePlan.detached); }
     var items = productList(form, locale, referenceError, completedReference, textCopy[0], function () {
+      syncSheetTitles();
       validateTextFields();
       saveDraft();
       markFormStart();
@@ -2295,6 +2311,7 @@
 
     function closeImport() {
       pendingItems = null;
+      importNotes = null;
       if (importPanel) importPanel.remove();
       importPanel = null;
     }
@@ -2365,19 +2382,67 @@
 
     // 来源仅随同标签页草稿保存；发单、附件、复制与备用联系均只读取最终留言和公开商品字段。
     function currentNoteRows() {
-      return [{sheetNote:firstSheetNote}].concat(items.noteRows());
+      return [{sheetNote:firstSheetNote,sheetTitleLength:firstSheetTitleLength,product:form.elements.product}].concat(items.noteRows());
     }
     function sheetNotes(rows) {
       return rows.map(row => validSheetNote(row.sheetNote)).filter(Boolean);
+    }
+    function syncSheetTitles() {
+      if (!items) return;
+      var rows = currentNoteRows(), field = form.elements.note, text = field.value;
+      var {changes,uncertain} = noteSpans(text,rows);
+      // 从末行往前替换标题。相同自动备注按清单顺序配对，不使用字符串全局替换。
+      var spans = new Map(), ordered = changes.slice().reverse(), review = false;
+      rows.forEach(function (row) {
+        if (!row.sheetNote) return;
+        var span = ordered.find(v => v.note === row.sheetNote && !spans.has(v));
+        var name = row.product.value.trim(), n = row.sheetTitleLength;
+        if (span) spans.set(span,row);
+        if (n && row.sheetNote.slice(0,n) === name) return;
+        if (!name) { review = true; return; }
+        if (!span || !n || uncertain.has(row.sheetNote) || name.length > 300) { review = true; return; }
+        span.title = name;
+      });
+      changes.forEach(function (span) {
+        if (!span.title) return;
+        var row = spans.get(span);
+        var note = span.title + row.sheetNote.slice(row.sheetTitleLength);
+        var next = text.slice(0,span.at) + note + text.slice(span.end);
+        if (next.length > textLimits.note) { review = true; return; }
+        text = next;
+        row.sheetNote = note;
+        row.sheetTitleLength = span.title.length;
+      });
+      firstSheetNote = rows[0].sheetNote;
+      firstSheetTitleLength = rows[0].sheetTitleLength;
+      if (field.value !== text) {
+        field.value = text;
+        checkRequired(field,false);
+      }
+      var warning = form.querySelector("[data-sheet-review]");
+      if (!review) { warning?.remove(); return; }
+      if (warning) return;
+      warning = planNode("button","field-wide inquiry-keep-list",({
+        zh:"请核对留言中的商品名，现有文字已保留", en:"Check the product names in your notes. Your text was kept.",
+        es:"Revisa los productos en las notas. Conservamos tu texto.", ar:"راجع أسماء المنتجات في الملاحظات. احتفظنا بنصك.",
+        fr:"Vérifiez les noms dans les notes. Votre texte est conservé.", pt:"Confira os produtos nas notas. Mantivemos o seu texto.",
+        ru:"Проверьте названия в примечаниях. Ваш текст сохранён.", de:"Artikelnamen in den Notizen prüfen. Ihr Text bleibt erhalten.",
+        it:"Controlla i nomi nelle note. Il tuo testo è stato mantenuto.", tr:"Notlardaki ürün adlarını kontrol edin. Metniniz korundu."
+      })[locale]);
+      warning.type = "button";
+      warning.dataset.sheetReview = "";
+      warning.addEventListener("click",reviewNote);
+      (additionalDetails || field.closest("label")).before(warning);
     }
     function reviewNote() {
       if (additionalDetails) additionalDetails.open = true;
       (storePlan && planWidgets && !planWidgets.memoBox.hidden ? planWidgets.memo : form.elements.note).focus();
     }
-    function separateNotes(text, rows) {
+    function noteSpans(text, rows) {
       var owned = sheetNotes(currentNoteRows()), changes = [], uncertain = new Set();
       var requested = sheetNotes(rows);
-      new Set(requested).forEach(function (note) {
+      // 删除一行时也须比较其余商品的多行备注，防止把嵌套的同名行当作本行。
+      new Set(owned.concat(requested)).forEach(function (note) {
         var found = [], from = 0, at;
         while ((at = text.indexOf(note,from)) >= 0) {
           var end = at + note.length;
@@ -2386,15 +2451,28 @@
         }
         // 手写了相同内容、改了部分文字或多行备注互相嵌套时，都不能猜测是哪一段。
         if (found.length !== owned.filter(v => v === note).length) uncertain.add(note);
-        else changes.push(...found.slice(-requested.filter(v => v === note).length));
+        changes.push(...found);
       });
       changes.sort((a,b) => b.at-a.at);
       changes.forEach(function (v,i) {
-        if (i && v.end > changes[i-1].at) {
+        for (var j = i - 1; j >= 0 && v.end > changes[j].at; j--) {
           uncertain.add(v.note);
-          uncertain.add(changes[i-1].note);
+          uncertain.add(changes[j].note);
         }
       });
+      var wanted = requested.slice();
+      return {
+        changes:changes.filter(function (v) {
+          var at = wanted.indexOf(v.note);
+          if (at < 0) return false;
+          wanted.splice(at,1);
+          return true;
+        }),
+        uncertain:new Set(requested.filter(note => uncertain.has(note)))
+      };
+    }
+    function separateNotes(text, rows) {
+      var {changes,uncertain} = noteSpans(text, rows);
       if (uncertain.size && !window.confirm(sheetCopy[3])) { reviewNote(); return null; }
       changes.forEach(function (v) {
         if (uncertain.has(v.note)) return;
@@ -2435,23 +2513,32 @@
       return true;
     }
 
-    function oldNoteChoice(panel,old) {
-      if (!old.length) return null;
+    function oldNoteChoice(panel,firstOnly) {
+      var anchor = document.createComment("notes"), previous = [];
+      panel.append(anchor);
       var preview = document.createElement("ol");
       preview.dataset.memoPreview = "";
-      old.forEach(function (note) {
-        var li = document.createElement("li");
-        li.dir = "auto";
-        li.textContent = note;
-        preview.append(li);
-      });
       var choice = planNode("label","plan-replace-choice");
       var keepNotes = document.createElement("input");
       keepNotes.type = "checkbox";
       keepNotes.dataset.keepSheetNotes = "";
       choice.append(keepNotes,sheetCopy[2]);
-      panel.append(planNode("strong","",sheetCopy[0]),preview,choice);
-      return keepNotes;
+      var nodes = [planNode("strong","",sheetCopy[0]),preview,choice];
+      if (!firstOnly) nodes.push(planNode("strong","",sheetCopy[1]));
+      function update() {
+        var next = firstOnly ? [firstSheetNote].filter(Boolean) : sheetNotes(currentNoteRows());
+        if (previous.length === next.length && next.every((note,i) => note === previous[i])) return;
+        previous = next;
+        if (!next.length) { nodes.forEach(node => node.remove()); return; }
+        preview.replaceChildren(...next.map(function (note) {
+          var li = planNode("li","",note);
+          li.dir = "auto";
+          return li;
+        }));
+        if (!preview.parentNode) anchor.after(...nodes);
+      }
+      update();
+      return { keepNotes, update };
     }
 
     function replacingNote(rows,keepPlan,keepNotes) {
@@ -2501,6 +2588,7 @@
         referenceField.value = lines[0].referenceUrl;
         form.elements.quantity.value = lines[0].quantity;
         firstSheetNote = incoming[0].sheetNote;
+        firstSheetTitleLength = lines[0].product.length;
         items.restore(incoming.slice(1),"",true);
         var fold = form.querySelector(".inquiry-reference-details");
         if (fold) fold.open = Boolean(referenceField.value);
@@ -2545,8 +2633,8 @@
         list.appendChild(li);
       });
       importPanel.append(guide);
-      var keepNotes = oldNoteChoice(importPanel,sheetNotes(currentNoteRows()));
-      if (keepNotes) importPanel.append(planNode("strong","",sheetCopy[1]));
+      importNotes = oldNoteChoice(importPanel,false);
+      var keepNotes = importNotes.keepNotes;
       importPanel.append(list);
       var keepPlan = planChoice(importPanel);
       function action(name, label, choose) {
@@ -2588,7 +2676,10 @@
         values[name] = draftFieldValue(field);
       });
       var extra = items.values();
-      if (firstSheetNote) values.firstSheetNote = firstSheetNote;
+      if (firstSheetNote) {
+        values.firstSheetNote = firstSheetNote;
+        values.firstSheetTitleLength = firstSheetTitleLength;
+      }
       if (extra.length) values.additionalProducts = extra;
       if (items.overall()) values.overallQuantity = items.overall();
       if (items.firstIsItem()) values.firstIsItem = true;
@@ -2602,6 +2693,7 @@
 
     function cancelCandidate() {
       pendingEstimate = null;
+      estimateNotes = null;
       if (decisionPanel) decisionPanel.remove();
       decisionPanel = null;
       if (estimateSection) estimateSection.querySelector("button").disabled = false;
@@ -2731,7 +2823,8 @@
       }[locale]));
       option.appendChild(document.createElement("small"));
       decisionPanel.appendChild(option);
-      var keepNote = oldNoteChoice(decisionPanel,firstSheetNote ? [firstSheetNote] : []);
+      estimateNotes = oldNoteChoice(decisionPanel,true);
+      var keepNote = estimateNotes.keepNotes;
       var keepPlan = planChoice(decisionPanel);
       updateReuseChoice();
       [false, true].forEach(function (use) {
@@ -2825,6 +2918,12 @@
       comparePlanQuantity();
       updatePlanCard();
       updateNoteChoice();
+      importNotes?.update();
+      estimateNotes?.update();
+      if (!currentNoteRows().some(row => row.sheetNote &&
+          (!row.sheetTitleLength || row.product.value.trim() !== row.sheetNote.slice(0,row.sheetTitleLength)))) {
+        form.querySelector("[data-sheet-review]")?.remove();
+      }
       updateImportCapacity();
       if (refreshDisclosureLabels) refreshDisclosureLabels();
       if (draftClearButton) draftClearButton.hidden = !estimateText && !pendingEstimate && !hasDraftContent(draftFields());
@@ -2885,7 +2984,10 @@
           fields[name] = value;
         });
         var note = validSheetNote(record.fields.firstSheetNote);
-        if (note) fields.firstSheetNote = note;
+        if (note) {
+          fields.firstSheetNote = note;
+          fields.firstSheetTitleLength = sheetTitleLength(note,fields.product,record.fields.firstSheetTitleLength);
+        }
         if (Array.isArray(record.fields.additionalProducts)) fields.additionalProducts = record.fields.additionalProducts.slice(0, 9);
         if (typeof record.fields.overallQuantity === "string") fields.overallQuantity = record.fields.overallQuantity;
         if (record.fields.firstIsItem === true) fields.firstIsItem = true;
@@ -2981,7 +3083,9 @@
         });
         if (newerDraft || !items.values().length) {
           firstSheetNote = record.fields.firstSheetNote || "";
+          firstSheetTitleLength = record.fields.firstSheetTitleLength || 0;
           items.restore(record.fields.additionalProducts, record.fields.overallQuantity, record.fields.firstIsItem);
+          syncSheetTitles();
         }
         if (record.fields.pendingItems && (newerDraft || !pendingItems)) offerImport(record.fields.pendingItems);
         else if (newerDraft && !record.fields.pendingItems) closeImport();
@@ -3762,7 +3866,7 @@
         quantity: readValue("quantity"),
         budget: readValue("budget"),
         market: readValue("market"),
-        contact: readValue("contact"),
+        contact: contactForDelivery(readValue("contact")),
         company: readValue("company"),
         note: readValue("note"),
         ...(estimateText ? { estimate: estimateText } : {}),
@@ -3940,6 +4044,7 @@
         field.addEventListener("blur", function () { checkRequired(field, true); });
       }
       field.addEventListener("input", function () {
+        if (name === "product") syncSheetTitles();
         checkRequired(field, false);
         if (name === "product") verifyEstimateProduct();
         revealFieldDetails(field);
@@ -3949,6 +4054,7 @@
         updateStatusForDraftEdit();
       });
       field.addEventListener("change", function () {
+        if (name === "product") syncSheetTitles();
         checkRequired(field, false);
         if (name === "product") verifyEstimateProduct();
         revealFieldDetails(field);

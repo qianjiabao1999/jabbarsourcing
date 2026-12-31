@@ -44,6 +44,7 @@
     "qa:order-source-integrity": "node scripts/qa-order-source-integrity.mjs",
     "qa:mobile-quote-path": "node scripts/qa-mobile-quote-path.mjs",
     "qa:quote-return": "node scripts/qa-quote-return.mjs",
+    "qa:apple-quote": "node scripts/qa-apple-quote.mjs",
     "qa:phone-landscape": "node scripts/qa-phone-landscape.mjs",
     "qa:calculator-quote-choice": "node scripts/qa-calculator-quote-choice.mjs",
     "qa:clear-quantity": "node scripts/qa-clear-quantity.mjs",

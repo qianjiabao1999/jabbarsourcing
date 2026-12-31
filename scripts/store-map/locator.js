@@ -177,10 +177,27 @@
     if (nearMap && geoState !== "all") details();
   }
   const tabletop = matchMedia("(vertical-viewport-segments:2)");
+  // 上下折屏把加载及重试放在下屏目录前，切换详图不挤压上屏的标记。
+  function placeLoader() {
+    const target = tabletop.matches ? box.parentElement : box;
+    if (loader.parentElement === target) return;
+    const focusedRetry = document.activeElement === retry;
+    target.prepend(loader);
+    if (focusedRetry) retry.focus({ preventScroll: true });
+  }
+  placeLoader();
+  tabletop.addEventListener?.("change", placeLoader);
   const safeTop = () => Math.max(0, headerEdge()) + 8;
   const safeBottom = () => (tabletop.matches ? window.viewport?.segments?.[0]?.bottom || innerHeight / 2 : innerHeight) - 8;
   function scrollMap(top, smooth = false) {
     if (Math.abs(top) > 1) window.scrollBy({ top, behavior: smooth && !reduced.matches ? "smooth" : "instant" });
+  }
+  // 窄上屏或横屏放不下全图时，保留选中城市的标签和圆点触控区，不追踪手动平移的镜头。
+  function keepPin(shift, top, bottom) {
+    const pin = pins[selected];
+    if (!scope || geoState !== "city" || !pin || pin.el.hidden) return shift;
+    const name = pin.tag.getBoundingClientRect(), dot = pin.dot.getBoundingClientRect();
+    return Math.min(Math.min(name.top, dot.top) - top, Math.max(shift, Math.max(name.bottom, dot.bottom) - bottom));
   }
   function reveal(action) {
     const rect = box.getBoundingClientRect(), top = safeTop(), bottom = safeBottom();
@@ -191,7 +208,8 @@
       const shift = Math.min(target.top - top, Math.max(0, target.bottom - bottom));
       scrollMap(shift);
     } else {
-      if (tabletop.matches) scrollMap(rect.top - Math.max(top, bottom - rect.height));
+      if (tabletop.matches) scrollMap(keepPin(rect.bottom - bottom, top, bottom));
+      else if (scope && rect.height > bottom - top) scrollMap(keepPin(rect.top - top, top, bottom), true);
       else if (rect.top < top - 12) scrollMap(rect.top - top, true);
     }
   }
@@ -707,7 +725,7 @@
         if (row !== document.activeElement) return stopAligning();
         const r = row.getBoundingClientRect();
         scrollMap(Math.min(r.top - top, Math.max(0, r.bottom - innerHeight + 8)));
-      } else scrollMap(rect.top - y);
+      } else scrollMap(room < 0 ? keepPin(rect.top - y, top, safeBottom()) : rect.top - y);
       if (performance.now() < until) adjusting = requestAnimationFrame(align);
       else { adjusting = 0; trackReading(); }
     }

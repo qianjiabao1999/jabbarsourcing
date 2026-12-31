@@ -102,8 +102,17 @@ async function checkCalculator(context, locale, width, browserName) {
   }
 
   await page.locator("#length").fill("0");
+  assert.equal(await page.locator(".calculator-results").getAttribute("data-result-state"), "empty", scope + ": zero must clear the estimate");
+  await submit.evaluate(button => {
+    button.form.addEventListener("submit",event => { window.zeroSubmitHit = event.submitter === button; },{once:true});
+  });
   await submit.click();
-  assert.equal(await page.evaluate(() => document.activeElement.id), "length", `${scope}: zero dimension accepted`);
+  assert.equal(await page.evaluate(() => window.zeroSubmitHit), true, scope + ": zero validation click missed the submit button");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "length", `${scope}: first invalid dimension not focused`);
+  assert.equal(await page.locator("#length").inputValue(), "0");
+  assert.equal(await page.locator("#length").getAttribute("aria-invalid"), "true");
+  assert.equal(await page.locator(".calculator-results").getAttribute("data-result-state"), "invalid", scope + ": zero dimension accepted");
+  assert(await page.locator("[data-copy-result]").isDisabled(), scope + ": cannot copy an invalid estimate");
   for (const [name, value] of Object.entries({ length: "30", width: "40", height: "40", qty: "1000" })) {
     await page.locator(`#${name}`).fill(value);
     if (name === "length" || name === "width") {

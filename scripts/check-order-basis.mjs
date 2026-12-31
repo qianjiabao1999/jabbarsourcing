@@ -251,6 +251,11 @@ for (const i of [0,1]) {
 const codes = parse(["Product","SKU","Quantity"],["Mug",{t:"n",v:13,z:"00000"},12],["Mug","13",15]);
 assert.equal(codes.items[0].sku,"00013");
 assert.equal(codes.metrics.uniqueProducts,2);
+const prefixCodes=parse(["Product","SKU","Quantity"],["Mug",{t:"n",v:123,z:'"ABC-"000'},10],["Mug",{t:"n",v:123,z:'"DEF-"000'},50]);
+assert.deepEqual(Array.from(prefixCodes.items,i=>i.sku),["ABC-123","DEF-123"]);
+assert.equal(prefixCodes.metrics.quantity,60);
+assert.equal(prefixCodes.metrics.uniqueProducts,2);
+assert(!Object.values(prefixCodes.pending).some(Boolean));
 const web = url => ({ t:"s",v:"Open item",l:{Target:url} });
 const itemURL="https://example.org/items?id=12&variant=blue";
 const linked=parse(["Product","Quantity","Product link"],
@@ -333,6 +338,29 @@ for(let locale=1;locale<=10;locale++){
     }
     assert.equal(extra(["ABC","Total (pcs)",null,4]).metrics.quantity,36);
     assert.equal(extra(["X2","Total Care",null,14,"合计"]).metrics.quantity,46);
+    assert.equal(extra([3,"Total Care",null,14,"合计"]).metrics.quantity,46);
+    for (const [id,title,qty] of [["003","合计（件）",32],[3,"Total (pcs)",33],["#３","合计",32],["٣","المجموع (قطعة)",32],
+      [null,"3、合计（件）",32],["No. 03 Total (pcs)",null,32]]) {
+      const numbered=extra([id,title,null,qty]);
+      assert.equal(numbered.stockIssues[0]?.kind,"possibleTotal");
+      assert.equal(numbered.stockIssues[0]?.address,"D6");
+      assert.equal(numbered.metrics.quantity,null);
+      assert.equal(numbered.remap({},{excludeStockIssues:true}).metrics.quantity,32);
+    }
+    const coded=parse(["Jabbar Sourcing  /  "+name],[],[],header,
+      [{t:"n",v:123,z:'"ABC-"000'},"Cup",1,10],[{t:"n",v:123,z:'"DEF-"000'},"Cup",1,50]);
+    assert.deepEqual(Array.from(coded.items,x=>x.sku),["ABC-123","DEF-123"]);
+    assert.equal(coded.metrics.uniqueProducts,2);
+    assert.equal(coded.metrics.quantity,60);
+    for(const id of [{t:"n",v:12345,z:"0,"},{t:"n",v:123,z:"0%"},{t:"n",v:123,z:'"123"0,'},
+      {t:"n",v:123,z:'"123"'},{t:"n",v:123,z:"0.00E+00"},1234567890123456]){
+      const ambiguous=extra([id,"Cup",1,50]);
+      assert.equal(ambiguous.stockIssues[0]?.kind,"skuFormat");
+      assert.equal(ambiguous.stockIssues[0]?.address,"A6");
+      assert.equal(ambiguous.metrics.quantity,null);
+      assert.equal(ambiguous.remap({},{excludeStockIssues:true}).metrics.quantity,32);
+    }
+    assert.equal(extra(["001234567890123456","Cup",1,50]).items[1].sku,"001234567890123456");
     for (const [placeholder,title] of [[null,"采购总计（件）"],["-","合计（件）"],["--","总采购量（件）"],
       ["–","计划采购量合计"],["/","Total Qty (pcs)"],["—","TOTAL ORDER QTY"],["","الإجمالي (قطعة)"],
       ["#","货架合计（节）"],["","Combined Total"]]) {
@@ -355,7 +383,22 @@ for(let locale=1;locale<=10;locale++){
     assert(blankLine.pending.quantityValue);
     assert.equal(blankLine.remap({},{excludeStockIssues:true}).metrics.quantity,32);
     assert(test(cols,"2件未确认",3).pending.quantityValue);
-    assert.equal(test(cols,"2 pcs",3).metrics.quantity,5);
+    const piece=["件","pcs","uds.","قطعة","pièces","un.","шт.","Stk.","pz","adet"][locale-1];
+    const rack=["节","fixtures","muebles","وحدة رفوف","meubles","móveis","секц.","Regale","scaffali","raf"][locale-1];
+    for(const qty of goods ? ["2 pcs","2件","2 "+piece] : ["2节","2 "+rack]){
+      assert.equal(test(cols,qty,3).metrics.quantity,5,qty);
+    }
+    for(const qty of goods ? ["2节","2 "+rack] : ["2件","2 pcs","2 "+piece]){
+      const mismatch=test(cols,qty,3);
+      assert.equal(mismatch.stockIssues[0]?.kind,"stockUnit",qty);
+      assert.equal(mismatch.stockIssues[0].raw,qty);
+      assert.equal(mismatch.metrics.quantity,null);
+      assert.equal(mismatch.remap({},{excludeStockIssues:true}).metrics.quantity,3);
+    }
+    assert.equal(test(cols,{t:"n",v:2,z:'0" '+(goods?piece:rack)+'"'},3).metrics.quantity,5);
+    assert.equal(test(cols,{t:"n",v:2,z:'0" '+(goods?rack:piece)+'"'},3).stockIssues[0]?.kind,"stockUnit");
+    for (const z of ['0;0;"-"',"###"]) assert.equal(test(cols,{t:"n",v:0,z},3).metrics.quantity,3);
+    for (const z of ['#,0" pcs"',';;;']) assert.equal(test(cols,{t:"n",v:123,z},3).stockIssues[0]?.kind,"stockScale");
     // 带隐藏行的原生工作簿必须明确选范围；备注只跟随所在行，工作表间不能混合数量。
     const wb=XLSX.utils.book_new();
     const makeSheet=(title,head,...lines)=>XLSX.utils.aoa_to_sheet([["Jabbar Sourcing  /  "+title],["36"],[t.stockComment],head,...lines]);
@@ -367,14 +410,107 @@ for(let locale=1;locale<=10;locale++){
     page["!rows"]=[];page["!rows"][5]={hidden:true};
     XLSX.utils.book_append_sheet(wb,page,"Selected");
     const session=self.JabbarOrderWorkerCore.createSession();
-    const sample=session.parse(XLSX.write(wb,{type:"array",cellStyles:true}),XLSX,"stock.xlsx");
+    const workbook=XLSX.write(wb,{type:"array",cellStyles:true});
+    const sample=session.parse(workbook,XLSX,"stock.xlsx");
+    assert(sample.contentKey);
+    assert(sample.sheetContentKey);
+    const copy=self.JabbarOrderWorkerCore.createSession();
+    const renamed=copy.parse(new Uint8Array(workbook),XLSX,"stock (1).xlsx");
+    assert.equal(renamed.contentKey,sample.contentKey);
+    assert.equal(renamed.sheetContentKey,sample.sheetContentKey);
+    const blankCopy=copy.selectSheet("Empty",XLSX);
+    assert.equal(blankCopy.contentKey,sample.contentKey);
+    assert.notEqual(blankCopy.sheetContentKey,sample.sheetContentKey);
+    assert.equal(copy.selectSheet("Selected",XLSX).sheetContentKey,sample.sheetContentKey);
+    wb.Props={Author:"QA",CreatedDate:new Date("2024-01-02T00:00:00Z")};
+    const rewrapped=copy.parse(XLSX.write(wb,{type:"array",compression:true,cellStyles:true}),XLSX,"saved.xlsx");
+    assert.notEqual(rewrapped.contentKey,sample.contentKey);
+    assert.equal(rewrapped.sheetContentKey,sample.sheetContentKey);
+    page.D5.v=15;
+    const modified=copy.parse(XLSX.write(wb,{type:"array",cellStyles:true}),XLSX,"stock.xlsx");
+    assert.notEqual(modified.contentKey,sample.contentKey);
+    assert.notEqual(modified.sheetContentKey,sample.sheetContentKey);
     assert.equal(sample.sheetName,"Selected");assert.equal(sample.stockHidden.length,1);
     assert.equal(sample.stockTotal,210);assert(sample.result.pending.stockVisibility);
     for(const [stockVisibility,total] of [["visible",10],["all",210]]){
-      const result=session.remap(sample.mapping,{...sample.overrides,stockVisibility,confirmedSheet:sample.sheetName}).result;
+      const {result,contentKey,sheetContentKey}=session.remap(sample.mapping,{...sample.overrides,stockVisibility,confirmedSheet:sample.sheetName});
+      assert.equal(contentKey,sample.contentKey);
+      assert.equal(sheetContentKey,sample.sheetContentKey);
       assert.equal(result.metrics.quantity,total);assert(!result.pending.stockVisibility);
       assert.equal(result.items[0].memo,"Blue");
       if(stockVisibility==="all")assert.equal(result.items[1].memo,"Red");
+    }
+    const notesBook=XLSX.utils.book_new(), notesSession=self.JabbarOrderWorkerCore.createSession();
+    const noteHead=[...header,t.stockNotes];
+    const duplicate=(id,qty,a,b)=>[id,"Glass",8,qty,a,...(goods?[76]:[]),b];
+    const notesSheet=makeSheet(name,noteHead,duplicate("A",10,"Blue","No logo"),duplicate("B",20,"Red",{t:"e",v:7}));
+    XLSX.utils.book_append_sheet(notesBook,notesSheet,"Colors");
+    const exactNote="🧑🏽‍💼".repeat(32), longNote=exactNote+" · Label";
+    XLSX.utils.book_append_sheet(notesBook,makeSheet(name,noteHead,duplicate("C",44,exactNote,longNote)),"More");
+    const initial=notesSession.parse(XLSX.write(notesBook,{type:"array"}),XLSX,"notes.xlsx","Colors");
+    assert(initial.result.pending.stockNotes);
+    assert.equal(initial.stockNoteColumn,null);
+    assert.equal(initial.result.items[0].memo,undefined);
+    const tail=noteHead.length-1;
+    assert.deepEqual(Array.from(initial.stockNoteColumns,c=>[c.index,c.column,c.preview]),
+      [[4,"E","Blue"],[tail,goods?"G":"F","No logo"]]);
+    const selectNotes=(stockNoteColumn,confirmedSheet="Colors",excludeStockIssues=false)=>
+      notesSession.remap(initial.mapping,{...initial.overrides,confirmedSheet,stockNoteColumn,excludeStockIssues});
+    for (const unexpected of ["",null,0,2,99,4.5,"4"]) assert(selectNotes(unexpected).result.pending.stockNotes);
+    const colors=selectNotes(4);
+    assert.equal(colors.sheetContentKey,initial.sheetContentKey);
+    assert(!colors.result.pending.stockNotes);
+    assert.equal(colors.stockNoteColumn,4);
+    assert.equal(colors.result.metrics.quantity,30);
+    assert.deepEqual(Array.from(colors.result.items,x=>x.memo),["Blue","Red"]);
+    const labels=selectNotes(tail);
+    assert.equal(labels.sheetContentKey,initial.sheetContentKey);
+    assert.equal(labels.stockIssues[0]?.address,goods?"G6":"F6");
+    assert.equal(labels.result.metrics.quantity,null);
+    const partial=selectNotes(tail,"Colors",true);
+    assert.equal(partial.result.metrics.quantity,10);
+    assert.equal(partial.result.items[0].memo,"No logo");
+    const skipped=selectNotes(-1);
+    assert.equal(skipped.sheetContentKey,initial.sheetContentKey);
+    assert.equal(skipped.stockNoteColumn,-1);
+    assert.equal(skipped.result.metrics.quantity,30);
+    assert(!skipped.result.pending.stockNotes);
+    assert(skipped.result.items.every(x=>x.memo==null));
+    assert.equal(selectNotes(4).result.items[0].memo,"Blue");
+    assert(selectNotes(null).result.pending.stockNotes);
+    const more=notesSession.selectSheet("More",XLSX);
+    assert(more.result.pending.stockNotes);
+    assert.equal(more.stockNoteColumns[0].preview,exactNote);
+    assert.equal(more.stockNoteColumns[1].preview,"🧑🏽‍💼".repeat(31)+"…");
+    assert(selectNotes(4).result.pending.stockNotes);
+    assert.equal(selectNotes(4,"More").result.items[0].memo,exactNote);
+    assert.equal(selectNotes(tail,"More").result.items[0].memo,longNote);
+    assert(notesSession.selectSheet("Colors",XLSX).result.pending.stockNotes);
+    if(locale===1){
+      // 不以汇总值替代原表。备注、行序、未选择的列、公式、链接与隐藏标识均可能影响报价。
+      function keyOf(edit=()=>{}) {
+        const a=duplicate("A",10,"Blue","No logo"), b=duplicate("B",20,"Red","No print");
+        const sheet=makeSheet(name,noteHead,a,b);
+        edit(sheet);
+        const book=XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(book,sheet,"Saved");
+        const state=copy.parse(XLSX.write(book,{type:"array",cellStyles:true}),XLSX,"test.xlsx");
+        return state.sheetContentKey;
+      }
+      const key=keyOf();
+      for(const change of [
+        sheet=>{sheet.D5.v=11;sheet.D6.v=19;},
+        sheet=>{sheet.A5.v="C";},
+        sheet=>{sheet.B5.v="Plate";},
+        sheet=>{sheet.E5.v="Yellow";},
+        sheet=>{sheet[(goods?"G":"F")+"5"].v="No tag";},
+        sheet=>{sheet.C4.v="Other";},
+        sheet=>{sheet.D5.z='0"套"';},
+        sheet=>{sheet.D5.f="5+5";},
+        sheet=>{sheet.B5.l={Target:"https://example.invalid/item"};},
+        sheet=>{sheet["!rows"]=[];sheet["!rows"][4]={hidden:true};},
+        sheet=>{for(const col of "ABCDEF") [sheet[col+"5"],sheet[col+"6"]]=[sheet[col+"6"],sheet[col+"5"]];}
+      ]) assert.notEqual(keyOf(change),key,String(change));
     }
     for(const order of [cols,[...cols].reverse()]){
       const file=test(order);
@@ -417,7 +553,19 @@ for(let locale=1;locale<=10;locale++){
         assert.equal(wrong.metrics.quantity,null);
         assert.equal(wrong.remap({},{excludeStockIssues:true}).metrics.quantity,32);
       }
-      for (const z of ['0" pcs"','0"件"','0"节"','#,##0','000000']) {
+      for (const z of [goods?'0"节"':'0"件"',goods?'0"fixtures"':'0" pcs"','0"套"']) {
+        const conflict=test(order,{t:"n",v:50,z},32);
+        assert.equal(conflict.stockIssues[0]?.kind,"stockUnit",z);
+        assert.equal(conflict.metrics.quantity,null);
+        assert.equal(conflict.remap({},{excludeStockIssues:true}).metrics.quantity,32);
+      }
+      for (const z of [goods?'0,"件"':'0,"节"','0,','"10"0']) {
+        const scaled=test(order,{t:"n",v:10000,z},32);
+        assert.equal(scaled.stockIssues[0]?.kind,"stockScale",z);
+        assert.equal(scaled.metrics.quantity,null);
+        assert.equal(scaled.remap({},{excludeStockIssues:true}).metrics.quantity,32);
+      }
+      for (const z of [goods?'0" pcs"':'0" fixtures"',goods?'0"件"':'0"节"','#,##0','000000']) {
         assert.equal(test(order,{t:"n",v:1000,z},50).metrics.quantity,1050,z);
       }
     }

@@ -41,7 +41,7 @@ async function geometry(page, scope, label) {
     if (document.documentElement.scrollWidth > innerWidth + 1) issues.push("page overflow");
     return { tags: tags.length, issues };
   });
-  assert.equal(result.tags, scope ? 7 : 4, label);
+  assert.equal(result.tags, scope ? 8 : 4, label);
   assert.deepEqual(result.issues, [], label);
 }
 
@@ -105,8 +105,9 @@ async function run(browser, engine, phone, lang) {
       if (phone) await tab.tap();
       else await tab.click();
       assert.equal(await tab.getAttribute("aria-pressed"), "true", id);
-      assert.equal(await root.locator(".locator-head").count(), scope ? 6 : 4, id);
-      assert.equal(await root.locator(".locator-leaf").count(), scope ? 7 : 4, id);
+      assert.equal(await tab.locator("span").textContent(), scope ? "8" : "4", id);
+      assert.equal(await root.locator(".locator-head").count(), scope ? 7 : 4, id);
+      assert.equal(await root.locator(".locator-leaf").count(), scope ? 8 : 4, id);
       await root
         .locator(".locator-viewport")
         .evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
@@ -176,7 +177,7 @@ async function run(browser, engine, phone, lang) {
             await geometry(page, scope, id + " 详图失败提示不能挤住标记");
             await page.setViewportSize({width, height: 844});
           }
-        } else if (row.id === "antananarivo") {
+        } else if (row.id === "antananarivo" || row.id === "shunchang") {
           if (phone) await marker.tap();
           else await marker.click();
         } else await marker.evaluate((el) => el.click());
@@ -196,7 +197,24 @@ async function run(browser, engine, phone, lang) {
         assert.equal(await root.locator(".locator-leaf:visible").count(), 0, id);
         await group.evaluate((el) => el.click());
         assert(await leaf.isVisible(), id + row.id);
-        await leaf.evaluate((el) => el.click());
+        if (phone && row.id === "shunchang") {
+          // 从目录选择最南端的门店；详图不可用时，提示条不得挤掉概览上的目标。
+          for (const [w, h] of [[568, 320], [812, 375]]) {
+            await page.setViewportSize({width: w, height: h});
+            await geometry(page, scope, id + " 横屏 " + w);
+            await leaf.tap();
+            await root.locator(".locator-loading button").waitFor();
+            await page.waitForFunction(() => {
+              const pin = document.querySelector('.locator-pin[data-store="shunchang"]');
+              return [".locator-tag", ".locator-spot"].every(s => {
+                const el = pin.querySelector(s), r = el.getBoundingClientRect();
+                return r.width > 0 && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+              });
+            }, null, {timeout: 3000});
+            await verify();
+          }
+          await page.setViewportSize({width, height: 844});
+        } else await leaf.evaluate((el) => el.click());
         await verify();
         await reset.evaluate((el) => el.click());
       }

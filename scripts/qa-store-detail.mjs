@@ -33,6 +33,21 @@ export async function detailChecks(p){
   mixed.mount=G.mixedMount(mixed);mixed.levels=mixed.mount.levels;
   const spec={mode:'both',w:196,h:121,d:86,hole:12};
   const config={packing:G.checkedPacking({penCase:spec})};
+  const reason=(id,h,racks=[mixed])=>G.shelfOnlyReason(h?{custom:{[id]:{h}}}:{},racks,id);
+  check(!!reason('notebook'),'笔记本高 184 mm，不能通过调整挂孔减少实际所需高度');
+  check(!reason('notebook',161)&&!!reason('notebook',162),'孔下 168 mm 必须留 7 mm 余量');
+  check(!!reason('penCase',0,[]),'无挂位时建议层板摆放');
+  const narrow={...mixed,w:.2};
+  check(!!reason('penCase',0,[narrow])&&!reason('penCase',0,[narrow,mixed]),'所选品类任一挂柜可用即可试挂');
+  // 65 mm 商品加 4 mm 背卡：181 mm 柜刚好能挂。预判和实际挂点须一致。
+  const travel={packing:G.checkedPacking({travel:{mode:'both',w:90,d:69,h:163,hole:12}})};
+  for(const depth of [180,180.999999,181,182]){
+   const wallRack={type:'wall',cat:2,size:1.8,w:1,d:depth/1000};
+   wallRack.mount=G.mixedMount(wallRack);wallRack.levels=wallRack.mount.levels;
+   const ok=depth>=181;
+   check(!G.shelfOnlyReason({},[wallRack],'travel')===ok,'试挂深度预判 '+depth+' mm');
+   check((G.hangPlan(travel,wallRack).output.length>0)===ok,'试挂深度实排 '+depth+' mm');
+  }
   const hung=G.hangPlan(config,mixed);
   check(hung.output.length===16&&hung.free===24,'双面挂柜宽包装须跨位');
   check(hung.output.filter(r=>r.z>0).length===8&&hung.output.filter(r=>r.z<0).length===8,'挂柜正背面');

@@ -21,8 +21,26 @@ export function pegFit(r,item,pack){
  if(pack.w<item.w||pack.d<item.d+4||pack.h-pack.hole-7<item.h)return uiText.packSmall;
  if(pack.w>202||pack.w>r.w*1000-24)return uiText.packWide;
  if(pack.h+8>step||pack.h-pack.hole>168)return uiText.packTall;
- if(pack.d>reach-44)return uiText.packDeep;
+ // 图纸按米算钩长，再换回毫米。181 mm 柜的有效深度会变成 68.99999999999999 mm。
+ if(pack.d-(reach-44)>1e-12)return uiText.packDeep;
  return '';
+}
+// 用最小合规包装单独测试：排除当前包装过大、其他商品占位等可调整因素。
+// 仍走实际挂点和柜宽校验；有一柜可用就不限制试挂。
+export function shelfOnlyReason(c,racks,id){
+ const item=stock(c.custom,id);
+ const pack={mode:'both',w:Math.max(20,Math.ceil(item.w)),d:Math.max(10,Math.ceil(item.d+4)),
+  h:Math.max(25,Math.ceil(item.h+14)),hole:7};
+ const trial={custom:c.custom,packing:{[id]:pack}};
+ let why=uiText.noMount;
+ for(const r of racks){
+  if(r.cat!==item.cat||!pegCount(r))continue;
+  why=pegFit(r,item,pack);
+  if(why)continue;
+  if(hangPlan(trial,r).output.length)return '';
+  why=uiText.packWide;
+ }
+ return why;
 }
 export function hangPlan(c,r){
  if(!c.packing||!pegCount(r)||r.cat===UNASSIGNED)return;

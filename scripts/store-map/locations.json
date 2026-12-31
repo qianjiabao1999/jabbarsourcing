@@ -9,5 +9,6 @@
   {"id":"qichun","group":"cn-hb","name":"Qichun","at":[115.43346,30.2297],"dir":[1,1],"city":"huanggang"},
   {"id":"yancheng","group":"cn-js","name":"Yancheng","at":[120.1573,33.3575],"dir":[-1,0]},
   {"id":"jian","group":"cn-jx","name":"Ji’an","at":[114.97927,27.11716],"dir":[-1,0]},
-  {"id":"songjiang","group":"cn-sh","name":"Songjiang","at":[121.22326,31.03443],"dir":[1,-1]}
+  {"id":"songjiang","group":"cn-sh","name":"Songjiang","at":[121.22326,31.03443],"dir":[1,-1]},
+  {"id":"shunchang","group":"cn-fj","name":"Shunchang","at":[117.805,26.797],"dir":[1,1],"city":"nanping"}
 ]

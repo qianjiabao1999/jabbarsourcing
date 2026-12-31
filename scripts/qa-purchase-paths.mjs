@@ -51,6 +51,61 @@ async function checkStockReview(p,lang) {
   await fits(p,lang);
 }
 
+async function checkWorkbookDecisions(p,lang) {
+  const t=Object.fromEntries(studioWords.map(row=>[row[0],row[studioLangs.indexOf(lang)]]));
+  const workbook=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook,XLSX.utils.aoa_to_sheet([
+    ["Jabbar Sourcing  /  "+t.stockSummary],["QA"],[t.stockComment],
+    [t.modelCode,t.stockGoods,t.stockRackCount,t.stockSample,t.stockOrder,t.stockNotes,t.stockNotes],
+    ["A","Cup",1,12,10,"Red","No logo"],["B","Bowl",1,30,50,"Blue","No print"]
+  ]),"Goods");
+  const buffer=Buffer.from(XLSX.write(workbook,{type:"base64"}),"base64");
+  const file=(name,bytes=buffer)=>({name,mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",buffer:bytes});
+  await p.goto(pathFor(lang)+"/calculator/");
+  await p.click("[data-calculator-mode=excel]");
+  if(await p.locator("[data-order-load]").count())await p.click("[data-order-load]");
+  const apply=p.locator("[data-order-apply]"), open=p.locator("[data-order-items]");
+  const choose=p.locator("[data-stock-choice=memo]");
+  const confirm=async n=>{
+    await choose.nth(n).check();
+    await apply.click();
+  };
+  const repacked=Buffer.from(XLSX.write(workbook,{type:"base64",compression:true,Props:{Author:"QA"}}),"base64");
+  assert(!repacked.equals(buffer));
+  await p.setInputFiles("[data-order-file]",[file("A.xlsx"),file("A-2.xlsx",langs.indexOf(lang)%2 ? repacked : buffer)]);
+  await choose.first().waitFor();
+  assert.equal(await choose.count(),3);
+  assert.equal(await p.locator("[data-stock-choice=memo]:checked").count(),0);
+  assert.match(await choose.first().locator("..").innerText(),/F.*Red/s);
+  assert.match(await choose.nth(1).locator("..").innerText(),/G.*No logo/s);
+  await confirm(1);
+  await p.waitForSelector("[data-stock-choice=memo]:not(:checked):not(:disabled)");
+  await confirm(2);
+  const copies=p.locator("[data-copy-review] input");
+  await p.waitForSelector("[data-copy-review] input:enabled");
+  assert(!await copies.isChecked() && !await open.isVisible());
+  assert(await p.locator("[data-order-export]").isDisabled());
+  await copies.check();
+  assert(await open.isVisible());
+  await open.click();
+  assert.equal(await p.locator(".order-item-line:has(input:checked)").count(),4);
+  await copies.uncheck();
+  assert(!await open.isVisible() && !await p.locator("[data-order-import]").count());
+  await p.locator("[data-order-file-remove]").last().click();
+  await open.click();
+  assert.equal(await p.locator("[data-copy-review]").count(),0);
+  assert.equal(await p.locator(".order-item-line:has(input:checked)").count(),2);
+  await p.check("[data-stock-notes]");
+  await p.click("[data-order-import]");
+  await p.waitForSelector("[data-direct-inquiry-ready]");
+  const note=await p.inputValue("[name=note]");
+  assert.match(note,/No logo[\s\S]+No print/);
+  assert.doesNotMatch(note,/Red|Blue/);
+  assert.match(await p.inputValue("[name=quantity]"),/^10 \S/);
+  await fits(p,lang);
+  assert.equal(await p.evaluate(()=>window.localRequests.length),0);
+}
+
 async function checkFixtureBridge(p,lang) {
   const t=Object.fromEntries(studioWords.map(row=>[row[0],row[studioLangs.indexOf(lang)]]));
   const sections=[[1000,32],[1200,4],[800,1]];
@@ -103,7 +158,8 @@ async function checkFixtureBridge(p,lang) {
   assert.match(await selection.locator(".stock-excluded").innerText(),/F8, F9/);
   assert((await p.locator("body").innerText()).includes("F8, F9"),"必须提醒已排除的预留格");
   await selection.locator("summary").click();
-  const expected=sections.map(([size,n])=>[title+" · "+(lang==="ar"?"W×D×H: ":"")+size+"×375×2180 mm · CAD-MIXED-WALL",String(n)]);
+  const unit=["节","fixtures","muebles","وحدة رفوف","meubles","móveis","секц.","Regale","scaffali","raf"][langs.indexOf(lang)];
+  const expected=sections.map(([size,n])=>[title+" · "+(lang==="ar"?"W×D×H: ":"")+size+"×375×2180 mm · CAD-MIXED-WALL",n+" "+unit]);
   await p.evaluate(()=>document.fonts.ready);
   for(const [i,[name]] of expected.entries()){
     const parts=selected.nth(i).locator(".stock-name,.stock-measure,.stock-sku");
@@ -136,10 +192,20 @@ async function checkFixtureBridge(p,lang) {
     await p.waitForSelector("[data-direct-inquiry-ready]");
     const fields=await p.locator("[name=product],[name=quantity],[data-item-field=product],[data-item-field=quantity]").evaluateAll(list=>list.map(el=>el.value));
     assert.deepEqual(fields,expected.flat(),lang+" "+step);
-    if(step==="进入询价"){await p.fill("[name=contact]","qa@example.org");await p.reload()}
+    if(step==="进入询价"){
+      for (const [contact,valid] of [
+        ["x",false],["qa@example.org/+1 202 555 0131",true],["sales/eu@example.org/ +1 202 555 0131",true],
+        ["+12025550131/qa@example.org",true],["qa@example.org／+12025550131",true]
+      ]) {
+        await p.fill("[name=contact]",contact);
+        assert.equal(await p.locator("[name=contact]").evaluate(el=>el.validity.valid),valid);
+      }
+      await p.reload();
+    }
   }
   await p.click(".js-inquiry-direct");await p.waitForSelector(".inquiry-status.is-success");
   const [payload]=await p.evaluate(()=>window.localRequests.map(x=>x.body));
+  assert.equal(payload.contact,"qa@example.org,+12025550131");
   assert.deepEqual([payload,...payload.additionalProducts].map(x=>[x.product,x.quantity]),expected,"模拟请求保留各款规格和数量");
 }
 
@@ -367,6 +433,19 @@ async function checkEmptyRow(p,lang) {
 async function checkSheetMemos(p,lang) {
   await p.goto(pathFor(lang)+"/inquiry/");
   const note=p.locator("[name=note]");
+  async function decide(target, accept) {
+    // 取消会聚焦留言并触发滚动。要求真实点击一次命中且确有对话框，避免未点击也被视为取消。
+    let count=0;
+    const answer=async dialog=>{
+      count++;
+      if(accept)await dialog.accept();
+      else await dialog.dismiss();
+    };
+    p.on("dialog",answer);
+    try { await activateStableTarget(target,lang+"：复核表格备注"); }
+    finally { p.off("dialog",answer); }
+    assert.equal(count,1);
+  }
   const item=(product,quantity,memo)=>({product,quantity,referenceUrl:"",memo});
   async function incoming(items) {
     await p.evaluate(rows=>sessionStorage.setItem("jabbarCalcResult",JSON.stringify({
@@ -387,8 +466,26 @@ async function checkSheetMemos(p,lang) {
   assert.equal(await note.inputValue(),personal+"\nMUG-A: Blue only");
   await p.click(".inquiry-item-undo");
   assert.equal(await note.inputValue(),personal+"\n"+old);
+  await p.fill("[name=product]","Plate: C");
+  await last.locator("[data-item-field=product]").fill("Dish · $&");
+  const renamed = personal+"\nPlate: C: Blue only\nDish · $&: Print logo\nTop side";
+  assert.equal(await note.inputValue(),renamed,lang+"：改名不得覆盖手写行或误解析冒号和替换符");
+  await p.reload();
+  await p.waitForSelector("[data-direct-inquiry-ready]");
+  assert.equal(await note.inputValue(),renamed);
   await incoming([item("MUG-A","90","Red only")]);
   assert.match(await p.innerText("[data-memo-preview]"),/Blue only/);
+  const keep=p.locator("[data-keep-sheet-notes]");
+  await keep.check();
+  if(!await last.evaluate(el=>el.open))await last.locator("summary").click();
+  await last.locator(".inquiry-item-remove").click();
+  assert.equal(await p.locator("[data-memo-preview] li").count(),1);
+  assert.doesNotMatch(await p.innerText("[data-memo-preview]"),/Dish|Print logo/);
+  await p.click(".inquiry-item-undo");
+  assert.equal(await p.locator("[data-memo-preview] li").count(),2);
+  assert.equal(await note.inputValue(),renamed);
+  assert(await keep.isChecked());
+  await keep.uncheck();
   await p.click("[data-import-replace]");
   await p.reload();
   assert.equal(await note.inputValue(),personal+"\nMUG-A: Red only");
@@ -396,13 +493,16 @@ async function checkSheetMemos(p,lang) {
   assert.equal(await p.inputValue("[name=contact]"),"qa@example.invalid");
   const changed=personal+"\nMUG-A: Customer edit";
   await note.fill(changed);
+  await p.fill("[name=product]","Cup");
+  assert.equal(await note.inputValue(),changed);
+  assert(await p.locator("[data-sheet-review]").isVisible());
+  await p.fill("[name=product]","MUG-A");
+  assert.equal(await p.locator("[data-sheet-review]").count(),0);
   await incoming([item("BAG","7","White")]);
-  p.once("dialog",d=>d.dismiss());
-  await p.click("[data-import-replace]");
+  await decide(p.locator("[data-import-replace]"),false);
   assert.equal(await p.inputValue("[name=product]"),"MUG-A");
   assert.equal(await note.inputValue(),changed);
-  p.once("dialog",d=>d.accept());
-  await p.click("[data-import-replace]");
+  await decide(p.locator("[data-import-replace]"),true);
   assert.equal(await note.inputValue(),changed+"\nBAG: White");
   await incoming([item("BAG","6",undefined)]);
   await p.click("[data-import-replace]");
@@ -438,6 +538,17 @@ async function checkSheetMemos(p,lang) {
   assert.equal(await note.inputValue(),changed+"\nBAG: Keep straps",lang+"：手算改首款时只移除首款旧表备注");
   await p.reload();
   assert.equal(await note.inputValue(),changed+"\nBAG: Keep straps");
+  await incoming([item("Cup","10","Red\nBowl: Blue"),item("Bowl","2","Blue")]);
+  await p.click("[data-import-replace]");
+  const nested=changed+"\nCup: Red\nBowl: Blue\nBowl: Blue - written";
+  await note.fill(nested);
+  if(!await last.evaluate(el=>el.open))await last.locator("summary").click();
+  await decide(last.locator(".inquiry-item-remove"),false);
+  assert.equal(await last.count(),1,lang+"：不能把其他商品的嵌套备注当作已编辑的待删除行");
+  assert.equal(await note.inputValue(),nested);
+  await decide(last.locator(".inquiry-item-remove"),true);
+  assert.equal(await last.count(),0);
+  assert.equal(await note.inputValue(),nested,lang+"：保留有歧义的多行备注");
   assert.equal(await p.evaluate(()=>window.localRequests.length),0);
 }
 
@@ -686,6 +797,7 @@ async function checkItemBridge(p,lang) {
   assert.equal(await checks.count(),10);
   assert.equal(await action.getAttribute("href"),null,"不能默认提交前十款");
   await checks.nth(1).check();
+  assert.equal(await p.locator("[data-order-import-end]").innerText(),await action.innerText(),lang+"：长页头尾按钮保持一致");
   await p.locator(".order-item-pages button").last().click();
   await checks.first().check();
   const countText = await action.innerText();
@@ -708,7 +820,8 @@ async function checkItemBridge(p,lang) {
   await preview.click();
   assert.equal(await checks.count(),1);
   assert(await checks.first().isChecked());
-  assert.equal(await p.locator("[data-order-import-end]").innerText(),countText);
+  assert.equal(await action.innerText(),countText);
+  assert.equal(await p.locator("[data-order-import-end]").count(),0,lang+"：短页只保留一个导入按钮");
   await fits(p,lang);
   await action.click();
   await p.waitForURL(pathFor(lang)+"/inquiry/");
@@ -828,6 +941,7 @@ for (const [engine, width, height] of [[webkit,375,667],[chromium,1366,768]]) {
         fixtures.setDefaultTimeout(15000);
         await checkStockReview(fixtures,lang);
         await checkFixtureBridge(fixtures,lang);
+        await checkWorkbookDecisions(fixtures,lang);
         assert.deepEqual(errors, []);
         console.log("%s %d %s：整单总量、超限粘贴、回执、两类模板和跨页勾选明细导入通过",engine.name(),width,lang);
       } finally {

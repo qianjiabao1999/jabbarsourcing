@@ -196,6 +196,11 @@ jobs:
         timeout-minutes: 8
         run: npm run qa:quote-return
 
+      - name: qa:apple-quote
+        if: matrix.group == 'paths'
+        timeout-minutes: 8
+        run: npm run qa:apple-quote
+
       - name: qa:phone-landscape
         if: matrix.group == 'paths'
         timeout-minutes: 10

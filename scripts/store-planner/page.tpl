@@ -592,7 +592,7 @@
 </dialog>
 <dialog id="pack-dialog" aria-labelledby="pack-title">
  <div class="modal-title"><h2 id="pack-title">{{t.packTrial}}</h2><button data-close class="icon" aria-label="{{t.cancel}}"><i data-ic="close"></i></button></div>
- <label>{{t.packItem}}<select id="pack-item"></select></label>
+ <label>{{t.packItem}}<select id="pack-item" aria-describedby="pack-note"></select></label>
  <label>{{t.packMode}}<select id="pack-mode"><option value="shelf">{{t.shelfMode}}</option><option value="both">{{t.bothMode}}</option><option value="hang">{{t.hangMode}}</option></select></label>
  <div id="pack-inputs" hidden>
   <label>{{t.widthMm}}<input id="pack-w" inputmode="numeric" maxlength="3" dir="ltr"></label>
@@ -601,7 +601,7 @@
   <label>{{t.holeOffset}}<input id="pack-hole" inputmode="numeric" maxlength="2" dir="ltr"></label>
  </div>
  <p id="pack-note" role="status"></p>
- <small>{{t.packHint}}</small>
+ <small id="pack-hint">{{t.packHint}}</small>
  <button id="pack-apply" class="main">{{t.packApply}}</button>
 </dialog>
 <dialog id="shelf" aria-labelledby="shelf-title">

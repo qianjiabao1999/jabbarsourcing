@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "order-20261228c";
+  var VERSION = "order-20261229a";
   var MAX_FILE_BYTES = 50 * 1024 * 1024;
   // Main-thread parsing is an emergency compatibility path. Keep its memory
   // ceiling well below the Worker limit so older mobile browsers stay usable.
@@ -1085,6 +1085,12 @@
   };
   // 与备货表一致的十语顺序，键名同时用于解析结果中的异常类型。
   var STOCK_REVIEW = {
+    duplicate: ["合计包含疑似重复文件。请移除副本，或确认分别计入。","Totals include possible copies. Remove duplicates or confirm both count.","Los totales incluyen posibles copias. Elimínalas o confirma que se sumen.","الإجمالي يشمل ملفات قد تكون مكررة. احذف النسخ أو أكّد احتسابها.","Le total inclut des doublons possibles. Supprimez-les ou confirmez leur ajout.","O total inclui possíveis cópias. Remova-as ou confirme a soma.","В итогах возможны повторы. Удалите копии или подтвердите их учёт.","Summe enthält mögliche Kopien. Entfernen oder einzeln bestätigen.","Il totale include possibili copie. Rimuovile o conferma il conteggio.","Toplama olası kopyalar dahil. Kopyaları kaldırın veya onaylayın."],
+    countCopies: ["这些文件都要计入","Count each file separately","Contar cada archivo por separado","احتساب كل ملف على حدة","Compter chaque fichier séparément","Contar cada arquivo separadamente","Учесть каждый файл отдельно","Jede Datei einzeln zählen","Conta ogni file separatamente","Her dosyayı ayrı ayrı say"],
+    pickMemo: ["发现多列备注，请选择要带入的一列","Multiple notes columns. Choose one to import.","Hay varias columnas de notas. Elige una para importar.","توجد عدة أعمدة للملاحظات. اختر عمودًا للاستيراد.","Plusieurs colonnes de notes : choisissez-en une à importer.","Há várias colunas de notas. Escolha uma para importar.","Несколько столбцов примечаний. Выберите один для импорта.","Mehrere Notizspalten. Eine für den Import auswählen.","Più colonne di note. Scegline una da importare.","Birden fazla not sütunu var. Aktarılacak sütunu seçin."],
+    noMemo: ["不导入备注","Skip notes","Omitir notas","تخطي الملاحظات","Ignorer les notes","Ignorar notas","Не импортировать примечания","Ohne Notizen","Non importare le note","Notları atla"],
+    stockScale: ["显示数量与单元格原值不一致，请核对","Displayed quantity differs from the stored value. Check the cell.","La cantidad visible no coincide con la guardada. Revisa la celda.","الكمية المعروضة تختلف عن القيمة المحفوظة. راجع الخلية.","La quantité affichée diffère de la valeur enregistrée. Vérifiez la cellule.","A quantidade exibida difere do valor salvo. Confira a célula.","Количество на экране отличается от сохранённого. Проверьте ячейку.","Angezeigte Menge weicht vom Zellwert ab. Bitte prüfen.","La quantità visualizzata non coincide con il valore salvato. Verifica la cella.","Görünen miktar kayıtlı değerden farklı. Hücreyi kontrol edin."],
+    skuFormat: ["货号格式无法确认，请在 Excel 中改为文本","Unclear SKU format. Enter the SKU as text in Excel.","Formato de SKU ambiguo. Escribe el código como texto en Excel.","تنسيق رمز المنتج غير واضح. أدخله كنص في Excel.","Format de référence ambigu. Saisissez le code en texte dans Excel.","Formato de SKU ambíguo. Insira o código como texto no Excel.","Формат артикула неясен. Введите артикул как текст в Excel.","Artikelnr. nicht eindeutig. In Excel als Text eingeben.","Formato del codice ambiguo. Inseriscilo come testo in Excel.","Ürün kodu biçimi belirsiz. Kodu Excel’de metin olarak girin."],
     stockUnit: ["显示单位与采购单位不符","Displayed unit differs from the order unit","La unidad mostrada no coincide con la del pedido","الوحدة المعروضة تختلف عن وحدة الطلب","Unité affichée différente de celle de la commande","Unidade exibida diferente da unidade do pedido","Единица в ячейке отличается от единицы заказа","Anzeigeeinheit weicht von der Bestelleinheit ab","Unità visualizzata diversa da quella dell’ordine","Görünen birim sipariş biriminden farklı"],
     currency: ["金额格式不是采购数量","Currency format, not a quantity","Formato de moneda, no cantidad","تنسيق عملة وليس كمية","Montant, pas une quantité","Valor monetário, não quantidade","Денежный формат, не количество","Geldbetrag, keine Stückzahl","Formato valuta, non quantità","Para biçimi, miktar değil"],
     saved: ["公式 · 文件保存值","Formula · saved value","Fórmula · valor guardado","صيغة · قيمة محفوظة","Formule · valeur enregistrée","Fórmula · valor guardado","Формула · сохранённое значение","Formel · gespeicherter Wert","Formula · valore salvato","Formül · kayıtlı değer"],
@@ -1578,7 +1584,7 @@
     this.applyButton.addEventListener("click", function () { self.applyMapping(); });
     this.mappingGrid.addEventListener("change", function (event) {
       if (!event.target.matches("select[data-order-column], select[data-order-basis], select[data-measure-check], [data-stock-choice]")) return;
-      if (event.target.matches("[data-stock-choice=visibility]")) {
+      if (event.target.matches("[data-stock-choice=visibility],[data-stock-choice=memo]")) {
         var exclude = self.mappingGrid.querySelector("[data-stock-choice=exclude]");
         // 改变隐藏行范围后，原来的确认不包括新发现的异常行。
         if (exclude) exclude.checked = false;
@@ -2009,6 +2015,51 @@
     };
   };
 
+  // 同一文件可用不同工作表分开采购；只对文件内容和工作表均相同的组要求确认。
+  // 以解析结果本身记住选择。换表、重导或改列后会得到新对象，不能沿用旧授权。
+  Analyzer.prototype.reviewCopies = function (payload, mappingPending) {
+    this.overview.querySelectorAll("[data-copy-review]").forEach(node => node.remove());
+    if (!payload.files) return false;
+    var self = this, groups = new Map(), words = stockWords(this.lang);
+    var approved = this.approvedCopies || (this.approvedCopies = new WeakSet());
+    payload.files.forEach(function (file) {
+      // 另存为会改动压缩方式和文档属性；优先比较所选工作表的实际内容。
+      var contents = file.sheetContentKey || file.contentKey;
+      if (!contents) return;
+      var key = JSON.stringify([contents,file.sheetName]);
+      if (!groups.has(key)) groups.set(key,[]);
+      groups.get(key).push(file);
+    });
+    var pending = false, count = 0;
+    groups.forEach(function (files) {
+      if (files.length < 2) return;
+      var groupIndex = count++;
+      var group = element("fieldset","order-analyzer__review-note stock-check");
+      var label = element("label","stock-choice"), accept = element("input","");
+      group.dataset.copyReview = "";
+      group.append(element("legend","",words.duplicate));
+      files.forEach(function (file) {
+        group.append(element("bdi","",file.fileName + " · " + file.sheetName));
+      });
+      accept.type = "checkbox";
+      accept.disabled = mappingPending;
+      accept.checked = files.every(file => approved.has(file));
+      pending = pending || !accept.checked;
+      accept.addEventListener("change",function () {
+        if (self.busy || self.payload !== payload) return;
+        files.forEach(file => accept.checked ? approved.add(file) : approved.delete(file));
+        self.acceptPayload(payload);
+        self.setStatus(self.deliveryBlocked || self.copy.ready,false);
+        self.overview.querySelectorAll("[data-copy-review] input")[groupIndex]?.focus({preventScroll:true});
+      });
+      label.append(accept,words.countCopies);
+      group.append(label);
+      self.metrics.before(group);
+    });
+    if (pending) payload.result.pending.duplicates = true;
+    return pending;
+  };
+
   Analyzer.prototype.renderFileList = function () {
     var self = this;
     if (!this.fileEntries.length) { this.fileList.hidden = true; this.fileList.innerHTML = ""; return; }
@@ -2249,7 +2300,9 @@
   };
 
   Analyzer.prototype.currentOverrides = function () {
+    var memo = this.mappingGrid.querySelector("[data-stock-choice=memo]:checked");
     return {
+      ...(memo ? {stockNoteColumn:Number(memo.value)} : {}),
       weightUnit: this.weightUnitSelect.value,
       volumeUnit: this.volumeUnitSelect.value,
       dimensionUnit: this.dimensionUnitSelect.value,
@@ -2324,13 +2377,16 @@
     var warningCodes = payload.result.warnings || [];
     var incomplete = warningCodes.indexOf("rows_truncated") !== -1 || warningCodes.indexOf("columns_truncated") !== -1;
     var negativeValues = warningCodes.indexOf("negative_values_skipped") !== -1;
+    if (payload.files) delete pending.duplicates;
     var needsConfirmation = payload.overrides.mappingConfirmed !== true
       || Object.keys(pending).some(function (key) { return Boolean(pending[key]); });
+    var duplicateReview = this.reviewCopies(payload,needsConfirmation);
     this.deliveryBlocked = negativeValues
       ? (this.copy.negativeBlocked || this.copy.confirmBeforeExport || this.copy.mappingHelp)
       : incomplete
       ? (this.copy.incompleteBlocked || this.copy.mappingHelp)
       : (needsConfirmation || !payload.result.metrics.productRows ? (this.copy.confirmBeforeExport || this.copy.mappingHelp) : "");
+    if (!this.deliveryBlocked && duplicateReview) this.deliveryBlocked = stockWords(this.lang).duplicate;
     var template = false;
     if (!payload.result.metrics.productRows && warningCodes.every(function (code) { return code === "no_product_rows"; })) {
       template = payload.sheetNames.length === 2 && payload.sheetNames[0] === payload.sheetName &&
@@ -2469,6 +2525,22 @@
     Object.keys(payload.mapping || {}).forEach(function (field) { reverse[payload.mapping[field]] = field; });
     this.mappingGrid.innerHTML = "";
     var checks = payload.result.basisChecks || [];
+    if (payload.stockNoteColumns?.length) {
+      var memoWords = stockWords(this.lang);
+      var notes = element("fieldset","order-analyzer__review-note stock-check");
+      notes.append(element("legend","",memoWords.pickMemo));
+      payload.stockNoteColumns.concat({index:-1,label:memoWords.noMemo}).forEach(function (column) {
+        var label = element("label","stock-choice"), input = element("input","");
+        input.type = "radio";
+        input.name = "stock-note-column";
+        input.dataset.stockChoice = "memo";
+        input.value = String(column.index);
+        input.checked = payload.stockNoteColumn === column.index;
+        label.append(input,element("bdi","",[column.column,column.label,column.preview].filter(Boolean).join(" · ")));
+        notes.append(label);
+      });
+      this.mappingGrid.append(notes);
+    }
     if (payload.stockHidden?.length) {
       var visibility = stockWords(this.lang);
       var group = element("fieldset","order-analyzer__review-note stock-check");
@@ -2965,6 +3037,7 @@
     if (this.busy || this.deliveryBlocked || !this.payload) return;
     var self = this, source = this.payload, t = IMPORT_COPY[this.lang] || IMPORT_COPY.en;
     var files = source.files || [source], entries = [];
+    var words = stockWords(this.lang);
     var previous = this.itemSelection;
     var state = this.itemSelection = previous || {chosen:new Set(), page:0};
     var chosen = state.chosen;
@@ -2977,7 +3050,9 @@
       var referenceUrl = row.referenceUrl || "";
       if (/^www\./i.test(referenceUrl)) referenceUrl = "https://" + referenceUrl;
       else referenceUrl = referenceUrl.replace(/^https?(?=:\/\/)/i, function (s) { return s.toLowerCase(); });
-      var quantity = row.quantity != null ? String(row.quantity) + (row.pieceUnit ? " " + t[7] : "") :
+      // 网站备货表的单位由工作表定义，不能依赖买家是否给数字设置了 Excel 显示格式。
+      var unit = entry.stock === "fixtures" ? words.racks : entry.stock === "goods" ? words.units : row.pieceUnit ? t[7] : "";
+      var quantity = row.quantity != null ? String(row.quantity) + (unit ? " " + unit : "") :
         row.cartons != null ? String(row.cartons) + " " + t[8] : "";
       return { product:product, referenceUrl:referenceUrl, quantity:quantity };
     }
@@ -3052,7 +3127,7 @@
       if (defaults.length <= 10) defaults.forEach(function (i) { chosen.add(i); });
     }
     var picker = this.picker;
-    var words = stockWords(this.lang), noteChoice = element("label","stock-choice"), attach = element("input","");
+    var noteChoice = element("label","stock-choice"), attach = element("input","");
     var noteLabel = element("span",""), noteCount = entries.filter(function (e) { return e.row.memo; }).length;
     attach.type = "checkbox";
     attach.dataset.stockNotes = "";
@@ -3173,7 +3248,7 @@
       }
     }
     primary.append(selection,apply,message);
-    actions.append(bottom,cancel);
+    actions.append(cancel);
     function sync() {
       var quantities = new Map();
       groups.forEach(function (update,file) {
@@ -3219,6 +3294,9 @@
       forward.disabled = (page+1)*pageSize >= indexes.length;
       number.textContent = self.formatNumber(page+1,0) + " / " + self.formatNumber(Math.ceil(indexes.length/pageSize),0);
       var start = page * pageSize;
+      // 短清单只保留上方主操作；长页仍可从末尾直接带入。
+      if (indexes.slice(start,start+pageSize).length > 3) actions.prepend(bottom);
+      else bottom.remove();
       indexes.slice(start,start+pageSize).forEach(function (index) {
         var entry = entries[index], line = productLine(entry);
         var label = element("label","order-item-line");

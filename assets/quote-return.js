@@ -107,7 +107,7 @@
     if (!places.includes(place)) return;
     try {
       const at=Date.now();
-      const n=form && media.matches && !document.querySelector("#calculator-mode-quick")?.hidden
+      const n=form && !document.querySelector("#calculator-mode-quick")?.hidden
         ? numeric(history.state?.jabbarQuickDimensionsV1,at) : numeric(numbers,numbers?.at);
       const p = armed = {from:page,to,place,depth:history.length,at,n,sender:stamp,withReport,anchor};
       const raw=JSON.stringify(p);
@@ -140,7 +140,7 @@
       remember(page,originPlace,event,false,link.hash);
     } else if (page === quote && originPlace && link.closest(".site-nav-language") && to.endsWith("/inquiry/")) {
       remember(to, originPlace, event);
-    } else if (media.matches && to === quote && page !== quote && !link.matches(".calculator-inquiry-cta")) {
+    } else if (to === quote && page !== quote && !link.matches(".calculator-inquiry-cta")) {
       remember(to, page === localeRoot ? homePlace(link) : "calculator", event);
     }
   });

@@ -180,6 +180,22 @@ async function exercise(browser, lang) {
       }, null, { timeout: 3000 });
     }
     assert.equal(await page.getAttribute('.locator-leaf[aria-pressed="true"]', "data-store"), "qichun");
+    // 短上屏下保证国内八个点齐全，南侧的吉安和顺昌不能被署名、折缝或重试条裁掉。
+    await pose([720, 720, "horizontal", 16, 335]);
+    await page.locator(".locator-loading button").waitFor();
+    await page.waitForFunction(() => {
+      const [upper, lower] = window.viewport.segments;
+      const pins = document.querySelectorAll(".locator-pin:not([hidden])");
+      return pins.length === 8 && document.querySelector(".locator-loading button").getBoundingClientRect().top >= lower.top &&
+        ["jian", "shunchang"].every(id => {
+          const spot = document.querySelector('.locator-pin[data-store="' + id + '"] .locator-spot');
+          const r = spot.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+          return r.width > 0 && y < upper.bottom && spot.contains(document.elementFromPoint(x, y));
+        });
+    }, null, {timeout: 3000});
+    await page.tap('.locator-pin[data-store="shunchang"] .locator-tag');
+    assert.equal(await page.getAttribute('.locator-leaf[aria-pressed="true"]', "data-store"), "shunchang");
+    await pose(table);
     await page.tap('[data-view="world"]');
     await settle(page);
     await separated([".locator-viewport", ".locator-switch"]);

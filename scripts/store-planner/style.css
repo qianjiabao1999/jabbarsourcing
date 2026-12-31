@@ -1344,7 +1344,7 @@ body.wide .placement-row{display:flex}
 .position-check>div{min-width:0;max-height:22dvh;overflow:auto;overflow-wrap:anywhere}
 #retain-scale,#original-area{white-space:normal;margin:4px 0}
 #quote-preview-cta{display:none}
-@media(max-width:860px){
+@media(max-width:860px),(pointer:coarse) and (min-height:541px){
  body:not(.wide) #quote-preview-cta{display:flex;align-items:center;justify-content:center;text-align:center;margin:10px;white-space:normal;min-height:48px;line-height:1.35;font-size:16px;padding:10px 12px;flex:none}
 }
 @media(max-width:466px){

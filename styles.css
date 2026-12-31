@@ -9041,7 +9041,8 @@ html[lang="ar"] .section-code {
 }
 .order-analyzer__mapping .stock-sheets button[aria-pressed="true"] { color: white; background: #075957; border-color: #075957; }
 .stock-sheets button span { font-size: 14px; font-weight: 500; }
-.order-analyzer__mapping .stock-check {
+.order-analyzer__mapping .stock-check,
+.order-analyzer__overview [data-copy-review] {
   grid-column: 1 / -1;
   min-width: 0;
   font-size: 16px;
@@ -9053,6 +9054,9 @@ html[lang="ar"] .section-code {
   overflow: auto;
   padding-inline-start: 1.4em;
 }
+.order-analyzer__overview [data-copy-review] > bdi { display:block; margin-block:4px; }
+.order-analyzer__overview [data-copy-review] legend { max-width:100%; font-weight:650; }
+.order-analyzer__overview .stock-choice,
 .order-analyzer__mapping .stock-choice,
 .order-item-picker .stock-choice:not([hidden]) {
   display: flex;
@@ -9948,6 +9952,14 @@ html[lang="ar"] .section-code {
 @media (max-width: 900px) {
   .site-nav-brand span {
     display: none !important;
+  }
+}
+
+/* 德、俄语窄桌面只让图案适配现有品牌链接，不改变导航或点击区域。 */
+@media (min-width: 768px) and (max-width: 900px) and (pointer: fine) {
+  html:is(:lang(de), :lang(ru)) body.home-page header.site-nav .site-nav-brand img {
+    max-inline-size: 100%;
+    object-fit: contain;
   }
 }
 
@@ -14609,7 +14621,8 @@ main > #team .section-heading h2 {
 }
 .bottom-contact-block .contact-copy-options { color: #94e5d6; }
 .bottom-contact-block .contact-copy-options summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-@media (max-width: 767px) and (max-height: 760px) {
+@media (max-width: 767px) and (max-height: 760px),
+       (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
   /* 顶部已有本页名称；短屏先留给必填项、草稿告知和验证控件。 */
   .inquiry-page-compact .inquiry-panel .inquiry-copy-intro {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
@@ -14620,6 +14633,8 @@ main > #team .section-heading h2 {
   .inquiry-page-compact :is(.inquiry-draft-notice,.inquiry-privacy-notice,.inquiry-privacy-notice a,.inquiry-privacy-window) { line-height:1.35 !important; }
   .inquiry-page-compact .inquiry-additional-summary { padding: 10px 12px; min-height: 44px; }
   .inquiry-page-compact .inquiry-direct-panel { padding: 8px 10px !important; gap: 6px !important; }
+}
+@media (max-width: 767px) and (max-height: 760px) {
   body .calculator-page { padding-top: 12px !important; }
   body .calculator-hero { gap: 6px !important; margin-bottom: 12px !important; }
   .calculator-hero .calculator-kicker { display: none; }
